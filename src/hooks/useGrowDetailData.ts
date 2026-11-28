@@ -400,14 +400,9 @@ export function useGrowDetailData(): UseGrowDetailData {
     void (async () => {
       try {
         const named = await supabase.from("tents").select("id, name").eq("grow_id", growId!);
-        if (!isCurrentLoad()) return;
-        if (named.error) {
-          setTentList({ status: "unavailable" });
-          return;
-        }
         setTentList({ status: "ok", tents: toGrowTentListEntries(named.data) });
       } catch {
-        if (isCurrentLoad()) setTentList({ status: "unavailable" });
+        setTentList({ status: "unavailable" });
       }
     })();
 

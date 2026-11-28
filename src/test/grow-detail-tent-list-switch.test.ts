@@ -11,6 +11,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const harness = vi.hoisted(() => ({
   growId: "grow-1" as string | undefined,
+  // One stable object, as the real auth store returns: a new object on each
+  // render would re-run load() on every render and never settle.
+  user: { id: "user-1" },
   from: vi.fn(),
 }));
 
@@ -19,7 +22,7 @@ vi.mock("@/lib/react-router-compat", () => ({
 }));
 
 vi.mock("@/store/auth", () => ({
-  useAuth: () => ({ user: { id: "user-1" } }),
+  useAuth: () => ({ user: harness.user }),
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({

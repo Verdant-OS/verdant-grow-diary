@@ -259,9 +259,6 @@ export function useGrowDetailData(): UseGrowDetailData {
     setRecent({ status: "loading" });
     setOutcomes(EMPTY_GROW_OUTCOMES_STATE);
     setStatus(UNAVAILABLE_STATUS);
-    // Reset before any awaited read, so a grow switch never shows the previous
-    // grow's tents under the new grow's name while its reads are pending.
-    setTentList({ status: "loading" });
 
     if (!user) {
       setGrow(null);
@@ -396,7 +393,8 @@ export function useGrowDetailData(): UseGrowDetailData {
     // The tent names for the list at the top of the grow page (Cheek,
     // 2026-11-28), read on their own so the count lookup above is unchanged
     // and a slow or failed name read never holds up the counts. Never "ok"
-    // from a failed read; the list was reset to loading at the start of load().
+    // from a failed read.
+    setTentList({ status: "loading" });
     void (async () => {
       try {
         const named = await supabase.from("tents").select("id, name").eq("grow_id", growId!);

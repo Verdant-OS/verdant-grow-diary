@@ -34,36 +34,37 @@ Never do these on this run:
 
 Tag every name with `[smoke <UTC timestamp>]`. Grow, tent and plant names below are the suffix after that tag.
 
+One tent, used in two phases. A public sign-up account is Free, and Free allows one tent (`multiTent: false`; the New tent dialog blocks a second one). No purchase or entitlement change is needed.
+
 - Grow `G-STAGE`, stage **Veg**.
 - Tent `T-MIXED`, stage **Veg** (Edit tent → Stage):
   - plant `P-FLOWER-IN-VEG`, stage **Flower**
   - plant `P-VEG`, stage **Veg**
-- Tent `T-STALE`, stage **Seedling** at first:
-  - plant `P-STALE`, stage **Seedling** at first
-- Set every plant's type to **Photoperiod**. Autoflower and unknown types use lower VPD caps, and the readings below are chosen to work either way.
+- Set both plants' type to **Photoperiod**. Autoflower and unknown types use lower VPD caps, and the reading below is chosen to work either way.
 
 These are the same stages as the pure test `src/test/alert-tent-alert-stage-for-view.test.ts` and the mounted test `src/test/alert-stage-stale-note-mixed-tent.test.tsx`.
 
-### Readings
+A Seedling tent is not used. The alert stage is the most advanced of the grow, tent and plant stages (`resolveAlertContextStage`), so in a Veg grow a Seedling tent is judged against Veg and can never give a Seedling-range alert. A3 checks the same rule by moving `T-MIXED` from Veg to Flower.
 
-Log tent-level manual readings with the manual sensor reading / Environment Check. Do not use the plant Quick Log: its manual snapshots never create alert rows (`snapshotPersistenceBlockReason` returns `provenance_ineligible`).
+### Reading
 
-An alert row is created only while the reading is less than 15 minutes old (`SENSOR_SNAPSHOT_STALE_THRESHOLD_MS`). So open the **Alerts** page within 15 minutes of saving each reading.
+Log one tent-level manual reading on the Sensors page (Add Manual Sensor Reading, tent `T-MIXED`). Do not use the plant Quick Log: its manual snapshots never create alert rows (`snapshotPersistenceBlockReason` returns `provenance_ineligible`).
 
-| Tent | Target VPD | Example entry (check the VPD the app shows before saving, and adjust RH if it is off) | Why |
-| --- | --- | --- | --- |
-| `T-MIXED` | 1.35–1.50 kPa | 25 °C, 54% RH | Above Veg (0.8–1.2, capped at 1.1), so the alert is judged against Veg |
-| `T-STALE` | 1.10–1.30 kPa | 25 °C, 62% RH | Above Seedling (0.4–0.8), inside Flower (1.0–1.5, capped at 1.35) |
+Fill in the **VPD** box as well as temperature and RH. The VPD estimate the form shows from temperature and RH is a preview only and is not saved (`validateManualEntry` saves `vpd_kpa` only from an entered VPD). Without a saved VPD, the snapshot's VPD is empty and no VPD alert can be raised. This is test data: enter the VPD the form's estimate shows.
 
-Seeding is only done when the Alerts page lists one open **"VPD above stage range"** alert for each tent:
-- `T-MIXED`: its reason says "above the veg target range".
-- `T-STALE`: its reason says "above the seedling target range".
+| Tent | Entry | Why |
+| --- | --- | --- |
+| `T-MIXED` | 25 °C, 54% RH, VPD **1.46** kPa (the form's estimate for 25 °C / 54%) | Above Veg (0.8–1.2, capped at 1.1); inside Flower (1.0–1.5, capped at 1.35 for unknown types) |
 
-If either alert is missing 2 minutes after opening the Alerts page, stop. Record the fixture as **BLOCKED** (not FAIL), with a screenshot of the reading and the Alerts page.
+An alert row is created only while the reading is less than 15 minutes old (`SENSOR_SNAPSHOT_STALE_THRESHOLD_MS`), and only on the Alerts page scoped to the grow. Open **`/alerts?growId=<G-STAGE id>`** (Grow page → Alerts) within 15 minutes. The "Next: open Alerts" link on the Sensors page opens Alerts with no grow and creates no alert.
 
-### Moving `T-STALE` to Flower
+Seeding is done when that page lists one open **"VPD above stage range"** alert whose reason says "above the veg target range".
 
-At least 16 minutes after the `T-STALE` reading (so no fresh reading can refresh the alert), set tent `T-STALE` to **Flower** and plant `P-STALE` to **Flower**. Log no new reading for `T-STALE`.
+If the alert is missing 2 minutes after opening the page, stop. Record the fixture as **BLOCKED** (not FAIL), with a screenshot of the reading and the Alerts page.
+
+### Moving `T-MIXED` to Flower
+
+Do this after A1, A2 and B. At least 16 minutes after the reading (so no fresh reading can refresh the alert), set tent `T-MIXED` to **Flower**. Log no new reading.
 
 ## Walk script
 
@@ -79,14 +80,14 @@ Run at 375 × 812 unless a step names another width. Screenshot every step. Use 
 **A2. Same tent, Veg plant.** Open Plant Detail for `P-VEG`.
 - PASS: no stale note. [a2-mixed-veg-plant.png]
 
-**A3. Note shows when the tent moved on.** After the move to Flower, open Plant Detail for `P-STALE`.
-- PASS: the note reads exactly "Checked against Seedling targets. This tent's alerts now use Flower targets, so this alert may no longer apply."
+**A3. Note shows when the tent moved on.** After the move to Flower, open Plant Detail for `P-FLOWER-IN-VEG`.
+- PASS: the note reads exactly "Checked against Veg targets. This tent's alerts now use Flower targets, so this alert may no longer apply."
 - FAIL: no note, or other text. [a3-stale-note.png]
 
-**A4. The note only labels.** On the Alerts page, the `T-STALE` alert is still open.
+**A4. The note only labels.** On the grow's Alerts page, the `T-MIXED` alert is still open.
 - PASS: it was not resolved or dismissed on its own. [a4-alert-still-open.png]
 
-**A5. Earlier #3021 checks on this fixture.** On the Grow page, the status is not "Good" while these alerts are open. On `/plants`, the summary count equals the number of plant cards (3).
+**A5. Earlier #3021 checks on this fixture.** On the Grow page, the status is not "Good" while the alert is open. On `/plants`, the summary count equals the number of plant cards (2).
 - [a5-grow-status.png] [a5-plants-count.png]
 
 ### B. #3099 — Action Detail names
@@ -117,7 +118,7 @@ JSON.stringify([
 
 Screenshot the filter row. [c1-timeline-375.png]
 
-**C2. Rule.** At 375 px, every listed control should be at least 44 px tall.
+**C2. Rule.** At 375 px, every listed control should be at least 44 px tall. If the browser cannot go that narrow, any width under 640 px uses the same phone sizes; record the width used, and record 375 px itself as NOT_MEASURED.
 - PASS: every control measures 44 px or more.
 - FAIL: name each control under 44 px, with its measurement.
 - If a control does not render for this account (for example, no sensor-source chips because there are no sensor rows), record it as **NOT_MEASURED**, not as a pass.
@@ -167,3 +168,21 @@ Draft issue, **not filed**. File it only if Matthew wants the same tap sizes on 
 > Ask: decide whether desktop should match. If yes, drop `sm:min-h-0` on `timeline-sensor-source-toggle-*` and `FilterChip` in `src/pages/Timeline.tsx` (or use `sm:min-h-9`, matching the buttons), and update the pins in `src/test/timeline-page-read-state.test.tsx`.
 >
 > Out of scope: other pages.
+
+## Run 1 results (2026-11-28, prod `ee105823`)
+
+Run by Claude on a disposable Free account through the app's screens, on the one-tent fixture above, at 500 px wide (the narrowest the browser allowed). Tag `[smoke 2026-11-28T1720Z]`. Reading saved 17:23:13 UTC; tent moved to Flower about 17:40 UTC.
+
+| Axis | Result |
+| --- | --- |
+| A1 | PASS: alert row shown, no stale note; reading captured 1 minute earlier |
+| A2 | PASS: no stale note |
+| A3 | PASS: note reads exactly "Checked against Veg targets. This tent's alerts now use Flower targets, so this alert may no longer apply." |
+| A4 | PASS: alert still open after the move |
+| A5 | PASS: grow status "Watch" with 1 open alert; `/plants` shows 2 plants and 2 cards |
+| B2, B3 | NOT_MEASURED: waiting on Matthew's yes for the Action Queue item |
+| C2 | PASS at 500 px: sensor-source chips and stage/event pills 45 px tall, Clear filters and Next missing action about 44 px (read from screenshots, not DevTools). Load older and the environment summary shortcut did not render: NOT_MEASURED. 375 px: NOT_MEASURED |
+| C3 | Desktop 1280 px: chips 23 px, pills 27 px (unchanged, by design) |
+
+Teardown: not done yet; held for other signed-in checks on the same account.
+

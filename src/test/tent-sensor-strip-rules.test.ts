@@ -94,7 +94,43 @@ describe("resolveTentSensorStripFreshness", () => {
         chipStale: { temp: false, rh: true },
       }),
     );
-    expect(out).toEqual({ kind: "mixed", stale: true });
+    expect(out).toEqual({ kind: "mixed", sensorSourceLabel: "EcoWitt", stale: true });
+  });
+
+  it("keeps a demo or CSV label on the stored value in a split manual and stored reading", () => {
+    for (const sourceLabel of ["Demo", "CSV"]) {
+      const out = resolveTentSensorStripFreshness(
+        input({
+          displayed: {
+            snapshot: { ts: SENSOR_AT },
+            fromManual: true,
+            manualMetrics: { temp: true, rh: false },
+            stale: false,
+          },
+          sensorHeader: { hasReadings: true, capturedAt: SENSOR_AT, sourceLabel, stale: false },
+        }),
+      );
+      expect(out).toEqual({ kind: "mixed", sensorSourceLabel: sourceLabel, stale: false });
+    }
+  });
+
+  it("names the stored value Sensor in a split reading when it has no label", () => {
+    const out = resolveTentSensorStripFreshness(
+      input({
+        displayed: {
+          snapshot: { ts: SENSOR_AT },
+          fromManual: true,
+          manualMetrics: { temp: false, rh: true },
+          stale: false,
+        },
+        sensorHeader: { hasReadings: true, capturedAt: SENSOR_AT, sourceLabel: null, stale: false },
+      }),
+    );
+    expect(out).toEqual({
+      kind: "mixed",
+      sensorSourceLabel: TENT_SENSOR_STRIP_COPY.sensorFallback,
+      stale: false,
+    });
   });
 
   it("treats a manual-only tent with one manual metric as manual", () => {

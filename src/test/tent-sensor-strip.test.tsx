@@ -78,6 +78,22 @@ describe("TentSensorStrip", () => {
     expect(screen.getByTestId("tent-detail-sensor-strip-vpd-stale")).toHaveTextContent("Stale");
   });
 
+  it("labels both sources of a split manual and demo reading", () => {
+    render(
+      <TentSensorStrip
+        {...props({ climateFreshness: { kind: "mixed", sensorSourceLabel: "Demo", stale: false } })}
+      />,
+    );
+    const climate = screen.getByTestId("tent-detail-sensor-strip-climate");
+    const freshness = within(climate).getByTestId("tent-detail-sensor-strip-freshness");
+    expect(freshness).toHaveAttribute("data-kind", "mixed");
+    expect(freshness).toHaveTextContent("Manual entry");
+    expect(
+      within(freshness).getByTestId("tent-detail-sensor-strip-mixed-source"),
+    ).toHaveTextContent("Demo");
+    expect(freshness).toHaveTextContent("Each reading's time is in Environment below.");
+  });
+
   it("says a calculated VPD came from the same capture", () => {
     render(<TentSensorStrip {...props({ vpd: { ...props().vpd, calculated: true } })} />);
     expect(screen.getByTestId("tent-detail-sensor-strip-vpd-only")).toHaveTextContent(

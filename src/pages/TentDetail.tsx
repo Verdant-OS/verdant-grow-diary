@@ -944,7 +944,6 @@ export default function TentDetail() {
         </div>
       </div>
 
-
       <div className="flex flex-wrap gap-2 mb-5" data-testid="tent-detail-metric-chips">
         {temperatureChip({ stale: climateChipStale.temp })}
         {humidityChip({ stale: climateChipStale.rh })}

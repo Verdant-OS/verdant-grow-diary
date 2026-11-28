@@ -1,8 +1,5 @@
 import { formatDistanceToNow } from "date-fns";
-import {
-  TENT_SENSOR_STRIP_COPY,
-  type TentSensorStripFreshness,
-} from "@/lib/tentSensorStripRules";
+import { TENT_SENSOR_STRIP_COPY, type TentSensorStripFreshness } from "@/lib/tentSensorStripRules";
 
 /** Source, age and staleness for the compact sensor strip on Grow → Tent. */
 export default function TentSensorStripFreshnessLine({

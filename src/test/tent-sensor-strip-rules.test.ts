@@ -145,7 +145,11 @@ describe("resolveTentSensorStripFreshness", () => {
         sensorHeader: { hasReadings: false, capturedAt: null, sourceLabel: null, stale: false },
       }),
     );
-    expect(out).toMatchObject({ kind: "single", sourceLabel: "Manual entry", capturedAt: MANUAL_AT });
+    expect(out).toMatchObject({
+      kind: "single",
+      sourceLabel: "Manual entry",
+      capturedAt: MANUAL_AT,
+    });
   });
 
   it("drops an unparseable time instead of showing it", () => {

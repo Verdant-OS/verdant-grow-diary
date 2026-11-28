@@ -31,7 +31,17 @@ export default function TentSensorStripFreshnessLine({
       data-stale={freshness.stale ? "true" : "false"}
     >
       {freshness.kind === "mixed" ? (
-        <span>{TENT_SENSOR_STRIP_COPY.mixed}</span>
+        <>
+          <span>{TENT_SENSOR_STRIP_COPY.mixedLead}</span>
+          <span className="rounded-md border px-1.5 py-0.5">{TENT_SENSOR_STRIP_COPY.manual}</span>
+          <span
+            className="rounded-md border px-1.5 py-0.5"
+            data-testid={`${testIdPrefix}-mixed-source`}
+          >
+            {freshness.sensorSourceLabel}
+          </span>
+          <span>{TENT_SENSOR_STRIP_COPY.mixedTimes}</span>
+        </>
       ) : (
         <>
           <span className="rounded-md border px-1.5 py-0.5">{freshness.sourceLabel}</span>

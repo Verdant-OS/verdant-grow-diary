@@ -34,14 +34,20 @@ export type TentSensorStripFreshness =
       capturedAt: string | null;
       stale: boolean;
     }
-  | { kind: "mixed"; stale: boolean };
+  | {
+      kind: "mixed";
+      /** The stored value's own label (Demo, CSV, a sensor), kept beside the manual one. */
+      sensorSourceLabel: string;
+      stale: boolean;
+    };
 
 export const TENT_SENSOR_STRIP_COPY = {
   heading: "Latest readings",
   none: "No readings yet.",
   manual: "Manual entry",
   sensorFallback: "Sensor",
-  mixed: "Mixed: manual entry and sensor. Each reading's time is in Environment below.",
+  mixedLead: "Mixed:",
+  mixedTimes: "Each reading's time is in Environment below.",
   stale: "Stale",
   airLabel: "Air",
   rhLabel: "RH",
@@ -64,7 +70,13 @@ export function resolveTentSensorStripFreshness(
     // A manual value that replaced only one chip leaves the other on the
     // sensor: no single source or time is true for both.
     const sensorShowsToo = sensorHeader.hasReadings && !both;
-    if (sensorShowsToo) return { kind: "mixed", stale: chipStale.temp || chipStale.rh };
+    if (sensorShowsToo) {
+      return {
+        kind: "mixed",
+        sensorSourceLabel: sensorHeader.sourceLabel ?? TENT_SENSOR_STRIP_COPY.sensorFallback,
+        stale: chipStale.temp || chipStale.rh,
+      };
+    }
     return {
       kind: "single",
       sourceLabel: TENT_SENSOR_STRIP_COPY.manual,

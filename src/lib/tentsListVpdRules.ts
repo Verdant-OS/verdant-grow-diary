@@ -390,10 +390,10 @@ function cohortClimateRows(
  * A VPD from another capture (Tonight's canonical value, with its own source
  * and age) gets no companion: a value calculated from the cohort's older
  * temperature and RH beside it reads as a second, stale VPD for one fresh
- * capture (#3134). It is calculated from
- * the same temperature and RH the card shows (one capture, the latest cohort
- * of `rows`), and only under the fences Tonight applies to its own calculated
- * VPD (`calculatedVpdCandidate`): the two inputs must not be known, different
+ * capture (#3134). It is calculated from the same temperature and RH the
+ * card shows (one capture, the latest cohort of `rows`), and only under the
+ * fences Tonight applies to its own calculated VPD
+ * (`calculatedVpdCandidate`): the two inputs must not be known, different
  * captures (two devices at one instant), must share one source (live with
  * stale reads stale), and RH pinned at 0% or 100% is a stuck sensor, not a
  * reading (Codex on #3006 at ddea75b3). A missing, unknown or invalid

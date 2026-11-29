@@ -6,10 +6,30 @@ import type { QuickLogV2Action } from "@/lib/quickLogV2Rules";
  */
 export class AppShellQuickLogV2Entry {
   static plantTargetKey(plantId: unknown): string | null {
-    if (typeof plantId !== "string") return null;
-    const id = plantId.trim();
-    if (!id || id !== plantId || id.includes(":") || /\s/.test(id)) return null;
-    return `plant:${id}`;
+    return AppShellQuickLogV2Entry.scopedTargetKey("plant", plantId);
+  }
+
+  /** A tent with no plant stays a tent target. V2 already selects `tent:<id>`. */
+  static tentTargetKey(tentId: unknown): string | null {
+    return AppShellQuickLogV2Entry.scopedTargetKey("tent", tentId);
+  }
+
+  static scopedTargetKey(kind: "plant" | "tent", id: unknown): string | null {
+    if (typeof id !== "string") return null;
+    const trimmed = id.trim();
+    if (!trimmed || trimmed !== id || trimmed.includes(":") || /\s/.test(trimmed)) return null;
+    return `${kind}:${trimmed}`;
+  }
+
+  /**
+   * Identity of the marker-stripping replace. The close-on-navigate effect
+   * exempts only a location that matches this string.
+   */
+  static markerStripLocation(pathname: string, search: string, hash: string): string {
+    const searchPart =
+      !search || search === "?" ? "" : search.startsWith("?") ? search : `?${search}`;
+    const hashPart = !hash || hash === "#" ? "" : hash.startsWith("#") ? hash : `#${hash}`;
+    return `${pathname}${searchPart}${hashPart}`;
   }
 
   static actionForEventType(eventType: unknown): QuickLogV2Action {
@@ -25,7 +45,26 @@ export class AppShellQuickLogV2Entry {
   }
 
   static plantIdFromDetail(detail: unknown): unknown {
+    return AppShellQuickLogV2Entry.fieldFromDetail(detail, "plantId");
+  }
+
+  static tentIdFromDetail(detail: unknown): unknown {
+    return AppShellQuickLogV2Entry.fieldFromDetail(detail, "tentId");
+  }
+
+  /**
+   * Plant wins when both are present. A tent id with no plant stays `tent:`.
+   * Anything else (an environment reading with neither id) is not a V2 target.
+   */
+  static targetKeyFromDetail(detail: unknown): string | null {
+    return (
+      AppShellQuickLogV2Entry.plantTargetKey(AppShellQuickLogV2Entry.plantIdFromDetail(detail)) ??
+      AppShellQuickLogV2Entry.tentTargetKey(AppShellQuickLogV2Entry.tentIdFromDetail(detail))
+    );
+  }
+
+  private static fieldFromDetail(detail: unknown, field: "plantId" | "tentId"): unknown {
     if (!detail || typeof detail !== "object" || Array.isArray(detail)) return null;
-    return (detail as { plantId?: unknown }).plantId;
+    return (detail as { plantId?: unknown; tentId?: unknown })[field];
   }
 }

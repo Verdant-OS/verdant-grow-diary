@@ -95,9 +95,9 @@ export default function AppShell({ children }: { children?: ReactNode }) {
     protectedLocationRef.current = observedLocation;
   const location = protectedLocationRef.current;
   const previousNavigationKeyRef = useRef(location.key);
-  // Stripping ?open=quick-log navigates once. That navigation must not close
-  // the V2 sheet the intent just opened.
-  const keepScopedLogOpenRef = useRef(false);
+  // Stripping ?open=quick-log navigates once. Only that replace may keep the
+  // sheet open. The value is the location identity the replace lands on.
+  const markerStripLocationRef = useRef<string | null>(null);
   // Protected-route boundary: re-validate session against the auth server.
   // Keep both session checks on the same signed-out destination. Sending the
   // server revalidation and cached-session misses to /auth preserves the
@@ -254,15 +254,38 @@ export default function AppShell({ children }: { children?: ReactNode }) {
           AppShellQuickLogV2Entry.eventTypeFromDetail(detail),
         ),
       );
-      setMobileLaunchTargetKey(
-        AppShellQuickLogV2Entry.plantTargetKey(AppShellQuickLogV2Entry.plantIdFromDetail(detail)),
-      );
-      keepScopedLogOpenRef.current = true;
+      setMobileLaunchTargetKey(AppShellQuickLogV2Entry.targetKeyFromDetail(detail));
+      // This open is not a navigation. Leave the strip exemption unset so the
+      // next real navigation still closes the sheet.
+      markerStripLocationRef.current = null;
       setOpenScopedLog(true);
     }
     window.addEventListener(PLANT_QUICKLOG_PREFILL_EVENT, onOpen as EventListener);
     return () => window.removeEventListener(PLANT_QUICKLOG_PREFILL_EVENT, onOpen as EventListener);
   }, []);
+
+  // Never carry an open structured sheet across navigations, including
+  // same-path scope changes. Declared before the marker effect so an arrival
+  // that still has ?open=quick-log closes a sheet carried from the previous
+  // page, and only the later marker-stripping replace is exempt.
+  useEffect(() => {
+    if (previousNavigationKeyRef.current === location.key) return;
+
+    previousNavigationKeyRef.current = location.key;
+    const here = AppShellQuickLogV2Entry.markerStripLocation(
+      location.pathname,
+      location.search,
+      location.hash,
+    );
+    if (markerStripLocationRef.current !== null && markerStripLocationRef.current === here) {
+      markerStripLocationRef.current = null;
+      return;
+    }
+    markerStripLocationRef.current = null;
+    setOpenScopedLog(false);
+    setMobileLaunchTargetKey(null);
+    setStructuredOpenIntent(null);
+  }, [location.hash, location.key, location.pathname, location.search]);
 
   // The saved "Quick Log" start-screen choice carries a transparent one-shot
   // query intent. Consume it only after AppShell is mounted, open the existing
@@ -298,7 +321,11 @@ export default function AppShell({ children }: { children?: ReactNode }) {
     if (takeStartRoomDashboardHandoff(startRoomHandoffMemory, routePlantId)) {
       setDashboardAfterLegacyLog(true);
     }
-    keepScopedLogOpenRef.current = true;
+    markerStripLocationRef.current = AppShellQuickLogV2Entry.markerStripLocation(
+      location.pathname,
+      nextSearch,
+      location.hash,
+    );
     setOpenScopedLog(true);
     nav(
       {
@@ -317,22 +344,6 @@ export default function AppShell({ children }: { children?: ReactNode }) {
     if (!loading && !user && !isSignOutNavigationPending?.())
       nav(signedOutRedirect, { replace: true });
   }, [loading, user, nav, signedOutRedirect, isSignOutNavigationPending]);
-
-  // Never carry an open structured sheet or typed intent across navigations,
-  // including same-path scope changes. Seeding the ref from the initial key
-  // prevents the first effect from immediately closing an opening intent.
-  useEffect(() => {
-    if (previousNavigationKeyRef.current === location.key) return;
-
-    previousNavigationKeyRef.current = location.key;
-    if (keepScopedLogOpenRef.current) {
-      keepScopedLogOpenRef.current = false;
-      return;
-    }
-    setOpenScopedLog(false);
-    setMobileLaunchTargetKey(null);
-    setStructuredOpenIntent(null);
-  }, [location.key]);
 
   // SSR/hydration contract (same rule as /auth): the server always renders
   // this loading state (no session exists server-side), so the client's
@@ -611,6 +622,9 @@ export default function AppShell({ children }: { children?: ReactNode }) {
           defaultTargetKey={structuredOpenIntent?.targetKey ?? mobileLaunchTargetKey}
           defaultAction={structuredOpenIntent?.action ?? v2DefaultAction}
           seedNote={prefill?.note ?? null}
+          seedWaterVolumeMl={prefill?.wateringVolumeMl ?? null}
+          starterDraftId={prefill?.publicStarterDraftId ?? null}
+          starterDraftUpdatedAt={prefill?.publicStarterDraftUpdatedAt ?? null}
           growContextId={readQuickLogRouteGrowContextId(location.search)}
         />
 

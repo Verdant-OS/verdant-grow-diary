@@ -76,7 +76,7 @@ export interface MetricView {
 /**
  * True only for the one proven equivalence between a canonical VPD and a
  * cohort whose capture refs never match: a Quick Log reading. Its canonical
- * VPD names the diary entry (`diary:<id>`) and its cohort rows are synthetic
+ * VPD names one diary entry (`diary:<id>`) and its cohort rows are synthetic
  * manual sensor rows of one capture (`sensor:<ms>:manual`). A canonical VPD
  * that names a sensor row, or a cohort of another family or of several
  * captures, is another capture and stays off the card (Codex P2 on #3110 at
@@ -88,6 +88,9 @@ function isQuickLogDiaryCapture(
 ): boolean {
   if (!captureRefsKnown(canonicalRefs) || !captureRefsKnown(cohortRefs)) return false;
   if (!canonicalRefs.every((ref) => ref.startsWith("diary:"))) return false;
+  // One diary entry: a canonical VPD that names several entries is not the one
+  // Quick Log capture (Seat A P3-2 on #3122 at 640810cd).
+  if (!canonicalRefs.every((ref) => captureRefsMatch(ref, canonicalRefs[0]))) return false;
   if (!cohortRefs.every((ref) => /^sensor:\d+:manual(?::dev:.+)?$/.test(ref))) return false;
   return cohortRefs.every((ref) => captureRefsMatch(ref, cohortRefs[0]));
 }

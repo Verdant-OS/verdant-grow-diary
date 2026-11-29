@@ -8,6 +8,9 @@
  * - The plant page calculates VPD only from a temperature and an RH of one
  *   capture (same device and source). Anything else reads Unknown.
  *
+ * Seat A P3s on #3122 at 640810cd: the card's mark needs the cohort's instant
+ * and one diary entry, and a pair whose capture is unknown never calculates.
+ *
  * Pure rules; the clock is injected.
  */
 import { describe, expect, it } from "vitest";
@@ -62,6 +65,45 @@ describe("notebook card VPD keeps to one capture", () => {
       "RH",
     ]);
   });
+
+  // A Quick Log pair: two manual rows of one capture beside a diary-entry VPD.
+  const quickLogMark = (capturedAt: string, captureRefs: string[]) => {
+    const iso = new Date(NOW_MS - 2 * MINUTE_MS).toISOString();
+    const rows = ["temperature_c", "humidity_pct"].map((metric, i) => ({
+      ts: iso,
+      captured_at: iso,
+      metric,
+      value: i === 0 ? 25 : 60,
+      source: "manual",
+      quality: "ok",
+    })) as BuildTentSnapshotInput[];
+    const v = buildTentSnapshotView(rows, "veg", NOW_MS, {
+      canonicalVpd: {
+        kpa: 1.27,
+        capturedAt,
+        source: "manual",
+        sourceLabel: "Manual",
+        ageText: "2m ago",
+        captureRefs,
+      },
+    });
+    return v.metrics.find((m) => m.key === "vpd")?.cohortInstant;
+  };
+
+  it("marks a Quick Log diary VPD at the cohort's instant", () => {
+    const iso = new Date(NOW_MS - 2 * MINUTE_MS).toISOString();
+    expect(quickLogMark(iso, ["diary:entry-1"])).toBe(true);
+  });
+
+  it("does not mark a diary VPD from another instant (Seat A P3-1 on #3122)", () => {
+    const earlier = new Date(NOW_MS - 3 * MINUTE_MS).toISOString();
+    expect(quickLogMark(earlier, ["diary:entry-1"])).toBeUndefined();
+  });
+
+  it("does not mark a VPD that names two diary entries (Seat A P3-2 on #3122)", () => {
+    const iso = new Date(NOW_MS - 2 * MINUTE_MS).toISOString();
+    expect(quickLogMark(iso, ["diary:entry-1", "diary:entry-2"])).toBeUndefined();
+  });
 });
 
 describe("plant page VPD keeps to one capture", () => {
@@ -85,5 +127,34 @@ describe("plant page VPD keeps to one capture", () => {
       NOW_MS,
     ).metrics.find((m) => m.key === "vpd")!;
     expect(twoDevices.hasValue).toBe(false);
+  });
+
+  it("never calculates VPD from a pair whose capture is unknown (Seat A P3-3 on #3122)", () => {
+    const ts = new Date(NOW_MS - 2 * MINUTE_MS).toISOString();
+    for (const source of [null, "unverified"]) {
+      const view = buildPlantTentEnvironmentView(
+        [
+          { ts, metric: "temperature_c", value: 25, source },
+          { ts, metric: "humidity_pct", value: 60, source },
+        ],
+        NOW_MS,
+      );
+      expect(view.hasReadings).toBe(true);
+      const vpd = view.metrics.find((m) => m.key === "vpd")!;
+      expect(vpd.hasValue).toBe(false);
+      expect(vpd.display).toBe("Unknown");
+    }
+  });
+
+  it("calculates VPD from a manual pair of one capture", () => {
+    const ts = new Date(NOW_MS - 2 * MINUTE_MS).toISOString();
+    const vpd = buildPlantTentEnvironmentView(
+      [
+        { ts, metric: "temperature_c", value: 25, source: "manual" },
+        { ts, metric: "humidity_pct", value: 60, source: "manual" },
+      ],
+      NOW_MS,
+    ).metrics.find((m) => m.key === "vpd")!;
+    expect(vpd.display).toBe("1.27 kPa");
   });
 });

@@ -610,6 +610,7 @@ export default function AppShell({ children }: { children?: ReactNode }) {
           }}
           defaultTargetKey={structuredOpenIntent?.targetKey ?? mobileLaunchTargetKey}
           defaultAction={structuredOpenIntent?.action ?? v2DefaultAction}
+          seedNote={prefill?.note ?? null}
           growContextId={readQuickLogRouteGrowContextId(location.search)}
         />
 

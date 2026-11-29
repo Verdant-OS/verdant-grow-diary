@@ -147,6 +147,7 @@ import {
   QUICK_LOG_V2_TARGET_FILTER_THRESHOLD,
   QUICK_LOG_V2_EMPTY_CONTENT_HELPER,
   QuickLogLaunchTarget,
+  seededQuickLogV2Note,
   isQuickLogV2CriticalContentMissing,
   type QuickLogV2FormState,
   type QuickLogV2Action,
@@ -307,6 +308,11 @@ interface Props {
   defaultAction?: QuickLogV2Action;
   /** Grow carried by the current route; orders targets only, never selects one. */
   growContextId?: string | null;
+  /**
+   * Note text from a one-shot open (guide prompt or route prefill). Used only
+   * when this open has no restored draft.
+   */
+  seedNote?: string | null;
 }
 
 interface QuickLogVideoMeta {
@@ -435,6 +441,7 @@ function QuickLogV2SheetForOwner({
   defaultTargetKey,
   defaultAction = "note",
   growContextId = null,
+  seedNote = null,
 }: Props) {
   const restoreOpenerFocus = useDialogOpenerRestore(open);
   const { user } = useAuth();
@@ -614,6 +621,7 @@ function QuickLogV2SheetForOwner({
                 ...EMPTY_QUICKLOG_V2_FORM,
                 selectedKey: defaultTargetKey ?? null,
                 action: defaultAction,
+                note: seededQuickLogV2Note(null, seedNote),
               }
             : EMPTY_QUICKLOG_V2_FORM,
   );
@@ -1381,6 +1389,7 @@ function QuickLogV2SheetForOwner({
         ...(restoredDraft ?? EMPTY_QUICKLOG_V2_FORM),
         selectedKey: restoredDraft?.selectedKey ?? defaultTargetKey ?? null,
         action: restoredDraft?.action ?? defaultAction,
+        note: seededQuickLogV2Note(restoredDraft?.note, seedNote),
       });
       manualTempEntryUnitRef.current = null;
       // A new draft has no chip-authored marker, so the provenance record must
@@ -1456,7 +1465,7 @@ function QuickLogV2SheetForOwner({
       setTargetFilterQuery("");
       setTentPlantAutoApplied(false);
     }
-  }, [open, defaultTargetKey, defaultAction, user?.id]);
+  }, [open, defaultTargetKey, defaultAction, seedNote, user?.id]);
 
   useEffect(() => {
     if (!user?.id) return;

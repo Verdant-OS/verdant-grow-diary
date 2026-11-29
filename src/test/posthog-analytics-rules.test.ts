@@ -11,6 +11,7 @@ import {
   decidePostHogStartup,
   isAnalyticsCollectionHost,
   isExcludedAnalyticsPath,
+  holdsDuringPostHogLoad,
   mapFunnelEventToPostHog,
   planPostHogPersistenceRemoval,
   posthogCookieExpiryAssignments,
@@ -533,4 +534,19 @@ afterEach(() => {
   }
   clearLocalStorageForTest();
   window.sessionStorage.clear();
+});
+
+describe("events held while posthog-js loads", () => {
+  it("holds only the signup event", () => {
+    expect(holdsDuringPostHogLoad({ name: "user_signed_up", properties: {} })).toBe(true);
+    for (const name of [
+      "grow_created",
+      "tent_created",
+      "plant_created",
+      "log_created",
+      "sensor_csv_imported",
+    ] as const) {
+      expect(holdsDuringPostHogLoad({ name, properties: {} })).toBe(false);
+    }
+  });
 });

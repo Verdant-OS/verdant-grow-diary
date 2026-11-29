@@ -529,7 +529,6 @@ export default function Dashboard() {
       envStage,
       last: chartRows[chartRows.length - 1],
       stability,
-      tentRows,
       snapRows,
     };
   });
@@ -541,7 +540,6 @@ export default function Dashboard() {
     tentId: string,
     envStage: (typeof latestPerTent)[number]["envStage"],
     snapRows: (typeof latestPerTent)[number]["snapRows"],
-    tentRows: (typeof latestPerTent)[number]["tentRows"],
   ) => {
     // Pending/failed reads must not masquerade as established
     // absence or as data. Non-UUID ids (mock-fallback tents)
@@ -552,10 +550,12 @@ export default function Dashboard() {
       temperatureUnit,
       // Same Tonight derivation the tent page and /tents list use,
       // so a newer manual temperature/RH pair replaces an older CSV VPD.
+      // It reads the rows the card shows, Quick Log manuals included, so a
+      // fresh manual pair is not graded by an older sensor VPD (#3134).
       // The home tent reuses Tonight's diary snapshot. Other tents stay
       // idle here: Dashboard loads that diary snapshot for one tent.
       canonicalVpd: tentsListCanonicalVpd(
-        tentRows as BuildTentSnapshotInput[],
+        snapRows as BuildTentSnapshotInput[],
         tentId,
         nowTick,
         tentId === homeTent?.id
@@ -573,10 +573,10 @@ export default function Dashboard() {
     });
   };
   const fieldNotebookTentSnapshots: FieldNotebookTentSnapshot[] = [];
-  for (const { tent, envStage, snapRows, tentRows } of latestPerTent) {
+  for (const { tent, envStage, snapRows } of latestPerTent) {
     fieldNotebookTentSnapshots.push({
       tentId: tent.id,
-      view: tentPanelSnapshotView(tent.id, envStage, snapRows, tentRows),
+      view: tentPanelSnapshotView(tent.id, envStage, snapRows),
     });
   }
   const fieldNotebookReadingsByTent = buildFieldNotebookReadingsByTent(
@@ -1081,7 +1081,7 @@ export default function Dashboard() {
                         className="mb-2"
                       />
                       <div className="space-y-2.5">
-                        {latestPerTent.map(({ tent, envStage, stability, tentRows, snapRows }) => {
+                        {latestPerTent.map(({ tent, envStage, stability, snapRows }) => {
                           const stabilityView = formatStabilityChipView(stability);
                           // Pending/failed reads must not masquerade as established
                           // absence or as data. Non-UUID ids (mock-fallback tents)
@@ -1090,12 +1090,7 @@ export default function Dashboard() {
                           const sensorReadStatus = isUuid(tent.id)
                             ? (sensorStatusByTent[tent.id] ?? "loading")
                             : "success";
-                          const snapView = tentPanelSnapshotView(
-                            tent.id,
-                            envStage,
-                            snapRows,
-                            tentRows,
-                          );
+                          const snapView = tentPanelSnapshotView(tent.id, envStage, snapRows);
                           const sensorReadStatusLabel =
                             sensorReadStatus === "loading"
                               ? "sensor data loading"
@@ -1775,7 +1770,9 @@ export default function Dashboard() {
                     </ul>
                   )}
                   {(() => {
-                    const vpdValue = snap?.vpd ?? null;
+                    // The capture-derived VPD the alerts grade, so a manual
+                    // temperature and RH with no stored VPD is not "—" here (#3134).
+                    const vpdValue = dashboardAlertSnapshot?.vpd ?? null;
                     const stale = snap ? isSnapshotStale(snap) : false;
                     const vpd = classifyVpdAgainstStage({
                       value: vpdValue,

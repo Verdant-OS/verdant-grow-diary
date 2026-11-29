@@ -371,7 +371,9 @@ test.describe("Plant Detail Symptom Check — local mocked branch proof", () => 
     expect(state.directMutationPaths).toHaveLength(0);
     expect(state.functionMutationPaths).toHaveLength(0);
 
-    const reviewLink = dialog.getByRole("button", { name: "View diary" });
+    const reviewLink = page
+      .locator("[data-sonner-toast]")
+      .getByRole("button", { name: "View diary" });
     await reviewLink.click();
     await expect(page).toHaveURL(
       new RegExp(`/timeline\\?growId=${FAKE_GROW_ID}#timeline-entry-${FAKE_GROW_EVENT_ID}$`),

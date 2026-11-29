@@ -321,7 +321,7 @@ export default function AppShell({ children }: { children?: ReactNode }) {
     setStructuredOpenIntent(null);
     const seededPrefill = guidePrefill ?? startPrefill;
     const legacyActivity = AppShellQuickLogV2Entry.legacyHandoffActivity({
-      activityId: seededPrefill?.activityId,
+      activityId: guidePrefill == null ? startPrefill?.activityId : undefined,
       eventType: seededPrefill?.eventType ?? startEventType,
     });
     // An explicit open=quick-log marker reached this effect. Harvest, Photo,

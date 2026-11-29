@@ -342,7 +342,7 @@ test.describe("Plant Detail Symptom Check — local mocked branch proof", () => 
     const dialog = page.getByRole("dialog", { name: /quick log/i });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByTestId("qlv2-note")).toBeVisible();
-    await expect(dialog.getByText(FAKE_PLANT.name)).toBeVisible();
+    await expect(dialog.getByText(FAKE_PLANT.name).first()).toBeVisible();
 
     // The note stays local until the explicit Save click.
     await dialog.getByTestId("qlv2-note").fill(SYMPTOM_NOTE);

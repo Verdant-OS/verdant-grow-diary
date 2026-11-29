@@ -376,7 +376,9 @@ test("a note opened from the plant route uses server time and survives a lost re
     const reopened = page.getByRole("dialog", { name: /quick log/i });
     await expect(reopened.getByTestId("qlv2-save-retry")).toBeVisible();
     await reopened.getByTestId("qlv2-save-retry").click();
-    await expect(reopened.getByRole("button", { name: "View diary" })).toBeVisible();
+    await expect(
+      page.locator("[data-sonner-toast]").getByRole("button", { name: "View diary" }),
+    ).toBeVisible();
     expect(requests).toHaveLength(2);
     expect(requests[1]).toEqual(original);
     expect(receipts).toHaveLength(2);

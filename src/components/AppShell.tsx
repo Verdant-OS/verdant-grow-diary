@@ -244,20 +244,32 @@ export default function AppShell({ children }: { children?: ReactNode }) {
   useEffect(() => {
     function onOpen(e: Event) {
       const detail = (e as CustomEvent<QuickLogPrefill>).detail ?? null;
-      setOpenLog(false);
-      setPrefill(detail);
+      const legacyActivity = AppShellQuickLogV2Entry.legacyHandoffActivity({
+        activityId: detail?.activityId,
+        eventType: AppShellQuickLogV2Entry.eventTypeFromDetail(detail),
+      });
       setDashboardAfterLegacyLog(false);
       setLegacyQuickLogSession((session) => session + 1);
       setStructuredOpenIntent(null);
+      // This open is not a navigation. Leave the strip exemption unset so the
+      // next real navigation still closes the sheet.
+      markerStripLocationRef.current = null;
+      if (legacyActivity) {
+        setOpenScopedLog(false);
+        setMobileLaunchTargetKey(null);
+        setV2DefaultAction("note");
+        setPrefill({ ...(detail ?? {}), activityId: legacyActivity });
+        setOpenLog(true);
+        return;
+      }
+      setOpenLog(false);
+      setPrefill(detail);
       setV2DefaultAction(
         AppShellQuickLogV2Entry.actionForEventType(
           AppShellQuickLogV2Entry.eventTypeFromDetail(detail),
         ),
       );
       setMobileLaunchTargetKey(AppShellQuickLogV2Entry.targetKeyFromDetail(detail));
-      // This open is not a navigation. Leave the strip exemption unset so the
-      // next real navigation still closes the sheet.
-      markerStripLocationRef.current = null;
       setOpenScopedLog(true);
     }
     window.addEventListener(PLANT_QUICKLOG_PREFILL_EVENT, onOpen as EventListener);
@@ -305,16 +317,30 @@ export default function AppShell({ children }: { children?: ReactNode }) {
     const startPrefill: QuickLogPrefill | null = startEventType
       ? { ...(routePrefill ?? {}), eventType: startEventType }
       : routePrefill;
-    setOpenLog(false);
     setLegacyQuickLogSession((session) => session + 1);
     setStructuredOpenIntent(null);
-    // An explicit open=quick-log marker reached this effect. Keep the guide
-    // prompt or activity, open Quick Log V2 once, then drop the marker so a
-    // refresh does not open it again. A saved preference with no marker
-    // returned above and does not open Quick Log.
-    setPrefill(guidePrefill ?? startPrefill);
-    setV2DefaultAction(AppShellQuickLogV2Entry.actionForEventType(startEventType));
-    setMobileLaunchTargetKey(AppShellQuickLogV2Entry.plantTargetKey(routePlantId));
+    const seededPrefill = guidePrefill ?? startPrefill;
+    const legacyActivity = AppShellQuickLogV2Entry.legacyHandoffActivity({
+      activityId: seededPrefill?.activityId,
+      eventType: seededPrefill?.eventType ?? startEventType,
+    });
+    // An explicit open=quick-log marker reached this effect. Harvest, Photo,
+    // and training stay on the legacy dialog so the activity is kept. Water,
+    // note, and feed open Quick Log V2. Drop the marker so a refresh does
+    // not open it again.
+    if (legacyActivity) {
+      setOpenScopedLog(false);
+      setMobileLaunchTargetKey(null);
+      setV2DefaultAction("note");
+      setPrefill({ ...(seededPrefill ?? {}), activityId: legacyActivity });
+      setOpenLog(true);
+    } else {
+      setOpenLog(false);
+      setPrefill(seededPrefill);
+      setV2DefaultAction(AppShellQuickLogV2Entry.actionForEventType(startEventType));
+      setMobileLaunchTargetKey(AppShellQuickLogV2Entry.plantTargetKey(routePlantId));
+      setOpenScopedLog(true);
+    }
     // Start your room's hand-off names this plant: the first close of this
     // Quick Log lands on the dashboard. Set only, never cleared here, so a
     // repeated effect run cannot drop a hand-off it already took.
@@ -326,7 +352,6 @@ export default function AppShell({ children }: { children?: ReactNode }) {
       nextSearch,
       location.hash,
     );
-    setOpenScopedLog(true);
     nav(
       {
         pathname: location.pathname,

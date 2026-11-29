@@ -26,7 +26,7 @@ import {
   readBrowserSessionFormDraft,
   writeBrowserSessionFormDraft,
 } from "@/lib/sessionFormDraftStore";
-import { matchesReviewedPublicStarterDraftRevision } from "@/lib/publicQuickLogHandoffRules";
+import { shouldClearPublicStarterDraftAfterWaterSave } from "@/lib/publicQuickLogHandoffRules";
 import {
   clearPublicQuickLogStarterDraft,
   readPublicQuickLogStarterDraft,
@@ -1439,10 +1439,9 @@ function QuickLogV2SheetForOwner({
         ? { ...EMPTY_QUICKLOG_FEEDING_FORM, ...restoredPrefill }
         : null;
       const restoredWatering = restorable?.watering ?? EMPTY_QUICKLOG_WATERING_FORM;
-      const openedAction = restoredDraft?.action ?? defaultAction;
       const seededVolume =
-        openedAction === "water" &&
-        restoredWatering.volumeMl.trim() === "" &&
+        !restorable &&
+        defaultAction === "water" &&
         typeof seedWaterVolumeMl === "number" &&
         Number.isFinite(seedWaterVolumeMl) &&
         seedWaterVolumeMl > 0
@@ -2931,7 +2930,8 @@ function QuickLogV2SheetForOwner({
       }
       setWateringRetryPending(false);
       if (
-        matchesReviewedPublicStarterDraftRevision({
+        shouldClearPublicStarterDraftAfterWaterSave({
+          priorWateringSubmission: pendingWateringSubmission !== null,
           storedDraft: readPublicQuickLogStarterDraft(),
           reviewedDraftId: starterDraftIdRef.current,
           reviewedUpdatedAt: starterDraftUpdatedAtRef.current,

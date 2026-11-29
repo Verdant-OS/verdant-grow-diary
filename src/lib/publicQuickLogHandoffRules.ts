@@ -279,3 +279,18 @@ export function matchesReviewedPublicStarterDraftRevision(args: {
     args.storedDraft.updatedAt === args.reviewedUpdatedAt,
   );
 }
+
+/**
+ * A retry of a watering submission that was already locked before this open
+ * is not the starter the grower is reviewing now. Clearing the starter then
+ * would delete an unrelated draft.
+ */
+export function shouldClearPublicStarterDraftAfterWaterSave(args: {
+  priorWateringSubmission: boolean;
+  storedDraft: PublicQuickLogStarterDraft | null;
+  reviewedDraftId: string | null | undefined;
+  reviewedUpdatedAt: string | null | undefined;
+}): boolean {
+  if (args.priorWateringSubmission) return false;
+  return matchesReviewedPublicStarterDraftRevision(args);
+}

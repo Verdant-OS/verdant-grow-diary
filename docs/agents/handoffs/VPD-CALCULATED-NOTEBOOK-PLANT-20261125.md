@@ -9,8 +9,8 @@ fix (#3122): client only, narrower than #3110. (1) Card: buildTentSnapshotView m
 branch: claude/project-thread-42b6se
 base: verdant-grow-diary (merged in at ee10582334)
 pr: #3122, open, ready for review (not draft)
-state: Seat A (Sour Diesel) at 640810cd: PASS-with-P2, 0 P1, 2 P2, 3 P3 (now historical). All five findings fixed at the next head.
-next_action: Seat A re-review at the head named in the PR body; then Cheek's yes naming #3122 and that SHA; UK Cheese merges.
+state: Seat A (Sour Diesel) at 640810cd: PASS-with-P2, 0/2/3, all five fixed at d4768223. Seat A at d4768223 (review 6102502957, posted as COMMENT): PASS-with-P2, 0/2/3, routine (not gated); both P2s were claims in this file and are fixed at the next head; its three P3s are noted below.
+next_action: Seat A re-review at #3122's current head (the PR's head SHA on GitHub; this file cannot name the commit that contains it); then Cheek's yes naming #3122 and that SHA; UK Cheese merges.
 post_merge_check: once live /version.json reports the merged SHA, read only, signed in as the disposable fixture account: after a Quick Log temperature and RH on Fixture Tent A, the notebook card VPD tile matches the tent panel VPD, and the plant page Current Environment VPD shows the same value with "Calculated from temperature and RH". NOT_MEASURED until then.
 decisions: (1) Do not change sameCapture in buildTentSnapshotView: its identity rules carry many review decisions, and the panel already shows the right value. (2) The card keeps only an ok same-instant Quick Log VPD; a stale or degraded own-capture VPD stays off the card. (3) The plant top tile (PlantStatusStrip) stays a freshness and source tile (#3109). (4) #3122's regression tests live in a new file, so no existing (locked) scorer changes and no unlock is needed.
 tried_and_rejected: treating Quick Log rows' refs as unknown by their "ql-manual:" id prefix (fragile id-format coupling); adding #3122's tests to field-notebook-reading-slots.test.ts and plant-detail-tent-environment.test.ts (both are locked scorers; Seat A flagged it at 640810cd).
@@ -22,9 +22,10 @@ files_remaining: none planned
 not_in_scope: the Environment strip mixing a CSV VPD with a manual pair (#3108 last item); plant top tile value (#3109); LatestSnapshotQuickLogMerge keeping an older diary ref after a manual win; the alert path (#3130 has the same instant-only weakness); schema, RLS, auth, edge, migrations.
 blockers: none in code
 reviewer_seat: Seat A at the exact head (not this session; VReviewer and matt816cheek-bit excluded)
-reviewer_sha: Seat A adverse at 640810cd04f54766e3a46ba9e451dab37a4a927d (historical)
+reviewer_sha: Seat A PASS-with-P2 at 640810cd04f54766e3a46ba9e451dab37a4a927d and at d4768223cf6465884cb2cc7d69eaf59d68c24ffd (both historical once the head moves)
+open_p3 (Seat A at d4768223, not blocking): (1) isQuickLogDiaryCapture's diary: prefix, manual-family regex and one-cohort-capture checks are not each pinned by a single-mutation test; (2) tempAndRhShareCapture's latest-instant filter has no two-instant test; (3) the PR body named Prettier 3.3.3 (repo pins ^3.7.3) and the 2026-11-28 12:10 UTC PR comment says "all 35 required checks pass". Follow-up candidates, not in this head.
 session_state: Claude thread session; PR activity subscription on #3122; no routines, no paused workflows
-claimed_by: Claude (thread session cmsg_01P7pGxx3V5wxVuLXvJUxaGsRxJF5jtG18unEDBg5dBGg2), 2026-11-28 11:33 UTC, on Matthew's 2026-11-28 instruction to take over the PostHog agent's PRs; earlier holder: Claude (PostHog self-driving run), 2026-11-25 17:30 UTC
+claimed_by: Claude (thread session cmsg_01P7pGxx3V5wxVuLXvJUxaGsRxJF5jtG18unEDBg5dBGg2), per the claim comment on #3110 at 2026-11-28 11:31 UTC (issuecomment-7238606362); #3122 was opened 2026-11-28 11:33 UTC from branch claude/project-thread-42b6se and is assigned to cheekhimself; earlier holder: Claude (PostHog self-driving run), 2026-11-25 17:30 UTC
 owner: Claude (thread session cmsg_01P7pGxx3V5wxVuLXvJUxaGsRxJF5jtG18unEDBg5dBGg2)
-last_updated: 2026-11-29 10:20 UTC, by Claude (holder)
+last_updated: 2026-11-29 10:44 UTC, by Claude (holder)
 ```

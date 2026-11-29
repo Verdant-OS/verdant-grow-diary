@@ -22,11 +22,12 @@ files_remaining: none planned
 not_in_scope: the Environment strip mixing a CSV VPD with a manual pair (#3108 last item); plant top tile value (#3109); LatestSnapshotQuickLogMerge keeping an older diary ref after a manual win; schema, RLS, auth, edge, migrations.
 blockers: none in code
 review_fixes (2026-11-28, new holder): both Codex P2s at f403ea8d fixed. (1) The card's same-instant VPD exception now holds only for the proven Quick Log case: every canonical ref is a diary ref and every cohort ref is one manual sensor capture (isQuickLogDiaryCapture). A canonical VPD that names another sensor capture stays off the card. (2) The plant panel calculates VPD only when the temperature and RH rows it picked at the latest instant share a capture ref (tempAndRhShareCapture); two devices or sources at one instant stay Unknown. Base merged in (no conflicts).
+review_fixes_scorer_lock (2026-11-29): Seat A's verdict at 640810cd (0 P1, 2 P2, 3 P3; packet not readable by this session) and the coordinator flagged that #3122 edited two locked scorers. The two #3122 regression tests moved, unchanged in body, to the new file src/test/vpd-single-capture.test.ts; field-notebook-reading-slots.test.ts and plant-detail-tent-environment.test.ts are byte-identical to the base, so #3122 edits no existing scorer and needs no unlock. A's other findings wait on the packet.
 review_fixes_evidence: local vitest BLOCKED (bun install --frozen-lockfile gets 403 on the pinned private registry). RED/GREEN measured instead by running the rule functions directly with bun on the same fixtures: with the fixes set aside, other-device VPD reached the card (TEMP,RH,VPD) and mixed-capture plant VPD showed 1.27 kPa; with them, TEMP,RH and Unknown. The Quick Log case still shows TEMP,RH,VPD and 1.27 kPa. Hosted CI is the gate.
 reviewer_seat: one eligible independent reviewer at the exact head (not this session)
-reviewer_sha: none yet
+reviewer_sha: Seat A (Sour Diesel) adverse at 640810cd04f54766e3a46ba9e451dab37a4a927d (historical once the head moves)
 session_state: PostHog self-driving cloud run; no routines, no paused workflows
 claimed_by: Claude (thread session cmsg_01P7pGxx3V5wxVuLXvJUxaGsRxJF5jtG18unEDBg5dBGg2), 2026-11-28 11:33 UTC, on Matthew's 2026-11-28 instruction to take over the PostHog agent's PRs; earlier holder: Claude (PostHog self-driving run), 2026-11-25 17:30 UTC
 owner: Claude (thread session cmsg_01P7pGxx3V5wxVuLXvJUxaGsRxJF5jtG18unEDBg5dBGg2)
-last_updated: 2026-11-28 11:33 UTC, by Claude (holder)
+last_updated: 2026-11-29 10:05 UTC, by Claude (holder)
 ```

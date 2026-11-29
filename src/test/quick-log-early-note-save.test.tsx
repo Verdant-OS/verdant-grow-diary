@@ -128,7 +128,7 @@ describe("Quick Log · Save log with only What changed?", () => {
     await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
     const payload = saveMock.mock.calls[0][0];
     expect(payload.p_action).toBe("note");
-    expect(payload.p_note).toBe("Early note: popped soil");
+    expect(payload.p_note).toBe("popped soil");
     expect(payload.p_details).toMatchObject({ early_stage: { notes: "popped soil" } });
     expect(toast.error).not.toHaveBeenCalledWith("Add a quick note");
   });

@@ -6,8 +6,9 @@ import { resolveAlertContextStage } from "@/lib/alertStageResolution";
 import {
   isCurrentReadForAlertWrite,
   plantsForAlertPersistence,
-  resolveSelectedTentPlantStages,
+  resolveSelectedTentStagePlants,
 } from "@/lib/alertPlantStageScopeRules";
+import { resolveSnapshotStageScope } from "@/lib/alertSnapshotStageScopeRules";
 import { formatStabilityChipView } from "@/lib/dashboardStabilityChipCopyRules";
 import StabilityChipDrilldown from "@/components/StabilityChipDrilldown";
 import {
@@ -88,6 +89,7 @@ import {
   compareSnapshotToTargets,
   STATUS_HEADLINE as TARGET_STATUS_HEADLINE,
 } from "@/lib/environmentTargetComparison";
+import { withCaptureDerivedVpd } from "@/lib/alertSnapshotDerivedVpdRules";
 import {
   classifyVpdAgainstStage,
   normalizeVpdStage,
@@ -293,15 +295,6 @@ export default function Dashboard() {
   // a later stage). Unscoped renders pass null: `tents` is the full
   // account set there, so no tent stage may be inferred.
   const stageContextTents = tents.filter((t) => selectedTentIds.includes(t.id));
-  const alertContextStage = scopedGrow
-    ? resolveAlertContextStage({
-        growStage: scopedGrow.stage,
-        tentStages: stageContextTents.map((t) => t.stage),
-        // Plants in the same selection scope that belong to this grow by the
-        // canonical attribution (QA 2026-09-24, BUG-006; Codex on #1683).
-        plantStages: resolveSelectedTentPlantStages(plants, scopedGrow.id, tents, selectedTentIds),
-      }).stage
-    : null;
   // Only a current, successful plant read may decide a persisted stage.
   const plantsForPersistence = plantsForAlertPersistence(plantsQuery);
   // Both alert writes, automatic and the manual save button, need current,
@@ -338,7 +331,30 @@ export default function Dashboard() {
   // label, but they cannot drive green quality, target, stage, alert, or
   // persistence semantics.
   const dashboardHealthSnapshot = dashboardSnapshotForHealthyCues(currentSensorSnapshot);
+  // Alerts grade a temperature and RH capture with no stored VPD on its
+  // calculated VPD, as the tent page does (#3124).
+  const dashboardAlertSnapshot = withCaptureDerivedVpd(dashboardHealthSnapshot);
   const dashboardSensorQuality = evaluateDashboardSensorQuality(currentSensorSnapshot, nowTick);
+  // When the snapshot names one of the selected tents, only that tent and its
+  // plants vote (friction item 1), the same scope the Alerts page persists
+  // with, so one reading cannot raise opposite alerts on the two pages
+  // (Codex on #3021). A snapshot spanning tents keeps the selection scope.
+  const dashboardStageScope = resolveSnapshotStageScope({
+    snapshotTentId: dashboardHealthSnapshot?.tent_id ?? null,
+    tents: stageContextTents,
+    // Plants in the same selection scope that belong to this grow by the
+    // canonical attribution (QA 2026-09-24, BUG-006; Codex on #1683).
+    plants: scopedGrow
+      ? resolveSelectedTentStagePlants(plants, scopedGrow.id, tents, selectedTentIds)
+      : [],
+  });
+  const alertContextStage = scopedGrow
+    ? resolveAlertContextStage({
+        growStage: scopedGrow.stage,
+        tentStages: dashboardStageScope.tentStages,
+        plantStages: dashboardStageScope.plantStages,
+      }).stage
+    : null;
 
   // First-run activation is relationship-aware. Independent grow/tent/plant
   // counts cannot prove that a usable One-Tent chain exists.
@@ -449,10 +465,10 @@ export default function Dashboard() {
     // Sourced from the SAME snapshot being alerted on, so attribution can
     // never describe different evidence. Null while the view spans tents.
     tentId: dashboardHealthSnapshot?.tent_id ?? null,
-    snapshot: dashboardHealthSnapshot,
+    snapshot: dashboardAlertSnapshot,
     quality: dashboardSensorQuality,
     targets: compareSnapshotToTargets(
-      dashboardHealthSnapshot,
+      dashboardAlertSnapshot,
       targetsState.status === "ok" ? targetsState.targets : null,
     ),
     targetsPending,
@@ -1809,7 +1825,7 @@ export default function Dashboard() {
           </section>
           <section className="glass rounded-2xl p-4 mt-4" aria-label="Environment Alerts">
             {(() => {
-              const snap = dashboardHealthSnapshot;
+              const snap = dashboardAlertSnapshot;
               const quality = dashboardSensorQuality;
               const targetsCmp = compareSnapshotToTargets(
                 snap,

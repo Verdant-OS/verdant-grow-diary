@@ -1,0 +1,20 @@
+# Signup event lost while PostHog loads
+
+```text
+TASK POSTHOG-SIGNUP-LOAD-WINDOW  priority: other  status: OPEN
+goal: A consented first Google signup reaches PostHog as user_signed_up, so a weekly Signups insight counts it.
+why: Cheek asked for a signup goal (2026-11-29). 60 days of project 545866 data hold one user_signed_up; a consented account made 2026-11-19 has none.
+base: verdant-grow-diary @ 0ab8c041
+branch: claude/project-thread-pta101
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3138 (draft)
+owner: Claude thread session for task u3291573652ed9ec469a57ffb1aae7f21
+claimed_by: Claude, 2026-11-29 18:55 UTC
+cause: store/auth.tsx emits funnel "signup" on the OAuth return as soon as the session is set; posthogClient attaches its funnel listener only after the dynamic posthog-js import resolves, so the CustomEvent has no listener. The sessionStorage claim in oauthSignupFunnelRules stops any retry.
+change: posthogClient holds user_signed_up (POSTHOG_LOAD_WINDOW_EVENTS) between a granted beginLoad and SDK ready, sends it once after init; stopCollection, a failed import and the test reset drop it. Nothing held before consent.
+rejected: buffering every product event (reaches events the request did not name); replaying signup from account created_at on identify (new inference path, risk of double counts).
+evidence: RED at 935bbc752f553efe87f914134c3c57cd4c698368 (tests + rules export, client unchanged): dispatched ci.yml run 46297100703 shard 26/32 "Tests 1 failed | 300 passed", the failing case is "sends a signup dispatched after the grant but before the SDK resolved, once". Draft PRs skip the test shards, so RED and GREEN come from dispatched ci.yml runs. Local vitest BLOCKED: bun install --frozen-lockfile gets proxy 403 on the lockfile private registry tarballs.
+reviewer_seat: one independent non-author pass at the exact head (Seat A by current routing); author excluded.
+next_action: confirm CI at the fix head, request review, then Cheek's yes naming PR and SHA.
+post_merge_check: next consented Google signup on production shows user_signed_up in project 545866; then create insight "Signups (weekly)".
+release_status: merge, deploy and live capture NOT_MEASURED.
+```

@@ -2,29 +2,30 @@
 
 ```text
 TASK VPD-CALCULATED-NOTEBOOK-PLANT-20261125  priority: P2  status: OPEN
-goal: a Quick Log temperature and RH shows the same calculated VPD on the Dashboard field notebook card and on the plant page Current Environment panel as the Dashboard tent panel already shows.
+goal: a Quick Log temperature and RH shows the same calculated VPD on the Dashboard field notebook card and on the plant page Current Environment panel as the Dashboard tent panel already shows, and no VPD from another capture reaches either surface.
 why: QA on production (issue #3108, VER-513; VER-514): the card said VPD "Missing" and the plant panel said "Unknown" while the tent panel showed 1.31 kPa from the same reading. This breaks the #3069 rule that the card and the panel do not disagree.
-root_cause: (1) Card: the panel's canonical VPD comes from the diary-inclusive snapshot, whose capture refs name a diary entry ("diary:<id>"). The Quick Log cohort rows carry synthetic "sensor:<ms>:manual" refs. Both sides are known and never match, so buildTentSnapshotView labels the VPD as another capture (ownCaptureVpdMetric) and fieldNotebookReadingSlotsRules drops every ok VPD with a status label. (2) Plant panel: buildPlantTentEnvironmentView showed only a stored vpd_kpa.
-fix: client only. buildTentSnapshotView marks an own-capture VPD `cohortInstant` when it has the cohort's instant and source and the cohort is one capture; the card keeps such a VPD when it is ok. The panel output is unchanged. buildPlantTentEnvironmentView calculates VPD from the current cohort's temperature and RH when no VPD is stored (not when stale), with originLabel "Calculated from temperature and RH" (TENTS_LIST_VPD_ORIGIN_COPY), and PlantTentEnvironmentPanel shows that label under the value.
-branch: posthog-self-driving/fixvpd-show-calculated-vpd-on-notebook-978e2d (name fixed by the PostHog run)
-base: verdant-grow-diary at 19dd62a9e65d
-pr: draft, opened from this branch; the PR body carries the head SHA
-state: pushed draft
-next_action: dispatch ci.yml on the branch (draft PRs skip it), then request one independent exact-head review.
+history: #3110 (merged 2026-11-28 as af958350) landed the first fix: a same-instant own-capture VPD marked `cohortInstant` reaches the card, and the plant panel calculates VPD from the cohort's temperature and RH with originLabel "Calculated from temperature and RH". Two Codex P2s at f403ea8d stayed open on #3110; #3122 fixes them.
+fix (#3122): client only, narrower than #3110. (1) Card: buildTentSnapshotView marks an own-capture VPD `cohortInstant` only when it has the cohort's instant and source and isQuickLogDiaryCapture holds: every canonical ref is a diary ref naming one diary entry, and every cohort ref is one manual sensor capture (`sensor:<ms>:manual`, optional device). Any other VPD stays off the card. (2) Plant panel: buildPlantTentEnvironmentView calculates VPD only when the temperature and RH rows at the snapshot instant share a capture ref (tempAndRhShareCapture, captureRefsMatch); two devices, two sources, an unknown capture or no timestamp stay Unknown. A stored vpd_kpa still wins; stale readings are never calculated.
+branch: claude/project-thread-42b6se
+base: verdant-grow-diary (merged in at ee10582334)
+pr: #3122, open, ready for review (not draft)
+state: Seat A (Sour Diesel) at 640810cd: PASS-with-P2, 0/2/3, all five fixed at d4768223. Seat A at d4768223 (review 6102502957, posted as COMMENT): PASS-with-P2, 0/2/3, routine (not gated); both P2s were claims in this file and are fixed at the next head; its three P3s are noted below.
+next_action: Seat A re-review at #3122's current head (the PR's head SHA on GitHub; this file cannot name the commit that contains it); then Cheek's yes naming #3122 and that SHA; UK Cheese merges.
 post_merge_check: once live /version.json reports the merged SHA, read only, signed in as the disposable fixture account: after a Quick Log temperature and RH on Fixture Tent A, the notebook card VPD tile matches the tent panel VPD, and the plant page Current Environment VPD shows the same value with "Calculated from temperature and RH". NOT_MEASURED until then.
-decisions: (1) Do not change sameCapture in buildTentSnapshotView: its identity rules carry many review decisions, and the panel already shows the right value. (2) The card keeps only an ok same-instant VPD; a stale or degraded own-capture VPD stays off the card as before. (3) The plant top tile (PlantStatusStrip) stays a freshness and source tile; adding a value there is a product call (#3109).
-tried_and_rejected: treating Quick Log rows' refs as unknown by their "ql-manual:" id prefix; rejected as a fragile id-format coupling.
-tests: src/test/field-notebook-reading-slots.test.ts; src/test/plant-detail-tent-environment.test.ts (pin "VPD Unknown with fresh temp/RH" renegotiated for VER-514)
-red_green: RED before the fix: 4 failed (card VPD slot, plant calculated VPD x2, panel origin label). GREEN locally: 161 related files, 2559 tests pass; bun run typecheck clean; eslint clean on changed files.
-commands: bunx vitest run src/test/field-notebook-reading-slots.test.ts src/test/plant-detail-tent-environment.test.ts --reporter=dot ; bun run typecheck ; bun run lint
-files_touched: src/lib/dashboardEnvironmentSnapshotViewModel.ts; src/lib/fieldNotebookReadingSlotsRules.ts; src/lib/plantTentEnvironmentRules.ts; src/components/PlantTentEnvironmentPanel.tsx; the two tests above; this file
+decisions: (1) Do not change sameCapture in buildTentSnapshotView: its identity rules carry many review decisions, and the panel already shows the right value. (2) The card keeps only an ok same-instant Quick Log VPD; a stale or degraded own-capture VPD stays off the card. (3) The plant top tile (PlantStatusStrip) stays a freshness and source tile (#3109). (4) #3122's regression tests live in a new file, so no existing (locked) scorer changes and no unlock is needed.
+tried_and_rejected: treating Quick Log rows' refs as unknown by their "ql-manual:" id prefix (fragile id-format coupling); adding #3122's tests to field-notebook-reading-slots.test.ts and plant-detail-tent-environment.test.ts (both are locked scorers; Seat A flagged it at 640810cd).
+tests: src/test/vpd-single-capture.test.ts (new, 7 tests: other-device card VPD, Quick Log mark control, other-instant diary VPD, two-diary VPD, mixed-capture plant VPD, unknown-capture plant pair, manual-pair control)
+red_green: local vitest BLOCKED (bun install --frozen-lockfile gets 403 on the pinned private registry, so node_modules lacks vitest's dependencies). Measured instead with `bun test` on the same test file, `vitest` mapped to `bun:test` and date-fns stubbed. With every #3122 rule change set aside (rule files at the base): 4 failed, 3 passed. Single mutations, each caught by its own test: drop sameInstant from the mark (P3-1), drop the one-diary-entry check (P3-2), treat an unknown pair as one capture (P3-3). All restored: 7 passed. Neighbours under the same runner: field-notebook-reading-slots 13/13, dashboard-canonical-vpd-snapshot-view 6/6, sensor-capture-ref-rules 8/8. Hosted CI is the gate.
+commands: bunx vitest run src/test/vpd-single-capture.test.ts src/test/field-notebook-reading-slots.test.ts src/test/plant-detail-tent-environment.test.ts --reporter=dot ; bun run typecheck ; bun run lint ; node scripts/scorer-lock.mjs --report --strict --base origin/verdant-grow-diary
+files_touched (#3122 diff vs base): src/lib/dashboardEnvironmentSnapshotViewModel.ts; src/lib/plantTentEnvironmentRules.ts; src/test/vpd-single-capture.test.ts (new); this file
 files_remaining: none planned
-not_in_scope: the Environment strip mixing a CSV VPD with a manual pair (#3108 last item); plant top tile value (#3109); LatestSnapshotQuickLogMerge keeping an older diary ref after a manual win; schema, RLS, auth, edge, migrations.
+not_in_scope: the Environment strip mixing a CSV VPD with a manual pair (#3108 last item); plant top tile value (#3109); LatestSnapshotQuickLogMerge keeping an older diary ref after a manual win; the alert path (#3130 has the same instant-only weakness); schema, RLS, auth, edge, migrations.
 blockers: none in code
-reviewer_seat: one eligible independent reviewer at the exact head (not this session)
-reviewer_sha: none yet
-session_state: PostHog self-driving cloud run; no routines, no paused workflows
-claimed_by: Claude (PostHog self-driving run), 2026-11-25 17:30 UTC
-owner: Claude (PostHog self-driving run)
-last_updated: 2026-11-25 17:30 UTC, by Claude (holder)
+reviewer_seat: Seat A at the exact head (not this session; VReviewer and matt816cheek-bit excluded)
+reviewer_sha: Seat A PASS-with-P2 at 640810cd04f54766e3a46ba9e451dab37a4a927d and at d4768223cf6465884cb2cc7d69eaf59d68c24ffd (both historical once the head moves)
+open_p3 (Seat A at d4768223, not blocking): (1) isQuickLogDiaryCapture's diary: prefix, manual-family regex and one-cohort-capture checks are not each pinned by a single-mutation test; (2) tempAndRhShareCapture's latest-instant filter has no two-instant test; (3) the PR body named Prettier 3.3.3 (repo pins ^3.7.3) and the 2026-11-28 12:10 UTC PR comment says "all 35 required checks pass". Follow-up candidates, not in this head.
+session_state: Claude thread session; PR activity subscription on #3122; no routines, no paused workflows
+claimed_by: Claude (thread session cmsg_01P7pGxx3V5wxVuLXvJUxaGsRxJF5jtG18unEDBg5dBGg2), per the claim comment on #3110 at 2026-11-28 11:31 UTC (issuecomment-7238606362); #3122 was opened 2026-11-28 11:33 UTC from branch claude/project-thread-42b6se and is assigned to cheekhimself; earlier holder: Claude (PostHog self-driving run), 2026-11-25 17:30 UTC
+owner: Claude (thread session cmsg_01P7pGxx3V5wxVuLXvJUxaGsRxJF5jtG18unEDBg5dBGg2)
+last_updated: 2026-11-29 10:44 UTC, by Claude (holder)
 ```

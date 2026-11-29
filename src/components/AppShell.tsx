@@ -336,7 +336,7 @@ export default function AppShell({ children }: { children?: ReactNode }) {
       setOpenLog(true);
     } else {
       setOpenLog(false);
-      setPrefill(seededPrefill);
+      setPrefill(guidePrefill ?? startPrefill);
       setV2DefaultAction(AppShellQuickLogV2Entry.actionForEventType(startEventType));
       setMobileLaunchTargetKey(AppShellQuickLogV2Entry.plantTargetKey(routePlantId));
       setOpenScopedLog(true);

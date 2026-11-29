@@ -376,7 +376,9 @@ test.describe("Plant Detail Symptom Check — local mocked branch proof", () => 
       .getByRole("button", { name: "View diary" });
     await reviewLink.click();
     await expect(page).toHaveURL(
-      new RegExp(`/timeline\\?growId=${FAKE_GROW_ID}#timeline-entry-${FAKE_GROW_EVENT_ID}$`),
+      new RegExp(
+        `/timeline\\?growId=${FAKE_GROW_ID}&plantId=${FAKE_PLANT_ID}&tentId=${FAKE_TENT_ID}#timeline-entry-${FAKE_GROW_EVENT_ID}$`,
+      ),
     );
     await page.keyboard.press("Escape");
 

@@ -5,7 +5,7 @@ why: The arrival navigation consumed keepScopedLogOpenRef, so the marker-strippi
 branch: cursor/quick-log-v2-open-handoff-ae8e
 base: verdant-grow-diary
 pr: see the pull request opened from this branch
-head_sha: set after push
+head_sha: 2f0b8649acd9337f88aee9b530508481c0fd4e44
 state: implemented
 current_step: tests passed locally; push and open the PR
 next_action: independent exact-head review; do not merge from this seat

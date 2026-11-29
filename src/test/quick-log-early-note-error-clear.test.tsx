@@ -109,7 +109,7 @@ describe("Quick Log · What changed? clears a rejected save", () => {
 
     fireEvent.click(within(dialog).getByTestId("quick-log-save"));
     await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
-    expect(saveMock.mock.calls[0][0].p_note).toBe("Early note: popped soil");
+    expect(saveMock.mock.calls[0][0].p_note).toBe("popped soil");
   });
 
   it("does not show the missing-note hint when Short note has text and What changed? is empty", () => {

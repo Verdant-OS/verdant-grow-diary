@@ -63,11 +63,6 @@ export interface TentPlantRosterActivityEntry {
 
 export interface UseTentPlantRosterActivityResult {
   byPlantId: Record<string, TentPlantRosterActivityEntry>;
-  /**
-   * The raw diary rows fetched for every plant, newest first per plant. Read
-   * by the tent page's plant-card photo fallback; never written.
-   */
-  rows: ReadonlyArray<unknown>;
   isLoading: boolean;
   isError: boolean;
 }
@@ -177,14 +172,8 @@ export function useTentPlantRosterActivity(
     return out;
   }, [ids, results, safePlants]);
 
-  const rows = useMemo<ReadonlyArray<unknown>>(
-    () => results.flatMap((result) => (Array.isArray(result.data) ? result.data : [])),
-    [results],
-  );
-
   return {
     byPlantId,
-    rows,
     isLoading: results.some((r) => r.isLoading),
     isError: results.some((r) => r.isError),
   };

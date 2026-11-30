@@ -109,7 +109,6 @@ import { buildPlantQuickLogPrefill } from "@/lib/plantQuickLogPrefillRules";
 import TentPlantRosterPanel from "@/components/TentPlantRosterPanel";
 import { buildTentPlantRosterViewModel } from "@/lib/tentPlantRosterViewModel";
 import { useTentPlantRosterActivity } from "@/hooks/useTentPlantRosterActivity";
-import { usePlantCardPhotoFallback } from "@/hooks/usePlantCardPhotoFallback";
 import TentPlantTabs from "@/components/TentPlantTabs";
 import { buildTentPlantTabsViewModel } from "@/lib/tentPlantTabsViewModel";
 import TentPlantActivityPanels from "@/components/TentPlantActivityPanels";
@@ -366,12 +365,6 @@ export default function TentDetail() {
   const visiblePlants = filterVisiblePlants(visibilityPlants, { showArchived });
   const activeCount = getActivePlantCount(visibilityPlants);
   const rosterActivity = useTentPlantRosterActivity(allPlants);
-  // A card without a profile photo shows the plant's newest diary photo, like
-  // /plants (#3121) and the Plant Detail hero, from the roster rows above.
-  const plantCardPhotos = usePlantCardPhotoFallback({
-    plants: visiblePlants,
-    diaryRows: rosterActivity.rows,
-  });
   // The compact plant list at the top of the page starts collapsed for each tent.
   const [plantsGlanceExpanded, setPlantsGlanceExpanded] = useState(false);
   useEffect(() => {
@@ -888,8 +881,6 @@ export default function TentDetail() {
                     <Link to={plantDetailPath(p.id, { tentId: tent.id })} className="block">
                       <PlantPhoto
                         src={p.photo}
-                        fallbackSrc={plantCardPhotos.fallbackByPlantId.get(p.id) ?? null}
-                        onProfileUnavailable={plantCardPhotos.noteProfileUnavailable}
                         alt={p.name}
                         className="aspect-video"
                         caption="No plant photo yet"

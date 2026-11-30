@@ -26,6 +26,11 @@ import {
   readBrowserSessionFormDraft,
   writeBrowserSessionFormDraft,
 } from "@/lib/sessionFormDraftStore";
+import { shouldClearPublicStarterDraftAfterWaterSave } from "@/lib/publicQuickLogHandoffRules";
+import {
+  clearPublicQuickLogStarterDraft,
+  readPublicQuickLogStarterDraft,
+} from "@/lib/publicQuickLogStarterDraftStore";
 import {
   readPendingQuickLogNote,
   claimPendingQuickLogNote,
@@ -313,6 +318,14 @@ interface Props {
    * when this open has no restored draft.
    */
   seedNote?: string | null;
+  /**
+   * Starter watering amount. Applied only when this open is Water and neither
+   * a restored draft nor the grower has a volume yet.
+   */
+  seedWaterVolumeMl?: number | null;
+  /** Opaque public-starter draft id. Cleared only after a confirmed water save of this revision. */
+  starterDraftId?: string | null;
+  starterDraftUpdatedAt?: string | null;
 }
 
 interface QuickLogVideoMeta {
@@ -442,7 +455,14 @@ function QuickLogV2SheetForOwner({
   defaultAction = "note",
   growContextId = null,
   seedNote = null,
+  seedWaterVolumeMl = null,
+  starterDraftId = null,
+  starterDraftUpdatedAt = null,
 }: Props) {
+  const starterDraftIdRef = useRef(starterDraftId);
+  const starterDraftUpdatedAtRef = useRef(starterDraftUpdatedAt);
+  starterDraftIdRef.current = starterDraftId;
+  starterDraftUpdatedAtRef.current = starterDraftUpdatedAt;
   const restoreOpenerFocus = useDialogOpenerRestore(open);
   const { user } = useAuth();
   const [initialRecovery] = useState(() => readPendingQuickLogNote(user?.id ?? null));
@@ -1418,7 +1438,16 @@ function QuickLogV2SheetForOwner({
       appliedFeedingDefaultsRef.current = restoredPrefill
         ? { ...EMPTY_QUICKLOG_FEEDING_FORM, ...restoredPrefill }
         : null;
-      setWateringForm(restorable?.watering ?? EMPTY_QUICKLOG_WATERING_FORM);
+      const restoredWatering = restorable?.watering ?? EMPTY_QUICKLOG_WATERING_FORM;
+      const seededVolume =
+        !restorable &&
+        defaultAction === "water" &&
+        typeof seedWaterVolumeMl === "number" &&
+        Number.isFinite(seedWaterVolumeMl) &&
+        seedWaterVolumeMl > 0
+          ? String(seedWaterVolumeMl)
+          : restoredWatering.volumeMl;
+      setWateringForm({ ...restoredWatering, volumeMl: seededVolume });
       wateringTempEntryUnitRef.current = restorable?.wateringTempEntryUnit ?? null;
       clearLargeWaterConfirmation();
       setMaturityEvidenceForm(EMPTY_QUICK_LOG_MATURITY_EVIDENCE_FORM);
@@ -1465,7 +1494,7 @@ function QuickLogV2SheetForOwner({
       setTargetFilterQuery("");
       setTentPlantAutoApplied(false);
     }
-  }, [open, defaultTargetKey, defaultAction, seedNote, user?.id]);
+  }, [open, defaultTargetKey, defaultAction, seedNote, seedWaterVolumeMl, user?.id]);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -2900,6 +2929,16 @@ function QuickLogV2SheetForOwner({
         return;
       }
       setWateringRetryPending(false);
+      if (
+        shouldClearPublicStarterDraftAfterWaterSave({
+          priorWateringSubmission: pendingWateringSubmission !== null,
+          storedDraft: readPublicQuickLogStarterDraft(),
+          reviewedDraftId: starterDraftIdRef.current,
+          reviewedUpdatedAt: starterDraftUpdatedAtRef.current,
+        })
+      ) {
+        clearPublicQuickLogStarterDraft();
+      }
       trackQuickLogSuccess("water", { reused: wateringResult.reused });
       res = {
         ok: true,

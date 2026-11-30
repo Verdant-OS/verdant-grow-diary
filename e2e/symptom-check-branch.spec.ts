@@ -342,7 +342,7 @@ test.describe("Plant Detail Symptom Check — local mocked branch proof", () => 
     const dialog = page.getByRole("dialog", { name: /quick log/i });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByTestId("qlv2-note")).toBeVisible();
-    await expect(dialog.getByText(FAKE_PLANT.name)).toBeVisible();
+    await expect(dialog.getByText(FAKE_PLANT.name).first()).toBeVisible();
 
     // The note stays local until the explicit Save click.
     await dialog.getByTestId("qlv2-note").fill(SYMPTOM_NOTE);
@@ -371,10 +371,14 @@ test.describe("Plant Detail Symptom Check — local mocked branch proof", () => 
     expect(state.directMutationPaths).toHaveLength(0);
     expect(state.functionMutationPaths).toHaveLength(0);
 
-    const reviewLink = dialog.getByRole("button", { name: "View diary" });
+    const reviewLink = page
+      .locator("[data-sonner-toast]")
+      .getByRole("button", { name: "View diary" });
     await reviewLink.click();
     await expect(page).toHaveURL(
-      new RegExp(`/timeline\\?growId=${FAKE_GROW_ID}#timeline-entry-${FAKE_GROW_EVENT_ID}$`),
+      new RegExp(
+        `/timeline\\?growId=${FAKE_GROW_ID}&plantId=${FAKE_PLANT_ID}&tentId=${FAKE_TENT_ID}#timeline-entry-${FAKE_GROW_EVENT_ID}$`,
+      ),
     );
     await page.keyboard.press("Escape");
 

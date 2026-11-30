@@ -1,28 +1,18 @@
-# Fix: pheno_crosses.channel missing in production
+# ai-doctor-review diagnosis (read-only), 2026-11-30 00:15Z–00:30Z
 
-## Confirmed diagnosis
-- `src/lib/phenoKeepersService.ts` `listCrossesForHunt` selects `channel, generation, recurrent_parent_id` from `pheno_crosses`.
-- Those columns are added by `supabase/migrations/20260707210000_pheno_crosses_full_taxonomy.sql`, which is present in the repo and pinned by `src/test/required-core-migrations-gate.test.ts` (`PHENO_CROSSES_TAXONOMY_COLUMNS`).
-- Production is throwing Postgres `42703` on `pheno_crosses.channel` (9 hits, 2026-07-28). The migration exists locally but is not recorded in the production ledger — this matches the earlier `BLOCKED_LEDGER_FILENAME_DIVERGENCE` and `BLOCKED_PHENO_ACL_LEAK` audits.
+## Findings
+1. Requests reaching the function: NOT_MEASURED. The function log tool returned "No logs found for edge function 'ai-doctor-review'", and the HTTP edge-log table returned zero rows for every time range (the log store is empty right now). OPTIONS and POST status: NOT_MEASURED.
+2. Log lines / reason: none available to quote, so NOT_MEASURED.
+3. Secrets (names only):
+   - GEMINI_API_KEY: MISSING
+   - PAYMENTS_ENVIRONMENT: present
+   - AI_DOCTOR_RECEIPT_HMAC_KEY: present
+   - AI_DOCTOR_RECEIPT_HMAC_KEY_ID: present
+4. Deployed version/time: no tool shows it. Last deploy by this agent was about 02:38 UTC (date as reported then), from code identical to d4bf3acbb.
 
-## Why no code change here
-The frontend code and migration file are correct. This is a **production schema-drift issue**, not a code defect. Per project rules the sandbox never applies migrations to production; only Matthew's Windows machine dispatches the pinned production migration workflows.
+## Reading
+Evidence: the committed function reads GEMINI_API_KEY (index.ts:390). If it is missing, the function logs `ai-doctor-review status=config_missing missing=gemini_api_key` and returns HTTP 200 with `{ ok: false, reason: "config" }` (index.ts:396-402). No credit is spent.
+Guess, not confirmed by logs: the 00:22Z POST got this "config" reply.
 
-## Recommended path (operator-run, from Windows)
-The reconciliation migration `supabase/migrations/20260728090000_production_schema_reconciliation.sql` already covers the missing pheno taxonomy columns, but its last apply attempt was halted with `BLOCKED_PHENO_ACL_LEAK` because production `pheno_crosses` / `pheno_reversals` carry a legacy default-ACL leak (anon/authenticated hold 8 privileges each).
-
-Two ordered steps:
-
-1. **Author an additive REVOKE migration** normalizing `pheno_crosses` and `pheno_reversals` ACLs to the canonical set (`GRANT SELECT, INSERT, UPDATE, DELETE ON ... TO authenticated; GRANT ALL ... TO service_role;` after `REVOKE ALL ... FROM anon, authenticated`). No column changes.
-   - New file: `supabase/migrations/<new-ts>_pheno_crosses_acl_normalize.sql`.
-   - Ship via normal PR + `Apply pinned production migrations` workflow.
-
-2. **Re-dispatch** `.github/workflows/apply-pinned-production-migrations.yml` for `20260728090000_production_schema_reconciliation.sql`. With the ACL leak closed, the `DO $reconcile$` guard will pass and `channel`, `generation`, `recurrent_parent_id` will be added to `pheno_crosses`.
-
-## Verification after apply
-- `/operator/schema-audit` should show `pheno_crosses` taxonomy columns present and RLS/ACL audit clean.
-- `select column_name from information_schema.columns where table_name='pheno_crosses' and column_name in ('channel','generation','recurrent_parent_id');` returns 3 rows.
-- Pheno Hunt cross list stops emitting `42703` in edge logs.
-
-## Rollback
-Both migrations are additive; no destructive change. Rollback is only necessary if the REVOKE breaks a policy — mitigate by re-granting the exact prior set from the schema baseline at `/mnt/documents/db-baselines/schema-baseline-20260724T103225Z.txt`.
+## Smallest fix (proposed, not done)
+Matthew adds the GEMINI_API_KEY secret in Project Settings → Secrets, or approves it by name. No code change and no redeploy are needed. The next signed-in AI Doctor request should then succeed, or show a different reason in the logs.

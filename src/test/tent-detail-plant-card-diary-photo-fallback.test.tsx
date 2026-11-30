@@ -81,6 +81,20 @@ vi.mock("@/hooks/useDiaryPhotoDisplayRows", async () => {
   };
 });
 
+// Profile photos resolve without storage: https as given, one owned storage
+// reference whose object is gone fails, anything else shows the placeholder.
+vi.mock("@/hooks/usePlantProfilePhotoSource", () => ({
+  usePlantProfilePhotoSource: (src: string | null | undefined) => {
+    if (src === "storage://diary-photos/owner-1/grow-1/plant-profiles/A/gone.jpg") {
+      return { displayUrl: null, isLoading: false, isError: true };
+    }
+    if (typeof src === "string" && src.startsWith("https://")) {
+      return { displayUrl: src, isLoading: false, isError: false };
+    }
+    return { displayUrl: null, isLoading: false, isError: false };
+  },
+}));
+
 vi.mock("@/hooks/useTentPlantRosterActivity", () => ({
   useTentPlantRosterActivity: () => ({
     byPlantId: {},
@@ -217,5 +231,21 @@ describe("tent page plant card diary-photo fallback", () => {
     await waitFor(() => expect(signer.paths.size).toBeGreaterThan(0));
     expect([...signer.paths]).not.toContain("owner-2/diary/b-foreign.jpg");
     expect(within(card("Bravo")).getByText("No plant photo yet")).toBeInTheDocument();
+  });
+
+  it("falls back to the diary photo when the profile photo fails to load", async () => {
+    // Pins TentDetail's onProfileUnavailable wiring: an owned storage profile
+    // counts as usable until it fails, so without the callback the card would
+    // keep the placeholder.
+    tentPlants = [
+      plant("A", "Alpha", "storage://diary-photos/owner-1/grow-1/plant-profiles/A/gone.jpg"),
+    ];
+    renderTentDetail();
+    await waitFor(() => {
+      expect(within(card("Alpha")).getByRole("img")).toHaveAttribute(
+        "src",
+        `https://signed.example/${USER_ID}/diary/a-new.jpg`,
+      );
+    });
   });
 });

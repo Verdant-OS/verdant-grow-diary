@@ -3,12 +3,12 @@
 ```text
 TASK AI-DOCTOR-CLIENT-STOP-REASON-20261130  priority: P2  status: OPEN
 goal: When the plant-page AI Doctor review stops without a usable server answer, the page names where it stopped (request identity, request envelope, no server answer, server error status, browser exception) with a short reference line, instead of the one generic failure copy.
-why: On 2026-11-29 ~00:47 UTC (6:47 PM CT Nov 29) in Cheek's Chrome, Pro account, pressing "Run cautious AI Doctor review" sent no request to ai-doctor-review (browser network log showed only PostHog posts) and the page showed only the generic copy, because useAiDoctorLiveReview dropped the typed envelope/identity reason and every invoke error. Cheek: "Start the fix task" (2026-11-30 00:49 UTC).
+why: On 2026-11-30 ~00:47 UTC (6:47 PM CT Nov 29) in Cheek's Chrome, Pro account, pressing "Run cautious AI Doctor review" sent no request to ai-doctor-review (browser network log showed only PostHog posts) and the page showed only the generic copy, because useAiDoctorLiveReview dropped the typed envelope/identity reason and every invoke error. Cheek: "Start the fix task" (2026-11-30 00:49 UTC).
 branch: claude/project-thread-rswgv9
 base: verdant-grow-diary (started at 0ab8c041c)
-pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3139 (draft)
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3139
 head_sha: see the PR; red test commit 89585074b993aeb6e731555fe80a414c72c02833, fix commit follows
-state: pushed draft
+state: pushed, ready for review
 current_step: fix pushed after the red CI run; required CI on the fix head
 next_action: independent exact-head review by an eligible non-contributing session (Seat A or C); then Cheek's yes naming PR #3139 and the full head SHA. After merge and live, one signed-in AI Doctor press on the plant that failed reads the reference line; that names the real stop.
 post_merge_check: once /version.json reports the merge SHA, signed in on https://verdantgrowdiary.com, press AI Doctor once on the plant that failed on 2026-11-29 and read "Reference for support: ...". NOT_MEASURED until then.

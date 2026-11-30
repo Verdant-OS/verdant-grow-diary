@@ -110,7 +110,7 @@ export interface ParsedEnvironmentRow {
   soil_temp_c?: number | null;
   /** The controller's own moisture %, not calibrated water content. */
   soil_moisture_pct?: number | null;
-  /** Soil EC as written in the file. Unit is not stated by the export. */
+  /** Soil EC in mS/cm. A µS/cm header is converted; an unreadable cell is null. */
   soil_ec?: number | null;
   // raw preserved
   raw_temperature: number | null;
@@ -343,12 +343,12 @@ export function parseEnvironmentCSVText(
     if (detected.humidity) {
       const cell = (rec[detected.humidity] ?? "").trim();
       if (cell !== "") {
-        let n = parseNumber(cell.replace(/%$/, ""));
+        let n = parseNumber(CsvExplicitPercentColumn.numericText(cell));
         if (n == null) {
           skipped.push({ rowNumber, reason: "invalid_humidity" });
           return;
         }
-        n = CsvExplicitPercentColumn.readingAsPercent(detected.humidity, n);
+        n = CsvExplicitPercentColumn.readingAsPercent(detected.humidity, cell, n);
         if (n < 0 || n > 100) {
           skipped.push({ rowNumber, reason: "invalid_humidity" });
           return;
@@ -819,20 +819,28 @@ function readTimestampText(rec: Record<string, string>, detected: DetectedColumn
   return null;
 }
 
-/**
- * A `Time` column is a clock time when a `Date` column is also present.
- * GGS app exports have no Date or Timestamp column: `Time` holds the full
- * wall-clock datetime. A clock-only cell stays unrecognized.
- */
-/** A humidity header that already says percent is not a 0–1 fraction. */
+/** A humidity header or a cell that already says percent is not a 0–1 fraction. */
 export class CsvExplicitPercentColumn {
   static headerIsPercent(header: string): boolean {
     const key = header.toLowerCase();
-    return key.includes("%") || key.includes("percent");
+    return key.includes("%") || key.includes("percent") || /(^|[^a-z])pct($|[^a-z])/.test(key);
   }
 
-  static readingAsPercent(header: string, value: number): number {
-    if (CsvExplicitPercentColumn.headerIsPercent(header)) return value;
+  static cellStatesPercent(cell: string): boolean {
+    return cell.includes("%");
+  }
+
+  static numericText(cell: string): string {
+    return cell.replace(/%$/, "");
+  }
+
+  static readingAsPercent(header: string, cell: string, value: number): number {
+    if (
+      CsvExplicitPercentColumn.headerIsPercent(header) ||
+      CsvExplicitPercentColumn.cellStatesPercent(cell)
+    ) {
+      return value;
+    }
     if (value > 0 && value <= 1) return value * 100;
     return value;
   }
@@ -860,14 +868,23 @@ function readSoilEc(
   const cell = (rec[header] ?? "").trim();
   if (cell === "") return null;
   const n = parseNumber(cell);
-  const ms = n == null ? null : CsvSoilEcUnit.toMilliSiemensPerCentimeter(header, n);
-  if (ms == null || ms < 0 || ms > 20) {
+  if (n == null) {
+    skipped.push({ rowNumber, reason: "invalid_soil_ec" });
+    return null;
+  }
+  const ms = CsvSoilEcUnit.toMilliSiemensPerCentimeter(header, n);
+  if (ms < 0 || ms > 20) {
     skipped.push({ rowNumber, reason: "invalid_soil_ec" });
     return "rejected";
   }
   return ms;
 }
 
+/**
+ * A `Time` column is a clock time when a `Date` column is also present.
+ * GGS app exports have no Date or Timestamp column: `Time` holds the full
+ * wall-clock datetime. A clock-only cell stays unrecognized.
+ */
 export class CsvStandaloneTimeColumn {
   static looksLikeDateTime(value: string): boolean {
     return /^\d{4}-\d{1,2}-\d{1,2}[T ]\d{1,2}:\d{2}/.test(value.trim());

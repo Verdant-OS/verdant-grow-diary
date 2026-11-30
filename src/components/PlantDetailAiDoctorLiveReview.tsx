@@ -41,6 +41,11 @@ import {
 } from "@/lib/aiDoctorCurrentSensorSnapshotRules";
 import type { ReadinessCSignal } from "@/lib/aiDoctorReadinessSummaryRules";
 import { useAiDoctorLiveReview } from "@/hooks/useAiDoctorLiveReview";
+import {
+  AI_DOCTOR_LIVE_REVIEW_STOP_COPY,
+  AI_DOCTOR_LIVE_REVIEW_STOP_REFERENCE_LABEL,
+  formatAiDoctorLiveReviewStopReference,
+} from "@/lib/aiDoctorLiveReviewStopRules";
 import AiDoctorReviewResultPreview from "@/components/AiDoctorReviewResultPreview";
 import AiDoctorImportedHistoryDisclosurePanel from "@/components/AiDoctorImportedHistoryDisclosurePanel";
 
@@ -805,7 +810,17 @@ function PlantDetailAiDoctorLiveReviewScope({
         ? AI_DOCTOR_LIVE_REVIEW_UNKNOWN_EVIDENCE_RETRY_BLOCK_COPY
         : isAiDoctorServiceUnavailableFailure(review.reason)
           ? AI_DOCTOR_LIVE_REVIEW_UNAVAILABLE_COPY
-          : AI_DOCTOR_LIVE_REVIEW_FAILURE_COPY;
+          : review.stop
+            ? AI_DOCTOR_LIVE_REVIEW_STOP_COPY[review.stop.stage]
+            : AI_DOCTOR_LIVE_REVIEW_FAILURE_COPY;
+  // The stop reference is shown only with its own stop copy, never under the
+  // stale-evidence or service-unavailable copy that outranks it.
+  const liveReviewStopReference =
+    retryBlockedReason === null &&
+    !isAiDoctorServiceUnavailableFailure(review.reason) &&
+    review.stop
+      ? formatAiDoctorLiveReviewStopReference(review.stop)
+      : null;
 
   if (!allowed && !showHistoryRecovery && !showRootZoneRecovery && !activeReviewVisible)
     return null;
@@ -1118,12 +1133,22 @@ function PlantDetailAiDoctorLiveReviewScope({
             data-failure-kind={
               isAiDoctorServiceUnavailableFailure(review.reason) ? "service_unavailable" : "review"
             }
+            data-stop-stage={liveReviewStopReference ? review.stop?.stage : undefined}
             role="status"
             aria-live="polite"
           >
             {liveReviewFailureCopy}
           </p>
         )
+      ) : null}
+
+      {review.status === "error" && liveReviewStopReference ? (
+        <p
+          className="text-[11px] text-muted-foreground"
+          data-testid="plant-ai-doctor-live-review-stop-reference"
+        >
+          {AI_DOCTOR_LIVE_REVIEW_STOP_REFERENCE_LABEL} {liveReviewStopReference}
+        </p>
       ) : null}
 
       {review.status === "result" && review.result ? (

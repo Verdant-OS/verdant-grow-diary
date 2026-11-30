@@ -48,7 +48,10 @@ const photoRow = (id: string, plantId: string, entryAt: string, owner = USER_ID)
 let tentPlants: ReturnType<typeof plant>[] = [];
 let rosterRows: Record<string, unknown>[] = [];
 
-vi.mock("@/store/auth", () => ({ useAuth: () => ({ user: { id: USER_ID }, loading: false }) }));
+// One stable auth value: hooks below the page key effects on the user object,
+// and a fresh object each render re-runs them without end.
+const auth = vi.hoisted(() => ({ user: { id: "owner-1" }, loading: false }));
+vi.mock("@/store/auth", () => ({ useAuth: () => auth }));
 
 // Sign owned storage paths deterministically, through the real owner guard.
 vi.mock("@/hooks/useDiaryPhotoDisplayRows", async () => {

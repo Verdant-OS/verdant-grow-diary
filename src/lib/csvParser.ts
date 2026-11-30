@@ -41,6 +41,7 @@ export type SkippedReason =
   | "missing_timestamp"
   | "invalid_temperature"
   | "invalid_humidity"
+  | "invalid_soil_ec"
   | "no_metrics";
 
 export interface SkippedRow {
@@ -347,7 +348,7 @@ export function parseEnvironmentCSVText(
           skipped.push({ rowNumber, reason: "invalid_humidity" });
           return;
         }
-        if (n > 0 && n <= 1) n = n * 100; // 0–1 form
+        n = CsvExplicitPercentColumn.readingAsPercent(detected.humidity, n);
         if (n < 0 || n > 100) {
           skipped.push({ rowNumber, reason: "invalid_humidity" });
           return;
@@ -371,7 +372,8 @@ export function parseEnvironmentCSVText(
         : parseMetric(rec[soil.temperature], -20, 80)
       : null;
     const soilMoisture = soil.moisture ? parseMetric(rec[soil.moisture], 0, 100) : null;
-    const soilEc = soil.ec ? parseMetric(rec[soil.ec], 0, 20) : null;
+    const soilEc = readSoilEc(rec, soil.ec, rowNumber, skipped);
+    if (soilEc === "rejected") return;
     const ppfd = detected.ppfd ? parseMetric(rec[detected.ppfd], 0, 2_500) : null;
 
     if (
@@ -822,6 +824,50 @@ function readTimestampText(rec: Record<string, string>, detected: DetectedColumn
  * GGS app exports have no Date or Timestamp column: `Time` holds the full
  * wall-clock datetime. A clock-only cell stays unrecognized.
  */
+/** A humidity header that already says percent is not a 0–1 fraction. */
+export class CsvExplicitPercentColumn {
+  static headerIsPercent(header: string): boolean {
+    const key = header.toLowerCase();
+    return key.includes("%") || key.includes("percent");
+  }
+
+  static readingAsPercent(header: string, value: number): number {
+    if (CsvExplicitPercentColumn.headerIsPercent(header)) return value;
+    if (value > 0 && value <= 1) return value * 100;
+    return value;
+  }
+}
+
+/** Soil EC headers in µS/cm convert into the app unit, mS/cm. */
+export class CsvSoilEcUnit {
+  static headerIsMicrosiemensPerCentimeter(header: string): boolean {
+    const key = header.toLowerCase().replace(/[µμ]/g, "u");
+    return /(?:^|[^a-z])us\/cm/.test(key) || key.includes("microsiemen");
+  }
+
+  static toMilliSiemensPerCentimeter(header: string, value: number): number {
+    return CsvSoilEcUnit.headerIsMicrosiemensPerCentimeter(header) ? value / 1000 : value;
+  }
+}
+
+function readSoilEc(
+  rec: Record<string, string>,
+  header: string | null,
+  rowNumber: number,
+  skipped: SkippedRow[],
+): number | null | "rejected" {
+  if (!header) return null;
+  const cell = (rec[header] ?? "").trim();
+  if (cell === "") return null;
+  const n = parseNumber(cell);
+  const ms = n == null ? null : CsvSoilEcUnit.toMilliSiemensPerCentimeter(header, n);
+  if (ms == null || ms < 0 || ms > 20) {
+    skipped.push({ rowNumber, reason: "invalid_soil_ec" });
+    return "rejected";
+  }
+  return ms;
+}
+
 export class CsvStandaloneTimeColumn {
   static looksLikeDateTime(value: string): boolean {
     return /^\d{4}-\d{1,2}-\d{1,2}[T ]\d{1,2}:\d{2}/.test(value.trim());

@@ -5,8 +5,9 @@
  *
  * - A first attempt that fails and a retry that succeeds is still that
  *   starter's own submission: the reviewed revision is cleared, once.
- * - A locked submission restored from before this open, or a newer starter
- *   revision, is left intact.
+ * - A locked submission restored from before this open, or from another tab
+ *   when this sheet's own claim finds it, or a newer starter revision, is
+ *   left intact.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -17,6 +18,7 @@ import {
   writePublicQuickLogStarterDraft,
 } from "@/lib/publicQuickLogStarterDraftStore";
 import type { PublicQuickLogStarterDraft } from "@/lib/publicQuickLogStarterRules";
+import { WATERING_RECOVERY_PENDING } from "@/lib/quickLogPendingWateringStore";
 import {
   clearLocalStorageForTest,
   setLocalStorageItemForTest,
@@ -188,6 +190,33 @@ describe("starter watering revision after a Quick Log V2 water save", () => {
     // A fresh mount restores the unresolved watering from storage. It was not
     // locked during this open, so it cannot vouch for the reviewed revision.
     render(sheet(true, R1));
+    await succeedNextAttempt(2);
+    expect(writer.mock.calls[1][0]).toEqual(writer.mock.calls[0][0]);
+    expect(readPublicQuickLogStarterDraft()).toEqual(R1);
+  });
+
+  it("forgets the starter revision when its save claim restores another tab's watering", async () => {
+    writePublicQuickLogStarterDraft(R1);
+    // This sheet opens from R1 while no watering is pending.
+    render(sheet(true, R1));
+    // Another tab then leaves an unresolved watering of its own in storage.
+    // Both sheets portal into the body, in mount order: index 1 is the other tab.
+    const otherTab = render(sheet(true, R1));
+    writer.mockResolvedValueOnce({ ok: false, reason: "rpc:error" });
+    fireEvent.click(screen.getAllByTestId("qlv2-save")[1]);
+    await waitFor(() => expect(writer).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getAllByTestId("qlv2-save")[1]).not.toBeDisabled());
+    otherTab.unmount();
+    expect(screen.getAllByTestId("qlv2-save")).toHaveLength(1);
+
+    // Save here mints a submission against R1, but its claim finds the other
+    // tab's watering and restores that instead. Nothing is written yet.
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    expect(await screen.findByText(WATERING_RECOVERY_PENDING)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("qlv2-save")).not.toBeDisabled());
+    expect(writer).toHaveBeenCalledTimes(1);
+
+    // The retry that succeeds is the other tab's watering, so R1 stays.
     await succeedNextAttempt(2);
     expect(writer.mock.calls[1][0]).toEqual(writer.mock.calls[0][0]);
     expect(readPublicQuickLogStarterDraft()).toEqual(R1);

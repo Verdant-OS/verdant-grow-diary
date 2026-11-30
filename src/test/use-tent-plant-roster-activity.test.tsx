@@ -121,6 +121,28 @@ describe("useTentPlantRosterActivity", () => {
     expect(result.current.byPlantId.p2.hasRecentPhoto).toBe(false);
   });
 
+  it("exposes each plant's fetched diary rows for the card photo fallback", async () => {
+    const p1Photo = diaryRow({ id: "a", plant_id: "p1", photo_url: "owner-1/diary/a.jpg" });
+    const p2Note = diaryRow({ id: "b", plant_id: "p2" });
+    mocks.diaryByPlant.set("p1", [p1Photo]);
+    mocks.diaryByPlant.set("p2", [p2Note]);
+    const { result } = renderHook(
+      () =>
+        useTentPlantRosterActivity([
+          { id: "p1", name: "Alpha" },
+          { id: "p2", name: "Beta" },
+        ]),
+      { wrapper: wrap() },
+    );
+    await waitFor(() => expect(result.current.rows).toHaveLength(2));
+    expect(result.current.rows).toEqual(expect.arrayContaining([p1Photo, p2Note]));
+  });
+
+  it("returns an empty row list when no plants given", () => {
+    const { result } = renderHook(() => useTentPlantRosterActivity([]), { wrapper: wrap() });
+    expect(result.current.rows).toEqual([]);
+  });
+
   it("returns null latest log when no diary rows for that plant", async () => {
     mocks.diaryByPlant.set("p1", [diaryRow({ id: "a", plant_id: "p1" })]);
     const { result } = renderHook(

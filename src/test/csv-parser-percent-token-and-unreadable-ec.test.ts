@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { parseEnvironmentCSVText } from "@/lib/csvParser";
+import { buildCoveragePreview } from "@/lib/environmentCsvImportViewModel";
 
 const ZONE = { sourceTimeZone: "UTC" } as const;
 
@@ -38,9 +39,30 @@ describe("csvParser percent tokens and unreadable soil EC", () => {
     expect(parsed.validRows.map((row) => row.temperature_c)).toEqual([25, 24]);
     expect(parsed.validRows.map((row) => row.humidity_pct)).toEqual([55, 54]);
     expect(parsed.validRows.map((row) => row.soil_ec)).toEqual([null, null]);
-    expect(parsed.skippedRows).toEqual([
-      { rowNumber: 1, reason: "invalid_soil_ec" },
-      { rowNumber: 2, reason: "invalid_soil_ec" },
-    ]);
+    expect(parsed.skippedRows).toEqual([]);
+    expect(parsed.unreadableSoilEcCells).toBe(2);
+  });
+
+  it("does not call an imported row skipped when its soil EC cell is unreadable", () => {
+    const csv = ["Timestamp,Temp(°C),Soil EC (mS/cm)", "2026-06-01T10:00:00Z,25,--"].join("\n");
+    const parsed = parseEnvironmentCSVText(csv, ZONE);
+    const preview = buildCoveragePreview(parsed);
+    expect(parsed.validRows).toHaveLength(1);
+    expect(parsed.validRows[0]?.soil_ec).toBeNull();
+    expect(parsed.skippedRows).toEqual([]);
+    expect(preview.validRows).toBe(1);
+    expect(preview.skippedRows).toBe(0);
+    expect(preview.partialMessage).toBeNull();
+  });
+
+  it("skips an EC-only unreadable row once", () => {
+    const csv = ["Timestamp,Soil EC (mS/cm)", "2026-06-01T10:00:00Z,--"].join("\n");
+    const parsed = parseEnvironmentCSVText(csv, ZONE);
+    const preview = buildCoveragePreview(parsed);
+    expect(parsed.validRows).toEqual([]);
+    expect(parsed.skippedRows).toEqual([{ rowNumber: 1, reason: "invalid_soil_ec" }]);
+    expect(preview.validRows).toBe(0);
+    expect(preview.skippedRows).toBe(1);
+    expect(preview.partialMessage).toBeNull();
   });
 });

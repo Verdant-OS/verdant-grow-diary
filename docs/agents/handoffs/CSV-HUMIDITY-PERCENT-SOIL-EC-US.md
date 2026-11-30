@@ -4,8 +4,8 @@ why: Parser treated every 0–1 humidity cell as a fraction and stored µS/cm as
 branch: cursor/csv-humidity-percent-ec-us-f8c0
 base: verdant-grow-diary
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3143
-head_sha: tip of origin/cursor/csv-humidity-percent-ec-us-f8c0 after the unreadable-EC double-count repair. 4d9d679080da48c37fb489bf64ed18ce93bf6480 is the reviewed parent, not this head.
-state: unreadable soil EC is counted apart from skipped rows; required checks on this head are not measured in this file
+head_sha: tip of origin/cursor/csv-humidity-percent-ec-us-f8c0 after the paperwork correction. 556f04ccbb88623303ef045a2fa003be78ef6930 is the reviewed parent, not this head.
+state: handoff wording corrected; required checks on this head are not measured in this file
 current_step: pull request 3143 is already open; do not open another
 next_action: the PR needs a Seat A review and Cheek's own yes at the exact head SHA. Neither has happened.
 post_merge_check: bunx vitest run src/test/csv-parser-percent-humidity-and-soil-ec-us.test.ts
@@ -17,7 +17,7 @@ files_touched: src/lib/csvParser.ts; src/test/csv-parser-percent-humidity-and-so
 files_remaining: none
 blockers: none
 open_questions: none
-gotchas: RED before this repair was 3 failed / 2 passed on csv-parser-percent-token-and-unreadable-ec.test.ts. That file was unlocked because it pinned the double count.
+gotchas: RED before the double-count repair was 3 failed / 2 passed on csv-parser-percent-token-and-unreadable-ec.test.ts. That file is new in this pull request.
 links: https://github.com/Verdant-OS/verdant-grow-diary/issues/3142
 artifacts: none
 reviewer_seat:
@@ -25,4 +25,4 @@ reviewer_sha:
 session_state: cloud agent
 claimed_by: Grok, 2026-11-30 14:20 UTC
 owner: Grok
-last_updated: 2026-11-30 09:30 CT, by Grok
+last_updated: 2026-11-30 10:00 CT, by Grok

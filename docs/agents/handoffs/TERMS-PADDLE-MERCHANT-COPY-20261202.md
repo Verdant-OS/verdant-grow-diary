@@ -5,7 +5,7 @@ branch: cursor/terms-paddle-merchant-copy-8ca1
 base: verdant-grow-diary
 checkout: git fetch origin cursor/terms-paddle-merchant-copy-8ca1 verdant-grow-diary && git switch cursor/terms-paddle-merchant-copy-8ca1
 pr: set after open
-head_sha: set after push
+head_sha: adb282105f27a74543fe75c7964402a149699c20 observed 2026-12-02 22:05 UTC on origin/cursor/terms-paddle-merchant-copy-8ca1
 state: implemented
 current_step: draft PR
 next_action: re-bump TERMS_PAGE_COPY_LAST_UPDATED to the real merge date before merge, and move CURRENT_AGREEMENTS.terms version and effectiveDate with that bump

@@ -15,8 +15,10 @@
  * While the Quick Log read is still on its first load, a completed sensor read
  * is reported as loading too: the page waits for both reads instead of saying
  * "No snapshot available" or judging an older reading that a newer manual one
- * is about to replace. A failed Quick Log read keeps the sensor read, as the
- * Dashboard does.
+ * is about to replace. A failed Quick Log read keeps a sensor read that has
+ * evidence, as the Dashboard does; with no sensor evidence it reports the read
+ * as unavailable, never as "No snapshot available", because the failed read
+ * may hold the only reading.
  *
  * Tent attribution: the merge keeps the sensor snapshot's tent when a base
  * exists. When a winning manual reading comes from another tent, the result
@@ -57,9 +59,13 @@ export function mergeAlertsSnapshotWithQuickLogManuals<S extends AlertsSnapshotR
   tentIds: readonly string[],
   nowMs: number,
   manualsPending = false,
+  manualsFailed = false,
 ): S {
   if (state.status !== "ok") return state;
   if (manualsPending) return { ...state, status: "loading", snapshot: EMPTY_SNAPSHOT };
+  if (manualsFailed && state.snapshot.source === "unavailable") {
+    return { ...state, status: "unavailable", snapshot: EMPTY_SNAPSHOT };
+  }
   const merged = LatestSnapshotQuickLogMerge.merge(state.snapshot, manuals, tentIds, nowMs);
   if (merged === state.snapshot) return state;
   const baseTent = state.snapshot.tent_id ?? null;

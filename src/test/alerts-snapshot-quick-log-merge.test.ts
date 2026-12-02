@@ -190,6 +190,14 @@ describe("Alerts snapshot read readiness and tent attribution (Copilot on #3144)
     );
   });
 
+  it("reports a failed Quick Log read as unavailable when no sensor evidence exists", () => {
+    const merged = mergeAlertsSnapshotWithQuickLogManuals(okEmpty, [], [TENT], NOW_MS, false, true);
+    expect(merged.status).toBe("unavailable");
+    expect(describeLatestSnapshotForAlerts({ ...merged, now: NOW_MS })).not.toMatch(
+      /No snapshot available/,
+    );
+  });
+
   const sensorAt = new Date(NOW_MS - 30 * 60_000).toISOString();
   const sensorBase = (tentId: string) =>
     ({
@@ -216,6 +224,12 @@ describe("Alerts snapshot read readiness and tent attribution (Copilot on #3144)
     expect(merged.snapshot.source).toBe("manual");
     expect(merged.snapshot.co2).toBe(800);
     expect(merged.snapshot.tent_id).toBeNull();
+  });
+
+  it("keeps sensor evidence when the Quick Log read fails", () => {
+    const base = sensorBase(TENT);
+    const merged = mergeAlertsSnapshotWithQuickLogManuals(base, [], [TENT], NOW_MS, false, true);
+    expect(merged).toBe(base);
   });
 
   it("keeps the tent when the newer manual reading comes from the same tent", () => {

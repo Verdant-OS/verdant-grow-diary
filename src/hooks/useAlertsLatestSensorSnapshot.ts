@@ -20,6 +20,7 @@ export function useAlertsLatestSensorSnapshot(
   const baseState = useLatestSensorSnapshot(growId ?? null, scope);
   const manuals = useSensorsQuickLogManualReadings(scope);
   const manualsPending = Boolean(manuals.isPending);
+  const manualsFailed = Boolean(manuals.isError) && (manuals.data ?? []).length === 0;
   const { status, snapshot, isFetching, isPaused } = baseState;
   // No timer of its own: the Alerts surfaces share one presentation clock
   // (alerts-context-idle-aging), and the manuals hook already re-derives on
@@ -35,7 +36,8 @@ export function useAlertsLatestSensorSnapshot(
         scope,
         Date.now(),
         manualsPending,
+        manualsFailed,
       ),
-    [status, snapshot, isFetching, isPaused, manuals.data, scope, manualsPending],
+    [status, snapshot, isFetching, isPaused, manuals.data, scope, manualsPending, manualsFailed],
   );
 }

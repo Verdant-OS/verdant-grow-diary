@@ -9,10 +9,16 @@ import { describe, expect, it } from "vitest";
 import { withCaptureDerivedVpd } from "@/lib/alertSnapshotDerivedVpdRules";
 import {
   DASHBOARD_STAGE_VPD_INVALID_TEXT,
+  DASHBOARD_STAGE_VPD_OUT_OF_RANGE_TEXT,
   dashboardStageCardVpd,
+  dashboardStageVpdInvalidText,
 } from "@/lib/dashboardStageVpdCardRules";
+import { LatestSnapshotQuickLogMerge } from "@/lib/latestSnapshotQuickLogMerge";
+import type { SensorReading } from "@/mock";
 import { classifyVpdAgainstStage } from "@/lib/vpdStageTargetRules";
 import { EMPTY_SNAPSHOT, type SensorSnapshot } from "@/lib/sensorSnapshot";
+
+const INPUTS_INVALID = { value: null, stale: false, invalid: true, invalidReason: "inputs" };
 
 const NOW_MS = Date.parse("2026-12-02T03:00:00.000Z");
 const FRESH_AT = new Date(NOW_MS - 2 * 60_000).toISOString();
@@ -117,7 +123,7 @@ describe("Dashboard Stage VPD card with a stuck or unrealistic pair (#3135)", ()
 
   it("shows 5°C and 0% RH as invalid, with no VPD and no in-range grade", () => {
     const shown = manualPair(5, 0);
-    expect(shown).toEqual({ value: null, stale: false, invalid: true });
+    expect(shown).toEqual(INPUTS_INVALID);
     const graded = classifyVpdAgainstStage({
       value: shown.value,
       stage: "veg",
@@ -127,11 +133,10 @@ describe("Dashboard Stage VPD card with a stuck or unrealistic pair (#3135)", ()
     expect(DASHBOARD_STAGE_VPD_INVALID_TEXT).toMatch(/^Invalid reading/);
   });
 
-  // RH at 100% calculates to 0 kPa, which the VPD range rule rejects on its
-  // own, so this case cannot single out isHumidityStuckExtreme. The 5°C / 0%
-  // test above is the one that fails when the stuck-humidity check is removed.
-  it("shows RH at 100% as invalid", () => {
-    expect(manualPair(25, 100)).toEqual({ value: null, stale: false, invalid: true });
+  // RH at 100% calculates to 0 kPa, which the VPD range rule also rejects; the
+  // reason ("inputs", not "vpd_range") is what pins isHumidityStuckExtreme.
+  it("shows RH at 100% as invalid because the RH is stuck", () => {
+    expect(manualPair(25, 100)).toEqual(INPUTS_INVALID);
   });
 
   it("still shows 2.39 kPa for 84°F and 40% RH", () => {
@@ -141,14 +146,135 @@ describe("Dashboard Stage VPD card with a stuck or unrealistic pair (#3135)", ()
   });
 
   it("shows a present but impossible RH (101%) as invalid, not as missing", () => {
-    expect(manualPair(25, 101)).toEqual({ value: null, stale: false, invalid: true });
+    expect(manualPair(25, 101)).toEqual(INPUTS_INVALID);
   });
 
   it("shows an out-of-range temperature as invalid, not as missing", () => {
-    expect(manualPair(70, 50)).toEqual({ value: null, stale: false, invalid: true });
+    expect(manualPair(70, 50)).toEqual(INPUTS_INVALID);
   });
 
   it("keeps missing apart from invalid: no RH is no VPD, not an invalid reading", () => {
     expect(manualPair(25, null)).toEqual({ value: null, stale: false });
+  });
+});
+
+describe("Dashboard Stage VPD card, Seat C on #3135 at 974572b2", () => {
+  function storedBeside(tempC: number, rh: number) {
+    return card({
+      ...EMPTY_SNAPSHOT,
+      source: "manual",
+      ts: FRESH_AT,
+      temp: tempC,
+      rh,
+      vpd: 1.1,
+    } as CardSnapshot);
+  }
+
+  // P2-1: the fences run before a stored VPD is trusted, as Tonight's do.
+  it.each([
+    ["25°C / 0% RH", 25, 0],
+    ["25°C / 100% RH", 25, 100],
+    ["25°C / 101% RH", 25, 101],
+    ["25°C / -1% RH", 25, -1],
+    ["5°C / 0% RH", 5, 0],
+    ["70°C / 50% RH", 70, 50],
+    ["44°C / 50% RH", 44, 50],
+  ])("shows a stored 1.10 kPa beside %s as invalid", (_label, tempC, rh) => {
+    expect(storedBeside(tempC, rh)).toEqual(INPUTS_INVALID);
+  });
+
+  it("still shows a stored 1.10 kPa beside a realistic 25°C / 65% RH", () => {
+    expect(storedBeside(25, 65)).toEqual({ value: 1.1, stale: false });
+  });
+
+  // P2-2: only a climate sibling from the pair's own capture withholds it.
+  const rejectedRow = (metric: string, deviceId?: string) => ({
+    metric,
+    value: 1,
+    captured_at: FRESH_AT,
+    source: "live",
+    quality: "invalid",
+    ...(deviceId ? { device_id: deviceId } : {}),
+  });
+  const sameDevicePair = {
+    ...livePair!,
+    metric_device_ids: { temp: "dev-a", rh: "dev-a" },
+  } as CardSnapshot;
+
+  it("keeps a live 25°C / 65% when only a CO2 row at the same instant was rejected", () => {
+    const shown = card({
+      ...livePair!,
+      rejected_quality_rows: [rejectedRow("co2_ppm")],
+    } as CardSnapshot);
+    expect(shown.value).toBeCloseTo(1.11, 2);
+  });
+
+  it("keeps a live 25°C / 65% when another device's temperature at that instant was rejected", () => {
+    const shown = card({
+      ...sameDevicePair!,
+      rejected_quality_rows: [rejectedRow("temperature_c", "dev-b")],
+    } as CardSnapshot);
+    expect(shown.value).toBeCloseTo(1.11, 2);
+  });
+
+  it("withholds it when the same device's temperature at that instant was rejected", () => {
+    const shown = card({
+      ...sameDevicePair!,
+      rejected_quality_rows: [rejectedRow("temperature_c", "dev-a")],
+    } as CardSnapshot);
+    expect(shown.value).toBeNull();
+  });
+
+  // P2-3 (the #3134 case): a fresh manual pair never inherits the base
+  // snapshot's two sensor devices.
+  it("shows the VPD for a fresh manual 25°C / 65% over a base with temp on dev-a and RH on dev-b", () => {
+    const OLD_AT = new Date(NOW_MS - 30 * 60_000).toISOString();
+    const base = {
+      ...EMPTY_SNAPSHOT,
+      source: "live",
+      ts: OLD_AT,
+      temp: 22,
+      rh: 55,
+      tent_id: "tent-a",
+      metric_refs: {
+        temp: { id: "t", captured_at: OLD_AT, source: "live" },
+        rh: { id: "r", captured_at: OLD_AT, source: "live" },
+      },
+      metric_device_ids: { temp: "dev-a", rh: "dev-b" },
+    } as CardSnapshot;
+    const reading = {
+      ts: FRESH_AT,
+      capturedAt: FRESH_AT,
+      tentId: "tent-a",
+      temp: 25,
+      rh: 65,
+      vpd: null,
+      co2: 0,
+      soil: 0,
+      source: "manual",
+      status: "ok",
+      observedMetrics: ["temp", "rh"],
+    } as unknown as SensorReading;
+    const merged = LatestSnapshotQuickLogMerge.merge(base!, [reading], ["tent-a"], NOW_MS);
+    expect(merged.metric_device_ids).toEqual({ temp: "dev-a", rh: "dev-b" });
+    const shown = card(merged as CardSnapshot);
+    expect(shown.value).toBeCloseTo(1.11, 2);
+    expect(shown.stale).toBe(false);
+  });
+
+  // Optional P3: a realistic pair whose VPD is out of range says so.
+  it("names the range, not a stuck sensor, for 25°C / 95% RH (0.16 kPa, a clone dome)", () => {
+    const shown = card({
+      ...EMPTY_SNAPSHOT,
+      source: "manual",
+      ts: FRESH_AT,
+      temp: 25,
+      rh: 95,
+    } as CardSnapshot);
+    expect(shown).toEqual({ value: null, stale: false, invalid: true, invalidReason: "vpd_range" });
+    expect(dashboardStageVpdInvalidText("vpd_range")).toBe(DASHBOARD_STAGE_VPD_OUT_OF_RANGE_TEXT);
+    expect(DASHBOARD_STAGE_VPD_OUT_OF_RANGE_TEXT).toContain("0.2–3.0 kPa");
+    expect(DASHBOARD_STAGE_VPD_OUT_OF_RANGE_TEXT).toMatch(/clone dome/);
+    expect(dashboardStageVpdInvalidText("inputs")).toBe(DASHBOARD_STAGE_VPD_INVALID_TEXT);
   });
 });

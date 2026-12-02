@@ -24,6 +24,15 @@ describe("Dashboard Stage VPD card value source (#3134)", () => {
 
   it("shows a stuck or unrealistic pair as invalid, not as a dash or a value", () => {
     expect(DASHBOARD).toMatch(/\{stageVpd\.invalid\s*\?\s*"Invalid"\s*:/);
-    expect(DASHBOARD).toMatch(/stageVpd\.invalid\s*\?\s*DASHBOARD_STAGE_VPD_INVALID_TEXT/);
+    // The line names why (stuck inputs or an out-of-range VPD), Seat C P3.
+    expect(DASHBOARD).toMatch(
+      /stageVpd\.invalid\s*\?\s*dashboardStageVpdInvalidText\(stageVpd\.invalidReason \?\? "inputs"\)/,
+    );
+  });
+
+  it("hides the target band next to Invalid (Seat C P3)", () => {
+    expect(DASHBOARD).toMatch(
+      /\{stageVpd\.invalid \? null : \(\s*<>\s*\{" "\}\s*<span className="text-muted-foreground">\(target \{rangeText\}\)<\/span>/,
+    );
   });
 });

@@ -91,8 +91,8 @@ import {
 } from "@/lib/environmentTargetComparison";
 import { withCaptureDerivedVpd } from "@/lib/alertSnapshotDerivedVpdRules";
 import {
-  DASHBOARD_STAGE_VPD_INVALID_TEXT,
   dashboardStageCardVpd,
+  dashboardStageVpdInvalidText,
 } from "@/lib/dashboardStageVpdCardRules";
 import {
   classifyVpdAgainstStage,
@@ -1815,13 +1815,18 @@ export default function Dashboard() {
                               ? "Invalid"
                               : vpd.value === null
                                 ? "—"
-                                : `${vpd.value.toFixed(2)} kPa`}{" "}
-                            <span className="text-muted-foreground">(target {rangeText})</span>
+                                : `${vpd.value.toFixed(2)} kPa`}
+                            {stageVpd.invalid ? null : (
+                              <>
+                                {" "}
+                                <span className="text-muted-foreground">(target {rangeText})</span>
+                              </>
+                            )}
                           </span>
                         </div>
                         <p className="text-[11px] text-muted-foreground mt-1">
                           {stageVpd.invalid
-                            ? DASHBOARD_STAGE_VPD_INVALID_TEXT
+                            ? dashboardStageVpdInvalidText(stageVpd.invalidReason ?? "inputs")
                             : `${vpd.label}. ${vpd.band.helper}`}
                         </p>
                         {vpd.classification === "stage_unknown" && (

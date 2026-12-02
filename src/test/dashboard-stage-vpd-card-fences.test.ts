@@ -48,7 +48,13 @@ describe("Dashboard Stage VPD card fences (Copilot on #3135)", () => {
     const shown = card({
       ...livePair!,
       rejected_quality_rows: [
-        { metric: "vpd_kpa", value: 9.9, captured_at: FRESH_AT, source: "live", quality: "invalid" },
+        {
+          metric: "vpd_kpa",
+          value: 9.9,
+          captured_at: FRESH_AT,
+          source: "live",
+          quality: "invalid",
+        },
       ],
     } as CardSnapshot);
     expect(shown.value).toBeNull();
@@ -85,7 +91,10 @@ describe("Dashboard Stage VPD card fences (Copilot on #3135)", () => {
       rh: 65,
       co2: 800,
       metric_refs: { co2: { id: "c", captured_at: FRESH_AT, source: "live" } },
-      manual_metric_refs: { temp: { captured_at: TWO_DAYS_AGO }, rh: { captured_at: TWO_DAYS_AGO } },
+      manual_metric_refs: {
+        temp: { captured_at: TWO_DAYS_AGO },
+        rh: { captured_at: TWO_DAYS_AGO },
+      },
     } as CardSnapshot);
     expect(shown.value).toBeCloseTo(1.11, 2);
     expect(shown.stale).toBe(true);

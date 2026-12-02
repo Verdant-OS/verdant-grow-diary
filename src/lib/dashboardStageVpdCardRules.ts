@@ -16,10 +16,7 @@
  *
  * Pure: no React, no I/O; the clock is a parameter.
  */
-import {
-  hasCalculatedVpd,
-  type AlertEvaluationSnapshot,
-} from "@/lib/alertSnapshotDerivedVpdRules";
+import { hasCalculatedVpd, type AlertEvaluationSnapshot } from "@/lib/alertSnapshotDerivedVpdRules";
 import type { QuickLogMergedSnapshot } from "@/lib/latestSnapshotQuickLogMerge";
 import { isCurrentStateStale, isSnapshotStale, type SensorSnapshot } from "@/lib/sensorSnapshot";
 import type { SensorSnapshotCaptureEvidence } from "@/lib/sensorSnapshotCaptureEvidence";

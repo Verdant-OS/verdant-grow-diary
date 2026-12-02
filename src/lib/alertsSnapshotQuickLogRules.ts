@@ -60,6 +60,11 @@ import {
   type QuickLogMergedSnapshot,
 } from "@/lib/latestSnapshotQuickLogMerge";
 import { EMPTY_SNAPSHOT, type SensorSnapshot } from "@/lib/sensorSnapshot";
+import { buildDiaryEntryEvidenceRefs } from "@/lib/diaryEntryEvidenceRefRules";
+import {
+  normalizeOriginatingTimelineEvents,
+  type OriginatingTimelineEventRef,
+} from "@/lib/originatingTimelineEventRules";
 
 /** The read-state shape `useLatestSensorSnapshot` returns. */
 export type AlertsSnapshotReadState = {
@@ -123,13 +128,63 @@ export function withQuickLogAlertEligibility<T extends QuickLogMergedSnapshot>(
   const readings = new Set(winners.values());
   if (readings.size !== 1) return snapshot;
   const [reading] = readings;
+  // A saved alert links the exact Quick Log row (Seat C on #3144 at bed53c90),
+  // so a reading without an explicit row id never backs one.
+  const evidenceId = reading.evidenceRef?.id?.trim() ?? "";
+  const capturedAt = reading.capturedAt || reading.ts;
+  if (!evidenceId || !reading.evidenceRef || !capturedAt) return snapshot;
   const { diary_evidence_ref: _droppedDiaryRef, ...rest } = snapshot;
   return {
     ...rest,
     alert_persistence_eligible: true,
     tent_id: reading.tentId.trim(),
     device_id: null,
+    quick_log_evidence_ref: {
+      id: evidenceId,
+      type: reading.evidenceRef.type,
+      occurred_at: capturedAt,
+    },
   } as T;
+}
+
+/**
+ * The `originating_timeline_events` of an alert saved from a snapshot that one
+ * Quick Log reading backs: that reading's row, labelled manual. A diary-backed
+ * Quick Log reading links its `diary_entries` row as an Environment Check
+ * does; a structured one links its `grow_events` row. `[]` for any other
+ * snapshot: never inferred. Pure.
+ */
+export function quickLogAlertEvidenceRefs(
+  snapshot: Pick<SensorSnapshot, "quick_log_evidence_ref"> | null | undefined,
+): OriginatingTimelineEventRef[] {
+  const ref = snapshot?.quick_log_evidence_ref;
+  if (!ref) return [];
+  if (ref.type === "diary_entry") {
+    return buildDiaryEntryEvidenceRefs({ id: ref.id, entry_at: ref.occurred_at, source: "manual" });
+  }
+  return normalizeOriginatingTimelineEvents([
+    { id: ref.id, type: "grow_event", occurred_at: ref.occurred_at, source: "manual" },
+  ]);
+}
+
+/** Appended to the reason of an alert graded on a Quick Log reading. */
+export const QUICK_LOG_ALERT_SOURCE_NOTE = "Source: Quick Log manual reading.";
+
+/**
+ * Alerts graded on a snapshot that one Quick Log reading backs, with the
+ * reading's provenance in their reason, as the stored range is. Any other
+ * snapshot's alerts are returned unchanged. Pure.
+ */
+export function withQuickLogAlertSourceNote<A extends { reason: string }>(
+  alerts: readonly A[],
+  snapshot: Pick<SensorSnapshot, "quick_log_evidence_ref"> | null | undefined,
+): A[] {
+  if (!snapshot?.quick_log_evidence_ref) return [...alerts];
+  return alerts.map((alert) =>
+    alert.reason.includes(QUICK_LOG_ALERT_SOURCE_NOTE)
+      ? alert
+      : { ...alert, reason: `${alert.reason} ${QUICK_LOG_ALERT_SOURCE_NOTE}`.trim() },
+  );
 }
 
 /** Every value metric a snapshot can carry, manual-mergeable or not. */

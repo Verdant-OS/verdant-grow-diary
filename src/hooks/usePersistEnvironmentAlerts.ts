@@ -41,6 +41,10 @@ import { listAlerts, saveAlert, logAlertEvent, updateOpenAlertContext } from "@/
 import { ACTIVE_ALERT_STATUSES } from "@/lib/alertActiveStatusRules";
 import { buildSensorSnapshotEvidenceRefs } from "@/lib/sensorSnapshotEvidenceRefRules";
 import { buildDiaryEntryEvidenceRefs } from "@/lib/diaryEntryEvidenceRefRules";
+import {
+  quickLogAlertEvidenceRefs,
+  withQuickLogAlertSourceNote,
+} from "@/lib/alertsSnapshotQuickLogRules";
 import type { OriginatingTimelineEventRef } from "@/lib/originatingTimelineEventRules";
 
 export type PersistStatus = "idle" | "skipped" | "checking" | "writing" | "done" | "error";
@@ -143,7 +147,9 @@ function thresholdDirectionKey(
  *
  * Preference order (both paths are explicit-id only; never inferred):
  *  1. Per-metric `sensor_readings` id from `snapshot.metric_refs`
- *  2. Diary entry id from `snapshot.diary_evidence_ref` (Environment Check)
+ *  2. The Quick Log row from `snapshot.quick_log_evidence_ref` (one Quick Log
+ *     reading backs every value; Seat C on #3144)
+ *  3. Diary entry id from `snapshot.diary_evidence_ref` (Environment Check)
  *
  * Returns [] when neither is available — never invents ids.
  */
@@ -163,6 +169,8 @@ export function resolveEnvironmentAlertEvidenceRefs(
       metric: alert.metric,
     });
   }
+  const quickLogRefs = quickLogAlertEvidenceRefs(snapshot);
+  if (quickLogRefs.length > 0) return quickLogRefs;
   const diaryRef = snapshot?.diary_evidence_ref;
   if (diaryRef && snapshot) {
     return buildDiaryEntryEvidenceRefs({
@@ -207,7 +215,9 @@ export function usePersistEnvironmentAlerts(
   // unchanged must still re-run the effect and refresh the open alert.
   const tsKey = input.snapshot?.ts ?? "";
   const sourceKey = input.snapshot?.source ?? "unavailable";
-  const diaryRefKey = input.snapshot?.diary_evidence_ref?.id ?? "";
+  const diaryRefKey = `${input.snapshot?.diary_evidence_ref?.id ?? ""}|${
+    input.snapshot?.quick_log_evidence_ref?.id ?? ""
+  }`;
   const qualityKey = input.quality?.quality ?? "unavailable";
   const targetsKey =
     input.targets?.status === "out_of_range"
@@ -278,13 +288,18 @@ export function usePersistEnvironmentAlerts(
       const now = Date.now();
 
       // 1. Re-derive alerts from the rules layer (single source of truth).
-      const derived: EnvironmentAlert[] = buildEnvironmentAlerts({
-        snapshot: input.snapshot,
-        quality: input.quality,
-        targets: input.targets,
-        includeConfiguredRangeInTargetBreachReason: true,
-        ...(stageProvided ? { stage: input.stage ?? null } : {}),
-      });
+      // A Quick Log-backed snapshot names its source in every reason, at
+      // derivation so inserts and context refreshes agree (Seat C on #3144).
+      const derived: EnvironmentAlert[] = withQuickLogAlertSourceNote(
+        buildEnvironmentAlerts({
+          snapshot: input.snapshot,
+          quality: input.quality,
+          targets: input.targets,
+          includeConfiguredRangeInTargetBreachReason: true,
+          ...(stageProvided ? { stage: input.stage ?? null } : {}),
+        }),
+        input.snapshot,
+      );
 
       // 2. Filter to alerts derived from real, valid sensor readings only.
       const persistable = selectPersistableAlerts(derived, {

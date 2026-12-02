@@ -5,9 +5,9 @@ why: Cheek requested the copy on 2026-12-02 for merchant review. Homepage and it
 branch: cursor/paddle-homepage-copy-9f4a
 base: verdant-grow-diary
 checkout: git fetch origin cursor/paddle-homepage-copy-9f4a verdant-grow-diary && git switch cursor/paddle-homepage-copy-9f4a
-pr: set after push
-head_sha: set after push
-state: local tests green; not yet pushed
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3149
+head_sha: efec29ad0ac671a24b5d4fdf3c139a4e6378a53b
+state: pushed draft
 current_step: commit and open draft PR
 next_action: push the branch and open the draft PR; do not mark ready or merge
 post_merge_check: signed-out https://verdantgrowdiary.com/ shows the new sentences, AI Plant Check display name on the sections this PR owns, and the software-only footer line

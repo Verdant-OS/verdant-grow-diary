@@ -74,12 +74,38 @@ export function mergeAlertsSnapshotWithQuickLogManuals<S extends AlertsSnapshotR
         scope.has(reading.tentId) &&
         reading.tentId !== baseTent,
     );
-    if (otherTent) return { ...state, snapshot: { ...merged, tent_id: null } };
+    if (otherTent) {
+      const mixed = { ...merged, tent_id: null };
+      return { ...state, snapshot: withQuickLogAlertEligibility(mixed, manuals, tentIds) };
+    }
   }
-  if (singleQuickLogCapture(merged)) {
-    return { ...state, snapshot: { ...merged, alert_persistence_eligible: true } };
-  }
-  return { ...state, snapshot: merged };
+  return { ...state, snapshot: withQuickLogAlertEligibility(merged, manuals, tentIds) };
+}
+
+/**
+ * The merged snapshot, made `alert_persistence_eligible` when every value in it
+ * comes from one Quick Log capture (`singleQuickLogCapture`), and attributed
+ * to that capture's tent, which is then exact. Any other snapshot is returned
+ * unchanged. Shared by the Alerts read and the Dashboard read, so both alert
+ * writers judge the same reading the same way. Pure.
+ */
+export function withQuickLogAlertEligibility<T extends QuickLogMergedSnapshot>(
+  snapshot: T,
+  manuals: readonly SensorReading[] | null | undefined,
+  tentIds: readonly string[],
+): T {
+  if (!singleQuickLogCapture(snapshot)) return snapshot;
+  const capturedAt = Object.values(snapshot.manual_metric_refs ?? {})[0]?.captured_at;
+  const scope = new Set(tentIds);
+  const tents = new Set(
+    (manuals ?? [])
+      .filter((reading) => (reading.capturedAt || reading.ts) === capturedAt)
+      .filter((reading) => scope.has(reading.tentId))
+      .map((reading) => reading.tentId),
+  );
+  if (tents.size !== 1) return snapshot;
+  const [tentId] = tents;
+  return { ...snapshot, alert_persistence_eligible: true, tent_id: tentId };
 }
 
 /** Every value metric a snapshot can carry, manual-mergeable or not. */

@@ -82,6 +82,7 @@ import { useScopedGrow } from "@/hooks/useScopedGrow";
 import { useDashboardScopedData } from "@/hooks/useDashboardScopedData";
 import { useLatestSensorSnapshot } from "@/hooks/useLatestSensorSnapshot";
 import { LatestSnapshotQuickLogMerge } from "@/lib/latestSnapshotQuickLogMerge";
+import { withQuickLogAlertEligibility } from "@/lib/alertsSnapshotQuickLogRules";
 import { useEnvironmentTrends } from "@/hooks/useEnvironmentTrends";
 import { isDashboardSupplementalLoading } from "@/lib/dashboardSupplementalLoadingRules";
 import { useGrowTargets } from "@/hooks/useGrowTargets";
@@ -270,14 +271,20 @@ export default function Dashboard() {
   const selectedTentIds = resolveSelectedTentIds(selectableTents, tentSelection);
   const baseSensorState = useLatestSensorSnapshot(scopedGrowId ?? null, selectedTentIds);
   // Quick Log snapshots are not in the sensor or diary read; the manuals this
-  // page already loads join it, newest capture wins (#2821).
+  // page already loads join it, newest capture wins (#2821). A snapshot made
+  // entirely of one Quick Log capture can back a saved alert, judged as the
+  // Alerts page judges it (Cheek, 2026-12-02).
   const sensorState = useMemo(
     () =>
       baseSensorState.status === "ok"
         ? {
             ...baseSensorState,
-            snapshot: LatestSnapshotQuickLogMerge.merge(
-              baseSensorState.snapshot,
+            snapshot: withQuickLogAlertEligibility(
+              LatestSnapshotQuickLogMerge.merge(
+                baseSensorState.snapshot,
+                quickLogManualReadings,
+                selectedTentIds,
+              ),
               quickLogManualReadings,
               selectedTentIds,
             ),

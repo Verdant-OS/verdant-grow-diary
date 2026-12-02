@@ -310,3 +310,95 @@ describe("Alerts snapshot review findings (Codex on #3144)", () => {
     expect(withQuickLogReadFlags(state, undefined)).toBe(state);
   });
 });
+
+describe("Alerts snapshot review findings (Copilot on #3144, round 2)", () => {
+  const olderAt = new Date(NOW_MS - 30 * 60_000).toISOString();
+
+  function partialReading(
+    tentId: string,
+    environment: { temperature_c: number | null; humidity_pct: number | null },
+  ) {
+    const reading = sensorReadingFromQuickLogEnvironmentRow(
+      {
+        id: `env-${tentId}-partial`,
+        plant_id: null,
+        tent_id: tentId,
+        occurred_at: FRESH_AT,
+        event_type: "environment",
+        source: "manual",
+        environment: { ...environment, vpd_kpa: null },
+      },
+      new Date(NOW_MS),
+    );
+    if (!reading) throw new Error("fixture did not project");
+    return reading;
+  }
+
+  it("credits a full replacement from another tent to that tent and lets it save", () => {
+    const base = {
+      status: "ok" as const,
+      snapshot: { ...EMPTY_SNAPSHOT, source: "live", ts: olderAt, temp: 24, rh: 55, tent_id: TENT },
+    } as { status: "ok"; snapshot: SensorSnapshot };
+    const merged = mergeAlertsSnapshotWithQuickLogManuals(
+      base,
+      [quickLogReading(FRESH_AT, OTHER_TENT)],
+      [TENT, OTHER_TENT],
+      NOW_MS,
+    );
+    expect(merged.snapshot.tent_id).toBe(OTHER_TENT);
+    expect(merged.snapshot.alert_persistence_eligible).toBe(true);
+  });
+
+  it("drops the replaced diary entry's evidence link before allowing a save", () => {
+    const base = {
+      status: "ok" as const,
+      snapshot: {
+        ...EMPTY_SNAPSHOT,
+        source: "diary",
+        ts: olderAt,
+        temp: 24,
+        rh: 55,
+        tent_id: TENT,
+        diary_evidence_ref: { id: "diary-older", entry_at: olderAt },
+      },
+    } as { status: "ok"; snapshot: SensorSnapshot };
+    const merged = mergeAlertsSnapshotWithQuickLogManuals(
+      base,
+      [quickLogReading(FRESH_AT, TENT)],
+      [TENT],
+      NOW_MS,
+    );
+    expect(merged.snapshot.alert_persistence_eligible).toBe(true);
+    expect(merged.snapshot.diary_evidence_ref).toBeUndefined();
+  });
+
+  it("never saves from two tents' readings that share a capture time", () => {
+    const merged = mergeAlertsSnapshotWithQuickLogManuals(
+      okEmpty,
+      [
+        partialReading(TENT, { temperature_c: F84_IN_C, humidity_pct: null }),
+        partialReading(OTHER_TENT, { temperature_c: null, humidity_pct: 40 }),
+      ],
+      [TENT, OTHER_TENT],
+      NOW_MS,
+    );
+    expect(merged.snapshot.temp).toBeCloseTo(F84_IN_C, 5);
+    expect(merged.snapshot.rh).toBe(40);
+    expect(merged.snapshot.alert_persistence_eligible).toBe(false);
+  });
+
+  it("shows cached readings from a failed Quick Log read but never saves from them", () => {
+    const merged = mergeAlertsSnapshotWithQuickLogManuals(
+      okEmpty,
+      [quickLogReading(FRESH_AT)],
+      [TENT],
+      NOW_MS,
+      false,
+      true,
+    );
+    expect(merged.status).toBe("ok");
+    expect(merged.snapshot.rh).toBe(40);
+    expect(merged.snapshot.alert_persistence_eligible).toBe(false);
+    expect(snapshotAlertsCanPersist({ ...merged, now: NOW_MS })).toBe(false);
+  });
+});

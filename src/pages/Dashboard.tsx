@@ -243,6 +243,10 @@ export default function Dashboard() {
     (dashboardReadingsQuery as { fetchStatus?: string }).fetchStatus === "fetching";
   const exportIncomplete = quickLogManualsIncomplete || sensorReadingsIncomplete;
   const quickLogManualReadings = chartQuickLogManualQuery.data ?? [];
+  // A pending, refreshing, paused or failed manual read never backs a saved
+  // alert: its readings may be superseded (Copilot on #3144, same rule here).
+  const quickLogManualsSettled =
+    !quickLogManualsIncomplete && chartQuickLogManualQuery.fetchStatus !== "paused";
   const dashboardExportReadings = mergeDashboardChartReadingsWithQuickLogManuals(
     readings as unknown as SensorReading[],
     quickLogManualReadings,
@@ -285,13 +289,18 @@ export default function Dashboard() {
                 quickLogManualReadings,
                 selectedTentIds,
               ),
-              quickLogManualReadings,
+              quickLogManualsSettled ? quickLogManualReadings : [],
               selectedTentIds,
             ),
           }
         : baseSensorState,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [baseSensorState, chartQuickLogManualQuery.data, selectedTentIds.join("|")],
+    [
+      baseSensorState,
+      chartQuickLogManualQuery.data,
+      selectedTentIds.join("|"),
+      quickLogManualsSettled,
+    ],
   );
   // Stage for alert/threshold evaluation on the scoped Dashboard (live
   // audit #14). Resolved from the grow row PLUS the tents in the SAME

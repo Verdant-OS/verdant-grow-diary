@@ -140,6 +140,23 @@ describe("Dashboard alert writer and a fresh Quick Log reading", () => {
     expect(snapshot.tent_id).toBe(TENT);
   });
 
+  it("never saves from a manual read that is pending, refreshing, paused or failed", () => {
+    expect(DASHBOARD).toMatch(
+      /quickLogManualsSettled =\s*!quickLogManualsIncomplete && chartQuickLogManualQuery\.fetchStatus !== "paused"/,
+    );
+    expect(DASHBOARD).toMatch(/quickLogManualsSettled \? quickLogManualReadings : \[\]/);
+    // With no settled readings to credit, the same merge stays ineligible.
+    const merged = LatestSnapshotQuickLogMerge.merge(
+      EMPTY_SNAPSHOT,
+      [quickLogReading(FRESH_AT)],
+      [TENT],
+      NOW_MS,
+    );
+    const unsettled = withQuickLogAlertEligibility(merged, [], [TENT]);
+    expect(unsettled.alert_persistence_eligible).toBe(false);
+    expect(persistableVegAlerts(unsettled).alerts).toEqual([]);
+  });
+
   it("saves one alert when both the Dashboard and the Alerts page run", () => {
     const manuals = [quickLogReading(FRESH_AT)];
     const fromDashboard = persistableVegAlerts(dashboardSnapshot(EMPTY_SNAPSHOT, manuals, [TENT]));

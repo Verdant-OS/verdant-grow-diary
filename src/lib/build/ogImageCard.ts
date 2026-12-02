@@ -53,7 +53,7 @@ export function categoryForPath(path: string): string {
   if (path === "/cultivars") return "Cultivar Library";
   if (path.startsWith("/tools/") || path === "/vpd-chart") return "Free Tool";
   if (path === "/hardware-integrations") return "Hardware";
-  if (path === "/how-ai-doctor-works") return "AI Doctor";
+  if (path === "/how-ai-doctor-works") return "AI Plant Check";
   if (path === "/ai-doctor-readiness-check") return "Readiness Check";
   if (path === "/quick-log") return "Quick Log";
   if (path === "/glossary") return "Reference";

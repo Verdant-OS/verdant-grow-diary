@@ -12,7 +12,12 @@
  *   the same instant are two readings, not one capture);
  * - not two known, different devices;
  * - freshness from the pair's own capture time, never the snapshot's newest
- *   timestamp, which a newer CO2-only reading can move.
+ *   timestamp, which a newer CO2-only reading can move;
+ * - realistic inputs and result under the repo's sensor-truth rules: RH stuck
+ *   at 0% or 100% (`isHumidityStuckExtreme`, the stuck guard Tonight applies
+ *   too), or an unrealistic temperature, RH or calculated VPD
+ *   (`classifyManualMetric`), shows as invalid with no VPD. Missing is not
+ *   invalid: no temperature or no RH is simply no VPD.
  *
  * Pure: no React, no I/O; the clock is a parameter.
  */
@@ -20,6 +25,11 @@ import { hasCalculatedVpd, type AlertEvaluationSnapshot } from "@/lib/alertSnaps
 import type { QuickLogMergedSnapshot } from "@/lib/latestSnapshotQuickLogMerge";
 import { isCurrentStateStale, isSnapshotStale, type SensorSnapshot } from "@/lib/sensorSnapshot";
 import type { SensorSnapshotCaptureEvidence } from "@/lib/sensorSnapshotCaptureEvidence";
+import { classifyManualMetric, isHumidityStuckExtreme } from "@/lib/sensorTruthRules";
+
+/** The Stage card's line when the pair is invalid; data, so tests pin it. */
+export const DASHBOARD_STAGE_VPD_INVALID_TEXT =
+  "Invalid reading: temperature or humidity looks stuck or unrealistic, so no VPD is shown.";
 
 type StageCardSnapshot = SensorSnapshot &
   SensorSnapshotCaptureEvidence &
@@ -28,6 +38,8 @@ type StageCardSnapshot = SensorSnapshot &
 export interface DashboardStageCardVpd {
   value: number | null;
   stale: boolean;
+  /** True when a calculated VPD was withheld because its inputs are invalid. */
+  invalid?: true;
 }
 
 export function dashboardStageCardVpd(
@@ -62,6 +74,14 @@ export function dashboardStageCardVpd(
     (row) => Date.parse(row.captured_at) === tempMs,
   );
   if (rejected) return { value: null, stale: snapshotStale };
+  if (
+    isHumidityStuckExtreme(snapshot.rh) ||
+    !classifyManualMetric("temperature_c", snapshot.temp).valid ||
+    !classifyManualMetric("humidity_pct", snapshot.rh).valid ||
+    !classifyManualMetric("vpd_kpa", graded.vpd).valid
+  ) {
+    return { value: null, stale: snapshotStale, invalid: true };
+  }
   return {
     value: graded.vpd,
     stale: isCurrentStateStale(tempAt, { now: nowMs, source: tempSource }),

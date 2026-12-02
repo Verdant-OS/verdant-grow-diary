@@ -21,4 +21,9 @@ describe("Dashboard Stage VPD card value source (#3134)", () => {
     expect(DASHBOARD).not.toMatch(/const vpdValue = snap\?\.vpd \?\? null;/);
     expect(DASHBOARD).not.toMatch(/const vpdValue = dashboardAlertSnapshot\?\.vpd \?\? null;/);
   });
+
+  it("shows a stuck or unrealistic pair as invalid, not as a dash or a value", () => {
+    expect(DASHBOARD).toMatch(/\{stageVpd\.invalid\s*\?\s*"Invalid"\s*:/);
+    expect(DASHBOARD).toMatch(/stageVpd\.invalid\s*\?\s*DASHBOARD_STAGE_VPD_INVALID_TEXT/);
+  });
 });

@@ -90,7 +90,10 @@ import {
   STATUS_HEADLINE as TARGET_STATUS_HEADLINE,
 } from "@/lib/environmentTargetComparison";
 import { withCaptureDerivedVpd } from "@/lib/alertSnapshotDerivedVpdRules";
-import { dashboardStageCardVpd } from "@/lib/dashboardStageVpdCardRules";
+import {
+  DASHBOARD_STAGE_VPD_INVALID_TEXT,
+  dashboardStageCardVpd,
+} from "@/lib/dashboardStageVpdCardRules";
 import {
   classifyVpdAgainstStage,
   normalizeVpdStage,
@@ -1808,12 +1811,18 @@ export default function Dashboard() {
                             Stage VPD · {vpd.band.stage.replace("_", " ")}
                           </Badge>
                           <span className="text-xs">
-                            {vpd.value === null ? "—" : `${vpd.value.toFixed(2)} kPa`}{" "}
+                            {stageVpd.invalid
+                              ? "Invalid"
+                              : vpd.value === null
+                                ? "—"
+                                : `${vpd.value.toFixed(2)} kPa`}{" "}
                             <span className="text-muted-foreground">(target {rangeText})</span>
                           </span>
                         </div>
                         <p className="text-[11px] text-muted-foreground mt-1">
-                          {vpd.label}. {vpd.band.helper}
+                          {stageVpd.invalid
+                            ? DASHBOARD_STAGE_VPD_INVALID_TEXT
+                            : `${vpd.label}. ${vpd.band.helper}`}
                         </p>
                         {vpd.classification === "stage_unknown" && (
                           <p className="text-[11px] text-muted-foreground mt-0.5">

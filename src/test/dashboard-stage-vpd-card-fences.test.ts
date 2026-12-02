@@ -7,7 +7,10 @@
  */
 import { describe, expect, it } from "vitest";
 import { withCaptureDerivedVpd } from "@/lib/alertSnapshotDerivedVpdRules";
-import { dashboardStageCardVpd } from "@/lib/dashboardStageVpdCardRules";
+import {
+  DASHBOARD_STAGE_VPD_INVALID_TEXT,
+  dashboardStageCardVpd,
+} from "@/lib/dashboardStageVpdCardRules";
 import { classifyVpdAgainstStage } from "@/lib/vpdStageTargetRules";
 import { EMPTY_SNAPSHOT, type SensorSnapshot } from "@/lib/sensorSnapshot";
 
@@ -98,5 +101,43 @@ describe("Dashboard Stage VPD card fences (Copilot on #3135)", () => {
     } as CardSnapshot);
     expect(shown.value).toBeCloseTo(1.11, 2);
     expect(shown.stale).toBe(true);
+  });
+});
+
+describe("Dashboard Stage VPD card with a stuck or unrealistic pair (#3135)", () => {
+  function manualPair(tempC: number | null, rh: number | null) {
+    return card({
+      ...EMPTY_SNAPSHOT,
+      source: "manual",
+      ts: FRESH_AT,
+      temp: tempC,
+      rh,
+    } as CardSnapshot);
+  }
+
+  it("shows 5°C and 0% RH as invalid, with no VPD and no in-range grade", () => {
+    const shown = manualPair(5, 0);
+    expect(shown).toEqual({ value: null, stale: false, invalid: true });
+    const graded = classifyVpdAgainstStage({
+      value: shown.value,
+      stage: "veg",
+      stale: shown.stale,
+    });
+    expect(graded.classification).not.toBe("in_target");
+    expect(DASHBOARD_STAGE_VPD_INVALID_TEXT).toMatch(/^Invalid reading/);
+  });
+
+  it("treats RH stuck at 100% as invalid too, as the stuck-humidity rule does", () => {
+    expect(manualPair(25, 100)).toEqual({ value: null, stale: false, invalid: true });
+  });
+
+  it("still shows 2.39 kPa for 84°F and 40% RH", () => {
+    const shown = manualPair(((84 - 32) * 5) / 9, 40);
+    expect(shown.value?.toFixed(2)).toBe("2.39");
+    expect(shown.invalid).toBeUndefined();
+  });
+
+  it("keeps missing apart from invalid: no RH is no VPD, not an invalid reading", () => {
+    expect(manualPair(25, null)).toEqual({ value: null, stale: false });
   });
 });

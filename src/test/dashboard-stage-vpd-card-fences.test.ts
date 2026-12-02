@@ -127,7 +127,10 @@ describe("Dashboard Stage VPD card with a stuck or unrealistic pair (#3135)", ()
     expect(DASHBOARD_STAGE_VPD_INVALID_TEXT).toMatch(/^Invalid reading/);
   });
 
-  it("treats RH stuck at 100% as invalid too, as the stuck-humidity rule does", () => {
+  // RH at 100% calculates to 0 kPa, which the VPD range rule rejects on its
+  // own, so this case cannot single out isHumidityStuckExtreme. The 5°C / 0%
+  // test above is the one that fails when the stuck-humidity check is removed.
+  it("shows RH at 100% as invalid", () => {
     expect(manualPair(25, 100)).toEqual({ value: null, stale: false, invalid: true });
   });
 

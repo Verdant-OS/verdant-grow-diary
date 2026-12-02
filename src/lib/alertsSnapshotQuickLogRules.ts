@@ -92,7 +92,9 @@ const VALUE_METRICS = ["temp", "rh", "vpd", "co2", "soil", "ppfd", "soil_ec", "s
  */
 export function singleQuickLogCapture(snapshot: QuickLogMergedSnapshot): boolean {
   const manualRefs = snapshot.manual_metric_refs ?? {};
-  const captures = new Set(Object.values(manualRefs).map((ref) => ref?.captured_at));
+  const captures = new Set<string | undefined>(
+    Object.values(manualRefs).map((ref) => ref?.captured_at),
+  );
   if (captures.size !== 1 || captures.has(undefined)) return false;
   if (snapshot.metric_refs && Object.keys(snapshot.metric_refs).length > 0) return false;
   return VALUE_METRICS.every((key) => {

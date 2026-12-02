@@ -7,7 +7,11 @@
  * a saved alert (one capture, inside the live window; Cheek, 2026-12-02).
  */
 import { describe, expect, it } from "vitest";
-import { mergeAlertsSnapshotWithQuickLogManuals } from "@/lib/alertsSnapshotQuickLogRules";
+import {
+  mergeAlertsSnapshotWithQuickLogManuals,
+  withQuickLogReadFlags,
+} from "@/lib/alertsSnapshotQuickLogRules";
+import { buildSensorSnapshotReadState } from "@/lib/sensorSnapshotReadStateRules";
 import { sensorReadingFromQuickLogEnvironmentRow } from "@/lib/sensorsQuickLogManualSeriesRules";
 import { EMPTY_SNAPSHOT, type SensorSnapshot } from "@/lib/sensorSnapshot";
 import {
@@ -241,5 +245,68 @@ describe("Alerts snapshot read readiness and tent attribution (Copilot on #3144)
     );
     expect(merged.snapshot.source).toBe("manual");
     expect(merged.snapshot.tent_id).toBe(TENT);
+  });
+});
+
+describe("Alerts snapshot review findings (Codex on #3144)", () => {
+  it("keeps the winning tent when another tent saved at the same instant", () => {
+    // Both tents logged at FRESH_AT; the merge keeps the first (TENT) on a tie,
+    // so the snapshot must stay attributed to TENT, not cleared for OTHER_TENT.
+    const base = {
+      status: "ok" as const,
+      snapshot: {
+        ...EMPTY_SNAPSHOT,
+        source: "live",
+        ts: new Date(NOW_MS - 30 * 60_000).toISOString(),
+        temp: 24,
+        rh: 55,
+        co2: 800,
+        tent_id: TENT,
+      },
+    } as { status: "ok"; snapshot: SensorSnapshot };
+    const merged = mergeAlertsSnapshotWithQuickLogManuals(
+      base,
+      [quickLogReading(FRESH_AT, TENT), quickLogReading(FRESH_AT, OTHER_TENT)],
+      [TENT, OTHER_TENT],
+      NOW_MS,
+    );
+    expect(merged.snapshot.source).toBe("manual");
+    expect(merged.snapshot.tent_id).toBe(TENT);
+  });
+
+  it("does not let an old Quick Log reading silence a current sensor alert", () => {
+    const liveAt = new Date(NOW_MS - 60_000).toISOString();
+    const twoDaysAgo = new Date(NOW_MS - 2 * 24 * 60 * 60_000).toISOString();
+    const base = {
+      status: "ok" as const,
+      snapshot: { ...EMPTY_SNAPSHOT, source: "live", ts: liveAt, temp: 40, tent_id: TENT },
+    } as { status: "ok"; snapshot: SensorSnapshot };
+    const merged = mergeAlertsSnapshotWithQuickLogManuals(
+      base,
+      [quickLogReading(twoDaysAgo)],
+      [TENT],
+      NOW_MS,
+    );
+    expect(merged).toBe(base);
+    expect(merged.snapshot.source).toBe("live");
+    expect(merged.snapshot.rh).toBeNull();
+  });
+
+  it("holds the combined read unconfirmed while the Quick Log read refetches", () => {
+    const state = {
+      status: "ok" as const,
+      snapshot: { ...EMPTY_SNAPSHOT, source: "live", ts: FRESH_AT, temp: 40 } as SensorSnapshot,
+      isFetching: false,
+      isPaused: false,
+    };
+    expect(buildSensorSnapshotReadState(state).confirmedSnapshot).not.toBeNull();
+    const fetching = withQuickLogReadFlags(state, "fetching");
+    expect(fetching.isFetching).toBe(true);
+    expect(buildSensorSnapshotReadState(fetching).confirmedSnapshot).toBeNull();
+    const paused = withQuickLogReadFlags(state, "paused");
+    expect(paused.isPaused).toBe(true);
+    expect(buildSensorSnapshotReadState(paused).confirmedSnapshot).toBeNull();
+    expect(withQuickLogReadFlags(state, "idle")).toBe(state);
+    expect(withQuickLogReadFlags(state, undefined)).toBe(state);
   });
 });

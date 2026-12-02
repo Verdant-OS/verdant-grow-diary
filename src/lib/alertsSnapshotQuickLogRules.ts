@@ -20,11 +20,22 @@
  * as unavailable, never as "No snapshot available", because the failed read
  * may hold the only reading.
  *
+ * Older manual readings (Codex on #3144): when the sensor read has evidence, a
+ * Quick Log capture older than that evidence is left out of the Alerts merge.
+ * It can only fill a metric the newer sensor read lacks, and doing so would
+ * turn the whole current snapshot manual and ineligible, so an old Quick Log
+ * value would silence alerts from current sensor readings. With no sensor
+ * evidence every manual reading still merges, as on the Dashboard; the
+ * persistence gate's live window keeps an old one from saving alerts.
+ *
  * Tent attribution: the merge keeps the sensor snapshot's tent when a base
  * exists. When a winning manual reading comes from another tent, the result
  * mixes two tents' evidence, so its tent is cleared (null), the established
  * "spans tents" value, rather than naming the sensor's tent for the other
- * tent's reading.
+ * tent's reading. The winning tents are the readings the merge actually took
+ * for each metric (`winningQuickLogTents`), never every reading that shares a
+ * capture time: two tents saved at the same instant must not clear a tent
+ * whose own reading won (Codex on #3144).
  *
  * Saved alerts (Cheek, 2026-12-02: a Quick Log reading may create saved
  * alerts, like a Sensors-page manual reading). The merge marks every manual
@@ -38,7 +49,7 @@
  *
  * Pure: no React, no I/O; the clock is a parameter.
  */
-import type { SensorReading } from "@/mock";
+import type { SensorReading, SensorReadingMetricKey } from "@/mock";
 import {
   LatestSnapshotQuickLogMerge,
   type QuickLogMergedSnapshot,
@@ -66,20 +77,13 @@ export function mergeAlertsSnapshotWithQuickLogManuals<S extends AlertsSnapshotR
   if (manualsFailed && state.snapshot.source === "unavailable") {
     return { ...state, status: "unavailable", snapshot: EMPTY_SNAPSHOT };
   }
-  const merged = LatestSnapshotQuickLogMerge.merge(state.snapshot, manuals, tentIds, nowMs);
+  const candidates = manualsNotOlderThanSensorEvidence(state.snapshot, manuals);
+  const merged = LatestSnapshotQuickLogMerge.merge(state.snapshot, candidates, tentIds, nowMs);
   if (merged === state.snapshot) return state;
   const baseTent = state.snapshot.tent_id ?? null;
   if (baseTent !== null && state.snapshot.source !== "unavailable") {
-    const winningAt = new Set(
-      Object.values(merged.manual_metric_refs ?? {}).map((ref) => ref?.captured_at),
-    );
-    const scope = new Set(tentIds);
-    const otherTent = (manuals ?? []).some(
-      (reading) =>
-        winningAt.has(reading.capturedAt || reading.ts) &&
-        scope.has(reading.tentId) &&
-        reading.tentId !== baseTent,
-    );
+    const winners = winningQuickLogTents(merged, candidates, tentIds);
+    const otherTent = [...winners].some((tentId) => tentId !== baseTent);
     if (otherTent) return { ...state, snapshot: { ...merged, tent_id: null } };
   }
   if (singleQuickLogCapture(merged)) {
@@ -108,4 +112,81 @@ export function singleQuickLogCapture(snapshot: QuickLogMergedSnapshot): boolean
     if (value === null || value === undefined) return true;
     return (manualRefs as Record<string, unknown>)[key] !== undefined;
   });
+}
+
+/**
+ * The manual readings the Alerts merge may use: all of them when the sensor
+ * read has no evidence, otherwise only captures at or after the sensor
+ * snapshot's capture time (see file header). Pure.
+ */
+export function manualsNotOlderThanSensorEvidence(
+  base: SensorSnapshot,
+  manuals: readonly SensorReading[] | null | undefined,
+): readonly SensorReading[] {
+  const list = manuals ?? [];
+  if (base.source === "unavailable") return list;
+  const baseMs = parseMs(base.ts);
+  if (baseMs === null) return list;
+  return list.filter((reading) => {
+    const ms = parseMs(reading?.capturedAt || reading?.ts);
+    return ms !== null && ms >= baseMs;
+  });
+}
+
+/**
+ * The tent of each manual reading the merge actually took, one per manual
+ * metric: the first in-scope manual reading, in list order, at that metric's
+ * capture time that observed the metric. This is the reading
+ * `LatestSnapshotQuickLogMerge` keeps on a tie. Pure.
+ */
+export function winningQuickLogTents(
+  merged: QuickLogMergedSnapshot,
+  manuals: readonly SensorReading[] | null | undefined,
+  tentIds: readonly string[],
+): Set<string> {
+  const scope = new Set(tentIds.map((id) => id.trim()).filter(Boolean));
+  const tents = new Set<string>();
+  for (const [key, ref] of Object.entries(merged.manual_metric_refs ?? {})) {
+    const at = ref?.captured_at;
+    if (!at) continue;
+    const winner = (manuals ?? []).find((reading) => {
+      if (!reading || reading.source !== "manual") return false;
+      if ((reading.capturedAt || reading.ts) !== at) return false;
+      const tentId = typeof reading.tentId === "string" ? reading.tentId.trim() : "";
+      if (!scope.has(tentId)) return false;
+      if (!Array.isArray(reading.observedMetrics)) return false;
+      if (!reading.observedMetrics.includes(key as SensorReadingMetricKey)) return false;
+      const value = (reading as unknown as Record<string, unknown>)[key];
+      return typeof value === "number" && Number.isFinite(value);
+    });
+    if (winner) tents.add(winner.tentId.trim());
+  }
+  return tents;
+}
+
+/** React Query's fetch state for the Quick Log manual read. */
+export type QuickLogManualsFetchStatus = "fetching" | "paused" | "idle" | undefined;
+
+/**
+ * The combined read's refresh flags: the sensor read's, plus the Quick Log
+ * read's own refetch (Codex on #3144). After a Quick Log save both reads
+ * refetch; until both finish the combined evidence is not confirmed, so the
+ * alert writer waits instead of saving a breach from the older snapshot. Pure.
+ */
+export function withQuickLogReadFlags<S extends AlertsSnapshotReadState>(
+  state: S,
+  manualsFetchStatus: QuickLogManualsFetchStatus,
+): S {
+  const isFetching = Boolean(state.isFetching) || manualsFetchStatus === "fetching";
+  const isPaused = Boolean(state.isPaused) || manualsFetchStatus === "paused";
+  if (isFetching === Boolean(state.isFetching) && isPaused === Boolean(state.isPaused)) {
+    return state;
+  }
+  return { ...state, isFetching, isPaused };
+}
+
+function parseMs(value: string | null | undefined): number | null {
+  if (typeof value !== "string" || !value) return null;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : null;
 }

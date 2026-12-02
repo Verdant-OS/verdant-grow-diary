@@ -131,6 +131,15 @@ describe("Dashboard alert writer and a fresh Quick Log reading", () => {
     expect(alertsPage.snapshot.alert_persistence_eligible).toBe(true);
   });
 
+  it("credits the tent whose reading won when two tents saved at the same instant", () => {
+    // Codex on #3144: the tent is the reading the merge took, not every
+    // reading that shares the capture time. The merge keeps TENT on the tie.
+    const manuals = [quickLogReading(FRESH_AT, TENT), quickLogReading(FRESH_AT, OTHER_TENT)];
+    const snapshot = dashboardSnapshot(EMPTY_SNAPSHOT, manuals, [TENT, OTHER_TENT]);
+    expect(snapshot.alert_persistence_eligible).toBe(true);
+    expect(snapshot.tent_id).toBe(TENT);
+  });
+
   it("saves one alert when both the Dashboard and the Alerts page run", () => {
     const manuals = [quickLogReading(FRESH_AT)];
     const fromDashboard = persistableVegAlerts(dashboardSnapshot(EMPTY_SNAPSHOT, manuals, [TENT]));

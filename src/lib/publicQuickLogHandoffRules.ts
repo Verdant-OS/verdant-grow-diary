@@ -281,9 +281,12 @@ export function matchesReviewedPublicStarterDraftRevision(args: {
 }
 
 /**
- * A retry of a watering submission that was already locked before this open
- * is not the starter the grower is reviewing now. Clearing the starter then
- * would delete an unrelated draft.
+ * `priorWateringSubmission` is true when the saved watering was not locked
+ * against the reviewed starter revision in this sheet: it was restored from
+ * an earlier visit or another tab. That watering is not the starter the grower
+ * is reviewing now, and clearing the starter then would delete an unrelated
+ * draft. A retry of a watering this sheet locked against that revision still
+ * belongs to it, even after a failed first attempt.
  */
 export function shouldClearPublicStarterDraftAfterWaterSave(args: {
   priorWateringSubmission: boolean;

@@ -120,6 +120,14 @@ export interface TentSnapshotView {
    * otherwise.
    */
   cohortVpdProvenance?: TentSnapshotProvenance;
+  /**
+   * Set when the shown stored VPD belongs to the latest cohort's own capture,
+   * whichever label describes it: the cohort's stored reading, or Tonight's
+   * value for that same capture shown with its own source (a live capture
+   * that aged into "stale"). Capture identity only, never a caption: the
+   * Tents list's calculated companion keys on it (Copilot on #3135).
+   */
+  cohortVpdCapture?: true;
 }
 
 export interface BuildTentSnapshotInput extends SensorReadingLike {
@@ -638,7 +646,11 @@ export function buildTentSnapshotView(
   // A canonical VPD from another capture, or from a mixed-source one, keeps
   // its own source and age.
   let vpdReplaced = false;
+  // Replaced only for its label: Tonight's value is the cohort's own capture
+  // (for example a live capture now read as stale), not another capture.
+  let replacedBySameCapture = false;
   if (canonical !== null && !canonicalRejected && !useCanonicalVpd && canonical.kpa !== null) {
+    replacedBySameCapture = sameCapture && cohortIsVpdCapture;
     const cohortInstant =
       sameInstant(canonical.capturedAt, snap.ts) &&
       canonical.source === provenance &&
@@ -692,5 +704,8 @@ export function buildTentSnapshotView(
       canAssessStage && !cohortVpdRejected && (!vpdReplaced || metrics[2].status === "ok"),
     metrics,
     ...(!vpdReplaced && metrics[2].origin === "stored" ? { cohortVpdProvenance: provenance } : {}),
+    ...(metrics[2].origin === "stored" && (!vpdReplaced || replacedBySameCapture)
+      ? { cohortVpdCapture: true as const }
+      : {}),
   };
 }

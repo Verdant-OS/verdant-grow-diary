@@ -13,7 +13,12 @@ const DASHBOARD = readFileSync(resolve(__dirname, "../pages/Dashboard.tsx"), "ut
 
 describe("Dashboard Stage VPD card value source (#3134)", () => {
   it("reads the capture-derived VPD the alerts grade", () => {
-    expect(DASHBOARD).toMatch(/const vpdValue = dashboardAlertSnapshot\?\.vpd \?\? null;/);
+    // Through Tonight's fences (Copilot on #3135 at d98cc5f1): see
+    // dashboard-stage-vpd-card-fences.test.ts for the rules themselves.
+    expect(DASHBOARD).toMatch(
+      /const stageVpd = dashboardStageCardVpd\(\s*snap,\s*dashboardAlertSnapshot,\s*Date\.now\(\),?\s*\);\s*const vpdValue = stageVpd\.value;\s*const stale = stageVpd\.stale;/,
+    );
     expect(DASHBOARD).not.toMatch(/const vpdValue = snap\?\.vpd \?\? null;/);
+    expect(DASHBOARD).not.toMatch(/const vpdValue = dashboardAlertSnapshot\?\.vpd \?\? null;/);
   });
 });

@@ -90,6 +90,7 @@ import {
   STATUS_HEADLINE as TARGET_STATUS_HEADLINE,
 } from "@/lib/environmentTargetComparison";
 import { withCaptureDerivedVpd } from "@/lib/alertSnapshotDerivedVpdRules";
+import { dashboardStageCardVpd } from "@/lib/dashboardStageVpdCardRules";
 import {
   classifyVpdAgainstStage,
   normalizeVpdStage,
@@ -1771,9 +1772,15 @@ export default function Dashboard() {
                   )}
                   {(() => {
                     // The capture-derived VPD the alerts grade, so a manual
-                    // temperature and RH with no stored VPD is not "—" here (#3134).
-                    const vpdValue = dashboardAlertSnapshot?.vpd ?? null;
-                    const stale = snap ? isSnapshotStale(snap) : false;
+                    // temperature and RH with no stored VPD is not "—" here (#3134),
+                    // behind Tonight's fences and dated by its own capture (#3135).
+                    const stageVpd = dashboardStageCardVpd(
+                      snap,
+                      dashboardAlertSnapshot,
+                      Date.now(),
+                    );
+                    const vpdValue = stageVpd.value;
+                    const stale = stageVpd.stale;
                     const vpd = classifyVpdAgainstStage({
                       value: vpdValue,
                       stage: alertContextStage,

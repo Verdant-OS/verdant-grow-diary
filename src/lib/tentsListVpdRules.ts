@@ -386,8 +386,10 @@ function cohortClimateRows(
 /**
  * The calculated VPD to show beside a stored one, or null.
  *
- * Shown only when the card's VPD is the latest cohort's own stored reading.
- * A VPD from another capture (Tonight's canonical value, with its own source
+ * Shown only when the card's VPD is the latest cohort's own stored reading
+ * (`cohortVpdCapture`: capture identity, not the caption, so a live capture
+ * that aged into "stale" keeps its companion; Copilot on #3135). A VPD from
+ * another capture (Tonight's canonical value, with its own source
  * and age) gets no companion: a value calculated from the cohort's older
  * temperature and RH beside it reads as a second, stale VPD for one fresh
  * capture (#3134). It is calculated from the same temperature and RH the
@@ -402,13 +404,16 @@ function cohortClimateRows(
  * read Historical, so neither stale nor historical data reads as healthy.
  */
 export function tentsListCalculatedVpd(
-  view: Pick<TentSnapshotView, "metrics" | "cohortVpdProvenance">,
+  view: Pick<TentSnapshotView, "metrics" | "cohortVpdProvenance" | "cohortVpdCapture">,
   rows: readonly BuildTentSnapshotInput[],
   stage: string | null | undefined,
 ): TentsListCalculatedVpd | null {
   const byKey = (key: MetricView["key"]) => view.metrics.find((metric) => metric.key === key);
   const vpd = byKey("vpd");
-  if (!vpd || vpd.origin !== "stored" || view.cohortVpdProvenance === undefined) return null;
+  // `cohortVpdProvenance` is set only for the cohort's own stored reading, so
+  // either field names the cohort's own capture.
+  const cohortCapture = view.cohortVpdCapture === true || view.cohortVpdProvenance !== undefined;
+  if (!vpd || vpd.origin !== "stored" || !cohortCapture) return null;
   const temp = byKey("temp");
   const rh = byKey("rh");
   if (!temp || !rh || !isCalculableStatus(temp.status) || !isCalculableStatus(rh.status)) {

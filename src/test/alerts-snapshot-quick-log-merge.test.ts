@@ -129,3 +129,53 @@ describe("Alerts snapshot without a fresh Quick Log reading", () => {
     expect(merged.snapshot.source).toBe("live");
   });
 });
+
+describe("Alerts snapshot read readiness and tent attribution (Copilot on #3144)", () => {
+  it("reports loading while the Quick Log read is on its first load", () => {
+    const merged = mergeAlertsSnapshotWithQuickLogManuals(okEmpty, [], [TENT], NOW_MS, true);
+    expect(merged.status).toBe("loading");
+    expect(merged.snapshot).toBe(EMPTY_SNAPSHOT);
+    expect(describeLatestSnapshotForAlerts({ ...merged, now: NOW_MS })).not.toMatch(
+      /No snapshot available/,
+    );
+  });
+
+  const sensorAt = new Date(NOW_MS - 30 * 60_000).toISOString();
+  const sensorBase = (tentId: string) =>
+    ({
+      status: "ok" as const,
+      snapshot: {
+        ...EMPTY_SNAPSHOT,
+        source: "live",
+        ts: sensorAt,
+        temp: 24,
+        rh: 55,
+        vpd: 1.3,
+        co2: 800,
+        tent_id: tentId,
+      },
+    }) as { status: "ok"; snapshot: SensorSnapshot };
+
+  it("clears the tent when a newer manual reading comes from another tent", () => {
+    const merged = mergeAlertsSnapshotWithQuickLogManuals(
+      sensorBase(TENT),
+      [quickLogReading(FRESH_AT, OTHER_TENT)],
+      [TENT, OTHER_TENT],
+      NOW_MS,
+    );
+    expect(merged.snapshot.source).toBe("manual");
+    expect(merged.snapshot.co2).toBe(800);
+    expect(merged.snapshot.tent_id).toBeNull();
+  });
+
+  it("keeps the tent when the newer manual reading comes from the same tent", () => {
+    const merged = mergeAlertsSnapshotWithQuickLogManuals(
+      sensorBase(TENT),
+      [quickLogReading(FRESH_AT, TENT)],
+      [TENT, OTHER_TENT],
+      NOW_MS,
+    );
+    expect(merged.snapshot.source).toBe("manual");
+    expect(merged.snapshot.tent_id).toBe(TENT);
+  });
+});

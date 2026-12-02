@@ -12,15 +12,30 @@ export function useAlertsLatestSensorSnapshot(
   growId: string | null | undefined,
   tentIds: readonly string[],
 ): ReturnType<typeof useLatestSensorSnapshot> {
-  const baseState = useLatestSensorSnapshot(growId ?? null, tentIds as string[]);
-  const manuals = useSensorsQuickLogManualReadings(tentIds);
+  // Callers map their tent rows every render. A stable array keeps the
+  // manuals hook's derived data, and so this memo, from changing identity on
+  // every render.
   const tentKey = tentIds.join("|");
+  const scope = useMemo(() => (tentKey === "" ? [] : tentKey.split("|")), [tentKey]);
+  const baseState = useLatestSensorSnapshot(growId ?? null, scope);
+  const manuals = useSensorsQuickLogManualReadings(scope);
+  const manualsPending = Boolean(manuals.isPending);
+  const { status, snapshot, isFetching, isPaused } = baseState;
   // No timer of its own: the Alerts surfaces share one presentation clock
   // (alerts-context-idle-aging), and the manuals hook already re-derives on
   // its own minute tick. The clock only guards against future-dated captures.
+  // `useLatestSensorSnapshot` returns a new wrapper every render, so the memo
+  // keys on its fields: a fresh merged snapshot each render would re-fire the
+  // presentation clock's layout effect on every render (Copilot on #3144).
   return useMemo(
-    () => mergeAlertsSnapshotWithQuickLogManuals(baseState, manuals.data, tentIds, Date.now()),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [baseState, manuals.data, tentKey],
+    () =>
+      mergeAlertsSnapshotWithQuickLogManuals(
+        { status, snapshot, isFetching, isPaused } as typeof baseState,
+        manuals.data,
+        scope,
+        Date.now(),
+        manualsPending,
+      ),
+    [status, snapshot, isFetching, isPaused, manuals.data, scope, manualsPending],
   );
 }

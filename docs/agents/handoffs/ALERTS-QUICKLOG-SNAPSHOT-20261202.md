@@ -7,11 +7,13 @@ why: QA round 1 on b8580e3a (2026-12-02): after a Quick Log 84°F / 40% reading 
 fix: new pure mergeAlertsSnapshotWithQuickLogManuals (src/lib/alertsSnapshotQuickLogRules.ts) applies LatestSnapshotQuickLogMerge only to a completed (status ok) read, as the Dashboard does. New hook useAlertsLatestSensorSnapshot wraps useLatestSensorSnapshot + useSensorsQuickLogManualReadings (no timer of its own: alerts-context-idle-aging pins one shared Alerts timer). The three Alerts components call it.
 branch: claude/project-thread-8zmrgw
 base: verdant-grow-diary at b8580e3a05c0 (#3140)
-pr: draft from this branch; the PR body carries the head SHA
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3144 (draft)
+head_observed: 0fc4a29dd1233a1241910780c7ff666240e48ee1 at 2026-12-02 02:22 UTC (remote); the commit adding this line moves it, see the PR body for the current head
 state: pushed draft
 decisions: (1) Provenance unchanged: a winning Quick Log metric makes the snapshot source manual with alert_persistence_eligible false, so a Quick Log value still cannot create a saved alert (snapshotPersistenceBlockReason "provenance_ineligible"). Whether Quick Log readings should create saved alerts is Cheek's decision, asked separately; this PR does not change it. (2) No Edge, supabase/, _shared, schema, RLS or auth change.
+copilot_round_1 (review on 1ad114a2): timer fixed at 0fc4a29d; memo now keys on the base read's fields and a stable tent scope (the presentation clock re-fires on snapshot identity); a first-load Quick Log read reports loading; a manual winner from another tent clears tent_id.
 not_in_scope: persisting alerts from Quick Log readings; PR #3135 (Dashboard notebook card and environment strip VPD, other owner); tent sensor strip desktop layout (#3131 design).
-tests: src/test/alerts-snapshot-quick-log-merge.test.ts (new, 7, pure); src/test/alerts-page-quick-log-snapshot.test.tsx (new, 2, render; CI only here).
+tests: src/test/alerts-snapshot-quick-log-merge.test.ts (new, 10, pure; the loading and two-tent tests fail with their fixes set aside); src/test/alerts-page-quick-log-snapshot.test.tsx (new, 2, render; CI only here).
 pins renegotiated: 10 Alerts render tests gain a no-manuals mock of useSensorsQuickLogManualReadings, no assertion changed. Unlocked with scripts/scorer-lock.mjs.
 commands: bunx vitest run src/test/alerts-snapshot-quick-log-merge.test.ts src/test/alerts-page-quick-log-snapshot.test.tsx --reporter=dot ; bun run typecheck
 gotchas: this cloud box has a partial node_modules (no tsc, eslint, prettier, working vitest); pure tests were run with bun test plus a vitest shim. Typecheck, lint and .tsx tests are owed to CI.

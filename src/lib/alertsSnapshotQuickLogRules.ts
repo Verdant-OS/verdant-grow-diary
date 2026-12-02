@@ -12,6 +12,18 @@
  * does: a loading, idle or failed read stays as it is, so a pending sensor
  * read is never presented as "only a manual reading exists".
  *
+ * While the Quick Log read is still on its first load, a completed sensor read
+ * is reported as loading too: the page waits for both reads instead of saying
+ * "No snapshot available" or judging an older reading that a newer manual one
+ * is about to replace. A failed Quick Log read keeps the sensor read, as the
+ * Dashboard does.
+ *
+ * Tent attribution: the merge keeps the sensor snapshot's tent when a base
+ * exists. When a winning manual reading comes from another tent, the result
+ * mixes two tents' evidence, so its tent is cleared (null), the established
+ * "spans tents" value, rather than naming the sensor's tent for the other
+ * tent's reading.
+ *
  * Provenance is the merge's own: a winning manual metric makes the snapshot
  * `source: "manual"` with `alert_persistence_eligible: false`, so a Quick Log
  * value still never creates a saved alert (the persistence gate's
@@ -21,7 +33,7 @@
  */
 import type { SensorReading } from "@/mock";
 import { LatestSnapshotQuickLogMerge } from "@/lib/latestSnapshotQuickLogMerge";
-import type { SensorSnapshot } from "@/lib/sensorSnapshot";
+import { EMPTY_SNAPSHOT, type SensorSnapshot } from "@/lib/sensorSnapshot";
 
 /** The read-state shape `useLatestSensorSnapshot` returns. */
 export type AlertsSnapshotReadState = {
@@ -36,8 +48,25 @@ export function mergeAlertsSnapshotWithQuickLogManuals<S extends AlertsSnapshotR
   manuals: readonly SensorReading[] | null | undefined,
   tentIds: readonly string[],
   nowMs: number,
+  manualsPending = false,
 ): S {
   if (state.status !== "ok") return state;
-  const snapshot = LatestSnapshotQuickLogMerge.merge(state.snapshot, manuals, tentIds, nowMs);
-  return snapshot === state.snapshot ? state : { ...state, snapshot };
+  if (manualsPending) return { ...state, status: "loading", snapshot: EMPTY_SNAPSHOT };
+  const merged = LatestSnapshotQuickLogMerge.merge(state.snapshot, manuals, tentIds, nowMs);
+  if (merged === state.snapshot) return state;
+  const baseTent = state.snapshot.tent_id ?? null;
+  if (baseTent !== null && state.snapshot.source !== "unavailable") {
+    const winningAt = new Set(
+      Object.values(merged.manual_metric_refs ?? {}).map((ref) => ref?.captured_at),
+    );
+    const scope = new Set(tentIds);
+    const otherTent = (manuals ?? []).some(
+      (reading) =>
+        winningAt.has(reading.capturedAt || reading.ts) &&
+        scope.has(reading.tentId) &&
+        reading.tentId !== baseTent,
+    );
+    if (otherTent) return { ...state, snapshot: { ...merged, tent_id: null } };
+  }
+  return { ...state, snapshot: merged };
 }

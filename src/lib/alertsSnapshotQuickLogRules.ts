@@ -164,8 +164,12 @@ export function winningQuickLogTents(
   return tents;
 }
 
-/** React Query's fetch state for the Quick Log manual read. */
-export type QuickLogManualsFetchStatus = "fetching" | "paused" | "idle" | undefined;
+/**
+ * React Query's fetch state for the Quick Log manual read ("fetching",
+ * "paused" or "idle"). Typed as a string because the manuals hook returns it
+ * widened; any other value counts as idle.
+ */
+export type QuickLogManualsFetchStatus = string | null | undefined;
 
 /**
  * The combined read's refresh flags: the sensor read's, plus the Quick Log

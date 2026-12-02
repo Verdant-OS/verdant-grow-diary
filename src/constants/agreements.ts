@@ -65,6 +65,12 @@ export function formatAgreementEffectiveDate(isoDate: string): string {
 export const TERMS_PAGE_LAST_UPDATED = formatAgreementEffectiveDate(
   CURRENT_AGREEMENTS.terms.effectiveDate,
 );
+/**
+ * Visible /terms "Last updated" for the 2026-12-02 Paddle merchant-review copy.
+ * The consent version stays on TERMS_PAGE_LAST_UPDATED until this label is
+ * re-bumped to the real merge date; move CURRENT_AGREEMENTS.terms with it then.
+ */
+export const TERMS_PAGE_COPY_LAST_UPDATED = formatAgreementEffectiveDate("2026-12-02");
 export const PRIVACY_PAGE_LAST_UPDATED = formatAgreementEffectiveDate(
   CURRENT_AGREEMENTS.privacy.effectiveDate,
 );

@@ -5,7 +5,7 @@ branch: cursor/start-room-stage-agreement-b217
 base: verdant-grow-diary
 checkout: git fetch origin cursor/start-room-stage-agreement-b217 verdant-grow-diary && git switch cursor/start-room-stage-agreement-b217
 pr: see the pull request for this branch
-head_sha: set after push
+head_sha: 3c64b2544706a4964f12f0aef8e140b1d3efd10d plus the handoff SHA refresh commit
 state: implemented
 current_step: regression green locally; CI not yet measured
 next_action: confirm required CI at the pushed head

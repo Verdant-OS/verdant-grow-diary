@@ -68,6 +68,10 @@ vi.mock("@/hooks/useAlertEvents", () => ({
 vi.mock("@/hooks/useAlertsLinkedActionCounts", () => ({
   useAlertsLinkedActionCounts: () => ({ get: () => undefined }),
 }));
+// The Alerts snapshot hook also reads Quick Log manuals; none in these fixtures.
+vi.mock("@/hooks/useSensorsQuickLogManualReadings", () => ({
+  useSensorsQuickLogManualReadings: () => ({ data: [] }),
+}));
 vi.mock("@/hooks/useLatestSensorSnapshot", () => ({
   useLatestSensorSnapshot: () => ({ status: "loading" }),
 }));

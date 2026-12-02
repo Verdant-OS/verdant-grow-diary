@@ -28,6 +28,10 @@ vi.mock("@/hooks/useGrowData", () => ({
 vi.mock("@/hooks/useGrowTargets", () => ({
   useGrowTargets: () => ({ status: "idle", targets: null }),
 }));
+// The Alerts snapshot hook also reads Quick Log manuals; none in these fixtures.
+vi.mock("@/hooks/useSensorsQuickLogManualReadings", () => ({
+  useSensorsQuickLogManualReadings: () => ({ data: [] }),
+}));
 vi.mock("@/hooks/useLatestSensorSnapshot", () => ({
   useLatestSensorSnapshot: () => ({ status: "idle", snapshot: null }),
 }));

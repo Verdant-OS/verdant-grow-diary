@@ -18,7 +18,7 @@ import {
 import AlertsContextHeader from "@/components/AlertsContextHeader";
 import { useGrowTents } from "@/hooks/useGrowData";
 import { useGrowTargets } from "@/hooks/useGrowTargets";
-import { useLatestSensorSnapshot } from "@/hooks/useLatestSensorSnapshot";
+import { useAlertsLatestSensorSnapshot } from "@/hooks/useAlertsLatestSensorSnapshot";
 import { buildAlertsHeaderContext } from "@/lib/alertFreshnessContext";
 import { buildSensorSnapshotReadState } from "@/lib/sensorSnapshotReadStateRules";
 import {
@@ -64,7 +64,7 @@ export default function AlertsContextHeaderForGrow({
   const { data: tentRows } = useGrowTents(growId);
   const tents = useMemo(() => tentRows ?? [], [tentRows]);
   const tentIds = tents.map((t) => t.id);
-  const sensorState = useLatestSensorSnapshot(growId, tentIds);
+  const sensorState = useAlertsLatestSensorSnapshot(growId, tentIds);
   const targetsState = useGrowTargets(growId);
   const tempUnit = useTemperatureUnitPreference();
   const { now } = useAlertsPresentationClock(sensorState.snapshot, clock);

@@ -266,6 +266,10 @@ vi.mock("@/hooks/useGrowData", () => ({
   // tent query can never persist against the grow row's stage alone.
   useGrowTents: () => ({ data: [], isFetched: true }),
 }));
+// The Alerts snapshot hook also reads Quick Log manuals; none in these fixtures.
+vi.mock("@/hooks/useSensorsQuickLogManualReadings", () => ({
+  useSensorsQuickLogManualReadings: () => ({ data: [] }),
+}));
 vi.mock("@/hooks/useLatestSensorSnapshot", () => ({
   useLatestSensorSnapshot: () => ({ status: "loading" }),
 }));

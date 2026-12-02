@@ -53,7 +53,12 @@ export function dashboardStageCardVpd(
     return { value: snapshot.vpd, stale: snapshotStale };
   }
   if (!graded || !hasCalculatedVpd(graded) || typeof graded.vpd !== "number") {
-    return { value: null, stale: snapshotStale };
+    // The calculation refuses a pair it cannot use (25°C at 101% RH): a present
+    // but unrealistic pair still reads Invalid, not missing (Copilot on #3135
+    // at 41cf7f44).
+    return presentPairInvalid(snapshot)
+      ? { value: null, stale: snapshotStale, invalid: true }
+      : { value: null, stale: snapshotStale };
   }
   const tempAt = metricCapturedAt(snapshot, "temp");
   const rhAt = metricCapturedAt(snapshot, "rh");
@@ -74,18 +79,25 @@ export function dashboardStageCardVpd(
     (row) => Date.parse(row.captured_at) === tempMs,
   );
   if (rejected) return { value: null, stale: snapshotStale };
-  if (
-    isHumidityStuckExtreme(snapshot.rh) ||
-    !classifyManualMetric("temperature_c", snapshot.temp).valid ||
-    !classifyManualMetric("humidity_pct", snapshot.rh).valid ||
-    !classifyManualMetric("vpd_kpa", graded.vpd).valid
-  ) {
+  if (presentPairInvalid(snapshot) || !classifyManualMetric("vpd_kpa", graded.vpd).valid) {
     return { value: null, stale: snapshotStale, invalid: true };
   }
   return {
     value: graded.vpd,
     stale: isCurrentStateStale(tempAt, { now: nowMs, source: tempSource }),
   };
+}
+
+/** Both inputs present, and one is stuck or unrealistic under the sensor-truth rules. */
+function presentPairInvalid(snapshot: StageCardSnapshot): boolean {
+  const { temp, rh } = snapshot;
+  if (typeof temp !== "number" || !Number.isFinite(temp)) return false;
+  if (typeof rh !== "number" || !Number.isFinite(rh)) return false;
+  return (
+    isHumidityStuckExtreme(rh) ||
+    !classifyManualMetric("temperature_c", temp).valid ||
+    !classifyManualMetric("humidity_pct", rh).valid
+  );
 }
 
 function metricCapturedAt(snapshot: StageCardSnapshot, key: "temp" | "rh"): string | null {

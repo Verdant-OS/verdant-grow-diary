@@ -137,6 +137,14 @@ describe("Dashboard Stage VPD card with a stuck or unrealistic pair (#3135)", ()
     expect(shown.invalid).toBeUndefined();
   });
 
+  it("shows a present but impossible RH (101%) as invalid, not as missing", () => {
+    expect(manualPair(25, 101)).toEqual({ value: null, stale: false, invalid: true });
+  });
+
+  it("shows an out-of-range temperature as invalid, not as missing", () => {
+    expect(manualPair(70, 50)).toEqual({ value: null, stale: false, invalid: true });
+  });
+
   it("keeps missing apart from invalid: no RH is no VPD, not an invalid reading", () => {
     expect(manualPair(25, null)).toEqual({ value: null, stale: false });
   });

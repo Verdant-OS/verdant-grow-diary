@@ -255,9 +255,15 @@ describe("Dashboard Stage VPD card, Seat C on #3135 at 974572b2", () => {
       status: "ok",
       observedMetrics: ["temp", "rh"],
     } as unknown as SensorReading;
-    const merged = LatestSnapshotQuickLogMerge.merge(base!, [reading], ["tent-a"], NOW_MS);
-    expect(merged.metric_device_ids).toEqual({ temp: "dev-a", rh: "dev-b" });
-    const shown = card(merged as CardSnapshot);
+    // The merge keeps the base's capture evidence; the card type carries it.
+    const merged = LatestSnapshotQuickLogMerge.merge(
+      base!,
+      [reading],
+      ["tent-a"],
+      NOW_MS,
+    ) as CardSnapshot;
+    expect(merged!.metric_device_ids).toEqual({ temp: "dev-a", rh: "dev-b" });
+    const shown = card(merged);
     expect(shown.value).toBeCloseTo(1.11, 2);
     expect(shown.stale).toBe(false);
   });

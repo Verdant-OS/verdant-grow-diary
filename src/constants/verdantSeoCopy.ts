@@ -101,8 +101,8 @@ export const VERDANT_SEO_LANDING_SECTIONS: ReadonlyArray<SeoSection> = [
   },
   {
     id: "seo-ai-doctor",
-    heading: "AI grow advice that shows its work",
-    body: "AI Doctor uses plant history, recent logs, photos, and sensor context to provide cautious guidance. It cites evidence, shows confidence, names missing information, and tells you what not to do. Verdant is an AI grow doctor and plant symptom tracker that suggests — the grower decides.",
+    heading: "AI grow doctor advice that shows its work",
+    body: "AI Plant Check uses plant history, recent logs, photos, and sensor context to provide cautious guidance. It cites evidence, shows confidence, names missing information, and tells you what not to do. AI Plant Check is a cautious plant-care assistant that suggests; the grower decides. It covers plant care only, never human health.",
     targetPhrases: [
       "AI grow doctor",
       "cannabis plant diagnosis app",
@@ -113,7 +113,7 @@ export const VERDANT_SEO_LANDING_SECTIONS: ReadonlyArray<SeoSection> = [
   {
     id: "seo-plant-memory",
     heading: "Plant memory across every run",
-    body: "See what changed, how the plant responded, what action was taken, and what should be repeated or avoided next run. Verdant is a cannabis plant tracker and grow room timeline that turns scattered notes and readings into a lasting cultivation record — plant memory across cycles.",
+    body: "See what changed, how the plant responded, what action was taken, and what should be repeated or avoided next run. Verdant is a plant tracker and grow room timeline for indoor growers, from vegetables and herbs to legal cannabis, that turns scattered notes and readings into a lasting cultivation record",
     targetPhrases: [
       "plant memory",
       "grow room timeline",
@@ -136,7 +136,7 @@ export const VERDANT_LANDING_FAQ: ReadonlyArray<FaqEntry> = [
   {
     question: "How is Verdant different from a grow journal?",
     answer:
-      "A paper grow journal captures notes; Verdant captures notes, photos, source-labeled sensor snapshots, alerts, and AI Doctor context in one plant-scoped timeline. It is designed to survive multiple runs so you build real plant memory instead of scattered pages.",
+      "A paper grow journal captures notes; Verdant captures notes, photos, source-labeled sensor snapshots, alerts, and AI Plant Check context in one plant-scoped timeline. It is designed to survive multiple runs so you build real plant memory instead of scattered pages.",
   },
   {
     question: "Can Verdant work with the grow equipment I already own?",
@@ -159,9 +159,9 @@ export const VERDANT_LANDING_FAQ: ReadonlyArray<FaqEntry> = [
       "Yes. Verdant reads temperature and humidity from your sensor snapshots and shows VPD in the context of the plant’s stage. Because every reading is source-labeled, a grow room VPD tracker view never treats stale or demo values as current.",
   },
   {
-    question: "How does AI Doctor avoid guessing from one photo?",
+    question: "How does AI Plant Check avoid guessing from one photo?",
     answer:
-      "AI Doctor uses recent logs, photos, and sensor context together. Its output includes a summary, likely issue, confidence, cited evidence, missing information, immediate action, what not to do, a 24-hour follow-up, and a 3-day recovery plan. If context is missing, it says so instead of guessing.",
+      "AI Plant Check uses recent logs, photos, and sensor context together. Its output includes a summary, likely issue, confidence, cited evidence, missing information, immediate action, what not to do, a 24-hour follow-up, and a 3-day recovery plan. If context is missing, it says so instead of guessing.",
   },
   {
     question: "Is Verdant for home growers or commercial cultivators?",

@@ -7,9 +7,9 @@ why: No live AI Doctor review has completed since 2026-11-29 (the page drops the
 branch: claude/project-thread-1hkzag
 base: verdant-grow-diary at a7ec088df73215b0db5435bd77d946ce7fdfaa5a
 checkout: /home/user/verdant-grow-diary
-pr: draft, opened after the first push
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3147 (draft)
 head_sha: see the PR; this file is committed in the same commit it describes
-state: pushed; draft PR open; required checks running; no independent review yet
+state: pushed; draft PR open; required ci.yml checks did not start on the first head c11a6cbe25cb73fc9eb0b7c76a7342adf1f5ac7d (no pull_request runs attached), so this handoff update is the next head; no independent review yet
 current_step: waiting on required CI at the PR head
 next_action: (1) 35/35 required checks green at the PR head; (2) one independent exact-head review by a session that did not write this; (3) Matthew's per-item yes naming the PR and full head SHA, then the Merge Steward queues it.
 post_merge_check: after live /version.json reports the merge SHA, open https://verdantgrowdiary.com/pricing signed out and expect the italic note under "AI Doctor Credits" to start "Every plan includes AI Doctor credits:" with no "work today".
@@ -32,5 +32,5 @@ reviewer_sha: none
 session_state: no routines, no paused workflows. Pending human decisions: Matthew's review routing and merge yes.
 claimed_by: Claude thread session for the "Make the Pricing page's AI Doctor line true" task, 2026-12-02 17:25 UTC
 owner: Claude thread session for the "Make the Pricing page's AI Doctor line true" task
-last_updated: 2026-12-02 17:25 UTC, by the Claude thread session for the "Make the Pricing page's AI Doctor line true" task
+last_updated: 2026-12-02 17:45 UTC, by the Claude thread session for the "Make the Pricing page's AI Doctor line true" task
 ```

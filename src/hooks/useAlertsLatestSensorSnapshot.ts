@@ -23,7 +23,9 @@ export function useAlertsLatestSensorSnapshot(
   const baseState = useLatestSensorSnapshot(growId ?? null, scope);
   const manuals = useSensorsQuickLogManualReadings(scope);
   const manualsPending = Boolean(manuals.isPending);
-  const manualsFailed = Boolean(manuals.isError) && (manuals.data ?? []).length === 0;
+  // A failed read reports failed even with cached data: cached readings may
+  // have been corrected since, so they never back a saved alert (Copilot).
+  const manualsFailed = Boolean(manuals.isError);
   const manualsFetchStatus = manuals.fetchStatus;
   const { status, snapshot, isFetching, isPaused } = baseState;
   // No timer of its own: the Alerts surfaces share one presentation clock

@@ -16,9 +16,9 @@
  * is reported as loading too: the page waits for both reads instead of saying
  * "No snapshot available" or judging an older reading that a newer manual one
  * is about to replace. A failed Quick Log read keeps a sensor read that has
- * evidence, as the Dashboard does; with no sensor evidence it reports the read
- * as unavailable, never as "No snapshot available", because the failed read
- * may hold the only reading.
+ * evidence, as the Dashboard does; with no sensor evidence and no cached Quick
+ * Log reading it reports the read as unavailable, never as "No snapshot
+ * available", because the failed read may hold the only reading.
  *
  * Older manual readings (Codex on #3144): when the sensor read has evidence, a
  * Quick Log capture older than that evidence is left out of the Alerts merge.
@@ -40,7 +40,12 @@
  * Saved alerts (Cheek, 2026-12-02: a Quick Log reading may create saved
  * alerts, like a Sensors-page manual reading). The merge marks every manual
  * win `alert_persistence_eligible: false`. Here a snapshot whose every value
- * comes from ONE Quick Log capture is made eligible again: it is a plain
+ * comes from ONE Quick Log reading (`withQuickLogAlertEligibility`) is made
+ * eligible again and attributed to that reading's tent, even when it replaced
+ * every value of a base from another tent. Two tents' or two saves' readings
+ * that share a capture time never count as one. While the Quick Log read has
+ * failed, its cached readings still show but never back a saved alert
+ * (Copilot on #3144). Such a snapshot is a plain
  * manual reading with one capture time, so the persistence gate's usual
  * manual rules (source, quality, the live window) decide. A snapshot that
  * still mixes in older sensor or diary values, or manual values from
@@ -74,22 +79,57 @@ export function mergeAlertsSnapshotWithQuickLogManuals<S extends AlertsSnapshotR
 ): S {
   if (state.status !== "ok") return state;
   if (manualsPending) return { ...state, status: "loading", snapshot: EMPTY_SNAPSHOT };
-  if (manualsFailed && state.snapshot.source === "unavailable") {
+  const noManuals = (manuals ?? []).length === 0;
+  if (manualsFailed && noManuals && state.snapshot.source === "unavailable") {
     return { ...state, status: "unavailable", snapshot: EMPTY_SNAPSHOT };
   }
   const candidates = manualsNotOlderThanSensorEvidence(state.snapshot, manuals);
   const merged = LatestSnapshotQuickLogMerge.merge(state.snapshot, candidates, tentIds, nowMs);
   if (merged === state.snapshot) return state;
+  // A failed Quick Log read may hold cached readings that were since
+  // corrected or replaced: they still show, but never back a saved alert.
+  if (!manualsFailed) {
+    const eligible = withQuickLogAlertEligibility(merged, candidates, tentIds);
+    if (eligible !== merged) return { ...state, snapshot: eligible };
+  }
   const baseTent = state.snapshot.tent_id ?? null;
   if (baseTent !== null && state.snapshot.source !== "unavailable") {
     const winners = winningQuickLogTents(merged, candidates, tentIds);
     const otherTent = [...winners].some((tentId) => tentId !== baseTent);
     if (otherTent) return { ...state, snapshot: { ...merged, tent_id: null } };
   }
-  if (singleQuickLogCapture(merged)) {
-    return { ...state, snapshot: { ...merged, alert_persistence_eligible: true } };
-  }
   return { ...state, snapshot: merged };
+}
+
+/**
+ * The merged snapshot, made `alert_persistence_eligible` when every value in it
+ * comes from ONE Quick Log reading (`singleQuickLogCapture`, then one winning
+ * reading for every manual metric), and attributed to that reading's tent.
+ * Anything carried over from the replaced base that does not describe that
+ * reading is cleared: the base's diary evidence link and device id (Copilot
+ * on #3144), so a saved alert never points at an older, unrelated entry. Any
+ * other snapshot, including two tents' or two saves' readings that share a
+ * capture time, is returned unchanged. Pure.
+ */
+export function withQuickLogAlertEligibility<T extends QuickLogMergedSnapshot>(
+  snapshot: T,
+  manuals: readonly SensorReading[] | null | undefined,
+  tentIds: readonly string[],
+): T {
+  if (!singleQuickLogCapture(snapshot)) return snapshot;
+  const winners = winningQuickLogReadings(snapshot, manuals, tentIds);
+  const keys = Object.keys(snapshot.manual_metric_refs ?? {});
+  if (keys.length === 0 || winners.size !== keys.length) return snapshot;
+  const readings = new Set(winners.values());
+  if (readings.size !== 1) return snapshot;
+  const [reading] = readings;
+  const { diary_evidence_ref: _droppedDiaryRef, ...rest } = snapshot;
+  return {
+    ...rest,
+    alert_persistence_eligible: true,
+    tent_id: reading.tentId.trim(),
+    device_id: null,
+  } as T;
 }
 
 /** Every value metric a snapshot can carry, manual-mergeable or not. */
@@ -134,18 +174,18 @@ export function manualsNotOlderThanSensorEvidence(
 }
 
 /**
- * The tent of each manual reading the merge actually took, one per manual
- * metric: the first in-scope manual reading, in list order, at that metric's
- * capture time that observed the metric. This is the reading
- * `LatestSnapshotQuickLogMerge` keeps on a tie. Pure.
+ * The manual reading the merge actually took for each manual metric: the first
+ * in-scope manual reading, in list order, at that metric's capture time that
+ * observed the metric. This is the reading `LatestSnapshotQuickLogMerge`
+ * keeps on a tie. A metric with no such reading is left out. Pure.
  */
-export function winningQuickLogTents(
+export function winningQuickLogReadings(
   merged: QuickLogMergedSnapshot,
   manuals: readonly SensorReading[] | null | undefined,
   tentIds: readonly string[],
-): Set<string> {
+): Map<string, SensorReading> {
   const scope = new Set(tentIds.map((id) => id.trim()).filter(Boolean));
-  const tents = new Set<string>();
+  const winners = new Map<string, SensorReading>();
   for (const [key, ref] of Object.entries(merged.manual_metric_refs ?? {})) {
     const at = ref?.captured_at;
     if (!at) continue;
@@ -159,7 +199,20 @@ export function winningQuickLogTents(
       const value = (reading as unknown as Record<string, unknown>)[key];
       return typeof value === "number" && Number.isFinite(value);
     });
-    if (winner) tents.add(winner.tentId.trim());
+    if (winner) winners.set(key, winner);
+  }
+  return winners;
+}
+
+/** The tents of `winningQuickLogReadings`. Pure. */
+export function winningQuickLogTents(
+  merged: QuickLogMergedSnapshot,
+  manuals: readonly SensorReading[] | null | undefined,
+  tentIds: readonly string[],
+): Set<string> {
+  const tents = new Set<string>();
+  for (const reading of winningQuickLogReadings(merged, manuals, tentIds).values()) {
+    tents.add(reading.tentId.trim());
   }
   return tents;
 }

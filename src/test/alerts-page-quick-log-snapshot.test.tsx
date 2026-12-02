@@ -2,9 +2,8 @@
  * QA round 1 on b8580e3a (2026-12-02): two minutes after a Quick Log reading
  * of 84°F and 40% RH, the Alerts page said "No snapshot available" while the
  * Dashboard and the tent page showed the reading. The Alerts page's snapshot
- * must join Quick Log manuals the way the Dashboard does (#2821), keep the
- * reading labeled as manual Quick Log evidence, and keep "No snapshot
- * available" for a tent with no reading at all.
+ * must join Quick Log manuals the way the Dashboard does (#2821), and keep "No
+ * snapshot available" for a tent with no reading at all.
  */
 import type { ReactNode } from "react";
 import { cleanup, render, screen } from "@testing-library/react";
@@ -64,13 +63,12 @@ afterEach(() => {
 });
 
 describe("Alerts empty state after a fresh Quick Log reading", () => {
-  it("names the Quick Log reading instead of 'No snapshot available'", () => {
+  it("drops 'No snapshot available' once a fresh Quick Log reading exists", () => {
+    // A fresh one-capture Quick Log reading can create saved alerts (Cheek,
+    // 2026-12-02), so the empty state has nothing to ask for: no prompt.
     h.manuals = [freshQuickLog()];
     render(<AlertsEmptyStateSnapshotCta growId="grow-a" />);
-    const cta = screen.getByTestId("alerts-empty-state-snapshot-cta");
-    expect(cta).not.toHaveTextContent("No snapshot available");
-    expect(cta).toHaveTextContent("Quick Log");
-    expect(cta).toHaveAttribute("data-kind", "context-only");
+    expect(screen.queryByTestId("alerts-empty-state-snapshot-cta")).toBeNull();
   });
 
   it("still says 'No snapshot available' when the tent has no reading", () => {

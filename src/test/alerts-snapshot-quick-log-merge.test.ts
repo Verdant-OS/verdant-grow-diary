@@ -3,8 +3,8 @@
  * 84°F and 40% RH, the Dashboard and the tent page showed it, but the Alerts
  * page said "No snapshot available". The Alerts page read the latest snapshot
  * without the Quick Log merge the Dashboard applies (#2821). These pin the
- * Alerts read to that same merge, and pin that a Quick Log value still cannot
- * create a saved alert.
+ * Alerts read to that same merge, and pin when a Quick Log reading may create
+ * a saved alert (one capture, inside the live window; Cheek, 2026-12-02).
  */
 import { describe, expect, it } from "vitest";
 import { mergeAlertsSnapshotWithQuickLogManuals } from "@/lib/alertsSnapshotQuickLogRules";
@@ -15,6 +15,12 @@ import {
   snapshotAlertsCanPersist,
 } from "@/lib/alertFreshnessContext";
 import { withCaptureDerivedVpd } from "@/lib/alertSnapshotDerivedVpdRules";
+import { buildDefaultThresholdAlerts } from "@/lib/defaultEnvironmentThresholds";
+import {
+  selectPersistableAlerts,
+  snapshotPersistenceBlockReason,
+} from "@/lib/environmentAlertPersistence";
+import { evaluateSensorQuality } from "@/lib/sensorQuality";
 
 const TENT = "11111111-1111-4111-8111-111111111111";
 const OTHER_TENT = "22222222-2222-4222-8222-222222222222";
@@ -59,7 +65,7 @@ describe("Alerts snapshot with a fresh Quick Log reading", () => {
     expect(merged.snapshot.rh).toBe(40);
     const copy = describeLatestSnapshotForAlerts({ ...merged, now: NOW_MS });
     expect(copy).not.toMatch(/No snapshot available/);
-    expect(copy).toMatch(/Quick Log/);
+    expect(copy).toMatch(/manual snapshot is fresh/);
   });
 
   it("grades the merged reading on its calculated VPD for the alert checks", () => {
@@ -73,13 +79,57 @@ describe("Alerts snapshot with a fresh Quick Log reading", () => {
     expect(graded?.vpd).toBeCloseTo(2.39, 2);
   });
 
-  it("keeps a Quick Log value from creating a saved alert", () => {
+  it("lets a fresh one-capture Quick Log reading create a saved VPD alert", () => {
+    // Cheek, 2026-12-02: a Quick Log reading may create saved alerts, like a
+    // Sensors-page manual reading. This replaces the earlier pin that a Quick
+    // Log value could never back a saved alert.
     const merged = mergeAlertsSnapshotWithQuickLogManuals(
       okEmpty,
       [quickLogReading(FRESH_AT)],
       [TENT],
       NOW_MS,
     );
+    expect(merged.snapshot.alert_persistence_eligible).toBe(true);
+    expect(merged.snapshot.source).toBe("manual");
+    expect(snapshotAlertsCanPersist({ ...merged, now: NOW_MS })).toBe(true);
+    const graded = withCaptureDerivedVpd(merged.snapshot) as SensorSnapshot;
+    const alerts = buildDefaultThresholdAlerts({ snapshot: graded, now: NOW_MS, stage: "veg" });
+    const vpdAlerts = alerts.filter((alert) => alert.metric === "vpd");
+    expect(vpdAlerts.length).toBeGreaterThan(0);
+    const ctx = {
+      snapshot: graded,
+      quality: evaluateSensorQuality(graded, NOW_MS).quality,
+      now: NOW_MS,
+    };
+    expect(snapshotPersistenceBlockReason(ctx)).toBeNull();
+    expect(selectPersistableAlerts(vpdAlerts, ctx).length).toBe(vpdAlerts.length);
+  });
+
+  it("stops saving once the Quick Log reading leaves the live window", () => {
+    const oldAt = new Date(NOW_MS - 60 * 60_000).toISOString();
+    const merged = mergeAlertsSnapshotWithQuickLogManuals(
+      okEmpty,
+      [quickLogReading(oldAt)],
+      [TENT],
+      NOW_MS,
+    );
+    expect(merged.snapshot.alert_persistence_eligible).toBe(true);
+    expect(snapshotAlertsCanPersist({ ...merged, now: NOW_MS })).toBe(false);
+  });
+
+  it("keeps a snapshot that mixes in older sensor values from saving alerts", () => {
+    const sensorAt = new Date(NOW_MS - 30 * 60_000).toISOString();
+    const base = {
+      status: "ok" as const,
+      snapshot: { ...EMPTY_SNAPSHOT, source: "live", ts: sensorAt, temp: 24, rh: 55, co2: 800 },
+    } as { status: "ok"; snapshot: SensorSnapshot };
+    const merged = mergeAlertsSnapshotWithQuickLogManuals(
+      base,
+      [quickLogReading(FRESH_AT)],
+      [TENT],
+      NOW_MS,
+    );
+    expect(merged.snapshot.co2).toBe(800);
     expect(merged.snapshot.alert_persistence_eligible).toBe(false);
     expect(snapshotAlertsCanPersist({ ...merged, now: NOW_MS })).toBe(false);
   });

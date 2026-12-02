@@ -24,15 +24,23 @@
  * "spans tents" value, rather than naming the sensor's tent for the other
  * tent's reading.
  *
- * Provenance is the merge's own: a winning manual metric makes the snapshot
- * `source: "manual"` with `alert_persistence_eligible: false`, so a Quick Log
- * value still never creates a saved alert (the persistence gate's
- * `provenance_ineligible` contract is unchanged).
+ * Saved alerts (Cheek, 2026-12-02: a Quick Log reading may create saved
+ * alerts, like a Sensors-page manual reading). The merge marks every manual
+ * win `alert_persistence_eligible: false`. Here a snapshot whose every value
+ * comes from ONE Quick Log capture is made eligible again: it is a plain
+ * manual reading with one capture time, so the persistence gate's usual
+ * manual rules (source, quality, the live window) decide. A snapshot that
+ * still mixes in older sensor or diary values, or manual values from
+ * different saves, stays ineligible: its single `ts` would date the older
+ * values as new, and a saved alert row asserts the problem is happening now.
  *
  * Pure: no React, no I/O; the clock is a parameter.
  */
 import type { SensorReading } from "@/mock";
-import { LatestSnapshotQuickLogMerge } from "@/lib/latestSnapshotQuickLogMerge";
+import {
+  LatestSnapshotQuickLogMerge,
+  type QuickLogMergedSnapshot,
+} from "@/lib/latestSnapshotQuickLogMerge";
 import { EMPTY_SNAPSHOT, type SensorSnapshot } from "@/lib/sensorSnapshot";
 
 /** The read-state shape `useLatestSensorSnapshot` returns. */
@@ -68,5 +76,28 @@ export function mergeAlertsSnapshotWithQuickLogManuals<S extends AlertsSnapshotR
     );
     if (otherTent) return { ...state, snapshot: { ...merged, tent_id: null } };
   }
+  if (singleQuickLogCapture(merged)) {
+    return { ...state, snapshot: { ...merged, alert_persistence_eligible: true } };
+  }
   return { ...state, snapshot: merged };
+}
+
+/** Every value metric a snapshot can carry, manual-mergeable or not. */
+const VALUE_METRICS = ["temp", "rh", "vpd", "co2", "soil", "ppfd", "soil_ec", "soil_temp"] as const;
+
+/**
+ * True when every non-null value of the merged snapshot is a Quick Log manual
+ * value and all of them share one capture time, with no sensor row backing
+ * any metric. Pure.
+ */
+export function singleQuickLogCapture(snapshot: QuickLogMergedSnapshot): boolean {
+  const manualRefs = snapshot.manual_metric_refs ?? {};
+  const captures = new Set(Object.values(manualRefs).map((ref) => ref?.captured_at));
+  if (captures.size !== 1 || captures.has(undefined)) return false;
+  if (snapshot.metric_refs && Object.keys(snapshot.metric_refs).length > 0) return false;
+  return VALUE_METRICS.every((key) => {
+    const value = snapshot[key];
+    if (value === null || value === undefined) return true;
+    return (manualRefs as Record<string, unknown>)[key] !== undefined;
+  });
 }

@@ -6,7 +6,6 @@
 import { useMemo } from "react";
 import { useLatestSensorSnapshot } from "@/hooks/useLatestSensorSnapshot";
 import { useSensorsQuickLogManualReadings } from "@/hooks/useSensorsQuickLogManualReadings";
-import { useNowTick } from "@/hooks/useNowTick";
 import { mergeAlertsSnapshotWithQuickLogManuals } from "@/lib/alertsSnapshotQuickLogRules";
 
 export function useAlertsLatestSensorSnapshot(
@@ -15,11 +14,13 @@ export function useAlertsLatestSensorSnapshot(
 ): ReturnType<typeof useLatestSensorSnapshot> {
   const baseState = useLatestSensorSnapshot(growId ?? null, tentIds as string[]);
   const manuals = useSensorsQuickLogManualReadings(tentIds);
-  const nowMs = useNowTick();
   const tentKey = tentIds.join("|");
+  // No timer of its own: the Alerts surfaces share one presentation clock
+  // (alerts-context-idle-aging), and the manuals hook already re-derives on
+  // its own minute tick. The clock only guards against future-dated captures.
   return useMemo(
-    () => mergeAlertsSnapshotWithQuickLogManuals(baseState, manuals.data, tentIds, nowMs),
+    () => mergeAlertsSnapshotWithQuickLogManuals(baseState, manuals.data, tentIds, Date.now()),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [baseState, manuals.data, tentKey, nowMs],
+    [baseState, manuals.data, tentKey],
   );
 }

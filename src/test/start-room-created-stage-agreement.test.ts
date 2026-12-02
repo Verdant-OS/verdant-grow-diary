@@ -33,12 +33,11 @@ describe("start-room created stage agreement", () => {
 
     const header = resolveTimelineHeaderStage(
       {
-        plant: { stage: plant?.stage },
-        tent: { stage: tent?.stage },
         grow: { stage: grow?.stage },
       },
       new Date("2026-12-01T12:00:00Z"),
     );
+    expect(header.stageSource).toBe("grow");
     expect(header.stage).toBe("veg");
     expect(header.stage).not.toBe("seedling");
   });

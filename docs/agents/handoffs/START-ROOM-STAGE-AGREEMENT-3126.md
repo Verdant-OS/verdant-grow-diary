@@ -1,14 +1,14 @@
-TASK START-ROOM-STAGE-AGREEMENT-3126  priority: other  status: OPEN
+TASK START-ROOM-STAGE-AGREEMENT-3126 priority: other status: OPEN
 goal: /start-room writes the plant's chosen stage on the grow and tent so the grow badge, tent, and Timeline agree with the plant.
 why: those payloads hardcoded seedling while the plant used the form stage (#3126).
 branch: cursor/start-room-stage-agreement-b217
 base: verdant-grow-diary
 checkout: git fetch origin cursor/start-room-stage-agreement-b217 verdant-grow-diary && git switch cursor/start-room-stage-agreement-b217
-pr: see the pull request for this branch
-head_sha: 3c64b2544706a4964f12f0aef8e140b1d3efd10d plus the handoff SHA refresh commit
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3145
+head_sha: see PR head
 state: implemented
-current_step: regression green locally; CI not yet measured
-next_action: confirm required CI at the pushed head
+current_step: PR #3145. At the Seat A review, CI was not all green: Lockfile policy job failed, native sensor idle aging failed, Browser census was pending.
+next_action: required CI on the new PR #3145 head after the review fixes; see PR head
 post_merge_check: a /start-room plant created as Vegetative shows Vegetative on the grow badge, tent, and Timeline header
 active_writer: Grok (this cloud agent)
 decisions: StartRoomCreatedStage.resolve is the single stage for grow, tent, and plant inserts. Blank still falls back to seedling.

@@ -9,8 +9,8 @@ base: verdant-grow-diary at a7ec088df73215b0db5435bd77d946ce7fdfaa5a
 checkout: /home/user/verdant-grow-diary
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3147 (draft)
 head_sha: see the PR; this file is committed in the same commit it describes
-state: pushed; draft PR open; required ci.yml checks did not start on the first head c11a6cbe25cb73fc9eb0b7c76a7342adf1f5ac7d (no pull_request runs attached), so this handoff update is the next head; no independent review yet
-current_step: waiting on required CI at the PR head
+state: pushed; draft PR open; no independent review yet. CI history: pull_request checks did not start on c11a6cbe25cb73fc9eb0b7c76a7342adf1f5ac7d or 7ea76d08baafc990f5aa9f88970e275a0d6dc84e because of GitHub's "Incident with Webhooks and Actions" (Actions major outage from 2026-12-02 16:26 UTC), not the org rename or any repo setting. A ci.yml workflow_dispatch on 7ea76d08 (run 46934447734) passed, giving 35/35 required contexts there; the pull_request-only mustBeGreen gates did not run on that head. Cloudflare, Render and Sentry showing queued with no runs is normal for this repo. This commit is one normal push, made on Matthew's word ("push #3147", 2026-12-02 18:05 UTC), to re-fire the pull_request checks.
+current_step: waiting on pull_request CI at the PR head
 next_action: (1) 35/35 required checks green at the PR head; (2) one independent exact-head review by a session that did not write this; (3) Matthew's per-item yes naming the PR and full head SHA, then the Merge Steward queues it.
 post_merge_check: after live /version.json reports the merge SHA, open https://verdantgrowdiary.com/pricing signed out and expect the italic note under "AI Doctor Credits" to start "Every plan includes AI Doctor credits:" with no "work today".
 active_writer: Claude thread session for the "Make the Pricing page's AI Doctor line true" task
@@ -32,5 +32,5 @@ reviewer_sha: none
 session_state: no routines, no paused workflows. Pending human decisions: Matthew's review routing and merge yes.
 claimed_by: Claude thread session for the "Make the Pricing page's AI Doctor line true" task, 2026-12-02 17:25 UTC
 owner: Claude thread session for the "Make the Pricing page's AI Doctor line true" task
-last_updated: 2026-12-02 17:45 UTC, by the Claude thread session for the "Make the Pricing page's AI Doctor line true" task
+last_updated: 2026-12-02 18:10 UTC, by the Claude thread session for the "Make the Pricing page's AI Doctor line true" task
 ```

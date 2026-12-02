@@ -66,10 +66,27 @@ import {
   type OriginatingTimelineEventRef,
 } from "@/lib/originatingTimelineEventRules";
 
+/** The one Quick Log row behind a snapshot whose every manual value came from it. */
+export interface QuickLogAlertEvidenceRef {
+  id: string;
+  type: "grow_event" | "diary_entry";
+  occurred_at: string;
+}
+
+/**
+ * A snapshot that may carry the Quick Log row behind it
+ * (`withQuickLogAlertEligibility`, #3144). Alerts saved from it link that row
+ * in `originating_timeline_events`. Kept off the shared `SensorSnapshot`,
+ * which the Edge `_shared` mirror copies byte for byte.
+ */
+export type QuickLogAlertSnapshot = SensorSnapshot & {
+  quick_log_evidence_ref?: QuickLogAlertEvidenceRef;
+};
+
 /** The read-state shape `useLatestSensorSnapshot` returns. */
 export type AlertsSnapshotReadState = {
   status: "idle" | "loading" | "ok" | "unavailable";
-  snapshot: SensorSnapshot;
+  snapshot: QuickLogAlertSnapshot;
   isFetching?: boolean;
   isPaused?: boolean;
 };
@@ -120,7 +137,7 @@ export function withQuickLogAlertEligibility<T extends QuickLogMergedSnapshot>(
   snapshot: T,
   manuals: readonly SensorReading[] | null | undefined,
   tentIds: readonly string[],
-): T {
+): T & Pick<QuickLogAlertSnapshot, "quick_log_evidence_ref"> {
   if (!singleQuickLogCapture(snapshot)) return snapshot;
   const winners = winningQuickLogReadings(snapshot, manuals, tentIds);
   const keys = Object.keys(snapshot.manual_metric_refs ?? {});
@@ -144,7 +161,7 @@ export function withQuickLogAlertEligibility<T extends QuickLogMergedSnapshot>(
       type: reading.evidenceRef.type,
       occurred_at: capturedAt,
     },
-  } as T;
+  } as T & Pick<QuickLogAlertSnapshot, "quick_log_evidence_ref">;
 }
 
 /**
@@ -155,7 +172,7 @@ export function withQuickLogAlertEligibility<T extends QuickLogMergedSnapshot>(
  * snapshot: never inferred. Pure.
  */
 export function quickLogAlertEvidenceRefs(
-  snapshot: Pick<SensorSnapshot, "quick_log_evidence_ref"> | null | undefined,
+  snapshot: QuickLogAlertSnapshot | null | undefined,
 ): OriginatingTimelineEventRef[] {
   const ref = snapshot?.quick_log_evidence_ref;
   if (!ref) return [];
@@ -177,7 +194,7 @@ export const QUICK_LOG_ALERT_SOURCE_NOTE = "Source: Quick Log manual reading.";
  */
 export function withQuickLogAlertSourceNote<A extends { reason: string }>(
   alerts: readonly A[],
-  snapshot: Pick<SensorSnapshot, "quick_log_evidence_ref"> | null | undefined,
+  snapshot: QuickLogAlertSnapshot | null | undefined,
 ): A[] {
   if (!snapshot?.quick_log_evidence_ref) return [...alerts];
   return alerts.map((alert) =>

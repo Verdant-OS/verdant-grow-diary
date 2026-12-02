@@ -71,12 +71,6 @@ export interface SensorSnapshotDiaryEvidenceRef {
   entry_at: string;
 }
 
-export interface SensorSnapshotQuickLogEvidenceRef {
-  id: string;
-  type: "grow_event" | "diary_entry";
-  occurred_at: string;
-}
-
 export interface SensorSnapshot {
   source: SnapshotSource;
   ts: string | null;
@@ -121,12 +115,6 @@ export interface SensorSnapshot {
    * snapshots. Never confusable with {@link metric_refs}.
    */
   diary_evidence_ref?: SensorSnapshotDiaryEvidenceRef;
-  /**
-   * The one Quick Log row behind a snapshot whose every manual value came from
-   * that single capture (`withQuickLogAlertEligibility`, #3144). Alerts saved
-   * from it link this row in `originating_timeline_events`.
-   */
-  quick_log_evidence_ref?: SensorSnapshotQuickLogEvidenceRef;
   /**
    * Whether this evidence may back an automatically persisted environment
    * alert. Omitted preserves the existing eligibility contract; only the

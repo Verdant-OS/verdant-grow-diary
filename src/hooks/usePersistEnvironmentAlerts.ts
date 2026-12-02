@@ -27,7 +27,7 @@ import {
   alertContextRefreshRetryDelayMs,
   resolveAlertContextRefresh,
 } from "@/lib/alertContextRefreshRules";
-import type { SensorSnapshot, SensorSnapshotMetricRefKey } from "@/lib/sensorSnapshot";
+import type { SensorSnapshotMetricRefKey } from "@/lib/sensorSnapshot";
 import type { SensorQualityResult } from "@/lib/sensorQuality";
 import type { TargetComparisonResult } from "@/lib/environmentTargetComparison";
 import { buildEnvironmentAlerts, type EnvironmentAlert } from "@/lib/environmentAlerts";
@@ -44,6 +44,7 @@ import { buildDiaryEntryEvidenceRefs } from "@/lib/diaryEntryEvidenceRefRules";
 import {
   quickLogAlertEvidenceRefs,
   withQuickLogAlertSourceNote,
+  type QuickLogAlertSnapshot,
 } from "@/lib/alertsSnapshotQuickLogRules";
 import type { OriginatingTimelineEventRef } from "@/lib/originatingTimelineEventRules";
 
@@ -57,7 +58,7 @@ export interface PersistEnvironmentAlertsState {
 
 export interface PersistEnvironmentAlertsInput {
   growId: string | null | undefined;
-  snapshot: SensorSnapshot | null;
+  snapshot: QuickLogAlertSnapshot | null;
   quality: SensorQualityResult;
   targets: TargetComparisonResult;
   /**
@@ -155,7 +156,7 @@ function thresholdDirectionKey(
  */
 export function resolveEnvironmentAlertEvidenceRefs(
   alert: Pick<EnvironmentAlert, "metric">,
-  snapshot: SensorSnapshot | null | undefined,
+  snapshot: QuickLogAlertSnapshot | null | undefined,
 ): OriginatingTimelineEventRef[] {
   const metricRef =
     typeof alert.metric === "string" && snapshot?.metric_refs

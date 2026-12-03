@@ -79,22 +79,32 @@ describe("#3166 one freshness state per capture", () => {
   });
 
   it("(b) the tent Environment block has one freshness state for the displayed capture", () => {
-    const state = CaptureFreshness.environmentHeader({
+    const freshDisplayed = CaptureFreshness.environmentHeaderForDisplayedClimate({
       sensorCapturedAt: OCT30,
       sensorStale: true,
       sensorSourceLabel: "Manual reading",
+      manualTemp: true,
+      manualRh: true,
       displayedCapturedAt: DEC3,
       displayedSource: "manual",
-      bothClimateFromDisplayedCapture: true,
       nowMs: NOW,
     });
-    expect(state.capturedAt).toBe(DEC3);
-    expect(state.stale).toBe(false);
-    expect(state.sourceLabel).toBe("Manual reading");
-    expect([state.capturedAt, state.stale, state.sourceLabel]).toHaveLength(3);
-    const detail = readFileSync("src/pages/TentDetail.tsx", "utf8");
-    expect(detail).toContain("CaptureFreshness.environmentHeader");
-    expect(detail).toMatch(/tent-detail-sensor-captured[\s\S]{0,400}environmentHeader/);
+    expect(freshDisplayed.capturedAt).toBe(DEC3);
+    expect(freshDisplayed.stale).toBe(false);
+    expect(freshDisplayed.sourceLabel).toBe("Manual reading");
+    const sensorOnly = CaptureFreshness.environmentHeaderForDisplayedClimate({
+      sensorCapturedAt: OCT30,
+      sensorStale: true,
+      sensorSourceLabel: "Manual reading",
+      manualTemp: false,
+      manualRh: false,
+      displayedCapturedAt: DEC3,
+      displayedSource: "manual",
+      nowMs: NOW,
+    });
+    expect(sensorOnly.capturedAt).toBe(OCT30);
+    expect(sensorOnly.stale).toBe(true);
+    expect(sensorOnly.sourceLabel).toBe("Manual reading");
   });
 
   it("(c) the Dashboard header and strip agree, and the stage card uses that state", () => {

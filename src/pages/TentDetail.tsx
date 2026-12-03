@@ -257,20 +257,14 @@ export default function TentDetail() {
     nowMs,
   });
   const snap = displayedClimate.snapshot;
-  const environmentHeader = CaptureFreshness.environmentHeader({
+  const environmentHeader = CaptureFreshness.environmentHeaderForDisplayedClimate({
     sensorCapturedAt: sensorHeader.capturedAt,
     sensorStale: sensorHeader.stale,
     sensorSourceLabel: sensorHeader.sourceLabel,
-    displayedCapturedAt:
-      displayedClimate.manualMetrics.temp && displayedClimate.manualMetrics.rh
-        ? (displayedClimate.snapshot?.ts ?? null)
-        : null,
-    displayedSource:
-      displayedClimate.manualMetrics.temp && displayedClimate.manualMetrics.rh
-        ? (displayedClimate.snapshot?.source ?? "manual")
-        : null,
-    bothClimateFromDisplayedCapture:
-      displayedClimate.manualMetrics.temp && displayedClimate.manualMetrics.rh,
+    manualTemp: displayedClimate.manualMetrics.temp,
+    manualRh: displayedClimate.manualMetrics.rh,
+    displayedCapturedAt: displayedClimate.snapshot?.ts ?? null,
+    displayedSource: displayedClimate.snapshot?.source ?? null,
     nowMs,
   });
   const climateChipStale = tentClimateChipStale({

@@ -62,9 +62,32 @@ export class CaptureFreshness {
   }
 
   /**
-   * When temperature and humidity on screen are one newer capture, the
-   * Environment header uses that capture. A sensor-only header is unchanged.
+   * The tent Environment header. Both climate metrics from the displayed
+   * capture use that capture's time and source window. Otherwise the header
+   * keeps the sensor header's own captured time and stale flag.
    */
+  static environmentHeaderForDisplayedClimate(input: {
+    sensorCapturedAt: string | null;
+    sensorStale: boolean;
+    sensorSourceLabel: string | null;
+    manualTemp: boolean;
+    manualRh: boolean;
+    displayedCapturedAt: string | null;
+    displayedSource: string | null;
+    nowMs: number;
+  }): EnvironmentHeaderFreshness {
+    const bothClimateFromDisplayedCapture = input.manualTemp && input.manualRh;
+    return CaptureFreshness.environmentHeader({
+      sensorCapturedAt: input.sensorCapturedAt,
+      sensorStale: input.sensorStale,
+      sensorSourceLabel: input.sensorSourceLabel,
+      displayedCapturedAt: bothClimateFromDisplayedCapture ? input.displayedCapturedAt : null,
+      displayedSource: bothClimateFromDisplayedCapture ? (input.displayedSource ?? "manual") : null,
+      bothClimateFromDisplayedCapture,
+      nowMs: input.nowMs,
+    });
+  }
+
   static environmentHeader(input: {
     sensorCapturedAt: string | null;
     sensorStale: boolean;

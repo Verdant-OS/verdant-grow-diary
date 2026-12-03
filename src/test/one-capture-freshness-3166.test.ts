@@ -121,6 +121,13 @@ describe("#3166 one freshness state per capture", () => {
     const stage = dashboardStageCardVpd(manualCapture, withCaptureDerivedVpd(manualCapture), NOW);
     expect(stage.stale).toBe(header !== "usable");
     expect(stage.value).toBeCloseTo(2.39, 2);
+    const agedAt = new Date(NOW - 20 * 60 * 60 * 1000).toISOString();
+    const agedManual: SensorSnapshot = { ...manualCapture, ts: agedAt };
+    const aged = dashboardStageCardVpd(agedManual, withCaptureDerivedVpd(agedManual), NOW);
+    expect(aged.stale).toBe(CaptureFreshness.stale(agedAt, NOW, "manual"));
+    expect(aged.stale).toBe(false);
+    const stageSrc = readFileSync("src/lib/dashboardStageVpdCardRules.ts", "utf8");
+    expect(stageSrc.match(/CaptureFreshness\.stale\(/g)?.length).toBe(2);
     const dashboard = readFileSync("src/pages/Dashboard.tsx", "utf8");
     expect(dashboard).toContain("CaptureFreshness.newestReading");
     expect(dashboard.match(/resolveDashboardSensorBadgeStatus\(sharedLatest/g)?.length).toBe(2);

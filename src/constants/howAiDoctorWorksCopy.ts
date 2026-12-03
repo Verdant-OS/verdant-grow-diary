@@ -9,7 +9,7 @@ export const HOW_AI_DOCTOR_WORKS_PATH = "/how-ai-doctor-works";
 export const HOW_AI_DOCTOR_WORKS_SEO = {
   title: "How AI Plant Check Works | Verdant Grow Diary",
   description:
-    "See how Verdant AI Plant Check uses logs, photos, source-labeled sensor context, evidence, confidence, and missing information to support grower-approved decisions.",
+    "See how AI Plant Check uses logs, photos, and source-labeled sensor context for grower-approved decisions.",
   imageAlt: "How Verdant AI Plant Check works",
 } as const;
 

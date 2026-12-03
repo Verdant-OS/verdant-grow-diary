@@ -14,6 +14,7 @@ import {
   OAUTH_HASH_EARLY_WIPE_SCRIPT,
   OAUTH_RETURN_HASH_STASH_KEY,
   takeOAuthReturnHashStash,
+  type OAuthHashSetSession,
   type OAuthHashStashHolder,
 } from "@/lib/oauthHashSessionConsumeRules";
 
@@ -29,7 +30,9 @@ function hashFor(type: string) {
   return `#access_token=${ACCESS}&refresh_token=${REFRESH}&expires_in=3600&token_type=bearer&type=${type}`;
 }
 
-async function runBootstrap(setSession = vi.fn(async () => ({ error: null }))) {
+async function runBootstrap(
+  setSession: OAuthHashSetSession = vi.fn(async () => ({ error: null })),
+) {
   Function(OAUTH_HASH_EARLY_WIPE_SCRIPT)();
   const stashed = takeOAuthReturnHashStash(stashHolder());
   const outcome = await consumeOAuthHashSessionIfPresent({

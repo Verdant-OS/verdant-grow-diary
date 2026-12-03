@@ -7,8 +7,9 @@ why: follow-up the coordinator assigned after #3135 merged ("the Dashboard Stage
 fix: new pure dashboardStageVpdTone(vpd) in src/lib/dashboardStageVpdCardRules.ts returns "ok" only when vpdMetricChipStatus(vpd) is "ok"; in_target (that is, stale in_target), below_target and above_target return "warn"; everything else (unavailable, stage_unknown, context_only) returns "muted". Dashboard.tsx maps ok to emerald, warn to amber, muted to the muted class, the same three classes as before. The only visible change: a stale in-target VPD is amber, not green.
 branch: claude/project-thread-8zmrgw (restarted from the deploy branch after #3144 merged from it)
 base: verdant-grow-diary at 9fa13c296c4ae77ec122524acb74d2d1f3d91771 (#3135's merge)
-pr: draft PR from claude/project-thread-8zmrgw into verdant-grow-diary; number and head are on GitHub; this entry pins no head SHA
-state: pushed as a draft; required CI owed; no review yet
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3165 (out of draft on Cheek's yes, 2026-12-03 14:52 UTC)
+head: code and tests at 9188ad92a4fecb825fafe69cf60ebd03359159f9 (every test count and RED run below is at this commit). The next commit is docs only (this entry, for Codex's P1 at 9188ad92); it changes no code, so the PR's head after it is 9188ad92 plus that one docs commit.
+state: out of draft; required CI running at the head; no seat review yet. Codex code review at 9188ad92: one P1 (this entry lacked the PR link and head), fixed in the docs commit.
 next_action: required CI green at the PR head, then Seat A and Seat C at that exact head, then Cheek's yes naming the PR and SHA; UK Cheese merges.
 post_merge_check: once live /version.json reports the merged SHA, signed in as the disposable fixture account, read only: on a tent whose last climate capture is older than the stale window and whose VPD sits inside the stage band, the Dashboard Stage VPD badge is amber, not green, and its line says "historical, stale reading". NOT_MEASURED until then.
 decisions: (1) Green follows vpdMetricChipStatus exactly. (2) Only the stale in-target case changes colour; no-value and no-stage cases stay muted rather than taking the chip rule's "warn", because that would change cards the task did not name. (3) Tone classes stay in Dashboard.tsx; the rule returns a tone word, so the rule stays free of styling.
@@ -26,5 +27,5 @@ reviewer_sha: none yet
 session_state: Claude thread session for the task "Fix the plant and Dashboard reading mismatch?"; no routines, no paused workflows
 claimed_by: Claude (thread session), 2026-12-03 14:50 UTC
 owner: Claude (thread session)
-last_updated: 2026-12-03 14:50 UTC, by Claude
+last_updated: 2026-12-03 14:58 UTC, by Claude (Codex P1 at 9188ad92)
 ```

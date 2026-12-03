@@ -44,6 +44,7 @@ import { isClimateMetric, TONIGHT_FUTURE_SKEW_MS } from "@/lib/tonightTentHomeVi
 import { classifyCurrentStateSource } from "@/lib/sensorTruthCanon";
 import { classifyLiveMembershipRoles } from "@/lib/sensorLiveMembership";
 import { VPD_KPA_REALISTIC } from "@/constants/sensorTruthRanges";
+import { vpdMetricChipStatus, type VpdClassificationResult } from "@/lib/vpdStageTargetRules";
 
 /** The Stage card's line when the pair is invalid; data, so tests pin it. */
 export const DASHBOARD_STAGE_VPD_INVALID_TEXT =
@@ -63,6 +64,26 @@ export function dashboardStageVpdInvalidText(reason: DashboardStageVpdInvalidRea
   return reason === "vpd_range"
     ? DASHBOARD_STAGE_VPD_OUT_OF_RANGE_TEXT
     : DASHBOARD_STAGE_VPD_INVALID_TEXT;
+}
+
+/** The Stage card badge's tone: green, amber or muted. */
+export type DashboardStageVpdTone = "ok" | "warn" | "muted";
+
+/**
+ * The Stage card badge's tone. Green only when the shared chip rule calls the
+ * VPD ok, so a stale in-target VPD is never green (#3135 follow-up); it reads
+ * amber, like an out-of-target one. No value or no stage stays muted.
+ */
+export function dashboardStageVpdTone(vpd: VpdClassificationResult): DashboardStageVpdTone {
+  if (vpdMetricChipStatus(vpd) === "ok") return "ok";
+  switch (vpd.classification) {
+    case "in_target":
+    case "below_target":
+    case "above_target":
+      return "warn";
+    default:
+      return "muted";
+  }
 }
 
 type StageCardSnapshot = SensorSnapshot &

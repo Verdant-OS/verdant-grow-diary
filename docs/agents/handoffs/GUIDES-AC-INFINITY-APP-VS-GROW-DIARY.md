@@ -6,7 +6,7 @@ goal: Add /guides/ac-infinity-app-vs-grow-diary, a public guide that answers "AC
 why: Matthew's ChatGPT visibility check (2026-11-25) found Verdant absent on prompt #15. He asked for a page that answers it directly, published after the CSV import fixes land, and approved the page wording on 2026-12-03 ("Approve wording", relayed 17:59 UTC). That approval covers the wording, not a merge.
 branch: claude/guides-ac-infinity-app-vs-grow-diary
 base: verdant-grow-diary at 9fa13c29 (9fa13c2 fix(vpd): one VPD and one freshness label per capture (#3134) (#3135))
-pr: opened as a draft (number in the post-v1 cohort entry)
+pr: #3168 (draft)
 state: pushed; draft PR; no independent review yet
 next_action: (1) required checks green at the PR head (required ci.yml jobs skip on drafts, so ci.yml is dispatched on the branch); (2) one independent exact-head review by a session that did not write this; (3) competitor lines rechecked on their own sites the day it merges; (4) Matthew's per-item yes naming the PR and full SHA; (5) Merge Steward queues.
 post_merge_check: after live /version.json reports the merge SHA, open /guides/ac-infinity-app-vs-grow-diary signed out; expect the H1 "AC Infinity app vs a dedicated grow diary app: which do you need?", AC Infinity export described as "not confirmed yet", the FAQ accordion, and the URL in /sitemap.xml. Search Console indexing request is Matthew's.

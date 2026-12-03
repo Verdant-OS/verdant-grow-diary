@@ -654,7 +654,12 @@ export function buildTentSnapshotView(
     // Companion identity reads only the displayed climate rows: a CO2 or soil
     // row from another device at the same instant does not make the stored
     // VPD another capture (Seat C on #3135 at 7d2acec1, P2-2).
-    const climateRefs = latestRows.filter((r) => isClimateMetric(r.metric)).map(rowCaptureRef);
+    const climateRefs = ["temperature_c", "humidity_pct", "vpd_kpa"]
+      .map((metric) => latestRows.find((row) => row.metric === metric))
+      .filter(
+        (row): row is BuildTentSnapshotInput => row !== undefined && isClimateMetric(row.metric),
+      )
+      .map(rowCaptureRef);
     replacedBySameCapture =
       sameCapture &&
       (!captureRefsKnown(canonical.captureRefs) ||

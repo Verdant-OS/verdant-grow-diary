@@ -6,7 +6,7 @@ branch: cursor/paddle-homepage-copy-9f4a
 base: verdant-grow-diary
 checkout: git fetch origin cursor/paddle-homepage-copy-9f4a verdant-grow-diary && git switch cursor/paddle-homepage-copy-9f4a
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3149
-head_sha: d000bd975a6b5317e6c5ee020d627eeaf8c8db54
+head_sha: see PR head
 state: open, not draft. Ready state left as-is. No auto-merge.
 current_step: reviewer P2 fix pushed
 next_action: independent exact-head review of the new head. Do not merge from this slice.
@@ -27,5 +27,5 @@ reviewer_sha:
 session_state:
 claimed_by: cursor cloud agent, 2026-12-02 22:04 UTC
 owner: cursor cloud agent
-last_updated: 2026-12-02 20:30 CT, by cursor cloud agent
+last_updated: 2026-12-03 04:50 CT, by cursor cloud agent
 ```

@@ -439,10 +439,9 @@ function cohortClimateRows(
  * read Historical, so neither stale nor historical data reads as healthy.
  */
 export function tentsListCalculatedVpd(
-  view: Pick<
-    TentSnapshotView,
-    "metrics" | "cohortVpdProvenance" | "cohortVpdCapture" | "lastUpdatedIso"
-  >,
+  view: Pick<TentSnapshotView, "metrics" | "cohortVpdProvenance" | "cohortVpdCapture"> & {
+    lastUpdatedIso?: string | null;
+  },
   rows: readonly BuildTentSnapshotInput[],
   stage: string | null | undefined,
 ): TentsListCalculatedVpd | null {

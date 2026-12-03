@@ -7,7 +7,7 @@
  * It came in with 995bbf3 (Nov 11) as a caveat for a dropped notebook photo
  * restore. The card must not show it, before or after a save.
  */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { type ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import FieldNotebook from "@/components/FieldNotebook";
@@ -71,7 +71,14 @@ describe("Field Notebook card has no stale photo caveat", () => {
       target: { value: note },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save to Flower Tent 2" }));
-    await vi.waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    // Wait for the rendered saved status, not just the callback: the card
+    // settles its draft only after the save response resolves.
+    await waitFor(() =>
+      expect(screen.getByTestId("field-notebook-status")).toHaveTextContent(
+        /Saved to Flower Tent 2/,
+      ),
+    );
+    expect(onSave).toHaveBeenCalledTimes(1);
     expectNoPhotoCaveat();
   });
 });

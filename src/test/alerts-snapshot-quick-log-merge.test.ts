@@ -387,6 +387,34 @@ describe("Alerts snapshot review findings (Copilot on #3144, round 2)", () => {
     expect(merged.snapshot.alert_persistence_eligible).toBe(false);
   });
 
+  // Seat C on #3144 at a03cf000 (P2-3): on an empty base, temperature from one
+  // tent and RH from another merged with the second tent's id, so the header
+  // graded the first tent's temperature against the second tent's stage.
+  it("leaves no tent on an empty base when the readings come from two tents", () => {
+    const merged = mergeAlertsSnapshotWithQuickLogManuals(
+      okEmpty,
+      [
+        partialReading(TENT, { temperature_c: F84_IN_C, humidity_pct: null }),
+        partialReading(OTHER_TENT, { temperature_c: null, humidity_pct: 40 }),
+      ],
+      [TENT, OTHER_TENT],
+      NOW_MS,
+    );
+    expect(merged.snapshot.temp).toBeCloseTo(F84_IN_C, 5);
+    expect(merged.snapshot.rh).toBe(40);
+    expect(merged.snapshot.tent_id).toBeNull();
+  });
+
+  it("keeps the tent on an empty base when every reading comes from one tent", () => {
+    const merged = mergeAlertsSnapshotWithQuickLogManuals(
+      okEmpty,
+      [partialReading(TENT, { temperature_c: F84_IN_C, humidity_pct: 40 })],
+      [TENT, OTHER_TENT],
+      NOW_MS,
+    );
+    expect(merged.snapshot.tent_id).toBe(TENT);
+  });
+
   it("shows cached readings from a failed Quick Log read but never saves from them", () => {
     const merged = mergeAlertsSnapshotWithQuickLogManuals(
       okEmpty,

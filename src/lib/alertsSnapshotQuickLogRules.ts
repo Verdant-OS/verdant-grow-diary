@@ -114,12 +114,17 @@ export function mergeAlertsSnapshotWithQuickLogManuals<S extends AlertsSnapshotR
     const eligible = withQuickLogAlertEligibility(merged, candidates, tentIds);
     if (eligible !== merged) return { ...state, snapshot: eligible };
   }
-  const baseTent = state.snapshot.tent_id ?? null;
-  if (baseTent !== null && state.snapshot.source !== "unavailable") {
-    const winners = winningQuickLogTents(merged, candidates, tentIds);
-    const otherTent = [...winners].some((tentId) => tentId !== baseTent);
-    if (otherTent) return { ...state, snapshot: { ...merged, tent_id: null } };
-  }
+  // A snapshot holds one tent. Readings from two tents, or from a tent other
+  // than the base snapshot's, leave it with none, so the header never grades
+  // one tent's temperature against another tent's stage. That holds on an
+  // empty base too: temperature from tent A and RH from tent B used to keep
+  // tent B (Seat C on #3144 at a03cf000, P2-3).
+  const winners = winningQuickLogTents(merged, candidates, tentIds);
+  const baseTent =
+    state.snapshot.source !== "unavailable" ? (state.snapshot.tent_id ?? null) : null;
+  const spansTents = winners.size > 1;
+  const otherTent = baseTent !== null && [...winners].some((tentId) => tentId !== baseTent);
+  if (spansTents || otherTent) return { ...state, snapshot: { ...merged, tent_id: null } };
   return { ...state, snapshot: merged };
 }
 

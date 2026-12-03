@@ -279,3 +279,21 @@ export function matchesReviewedPublicStarterDraftRevision(args: {
     args.storedDraft.updatedAt === args.reviewedUpdatedAt,
   );
 }
+
+/**
+ * `priorWateringSubmission` is true when the saved watering was not locked
+ * against the reviewed starter revision in this sheet: it was restored from
+ * an earlier visit or another tab. That watering is not the starter the grower
+ * is reviewing now, and clearing the starter then would delete an unrelated
+ * draft. A retry of a watering this sheet locked against that revision still
+ * belongs to it, even after a failed first attempt.
+ */
+export function shouldClearPublicStarterDraftAfterWaterSave(args: {
+  priorWateringSubmission: boolean;
+  storedDraft: PublicQuickLogStarterDraft | null;
+  reviewedDraftId: string | null | undefined;
+  reviewedUpdatedAt: string | null | undefined;
+}): boolean {
+  if (args.priorWateringSubmission) return false;
+  return matchesReviewedPublicStarterDraftRevision(args);
+}

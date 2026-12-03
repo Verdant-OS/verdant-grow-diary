@@ -98,7 +98,7 @@ export const AI_CREDIT_EXPLAINER = {
     "One-time AI credit packs available",
     "Pro and Craft members can buy one-time credit packs when they need more",
   ],
-  note: `Included AI Doctor credits work today: Free includes 3 per grow; Pro includes 100 per month; Craft includes 300. ${EXISTING_FOUNDER_HOLDER_NOTE} Pro and Craft members who are out of monthly credits can buy a one-time top-up pack (50 for $9, 150 for $19) — packs never expire and are spent only after the monthly allowance.`,
+  note: `Every plan includes AI Doctor credits: Free includes 3 per grow; Pro includes 100 per month; Craft includes 300. ${EXISTING_FOUNDER_HOLDER_NOTE} Pro and Craft members who are out of monthly credits can buy a one-time top-up pack (50 for $9, 150 for $19) — packs never expire and are spent only after the monthly allowance.`,
 } as const;
 
 /**

@@ -41,6 +41,7 @@ export type SkippedReason =
   | "missing_timestamp"
   | "invalid_temperature"
   | "invalid_humidity"
+  | "invalid_soil_ec"
   | "no_metrics";
 
 export interface SkippedRow {
@@ -109,7 +110,7 @@ export interface ParsedEnvironmentRow {
   soil_temp_c?: number | null;
   /** The controller's own moisture %, not calibrated water content. */
   soil_moisture_pct?: number | null;
-  /** Soil EC as written in the file. Unit is not stated by the export. */
+  /** Soil EC in mS/cm. A µS/cm header is converted; an unreadable cell is null. */
   soil_ec?: number | null;
   // raw preserved
   raw_temperature: number | null;
@@ -145,6 +146,11 @@ export interface ParseEnvironmentCsvResult {
   unresolvedTimeRows?: readonly UnresolvedTimeRow[];
   /** The source zone this result was parsed with, or null. */
   sourceTimeZone?: string | null;
+  /**
+   * Soil EC cells that were not a number. The row still imports when another
+   * metric is readable. A row that imports is never also a skipped row.
+   */
+  unreadableSoilEcCells?: number;
   errors: ParseError[];
 }
 
@@ -300,6 +306,7 @@ export function parseEnvironmentCSVText(
   const validRows: ParsedEnvironmentRow[] = [];
   const skipped: SkippedRow[] = [];
   const unresolvedTime: UnresolvedTimeRow[] = [];
+  let unreadableSoilEcCells = 0;
   let minTs = Number.POSITIVE_INFINITY;
   let maxTs = Number.NEGATIVE_INFINITY;
 
@@ -342,12 +349,12 @@ export function parseEnvironmentCSVText(
     if (detected.humidity) {
       const cell = (rec[detected.humidity] ?? "").trim();
       if (cell !== "") {
-        let n = parseNumber(cell.replace(/%$/, ""));
+        let n = parseNumber(CsvExplicitPercentColumn.numericText(cell));
         if (n == null) {
           skipped.push({ rowNumber, reason: "invalid_humidity" });
           return;
         }
-        if (n > 0 && n <= 1) n = n * 100; // 0–1 form
+        n = CsvExplicitPercentColumn.readingAsPercent(detected.humidity, cell, n);
         if (n < 0 || n > 100) {
           skipped.push({ rowNumber, reason: "invalid_humidity" });
           return;
@@ -371,7 +378,27 @@ export function parseEnvironmentCSVText(
         : parseMetric(rec[soil.temperature], -20, 80)
       : null;
     const soilMoisture = soil.moisture ? parseMetric(rec[soil.moisture], 0, 100) : null;
-    const soilEc = soil.ec ? parseMetric(rec[soil.ec], 0, 20) : null;
+    const soilEcRead = CsvSoilEcCell.read(soil.ec, soil.ec ? (rec[soil.ec] ?? "") : "");
+    let soilEc: number | null = null;
+    let soilEcUnreadable = false;
+    switch (soilEcRead.kind) {
+      case "absent":
+        break;
+      case "value":
+        soilEc = soilEcRead.mSPerCm;
+        break;
+      case "unreadable":
+        soilEcUnreadable = true;
+        unreadableSoilEcCells += 1;
+        break;
+      case "out_of_range":
+        skipped.push({ rowNumber, reason: "invalid_soil_ec" });
+        return;
+      default: {
+        const unknown: never = soilEcRead;
+        return unknown;
+      }
+    }
     const ppfd = detected.ppfd ? parseMetric(rec[detected.ppfd], 0, 2_500) : null;
 
     if (
@@ -384,7 +411,10 @@ export function parseEnvironmentCSVText(
       soilMoisture == null &&
       soilEc == null
     ) {
-      skipped.push({ rowNumber, reason: "no_metrics" });
+      skipped.push({
+        rowNumber,
+        reason: soilEcUnreadable ? "invalid_soil_ec" : "no_metrics",
+      });
       return;
     }
 
@@ -440,7 +470,7 @@ export function parseEnvironmentCSVText(
       skipped.length > 0 &&
       skipped.every((s) => s.reason === "no_metrics");
     return withError(
-      { ...empty, skippedRows: skipped, detectedColumns: detected },
+      { ...empty, skippedRows: skipped, unreadableSoilEcCells, detectedColumns: detected },
       "no_sensor_data",
       onlySoilHadValues ? soilOnlyMessage : "We couldn’t read sensor data from this file.",
     );
@@ -449,6 +479,7 @@ export function parseEnvironmentCSVText(
   return {
     validRows,
     skippedRows: skipped,
+    unreadableSoilEcCells,
     unsupportedColumns: unsupported,
     unresolvedTimeRows: unresolvedTime,
     sourceTimeZone,
@@ -522,6 +553,7 @@ function emptyResult(): ParseEnvironmentCsvResult {
     unsupportedColumns: [],
     unresolvedTimeRows: [],
     sourceTimeZone: null,
+    unreadableSoilEcCells: 0,
     errors: [],
   };
 }
@@ -815,6 +847,65 @@ function readTimestampText(rec: Record<string, string>, detected: DetectedColumn
     return CsvStandaloneTimeColumn.looksLikeDateTime(t) ? t : null;
   }
   return null;
+}
+
+/** A humidity header or a cell that already says percent is not a 0–1 fraction. */
+export class CsvExplicitPercentColumn {
+  static headerIsPercent(header: string): boolean {
+    const key = header.toLowerCase();
+    return key.includes("%") || key.includes("percent") || /(^|[^a-z])pct($|[^a-z])/.test(key);
+  }
+
+  static cellStatesPercent(cell: string): boolean {
+    return cell.includes("%");
+  }
+
+  static numericText(cell: string): string {
+    return cell.replace(/%$/, "");
+  }
+
+  static readingAsPercent(header: string, cell: string, value: number): number {
+    if (
+      CsvExplicitPercentColumn.headerIsPercent(header) ||
+      CsvExplicitPercentColumn.cellStatesPercent(cell)
+    ) {
+      return value;
+    }
+    if (value > 0 && value <= 1) return value * 100;
+    return value;
+  }
+}
+
+/** Soil EC headers in µS/cm convert into the app unit, mS/cm. */
+export class CsvSoilEcUnit {
+  static headerIsMicrosiemensPerCentimeter(header: string): boolean {
+    const key = header.toLowerCase().replace(/[µμ]/g, "u");
+    return /(?:^|[^a-z])us\/cm/.test(key) || key.includes("microsiemen");
+  }
+
+  static toMilliSiemensPerCentimeter(header: string, value: number): number {
+    return CsvSoilEcUnit.headerIsMicrosiemensPerCentimeter(header) ? value / 1000 : value;
+  }
+}
+
+export type CsvSoilEcRead =
+  | { kind: "absent" }
+  | { kind: "value"; mSPerCm: number }
+  | { kind: "unreadable" }
+  | { kind: "out_of_range" };
+
+/** An unreadable soil EC cell is not a skipped row. An out-of-range value is. */
+export class CsvSoilEcCell {
+  static read(header: string | null, cell: string): CsvSoilEcRead {
+    if (!header) return { kind: "absent" };
+    const text = cell.trim();
+    if (text === "") return { kind: "absent" };
+    const n = parseNumber(text);
+    if (n == null) return { kind: "unreadable" };
+    const ms = CsvSoilEcUnit.toMilliSiemensPerCentimeter(header, n);
+    if (ms < 0 || ms > 20) return { kind: "out_of_range" };
+    return { kind: "value", mSPerCm: ms };
+  }
 }
 
 /**

@@ -25,6 +25,7 @@ import { PRICING_ANALYTICS_EVENT } from "@/lib/pricingAnalytics";
 import {
   buildPostHogInitOptions,
   decidePostHogStartup,
+  holdsDuringPostHogLoad,
   mapFunnelEventToPostHog,
   type PostHogProductEvent,
   planPostHogPersistenceRemoval,
@@ -78,11 +79,14 @@ let latestLocation: Pick<Location, "pathname" | "search" | "hash"> = {
   hash: "",
 };
 let funnelUnsub: (() => void) | null = null;
+let loadWindowUnsub: (() => void) | null = null;
+let heldDuringLoad: PostHogProductEvent[] = [];
 let identityUnsub: (() => void) | null = null;
 let clientDeps: PostHogClientDeps = {};
 
 /** Test seam. Does not call the SDK. */
 export function __resetPostHogClientForTests(): void {
+  dropHeldEvents();
   detachSideEffects();
   status = "idle";
   generation = 0;
@@ -93,6 +97,40 @@ export function __resetPostHogClientForTests(): void {
   lastPagePath = null;
   latestLocation = { pathname: "/", search: "", hash: "" };
   clientDeps = {};
+}
+
+/**
+ * Between a granted decision and the SDK being ready, hold the few product
+ * events in POSTHOG_LOAD_WINDOW_EVENTS. Each event name is held once.
+ */
+function holdEventsDuringLoad(gen: number): void {
+  dropHeldEvents();
+  if (typeof window === "undefined") return;
+  const onFunnel = (event: Event) => {
+    if (gen !== generation || status !== "loading") return;
+    const detail = (event as CustomEvent<{ name?: string; props?: Record<string, unknown> }>)
+      .detail;
+    if (!detail?.name) return;
+    for (const mapped of mapFunnelEventToPostHog(detail.name, detail.props)) {
+      if (!holdsDuringPostHogLoad(mapped)) continue;
+      if (heldDuringLoad.some((held) => held.name === mapped.name)) continue;
+      heldDuringLoad.push(mapped);
+    }
+  };
+  window.addEventListener(PRICING_ANALYTICS_EVENT, onFunnel);
+  loadWindowUnsub = () => window.removeEventListener(PRICING_ANALYTICS_EVENT, onFunnel);
+}
+
+function stopHoldingEvents(): PostHogProductEvent[] {
+  loadWindowUnsub?.();
+  loadWindowUnsub = null;
+  const held = heldDuringLoad;
+  heldDuringLoad = [];
+  return held;
+}
+
+function dropHeldEvents(): void {
+  stopHoldingEvents();
 }
 
 export function syncPostHogWithConsent(
@@ -135,6 +173,7 @@ function beginLoad(key: string, apiHost: string, deps: PostHogClientDeps): void 
   const gen = ++generation;
   status = "loading";
   projectKey = key;
+  holdEventsDuringLoad(gen);
   const load = deps.loadSdk ?? defaultLoadSdk;
   void load()
     .then((loaded) => {
@@ -153,11 +192,15 @@ function beginLoad(key: string, apiHost: string, deps: PostHogClientDeps): void 
       status = "ready";
       capturing = true;
       emitPostHogLog(loaded, "posthog browser log capture initialized", { component: "browser" });
+      const held = stopHoldingEvents();
       attachSideEffects(loaded, gen, deps);
       emitPageview(loaded);
+      for (const event of held) emitProductEvent(loaded, event);
     })
     .catch(() => {
-      if (gen === generation) status = "failed";
+      if (gen !== generation) return;
+      dropHeldEvents();
+      status = "failed";
     });
 }
 
@@ -178,6 +221,7 @@ function resume(loaded: PostHogSdk): void {
 
 function stopCollection(): void {
   generation += 1;
+  dropHeldEvents();
   detachSideEffects();
   lastPagePath = null;
   identifiedId = null;

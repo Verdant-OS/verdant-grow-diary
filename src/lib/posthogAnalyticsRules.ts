@@ -180,6 +180,21 @@ export function mapFunnelEventToPostHog(
   }
 }
 
+/**
+ * Product events that may be held while posthog-js is still loading after a
+ * granted decision, then sent once it is ready. A first Google sign-in fires
+ * `user_signed_up` the moment the OAuth return restores the session, which is
+ * before the lazily imported SDK attaches its listener. Nothing is held
+ * before consent is granted, and a withdrawal drops what is held.
+ */
+export const POSTHOG_LOAD_WINDOW_EVENTS: readonly PostHogProductEvent["name"][] = [
+  "user_signed_up",
+];
+
+export function holdsDuringPostHogLoad(event: PostHogProductEvent): boolean {
+  return POSTHOG_LOAD_WINDOW_EVENTS.includes(event.name);
+}
+
 function csvImportEvents(props: Record<string, unknown> | null | undefined): PostHogProductEvent[] {
   const events: PostHogProductEvent[] = [
     { name: "log_created", properties: { source: "csv_import" } },

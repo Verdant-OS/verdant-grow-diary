@@ -50,6 +50,7 @@ import { timelineStagePresentationLabel } from "@/lib/timelineStagePresentationR
 import { QUICK_LOG_FAB_TIMELINE_FILTER_CLEARANCE_CLASS } from "@/lib/quickLogFabClearanceRules";
 import { TimelineGrowDayLabel } from "@/components/TimelineGrowDayLabel";
 import { useTimelineHeaderStageFacts } from "@/hooks/useTimelineHeaderStageFacts";
+import { useTimelineInViewPlantsStage } from "@/hooks/useTimelineInViewPlantsStage";
 import { normalizeQuickLogStage } from "@/lib/quickLogStageDefaultRules";
 import { formatTimelineEntryTimestamp } from "@/lib/timelineEntryTimestampFormat";
 import { format, formatDistanceToNow } from "date-fns";
@@ -1831,6 +1832,14 @@ export default function Timeline() {
     plantFilter || null,
     headerStageTentId || null,
   );
+  // With no plant picked, the header follows the plants in view when they
+  // all share a stage (#3155).
+  const headerPlantsInView = useTimelineInViewPlantsStage(
+    user,
+    directoryGrowId,
+    plantFilter || null,
+    tentFilter || null,
+  );
   const recentLaneTargetNames = useMemo(
     () => ({ plantNamesById, tentNamesById, plantTentIdsById }),
     [plantNamesById, tentNamesById, plantTentIdsById],
@@ -2557,7 +2566,7 @@ export default function Timeline() {
               startedAt={activeGrow.started_at}
               stage={activeGrow.stage}
               plant={headerStageFacts.plant}
-              plantsInView={headerStageFacts.plantsInView}
+              plantsInView={headerPlantsInView}
               tent={headerStageFacts.tent}
             />
           }

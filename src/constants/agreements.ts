@@ -61,14 +61,18 @@ export function formatAgreementEffectiveDate(isoDate: string): string {
   return AGREEMENT_CALENDAR_DATE.format(new Date(Date.UTC(year, month - 1, day)));
 }
 
-/** Page "Last updated" labels. Derived from consent effective dates so the pages cannot drift. */
+/**
+ * Consent-derived "Last updated" labels. Privacy and Refund still use these.
+ * The visible /terms label is TERMS_PAGE_COPY_LAST_UPDATED, below, and is not
+ * derived from the consent effective date.
+ */
 export const TERMS_PAGE_LAST_UPDATED = formatAgreementEffectiveDate(
   CURRENT_AGREEMENTS.terms.effectiveDate,
 );
 /**
  * Visible /terms "Last updated" for the 2026-12-02 Paddle merchant-review copy.
- * The consent version stays on TERMS_PAGE_LAST_UPDATED until this label is
- * re-bumped to the real merge date; move CURRENT_AGREEMENTS.terms with it then.
+ * Re-bump only this display string to the real merge date. Do not move
+ * CURRENT_AGREEMENTS.terms with that bump unless Cheek says so.
  */
 export const TERMS_PAGE_COPY_LAST_UPDATED = formatAgreementEffectiveDate("2026-12-02");
 export const PRIVACY_PAGE_LAST_UPDATED = formatAgreementEffectiveDate(

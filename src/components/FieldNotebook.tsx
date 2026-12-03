@@ -568,9 +568,6 @@ export default function FieldNotebook({
             </Button>
           )}
         </div>
-        <p className="text-xs text-muted-foreground" data-testid="field-notebook-photo-note">
-          Photo reload across a refresh is unproven. A chosen photo stays in this session only.
-        </p>
       </div>
     </section>
   );

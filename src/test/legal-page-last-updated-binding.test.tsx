@@ -19,8 +19,8 @@ describe("legal page last-updated binding (#1995)", () => {
       </MemoryRouter>,
     );
     expect(screen.getByText(`Last updated: ${TERMS_PAGE_COPY_LAST_UPDATED}`)).toBeTruthy();
+    expect(TERMS_PAGE_COPY_LAST_UPDATED).toBe("December 2, 2026");
     expect(TERMS_PAGE_LAST_UPDATED).toBe("July 13, 2026");
-    expect(TERMS_PAGE_COPY_LAST_UPDATED).not.toBe(TERMS_PAGE_LAST_UPDATED);
   });
 
   it("Privacy Policy uses PRIVACY_PAGE_LAST_UPDATED", () => {

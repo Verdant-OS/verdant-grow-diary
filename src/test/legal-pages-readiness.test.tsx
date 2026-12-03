@@ -86,7 +86,7 @@ describe("/terms disclosures", () => {
       /Account credentials/i,
       /Acceptable use/i,
       /AI features and cautious guidance/i,
-      /are not professional agricultural or horticultural advice/i,
+      /are not professional agricultural or horticultural advice/,
       /will not execute automated device\s+actions without your explicit approval/i,
       /Intellectual property/i,
       /Service level/i,

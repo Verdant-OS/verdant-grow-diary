@@ -4,6 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { stripSourceComments } from "@/test/utils/stripSourceComments";
 import { CaptureFreshness } from "@/lib/captureFreshnessRules";
 import {
   buildTentSnapshotView,
@@ -105,6 +106,15 @@ describe("#3166 one freshness state per capture", () => {
     expect(sensorOnly.capturedAt).toBe(OCT30);
     expect(sensorOnly.stale).toBe(true);
     expect(sensorOnly.sourceLabel).toBe("Manual reading");
+    const detail = stripSourceComments(readFileSync("src/pages/TentDetail.tsx", "utf8"));
+    expect(detail).toContain(
+      "const environmentHeader = CaptureFreshness.environmentHeaderForDisplayedClimate(",
+    );
+    const header = detail.match(/<h2[^>]*>Environment<\/h2>[\s\S]*?SensorSnapshotTruthStrip/);
+    expect(header?.[0]).toContain("environmentHeader.capturedAt");
+    expect(header?.[0]).toContain("environmentHeader.stale");
+    expect(header?.[0]).not.toContain("sensorHeader.capturedAt");
+    expect(header?.[0]).not.toContain("sensorHeader.stale");
   });
 
   it("(c) the Dashboard header and strip agree, and the stage card uses that state", () => {

@@ -101,7 +101,7 @@ export const VERDANT_SEO_LANDING_SECTIONS: ReadonlyArray<SeoSection> = [
   },
   {
     id: "seo-ai-doctor",
-    heading: "AI grow doctor advice that shows its work",
+    heading: "AI Plant Check advice that shows its work",
     body: "AI Plant Check uses plant history, recent logs, photos, and sensor context to provide cautious guidance. It cites evidence, shows confidence, names missing information, and tells you what not to do. AI Plant Check is a cautious plant-care assistant that suggests; the grower decides. It covers plant care only, never human health.",
     targetPhrases: [
       "AI grow doctor",

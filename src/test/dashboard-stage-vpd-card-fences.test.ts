@@ -407,3 +407,137 @@ describe("Dashboard Stage VPD card, Seat C on #3135 at cbde028f", () => {
     expect(shown.stale).toBe(false);
   });
 });
+
+describe("Dashboard Stage VPD card, Seat A and Seat C on #3135 at 7d2acec1", () => {
+  const AHEAD = new Date(NOW_MS + 2 * 60_000).toISOString();
+  const OLD_AT = new Date(NOW_MS - 30 * 60_000).toISOString();
+
+  const notInTarget = (shown: ReturnType<typeof card>) =>
+    expect(
+      classifyVpdAgainstStage({ value: shown.value, stage: "veg", stale: shown.stale })
+        .classification,
+    ).not.toBe("in_target");
+
+  // Seat A P2-1: the stored-VPD path ran none of the pair fences.
+  const storedPair = (source: string, at: string, extra: object = {}) =>
+    card({
+      ...EMPTY_SNAPSHOT,
+      source,
+      ts: at,
+      temp: 25,
+      rh: 65,
+      vpd: 1.1,
+      metric_refs: {
+        temp: { id: "t", captured_at: at, source },
+        rh: { id: "r", captured_at: at, source },
+        vpd: { id: "v", captured_at: at, source },
+      },
+      ...extra,
+    } as CardSnapshot);
+
+  it("never grades a stored CSV VPD of 1.1 on its own", () => {
+    const shown = storedPair("csv", FRESH_AT);
+    expect(shown).toEqual({ value: null, stale: true });
+    notInTarget(shown);
+  });
+
+  it("never grades a stored CSV VPD beside a manual CO2 at the same instant", () => {
+    const shown = storedPair("csv", FRESH_AT, {
+      source: "manual",
+      co2: 800,
+      manual_metric_refs: { co2: { captured_at: FRESH_AT } },
+    });
+    expect(shown).toEqual({ value: null, stale: true });
+    notInTarget(shown);
+  });
+
+  it("shows no stored VPD dated two minutes ahead", () => {
+    const shown = storedPair("live", AHEAD);
+    expect(shown.value).toBeNull();
+    notInTarget(shown);
+  });
+
+  it("still shows a fresh stored live VPD", () => {
+    expect(storedPair("live", FRESH_AT)).toEqual({ value: 1.1, stale: false });
+  });
+
+  // Seat A P2-2: real ingest transports the canon classifier leaves unknown.
+  const pairFrom = (source: string, at = FRESH_AT) =>
+    card({
+      ...EMPTY_SNAPSHOT,
+      source,
+      ts: at,
+      temp: 25,
+      rh: 65,
+      metric_refs: {
+        temp: { id: "t", captured_at: at, source },
+        rh: { id: "r", captured_at: at, source },
+      },
+    } as CardSnapshot);
+
+  it.each(["esp32_esphome", "ha_forwarded", "webhook_generic", "sensor", "realtime"])(
+    "grades a fresh %s pair",
+    (source) => {
+      const shown = pairFrom(source);
+      expect(shown.value).toBeCloseTo(1.11, 2);
+      expect(shown.stale).toBe(false);
+    },
+  );
+
+  it("reads a 30-minute-old ESPHome pair as stale on the live window", () => {
+    expect(pairFrom("esp32_esphome", OLD_AT).stale).toBe(true);
+  });
+
+  it("still withholds an unrecognized vendor source", () => {
+    expect(pairFrom("acme_cloud").value).toBeNull();
+  });
+
+  // Seat C P2-1: a partial Quick Log merge over a diary snapshot with no
+  // metric_refs advanced snapshot.ts for the inherited temperature and RH.
+  const diaryBase = (withRef: boolean) =>
+    ({
+      ...EMPTY_SNAPSHOT,
+      source: "manual",
+      ts: TWO_DAYS_AGO,
+      temp: 25,
+      rh: 65,
+      tent_id: "tent-a",
+      ...(withRef ? { diary_evidence_ref: { id: "diary-1", entry_at: TWO_DAYS_AGO } } : {}),
+    }) as CardSnapshot;
+
+  function mergeQuickLog(base: CardSnapshot, metrics: Record<string, number>) {
+    const reading = {
+      ts: FRESH_AT,
+      capturedAt: FRESH_AT,
+      tentId: "tent-a",
+      temp: 0,
+      rh: 0,
+      vpd: null,
+      co2: 0,
+      soil: 0,
+      ...metrics,
+      source: "manual",
+      status: "ok",
+      observedMetrics: Object.keys(metrics),
+    } as unknown as SensorReading;
+    return LatestSnapshotQuickLogMerge.merge(base!, [reading], ["tent-a"], NOW_MS) as CardSnapshot;
+  }
+
+  it("keeps a two-day-old diary pair stale after a CO2-only Quick Log", () => {
+    const merged = mergeQuickLog(diaryBase(true), { co2: 800 });
+    expect(merged!.manual_metric_refs?.co2).toBeDefined();
+    // Its own two-day-old time, not the CO2's: stale. (The in-target tone on
+    // a stale value is the separate stale-reads-green follow-up.)
+    expect(card(merged).stale).toBe(true);
+  });
+
+  it("calculates nothing from a Quick Log temperature and an inherited diary RH", () => {
+    const merged = mergeQuickLog(diaryBase(true), { temp: 26 });
+    expect(merged!.manual_metric_refs?.temp).toBeDefined();
+    expect(card(merged).value).toBeNull();
+  });
+
+  it("calculates nothing when the inherited pair's own time is unknown after a merge", () => {
+    expect(card(mergeQuickLog(diaryBase(false), { co2: 800 })).value).toBeNull();
+  });
+});

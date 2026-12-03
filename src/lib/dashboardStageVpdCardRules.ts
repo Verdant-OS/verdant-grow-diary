@@ -41,6 +41,7 @@ import { captureRefsMatch, sensorCaptureRef } from "@/lib/sensorCaptureRefRules"
 import { classifyManualMetric, isHumidityStuckExtreme } from "@/lib/sensorTruthRules";
 import { isClimateMetric, TONIGHT_FUTURE_SKEW_MS } from "@/lib/tonightTentHomeViewModel";
 import { classifyCurrentStateSource } from "@/lib/sensorTruthCanon";
+import { classifyLiveMembershipRoles } from "@/lib/sensorLiveMembership";
 import { VPD_KPA_REALISTIC } from "@/constants/sensorTruthRanges";
 
 /** The Stage card's line when the pair is invalid; data, so tests pin it. */
@@ -89,9 +90,20 @@ export function dashboardStageCardVpd(
   const snapshotStale = isSnapshotStale(snapshot, nowMs);
   const inputsInvalid = presentPairInvalid(snapshot);
   if (typeof snapshot.vpd === "number" && Number.isFinite(snapshot.vpd)) {
-    return inputsInvalid
-      ? invalidVpd("inputs", snapshotStale)
-      : { value: snapshot.vpd, stale: snapshotStale };
+    if (inputsInvalid) return invalidVpd("inputs", snapshotStale);
+    // A stored VPD passes the same fences as a calculated one: no capture
+    // time (an inherited value after a Quick Log merge), a time past Tonight's
+    // skew, or imported/unknown provenance shows no grade (Seat A on #3135 at
+    // 7d2acec1, P2-1).
+    const vpdAt = metricCapturedAt(snapshot, "vpd");
+    const vpdMs = vpdAt ? Date.parse(vpdAt) : Number.NaN;
+    if (!Number.isFinite(vpdMs) || vpdMs > nowMs + TONIGHT_FUTURE_SKEW_MS) {
+      return { value: null, stale: snapshotStale };
+    }
+    if (!isGradeablePairSource(metricSource(snapshot, "vpd"))) {
+      return { value: null, stale: true };
+    }
+    return { value: snapshot.vpd, stale: snapshotStale };
   }
   if (!graded || !hasCalculatedVpd(graded) || typeof graded.vpd !== "number") {
     // The calculation refuses a pair it cannot use (25°C at 101% RH): a present
@@ -139,7 +151,7 @@ export function dashboardStageCardVpd(
   // than a grade, even when a manual CO2 at the same instant makes the
   // snapshot's aggregate source `manual`. A stale flag alone would still paint
   // the in-target tone (Seat C on #3135 at cbde028f).
-  if (!CURRENT_PAIR_SOURCE_KINDS.has(classifyCurrentStateSource(tempSource))) {
+  if (!isGradeablePairSource(tempSource)) {
     return { value: null, stale: true };
   }
   return {
@@ -150,6 +162,21 @@ export function dashboardStageCardVpd(
 
 /** Provenance a calculated pair needs before the card grades it. */
 const CURRENT_PAIR_SOURCE_KINDS: ReadonlySet<string> = new Set(["live", "manual", "diary"]);
+
+/**
+ * Live, manual or diary provenance, or a real ingest transport (ESPHome, Home
+ * Assistant, a generic webhook) or trust-live alias (`sensor`, `realtime`)
+ * that the canon classifier leaves as unknown. Those still use the strict
+ * 15-minute window, so a fresh ESPHome pair grades and an old one reads stale
+ * (Seat A on #3135 at 7d2acec1, P2-2).
+ */
+function isGradeablePairSource(source: string | null): boolean {
+  if (source === null) return false;
+  if (CURRENT_PAIR_SOURCE_KINDS.has(classifyCurrentStateSource(source))) return true;
+  return classifyLiveMembershipRoles(source).some(
+    (role) => role === "receiving_transport" || role === "trust_live_alias",
+  );
+}
 
 /** Both inputs present, and one is stuck or unrealistic under the sensor-truth rules. */
 function presentPairInvalid(snapshot: StageCardSnapshot): boolean {
@@ -163,14 +190,20 @@ function presentPairInvalid(snapshot: StageCardSnapshot): boolean {
   );
 }
 
-function metricCapturedAt(snapshot: StageCardSnapshot, key: "temp" | "rh"): string | null {
-  return (
-    snapshot.manual_metric_refs?.[key]?.captured_at ??
-    snapshot.metric_refs?.[key]?.captured_at ??
-    snapshot.ts ??
-    null
-  );
+function metricCapturedAt(snapshot: StageCardSnapshot, key: PairKey): string | null {
+  const own =
+    snapshot.manual_metric_refs?.[key]?.captured_at ?? snapshot.metric_refs?.[key]?.captured_at;
+  if (own) return own;
+  // After a Quick Log merge, `snapshot.ts` is the newest manual reading, not
+  // this inherited metric's time: use the retained diary entry time, or none
+  // (Seat C on #3135 at 7d2acec1, P2-1).
+  if (Object.keys(snapshot.manual_metric_refs ?? {}).length > 0) {
+    return snapshot.diary_evidence_ref?.entry_at ?? null;
+  }
+  return snapshot.ts ?? null;
 }
+
+type PairKey = "temp" | "rh" | "vpd";
 
 /** The sensor device behind `key`; none for a metric a Quick Log reading supplies. */
 function metricDevice(snapshot: StageCardSnapshot, key: "temp" | "rh"): string | null {
@@ -178,7 +211,7 @@ function metricDevice(snapshot: StageCardSnapshot, key: "temp" | "rh"): string |
   return snapshot.metric_device_ids?.[key] ?? null;
 }
 
-function metricSource(snapshot: StageCardSnapshot, key: "temp" | "rh"): string | null {
+function metricSource(snapshot: StageCardSnapshot, key: PairKey): string | null {
   if (snapshot.manual_metric_refs?.[key]) return "manual";
   const source = snapshot.metric_refs?.[key]?.source ?? snapshot.source;
   return typeof source === "string" && source ? source.toLowerCase() : null;

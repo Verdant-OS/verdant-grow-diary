@@ -3,7 +3,7 @@
 
 # Claude startup rule
 
-**Sentinel-Version: 2026-11-20.3**
+**Sentinel-Version: 2026-12-03.1**
 
 Sentinel block (read, do not restate): docs/agents/SENTINEL_BLOCK.md
 Start page (do not restate): docs/agents/START_HERE.md
@@ -162,33 +162,9 @@ apex and are inert under any other host (`docs/seo/lighting-launch-verification.
 before asserting either (`docs/architecture-contract.md` §14). A merge, or a built production
 deployment, does not mean the apex serves it.
 
-## Repository map
-
-| Path                                                       | Contents                                                                          |
-| ---------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `src/`                                                     | The application (see below)                                                       |
-| `supabase/migrations/`                                     | Append-only migration history — **immutable once merged**                         |
-| `supabase/functions/`                                      | Deno edge functions, plus the `_shared` mirror                                    |
-| `scripts/`                                                 | Gates, harnesses, probes, release tooling (`.mjs` and `.ts`)                      |
-| `.github/workflows/`                                       | CI; `ci.yml` supplies every ruleset-required check                                |
-| `e2e/`                                                     | Playwright specs                                                                  |
-| `docs/`                                                    | Governance, specs, runbooks, knowledge library, SEO                               |
-| `config/`                                                  | Pinned JSON contracts (required checks, replay compat, allowlists)                |
-| `fixtures/`, `spikes/`, `plugins/`, `tools/`, `templates/` | Sample payloads, sandboxed spikes, the Grow OS agent plugin, hardware testbenches |
-
-## `src/` layout
-
-| Directory                    | Role                                                                                                                                         |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/lib/`                   | Business logic. Mostly flat at root, plus domain subdirs (`ai/`, `genetics/`, `mcp/`, `cost/`, `entitlements/`, `quick-log/`, `sensors/`, …) |
-| `src/test/`                  | **Nearly all tests live here**, not beside their source                                                                                      |
-| `src/components/`            | Feature components, flat PascalCase; `ui/` holds the shadcn primitives                                                                       |
-| `src/routes/`                | TanStack file-route tree                                                                                                                     |
-| `src/pages/`                 | Page components that route files render                                                                                                      |
-| `src/hooks/`                 | React Query + Supabase access hooks                                                                                                          |
-| `src/constants/`             | Frozen domain tables **and pinned user-facing copy**                                                                                         |
-| `src/integrations/`          | Supabase browser/server clients, auth middleware, generated `types.ts`                                                                       |
-| `src/store/`, `src/context/` | React context providers: `auth`, `grows`, pheno sampling, and `TentQuickLogTargetContext` (Tent → AppShell Quick Log target wiring)          |
+The top-level directory map and the `src/` layout table moved to `docs/codebase-map.md` §0:
+`ls` shows the same thing. Two facts from them still bite: nearly all tests live in
+`src/test/`, and `src/constants/` holds pinned user-facing copy (both covered below).
 
 ## Layering, as actually practised
 
@@ -263,9 +239,7 @@ component is the most common way to produce code that looks correct and fails in
 
 ## Daily commands
 
-Bun is canonical (`bun.lock`, `bunfig.toml`); `bun.lock` is the only lockfile and
-`package-lock.json` is forbidden since `#1873`. `package.json` carries hundreds of scripts — these are the ones
-you actually run:
+`package.json` carries hundreds of scripts; these are the ones you actually run:
 
 ```bash
 bun run dev -- --host 127.0.0.1 --port 8080   # IPv4 and 8080 explicitly; see traps below

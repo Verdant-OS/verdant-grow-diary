@@ -137,7 +137,11 @@ export function dashboardStageCardVpd(
     return { value: null, stale: snapshotStale };
   }
   const tempSource = metricSource(snapshot, "temp");
-  if (tempSource === null || tempSource !== metricSource(snapshot, "rh")) {
+  const rhSource = metricSource(snapshot, "rh");
+  if (tempSource === null || rhSource === null) {
+    return { value: null, stale: snapshotStale };
+  }
+  if (sourceFamily(tempSource) !== sourceFamily(rhSource)) {
     return { value: null, stale: snapshotStale };
   }
   const tempDevice = metricDevice(snapshot, "temp");
@@ -225,5 +229,18 @@ function metricDevice(snapshot: StageCardSnapshot, key: "temp" | "rh"): string |
 function metricSource(snapshot: StageCardSnapshot, key: PairKey): string | null {
   if (snapshot.manual_metric_refs?.[key]) return "manual";
   const source = snapshot.metric_refs?.[key]?.source ?? snapshot.source;
-  return typeof source === "string" && source ? classifyCurrentStateSource(source) : null;
+  return typeof source === "string" && source ? source.toLowerCase() : null;
+}
+
+/**
+ * The pair's provenance family, so `pi_bridge` and `live` compare as one
+ * live capture, as Tonight reads them (Copilot on #3135). A source the canon
+ * classifier leaves unknown (ESPHome, Home Assistant, a webhook) keeps its
+ * own token: two unknown vendors are not one family, and `metricSource`
+ * itself stays the raw source, which the gradeable-source check and the
+ * capture refs need.
+ */
+function sourceFamily(source: string): string {
+  const kind = classifyCurrentStateSource(source);
+  return kind === "unknown" ? source : kind;
 }

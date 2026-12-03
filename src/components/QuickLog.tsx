@@ -82,6 +82,7 @@ import {
   buildQuickLogSavedNoteExcerpt,
   isDuplicateOfPanelSavedNote,
 } from "@/lib/quickLogNoteSaveRules";
+import { buildQuickLogPhotoSavedToast } from "@/lib/quickLogPhotoSavedToastRules";
 import {
   appendHardwareReadingsToNote,
   computeQuickLogHardwareDefaultOpen,
@@ -1144,6 +1145,10 @@ export default function QuickLog({
           setCloseAfterPanelNoteSave(true);
         }
       }
+      // #3112: a confirmed Photo panel save gets the same kind of toast a Note
+      // gets; before this it only grew the small "What was saved" list.
+      const photoToast = buildQuickLogPhotoSavedToast(result);
+      if (photoToast) toast.success(photoToast.title);
       if (draftHandoffKey !== null) setSavedDraftHandoffKey(draftHandoffKey);
       consumeReviewedPublicStarterDraft();
       const plantId = result.target.plantId;

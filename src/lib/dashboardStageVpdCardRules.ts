@@ -225,5 +225,5 @@ function metricDevice(snapshot: StageCardSnapshot, key: "temp" | "rh"): string |
 function metricSource(snapshot: StageCardSnapshot, key: PairKey): string | null {
   if (snapshot.manual_metric_refs?.[key]) return "manual";
   const source = snapshot.metric_refs?.[key]?.source ?? snapshot.source;
-  return typeof source === "string" && source ? source.toLowerCase() : null;
+  return typeof source === "string" && source ? classifyCurrentStateSource(source) : null;
 }

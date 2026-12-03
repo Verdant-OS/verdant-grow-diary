@@ -1047,7 +1047,7 @@ export default function Pricing() {
         </div>
       </section>
 
-      {/* Top up AI Doctor credits — one-time packs (the canonical checkout
+      {/* Top up AI Plant Check credits — one-time packs (the canonical checkout
           surface for the out-of-credits buy-CTA elsewhere in the app). */}
       <section
         ref={creditPacksRef}

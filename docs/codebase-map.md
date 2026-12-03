@@ -15,6 +15,37 @@ This file is **not** one of the eighteen versioned governance files. It carries 
 
 ---
 
+## 0. Directory map
+
+Moved from `/CLAUDE.md` on 2026-12-03 so it stops loading into every session. Roles only, no
+counts: measure the tree when a number matters.
+
+| Path                                                       | Contents                                                                          |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `src/`                                                     | The application (see below)                                                       |
+| `supabase/migrations/`                                     | Append-only migration history — **immutable once merged**                         |
+| `supabase/functions/`                                      | Deno edge functions, plus the `_shared` mirror                                    |
+| `scripts/`                                                 | Gates, harnesses, probes, release tooling (`.mjs` and `.ts`)                      |
+| `.github/workflows/`                                       | CI; `ci.yml` supplies every ruleset-required check                                |
+| `e2e/`                                                     | Playwright specs                                                                  |
+| `docs/`                                                    | Governance, specs, runbooks, knowledge library, SEO                               |
+| `config/`                                                  | Pinned JSON contracts (required checks, replay compat, allowlists)                |
+| `fixtures/`, `spikes/`, `plugins/`, `tools/`, `templates/` | Sample payloads, sandboxed spikes, the Grow OS agent plugin, hardware testbenches |
+
+| Directory                    | Role                                                                                                                                         |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/lib/`                   | Business logic. Mostly flat at root, plus domain subdirs (`ai/`, `genetics/`, `mcp/`, `cost/`, `entitlements/`, `quick-log/`, `sensors/`, …) |
+| `src/test/`                  | **Nearly all tests live here**, not beside their source                                                                                      |
+| `src/components/`            | Feature components, flat PascalCase; `ui/` holds the shadcn primitives                                                                       |
+| `src/routes/`                | TanStack file-route tree                                                                                                                     |
+| `src/pages/`                 | Page components that route files render                                                                                                      |
+| `src/hooks/`                 | React Query + Supabase access hooks                                                                                                          |
+| `src/constants/`             | Frozen domain tables **and pinned user-facing copy**                                                                                         |
+| `src/integrations/`          | Supabase browser/server clients, auth middleware, generated `types.ts`                                                                       |
+| `src/store/`, `src/context/` | React context providers: `auth`, `grows`, pheno sampling, and `TentQuickLogTargetContext` (Tent → AppShell Quick Log target wiring)          |
+
+---
+
 ## 1. Route inventory
 
 Routes are file-based under `src/routes/`, compiled into the generated

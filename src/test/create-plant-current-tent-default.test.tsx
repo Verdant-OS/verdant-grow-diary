@@ -320,4 +320,39 @@ describe("New plant Tent field outside a tent", () => {
 
     await waitFor(() => expect(tentSelect()).toHaveTextContent("Tent 2"));
   });
+
+  it("starts on the only tent again after No tent was picked and the dialog closed", async () => {
+    mocks.tents.data = [{ id: TENT, name: "Tent 1", grow_id: GROW }];
+    const user = userEvent.setup();
+    renderDialog(<CreatePlantDialog initiallyOpen defaultGrowId={GROW} />);
+    await waitFor(() => expect(tentSelect()).toHaveTextContent("Tent 1"));
+
+    openTentSelect();
+    await user.click(await screen.findByRole("option", { name: "No tent" }));
+    expect(tentSelect()).toHaveTextContent("No tent");
+
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByTestId("create-plant-form")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /New plant/ }));
+    await waitFor(() => expect(tentSelect()).toHaveTextContent("Tent 1"));
+  });
+
+  it("starts on the only tent again after a plant was saved with No tent", async () => {
+    mocks.tents.data = [{ id: TENT, name: "Tent 1", grow_id: GROW }];
+    const user = userEvent.setup();
+    renderDialog(<CreatePlantDialog initiallyOpen defaultGrowId={GROW} />);
+    await waitFor(() => expect(tentSelect()).toHaveTextContent("Tent 1"));
+
+    openTentSelect();
+    await user.click(await screen.findByRole("option", { name: "No tent" }));
+    const payload = await createPlant(user, "Tentless On Purpose");
+    expect(payload.tent_id ?? null).toBeNull();
+    await waitFor(() =>
+      expect(screen.queryByTestId("create-plant-form")).not.toBeInTheDocument(),
+    );
+
+    await user.click(screen.getByRole("button", { name: /New plant/ }));
+    await waitFor(() => expect(tentSelect()).toHaveTextContent("Tent 1"));
+  });
 });

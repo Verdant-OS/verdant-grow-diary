@@ -39,7 +39,8 @@ import { isCurrentStateStale, isSnapshotStale, type SensorSnapshot } from "@/lib
 import type { SensorSnapshotCaptureEvidence } from "@/lib/sensorSnapshotCaptureEvidence";
 import { captureRefsMatch, sensorCaptureRef } from "@/lib/sensorCaptureRefRules";
 import { classifyManualMetric, isHumidityStuckExtreme } from "@/lib/sensorTruthRules";
-import { isClimateMetric } from "@/lib/tonightTentHomeViewModel";
+import { isClimateMetric, TONIGHT_FUTURE_SKEW_MS } from "@/lib/tonightTentHomeViewModel";
+import { classifyCurrentStateSource } from "@/lib/sensorTruthCanon";
 import { VPD_KPA_REALISTIC } from "@/constants/sensorTruthRanges";
 
 /** The Stage card's line when the pair is invalid; data, so tests pin it. */
@@ -106,6 +107,12 @@ export function dashboardStageCardVpd(
   if (!Number.isFinite(tempMs) || !rhAt || Date.parse(rhAt) !== tempMs) {
     return { value: null, stale: snapshotStale };
   }
+  // A pair dated past Tonight's skew (a phone clock a few minutes fast) is
+  // not a reading yet: Tonight and /tents show it as Unknown, so the card
+  // shows no VPD rather than a current grade (Seat C on #3135 at cbde028f).
+  if (tempMs > nowMs + TONIGHT_FUTURE_SKEW_MS) {
+    return { value: null, stale: snapshotStale };
+  }
   const tempSource = metricSource(snapshot, "temp");
   if (tempSource === null || tempSource !== metricSource(snapshot, "rh")) {
     return { value: null, stale: snapshotStale };
@@ -127,11 +134,22 @@ export function dashboardStageCardVpd(
   if (!classifyManualMetric("vpd_kpa", graded.vpd).valid) {
     return invalidVpd("vpd_range", snapshotStale);
   }
+  // Only a live, manual or diary pair can be graded. An imported CSV pair (or
+  // demo, sim or unknown provenance) is history: the card shows no VPD rather
+  // than a grade, even when a manual CO2 at the same instant makes the
+  // snapshot's aggregate source `manual`. A stale flag alone would still paint
+  // the in-target tone (Seat C on #3135 at cbde028f).
+  if (!CURRENT_PAIR_SOURCE_KINDS.has(classifyCurrentStateSource(tempSource))) {
+    return { value: null, stale: true };
+  }
   return {
     value: graded.vpd,
     stale: isCurrentStateStale(tempAt, { now: nowMs, source: tempSource }),
   };
 }
+
+/** Provenance a calculated pair needs before the card grades it. */
+const CURRENT_PAIR_SOURCE_KINDS: ReadonlySet<string> = new Set(["live", "manual", "diary"]);
 
 /** Both inputs present, and one is stuck or unrealistic under the sensor-truth rules. */
 function presentPairInvalid(snapshot: StageCardSnapshot): boolean {

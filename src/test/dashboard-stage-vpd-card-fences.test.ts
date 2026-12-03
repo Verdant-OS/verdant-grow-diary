@@ -284,3 +284,126 @@ describe("Dashboard Stage VPD card, Seat C on #3135 at 974572b2", () => {
     expect(dashboardStageVpdInvalidText("inputs")).toBe(DASHBOARD_STAGE_VPD_INVALID_TEXT);
   });
 });
+
+describe("Dashboard Stage VPD card, Seat C on #3135 at cbde028f", () => {
+  const OLD_AT = new Date(NOW_MS - 30 * 60_000).toISOString();
+  const liveBase = {
+    ...EMPTY_SNAPSHOT,
+    source: "live",
+    ts: OLD_AT,
+    temp: 22,
+    rh: 55,
+    tent_id: "tent-a",
+    metric_refs: {
+      temp: { id: "t", captured_at: OLD_AT, source: "live" },
+      rh: { id: "r", captured_at: OLD_AT, source: "live" },
+    },
+  } as CardSnapshot;
+
+  function mergedQuickLogPairAt(offsetMs: number) {
+    const at = new Date(NOW_MS + offsetMs).toISOString();
+    const reading = {
+      ts: at,
+      capturedAt: at,
+      tentId: "tent-a",
+      temp: 25,
+      rh: 65,
+      vpd: null,
+      co2: 0,
+      soil: 0,
+      source: "manual",
+      status: "ok",
+      observedMetrics: ["temp", "rh"],
+    } as unknown as SensorReading;
+    return LatestSnapshotQuickLogMerge.merge(
+      liveBase!,
+      [reading],
+      ["tent-a"],
+      NOW_MS,
+    ) as CardSnapshot;
+  }
+
+  // P2: a phone clock a few minutes fast. The Quick Log merge admits five
+  // minutes of skew; Tonight admits one and shows anything later as Unknown.
+  it("shows no VPD for a Quick Log pair dated two minutes ahead", () => {
+    const merged = mergedQuickLogPairAt(2 * 60_000);
+    expect(merged!.manual_metric_refs?.temp).toBeDefined();
+    const shown = card(merged);
+    expect(shown.value).toBeNull();
+    expect(shown.invalid).toBeUndefined();
+    expect(
+      classifyVpdAgainstStage({ value: shown.value, stage: "veg", stale: shown.stale })
+        .classification,
+    ).not.toBe("in_target");
+  });
+
+  it("still shows a Quick Log pair at Tonight's one-minute skew boundary", () => {
+    const shown = card(mergedQuickLogPairAt(60_000));
+    expect(shown.value).toBeCloseTo(1.11, 2);
+    expect(shown.stale).toBe(false);
+  });
+
+  it("shows no VPD for a live pair dated two minutes ahead", () => {
+    const AHEAD = new Date(NOW_MS + 2 * 60_000).toISOString();
+    const shown = card({
+      ...livePair!,
+      ts: AHEAD,
+      metric_refs: {
+        temp: { id: "t", captured_at: AHEAD, source: "live" },
+        rh: { id: "r", captured_at: AHEAD, source: "live" },
+      },
+    } as CardSnapshot);
+    expect(shown.value).toBeNull();
+  });
+
+  // P2: imported history is never a current, in-target grade, even when a
+  // manual CO2 at the same instant makes the aggregate source `manual`.
+  const csvPair = (extra: object = {}) =>
+    card({
+      ...EMPTY_SNAPSHOT,
+      source: "csv",
+      ts: FRESH_AT,
+      temp: 25,
+      rh: 65,
+      metric_refs: {
+        temp: { id: "t", captured_at: FRESH_AT, source: "csv" },
+        rh: { id: "r", captured_at: FRESH_AT, source: "csv" },
+      },
+      ...extra,
+    } as CardSnapshot);
+
+  it("never grades a CSV pair beside a manual CO2 at the same instant as current", () => {
+    const shown = csvPair({
+      source: "manual",
+      co2: 800,
+      manual_metric_refs: { co2: { captured_at: FRESH_AT } },
+    });
+    expect(shown).toEqual({ value: null, stale: true });
+    expect(
+      classifyVpdAgainstStage({ value: shown.value, stage: "veg", stale: shown.stale })
+        .classification,
+    ).not.toBe("in_target");
+  });
+
+  it("never grades a CSV pair on its own", () => {
+    expect(csvPair()).toEqual({ value: null, stale: true });
+  });
+
+  it("still grades a fresh manual pair beside the same manual CO2", () => {
+    const shown = card({
+      ...EMPTY_SNAPSHOT,
+      source: "manual",
+      ts: FRESH_AT,
+      temp: 25,
+      rh: 65,
+      co2: 800,
+      manual_metric_refs: {
+        temp: { captured_at: FRESH_AT },
+        rh: { captured_at: FRESH_AT },
+        co2: { captured_at: FRESH_AT },
+      },
+    } as CardSnapshot);
+    expect(shown.value).toBeCloseTo(1.11, 2);
+    expect(shown.stale).toBe(false);
+  });
+});

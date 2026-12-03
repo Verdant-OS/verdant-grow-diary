@@ -2557,6 +2557,7 @@ export default function Timeline() {
               startedAt={activeGrow.started_at}
               stage={activeGrow.stage}
               plant={headerStageFacts.plant}
+              plantsInView={headerStageFacts.plantsInView}
               tent={headerStageFacts.tent}
             />
           }

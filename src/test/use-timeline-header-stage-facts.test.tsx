@@ -12,16 +12,16 @@ type QueryResult = {
 
 const supabaseState = vi.hoisted(() => ({
   queries: new Map<string, Promise<QueryResult>>(),
-  calls: [] as Array<{ table: string; columns: string; filters: Record<string, string> }>,
+  calls: [] as Array<{ table: string; columns: string; filters: Record<string, unknown> }>,
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     from: (table: string) => ({
       select: (columns: string) => {
-        const filters: Record<string, string> = {};
+        const filters: Record<string, unknown> = {};
         const builder = {
-          eq(column: string, value: string) {
+          eq(column: string, value: unknown) {
             filters[column] = value;
             return builder;
           },
@@ -31,7 +31,7 @@ vi.mock("@/integrations/supabase/client", () => ({
           ) {
             supabaseState.calls.push({ table, columns, filters: { ...filters } });
             const pending =
-              supabaseState.queries.get(`${table}:${filters.id}`) ??
+              supabaseState.queries.get(`${table}:${String(filters.id ?? "list")}`) ??
               Promise.resolve({ data: [], error: null });
             return pending.then(onFulfilled, onRejected);
           },
@@ -77,16 +77,16 @@ describe("useTimelineHeaderStageFacts", () => {
     supabaseState.calls.length = 0;
   });
 
-  it("reads nothing while unscoped or before grow ownership is proven", async () => {
+  it("reads nothing before grow ownership is proven", async () => {
     const { result, rerender } = renderFacts({
       userId: USER,
-      growId: GROW_A,
+      growId: null,
       plantId: null,
       tentId: null,
     });
     rerender({ userId: USER, growId: null, plantId: "plant-a", tentId: "tent-a" });
     await act(async () => {});
-    expect(result.current).toEqual({ plant: null, tent: null });
+    expect(result.current).toEqual({ plant: null, plantsInView: null, tent: null });
     expect(supabaseState.calls).toHaveLength(0);
   });
 
@@ -111,6 +111,7 @@ describe("useTimelineHeaderStageFacts", () => {
     await waitFor(() =>
       expect(result.current).toEqual({
         plant: { stage: "flower", started_at: "2026-10-01" },
+        plantsInView: null,
         tent: { stage: "veg" },
       }),
     );
@@ -148,7 +149,7 @@ describe("useTimelineHeaderStageFacts", () => {
       expect(supabaseState.calls.filter((call) => call.table === "tents")).toHaveLength(1),
     );
     await act(async () => {});
-    expect(result.current).toEqual({ plant: null, tent: null });
+    expect(result.current).toEqual({ plant: null, plantsInView: null, tent: null });
   });
 
   it("accepts a legacy null-grow plant through its tent in the active grow", async () => {
@@ -198,13 +199,13 @@ describe("useTimelineHeaderStageFacts", () => {
     const plantB = deferredQuery();
     supabaseState.queries.set("plants:plant-b", plantB.promise);
     rerender({ userId: USER, growId: GROW_A, plantId: "plant-b", tentId: null });
-    expect(result.current).toEqual({ plant: null, tent: null });
+    expect(result.current).toEqual({ plant: null, plantsInView: null, tent: null });
 
     const plantAAgain = deferredQuery();
     supabaseState.queries.set("plants:plant-a", plantAAgain.promise);
     rerender({ userId: USER, growId: GROW_A, plantId: "plant-a", tentId: null });
     await act(async () => {});
-    expect(result.current).toEqual({ plant: null, tent: null });
+    expect(result.current).toEqual({ plant: null, plantsInView: null, tent: null });
 
     await act(async () => {
       plantB.resolve({
@@ -212,7 +213,7 @@ describe("useTimelineHeaderStageFacts", () => {
         error: null,
       });
     });
-    expect(result.current).toEqual({ plant: null, tent: null });
+    expect(result.current).toEqual({ plant: null, plantsInView: null, tent: null });
 
     await act(async () => {
       plantAAgain.resolve({
@@ -221,5 +222,104 @@ describe("useTimelineHeaderStageFacts", () => {
       });
     });
     await waitFor(() => expect(result.current.plant?.stage).toBe("harvest"));
+  });
+
+  it("with no plant picked, returns the stage every active plant in the grow shares", async () => {
+    supabaseState.queries.set(
+      "plants:list",
+      Promise.resolve({
+        data: [
+          { stage: "flower", grow_id: GROW_A, tent_id: "tent-a", is_archived: false },
+          { stage: "flower", grow_id: null, tent_id: "tent-a", is_archived: false },
+          { stage: "veg", grow_id: GROW_B, tent_id: "tent-b", is_archived: false },
+        ],
+        error: null,
+      }),
+    );
+    supabaseState.queries.set(
+      "tents:list",
+      Promise.resolve({
+        data: [
+          { id: "tent-a", grow_id: GROW_A },
+          { id: "tent-b", grow_id: GROW_B },
+        ],
+        error: null,
+      }),
+    );
+    const { result } = renderFacts({ userId: USER, growId: GROW_A, plantId: null, tentId: null });
+    await waitFor(() =>
+      expect(result.current).toEqual({
+        plant: null,
+        plantsInView: { stage: "flower" },
+        tent: null,
+      }),
+    );
+    expect(supabaseState.calls).toContainEqual({
+      table: "plants",
+      columns: "stage,grow_id,tent_id,is_archived",
+      filters: { user_id: USER, is_archived: false },
+    });
+    expect(supabaseState.calls).toContainEqual({
+      table: "tents",
+      columns: "id,grow_id",
+      filters: { user_id: USER },
+    });
+  });
+
+  it("leaves plants in view empty for mixed stages or a failed tent list", async () => {
+    supabaseState.queries.set(
+      "plants:list",
+      Promise.resolve({
+        data: [
+          { stage: "flower", grow_id: GROW_A, tent_id: "tent-a", is_archived: false },
+          { stage: "veg", grow_id: GROW_A, tent_id: "tent-a", is_archived: false },
+        ],
+        error: null,
+      }),
+    );
+    supabaseState.queries.set(
+      "tents:list",
+      Promise.resolve({ data: [{ id: "tent-a", grow_id: GROW_A }], error: null }),
+    );
+    const mixed = renderFacts({ userId: USER, growId: GROW_A, plantId: null, tentId: null });
+    await waitFor(() => expect(supabaseState.calls.length).toBeGreaterThanOrEqual(2));
+    await act(async () => {});
+    expect(mixed.result.current.plantsInView).toBeNull();
+    mixed.unmount();
+
+    supabaseState.queries.set(
+      "plants:list",
+      Promise.resolve({
+        data: [{ stage: "flower", grow_id: GROW_A, tent_id: "tent-a", is_archived: false }],
+        error: null,
+      }),
+    );
+    supabaseState.queries.set(
+      "tents:list",
+      Promise.resolve({ data: [], error: { message: "denied" } }),
+    );
+    const failed = renderFacts({ userId: USER, growId: GROW_A, plantId: null, tentId: null });
+    await act(async () => {});
+    await act(async () => {});
+    expect(failed.result.current.plantsInView).toBeNull();
+  });
+
+  it("reads no plant list when a plant is picked", async () => {
+    supabaseState.queries.set(
+      "plants:plant-a",
+      Promise.resolve({
+        data: [{ stage: "veg", started_at: null, grow_id: GROW_A, tent_id: null }],
+        error: null,
+      }),
+    );
+    const { result } = renderFacts({
+      userId: USER,
+      growId: GROW_A,
+      plantId: "plant-a",
+      tentId: null,
+    });
+    await waitFor(() => expect(result.current.plant?.stage).toBe("veg"));
+    expect(result.current.plantsInView).toBeNull();
+    expect(supabaseState.calls.every((call) => call.filters.id !== undefined)).toBe(true);
   });
 });

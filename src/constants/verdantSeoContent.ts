@@ -3004,7 +3004,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
     targetKeyword: "AC Infinity app vs a dedicated grow diary app",
     introHeading: "Short answer",
     intro:
-      "Use both, for different jobs. The AC Infinity app runs your equipment: it controls fans and lights, shows live climate readings, and charts temperature and humidity by hour, day, week, month or year. A grow diary records what happened to each plant: waterings, feedings, training, problems, photos and harvests. The AC Infinity app can export its climate data as a CSV file, so a diary that imports that file can show the conditions next to your notes. Verdant Grow Diary keeps imported readings at their original times, labels them as CSV history rather than live data, and never sends a command to your controller. Its import is confirmed on Spider Farmer GGS app exports; it isn't yet confirmed on the AC Infinity app's own export. To be upfront, Verdant is new and still in early build.",
+      "Use both, for different jobs. The AC Infinity app runs your equipment: it controls fans and lights, shows live climate readings, and charts temperature and humidity by hour, day, week, month or year. A grow diary records what happened to each plant: waterings, feedings, training, problems, photos and harvests. The AC Infinity app can export its climate data as a CSV file, so a diary that reads that file can show the conditions next to your notes. Verdant Grow Diary keeps imported readings at their original times, labels them as CSV history rather than live data, and never sends a command to your controller. Its import is confirmed on Spider Farmer GGS app exports; it is not yet confirmed on the AC Infinity app's own export. To be upfront, Verdant is new and still in early build.",
     sections: [
       {
         heading: "What each one is for",
@@ -3114,7 +3114,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
         body: "Checked on each product's own site: Growbert, Isley and Grow with Jane on 3 December 2026.",
         bullets: [
           {
-            text: "Growbert: a grow diary for Apple devices that works without an account and has no server of its own; it syncs through your private iCloud. Its site says it imports AC Infinity CSV files, stores the hourly readings per day, and works out each day's average, minimum and maximum temperature and humidity and average VPD. You choose which plants get the data: a whole grow, a room, or plants one by one. A good fit if you're all-Apple and want everything on the device.",
+            text: "Growbert: a grow diary for Apple devices that works without an account and has no server of its own; it syncs through your private iCloud. Its site says it reads AC Infinity CSV files, stores the hourly readings per day, and works out each day's average, minimum and maximum temperature and humidity and average VPD. You choose which plants get the data: a whole grow, a room, or plants one by one. A good fit if you're all-Apple and want everything on the device.",
           },
           {
             text: "Isley: a self-hosted cannabis grow journal you run yourself in Docker, described as having sensor tracking for AC Infinity controllers and EcoWitt soil sensors. A good fit if you're comfortable running your own server.",
@@ -3180,7 +3180,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       {
         label: "Growbert feature wiki",
         href: "https://growbert.com/en/wiki.html",
-        note: "Source of the AC Infinity climate import: readings grouped by calendar day, hourly readings stored per day, daily average, minimum and maximum temperature and humidity, average VPD, and assignment to a grow, a room or plants one by one. Read 2026-12-03.",
+        note: "Source of how it reads AC Infinity climate data: readings grouped by calendar day, hourly readings stored per day, daily average, minimum and maximum temperature and humidity, average VPD, and assignment to a grow, a room or plants one by one. Read 2026-12-03.",
       },
       {
         label: "Isley on GitHub",

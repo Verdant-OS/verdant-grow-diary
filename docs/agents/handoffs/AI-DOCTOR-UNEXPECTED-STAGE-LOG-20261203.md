@@ -10,7 +10,7 @@ pr: see the PR for this branch (draft)
 head_sha: see the PR; this file is committed in the same commit it describes
 state: pushed as a draft PR; no independent review yet
 current_step: waiting on required CI at the PR head
-next_action: (1) 35/35 required checks green at the PR head; (2) independent exact-head review by a session that did not write this (edge change: Seat A or C); (3) Matthew's per-item yes naming the PR and full head SHA, then the Merge Steward queues it; (4) Matthew deploys ai-doctor-review through Lovable; (5) one signed-in press, then read the new "status=unexpected stage=..." line in Lovable function logs.
+next_action: (1) 35/35 required checks green at the PR head; (2) independent exact-head review by a session that did not write this (edge change with a `_shared` file: both a Seat A and a Seat C pass); (3) Matthew's per-item yes naming the PR and full head SHA, then the Merge Steward queues it; (4) Matthew deploys ai-doctor-review through Lovable; (5) one signed-in press, then read the new "status=unexpected stage=..." line in Lovable function logs.
 post_merge_check: after the function is deployed, one AI Doctor press on a Pro plant; Lovable More -> Settings -> Logs, source Function logs, shows "ai-doctor-review status=unexpected stage=<stage> error=<Name> spend_may_exist=<yes|no>" (or the review succeeds). NOT_MEASURED until then.
 active_writer: Claude thread session for the "Get AI credits working end to end with Paddle" task
 decisions: (1) Log only a fixed stage word, an identifier-shaped class name and a yes/no, so no URL, key, user id or grower text can reach logs. (2) Response to the grower unchanged (still calmFailure http / result_pending), so client copy, retry and idempotency behavior do not move. (3) Pure helper lives in supabase/functions/_shared (edge-only, not the src/lib mirror). (4) Stage checkpoints are plain assignments at existing phase boundaries; no control flow changed.
@@ -26,10 +26,10 @@ open_questions: which stage throws live (answered by the post-merge check). The 
 gotchas: src/test/ai-credit-replay-provider-boundary.test.ts pins `return calmFailure(creditSpendMayExist ? "result_pending" : "http")` after the spend RPC; kept unchanged. src/test/ai-doctor-review-grounding-edge-static.test.ts pins two literal status logs; unchanged.
 links: task thread notes /mnt/project-files/.task-notes/cmsg_01P7pGxx3V5wxVuLXvJUxaGsTf2z49tQ4uiMmojFvUnMgM/working-notes.md (project folder, not repo)
 artifacts: none
-reviewer_seat: not yet requested; Matthew relays review asks to seats himself
+reviewer_seat: Seat A and Seat C both required (`_shared` file); not yet requested; Matthew relays review asks to seats himself
 reviewer_sha: none
 session_state: no routines, no paused workflows. Pending human decisions: review routing, merge yes, Lovable deploy.
 claimed_by: Claude thread session for the "Get AI credits working end to end with Paddle" task, 2026-12-03 12:20 UTC
 owner: Claude thread session for the "Get AI credits working end to end with Paddle" task
-last_updated: 2026-12-03 12:20 UTC, by the Claude thread session for the "Get AI credits working end to end with Paddle" task
+last_updated: 2026-12-03 13:05 UTC, by the Claude thread session for the "Get AI credits working end to end with Paddle" task
 ```

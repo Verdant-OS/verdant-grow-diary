@@ -1,7 +1,7 @@
 # ALERTS-QUICKLOG-SNAPSHOT-20261202
 
 ```text
-TASK ALERTS-QUICKLOG-SNAPSHOT-20261202  priority: P2  status: OPEN
+TASK ALERTS-QUICKLOG-SNAPSHOT-20261202  priority: P2  status: CLOSED (merged 2026-12-03 11:47 UTC as 5394c80a, from approved head 739a0065; post-merge check still owed)
 goal: the Alerts page and its alert writer read the latest snapshot with fresh Quick Log manual readings merged in, the same way the Dashboard does (#2821).
 why: QA round 1 on b8580e3a (2026-12-02): after a Quick Log 84°F / 40% reading the Dashboard and tent page showed it, but the Alerts page said "No snapshot available" two minutes later. AlertsAutoPersistForGrow, AlertsContextHeaderForGrow and AlertsEmptyStateSnapshotCta called useLatestSensorSnapshot directly; Quick Log snapshots live on grow_events/environment_events and are not in that read.
 fix: new pure mergeAlertsSnapshotWithQuickLogManuals (src/lib/alertsSnapshotQuickLogRules.ts) applies LatestSnapshotQuickLogMerge only to a completed (status ok) read, as the Dashboard does. New hook useAlertsLatestSensorSnapshot wraps useLatestSensorSnapshot + useSensorsQuickLogManualReadings (no timer of its own: alerts-context-idle-aging pins one shared Alerts timer). The three Alerts components call it.

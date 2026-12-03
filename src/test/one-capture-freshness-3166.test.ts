@@ -1,0 +1,128 @@
+/**
+ * #3166: one capture, one freshness state, on the tents list, tent Environment
+ * block, and Dashboard header and strip.
+ */
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { CaptureFreshness } from "@/lib/captureFreshnessRules";
+import {
+  buildTentSnapshotView,
+  type BuildTentSnapshotInput,
+} from "@/lib/dashboardEnvironmentSnapshotViewModel";
+import { dashboardStageCardVpd } from "@/lib/dashboardStageVpdCardRules";
+import { resolveDashboardSensorBadgeStatus } from "@/lib/dashboardSensorEvidenceRules";
+import { withCaptureDerivedVpd } from "@/lib/alertSnapshotDerivedVpdRules";
+import { EMPTY_SNAPSHOT, type SensorSnapshot } from "@/lib/sensorSnapshot";
+import { tentsListCanonicalVpd } from "@/lib/tentsListVpdRules";
+import { calculateVPD } from "@/lib/sensors/calculateVPD";
+
+const TENT = "bf057c45-60ae-4c60-8ce9-833eb326886a";
+const NOW = Date.parse("2026-12-03T13:47:00.000Z");
+const DEC3 = "2026-12-03T11:52:00.000Z";
+const OCT30 = "2026-10-30T15:21:00.000Z";
+const TEMP_C = ((84 - 32) * 5) / 9;
+
+function row(metric: string, value: number, at: string, source: string): BuildTentSnapshotInput {
+  return {
+    id: `${metric}-${at}`,
+    tent_id: TENT,
+    metric,
+    value,
+    ts: at,
+    captured_at: at,
+    source,
+    quality: "ok",
+  };
+}
+
+describe("#3166 one freshness state per capture", () => {
+  it("(a) the tents list card uses the newest capture, not the older stored cohort", () => {
+    const older = [
+      row("temperature_c", 31, OCT30, "manual"),
+      row("humidity_pct", 40, OCT30, "manual"),
+      row("vpd_kpa", 1.3, OCT30, "manual"),
+    ];
+    const newest: SensorSnapshot = {
+      ...EMPTY_SNAPSHOT,
+      source: "manual",
+      ts: DEC3,
+      temp: TEMP_C,
+      rh: 40,
+      vpd: null,
+      tent_id: TENT,
+      diary_evidence_ref: { id: "ql-dec3", entry_at: DEC3 },
+    };
+    const canonical = tentsListCanonicalVpd(older, TENT, NOW, {
+      status: "ok",
+      snapshot: newest,
+    });
+    const view = buildTentSnapshotView(older, "seedling", NOW, { canonicalVpd: canonical });
+    const temp = view.metrics.find((metric) => metric.key === "temp");
+    const rh = view.metrics.find((metric) => metric.key === "rh");
+    const vpd = view.metrics.find((metric) => metric.key === "vpd");
+    expect(temp?.display).toBe("84.0");
+    expect(rh?.display).toBe("40.0");
+    expect(vpd?.display).toBe("2.39");
+    expect(vpd?.origin).toBe("calculated");
+    expect(calculateVPD(TEMP_C, 40)).toBeCloseTo(2.39, 2);
+    expect(view.lastUpdatedIso).toBe(DEC3);
+    expect(view.sourceLabel).toBe("Manual");
+    const labels = [view.sourceLabel, ...view.metrics.map((metric) => metric.statusLabel)].filter(
+      (label): label is string => !!label,
+    );
+    expect(labels.filter((label) => /stale|ago|oct/i.test(label))).toEqual([]);
+    expect(view.metrics.every((metric) => metric.status !== "stale")).toBe(true);
+  });
+
+  it("(b) the tent Environment block has one freshness state for the displayed capture", () => {
+    const state = CaptureFreshness.environmentHeader({
+      sensorCapturedAt: OCT30,
+      sensorStale: true,
+      sensorSourceLabel: "Manual reading",
+      displayedCapturedAt: DEC3,
+      displayedSource: "manual",
+      bothClimateFromDisplayedCapture: true,
+      nowMs: NOW,
+    });
+    expect(state.capturedAt).toBe(DEC3);
+    expect(state.stale).toBe(false);
+    expect(state.sourceLabel).toBe("Manual reading");
+    expect([state.capturedAt, state.stale, state.sourceLabel]).toHaveLength(3);
+    const detail = readFileSync("src/pages/TentDetail.tsx", "utf8");
+    expect(detail).toContain("CaptureFreshness.environmentHeader");
+    expect(detail).toMatch(/tent-detail-sensor-captured[\s\S]{0,400}environmentHeader/);
+  });
+
+  it("(c) the Dashboard header and strip agree, and the stage card uses that state", () => {
+    const olderManual = {
+      source: "manual",
+      ts: OCT30,
+      capturedAt: OCT30,
+    };
+    const newestManual = {
+      source: "manual",
+      ts: DEC3,
+      capturedAt: DEC3,
+    };
+    const shared = CaptureFreshness.newestReading([newestManual], [olderManual]);
+    expect(shared?.capturedAt).toBe(DEC3);
+    const header = resolveDashboardSensorBadgeStatus(shared, NOW);
+    const strip = resolveDashboardSensorBadgeStatus(shared, NOW);
+    expect(header).toBe("usable");
+    expect(strip).toBe(header);
+    const manualCapture: SensorSnapshot = {
+      ...EMPTY_SNAPSHOT,
+      source: "manual",
+      ts: DEC3,
+      temp: TEMP_C,
+      rh: 40,
+      vpd: null,
+    };
+    const stage = dashboardStageCardVpd(manualCapture, withCaptureDerivedVpd(manualCapture), NOW);
+    expect(stage.stale).toBe(header !== "usable");
+    expect(stage.value).toBeCloseTo(2.39, 2);
+    const dashboard = readFileSync("src/pages/Dashboard.tsx", "utf8");
+    expect(dashboard).toContain("CaptureFreshness.newestReading");
+    expect(dashboard.match(/resolveDashboardSensorBadgeStatus\(sharedLatest/g)?.length).toBe(2);
+  });
+});

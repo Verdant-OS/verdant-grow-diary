@@ -186,6 +186,35 @@ export function tentsListCanonicalVpd(
     captureRefs: vpd.captureRefs,
     ageText: vpd.ageText,
     ...(vpd.calculated ? { calculated: true } : {}),
+    ...(() => {
+      const snap = snapshot.status === "ok" ? snapshot.snapshot : null;
+      const climateAt = snap?.ts ?? null;
+      const cohortAt = snapshotFromReadings([...rows])?.ts ?? null;
+      const climateMs = climateAt ? Date.parse(climateAt) : Number.NaN;
+      const cohortMs = cohortAt ? Date.parse(cohortAt) : Number.NaN;
+      const vpdMs = vpd.capturedAt ? Date.parse(vpd.capturedAt) : Number.NaN;
+      if (
+        !snap ||
+        !climateAt ||
+        !Number.isFinite(climateMs) ||
+        typeof snap.temp !== "number" ||
+        !Number.isFinite(snap.temp) ||
+        typeof snap.rh !== "number" ||
+        !Number.isFinite(snap.rh) ||
+        (Number.isFinite(cohortMs) && climateMs <= cohortMs) ||
+        (Number.isFinite(vpdMs) && vpdMs !== climateMs)
+      ) {
+        return {};
+      }
+      return {
+        sameCaptureClimate: {
+          tempC: snap.temp,
+          rh: snap.rh,
+          capturedAt: climateAt,
+          source: snap.source || "manual",
+        },
+      };
+    })(),
     // An explicit rejection, not null: the strip must also withhold its own
     // stored VPD when the rejected capture is its latest cohort
     // (Codex P1 on #2303 at 108e3eab).

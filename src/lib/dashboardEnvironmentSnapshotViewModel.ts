@@ -22,6 +22,7 @@ import {
 } from "@/lib/sensorCaptureRefRules";
 import { format } from "date-fns";
 import { calculateVPD } from "@/lib/sensors/calculateVPD";
+import { CaptureFreshness, type SameCaptureClimate } from "@/lib/captureFreshnessRules";
 import { isStale, snapshotFromReadings, type SensorReadingLike } from "@/lib/sensorSnapshot";
 import { evaluateSensorQuality } from "@/lib/sensorQuality";
 import { classifyManualMetric } from "@/lib/sensorTruthRules";
@@ -262,6 +263,8 @@ export interface BuildTentSnapshotViewOptions {
    * (Codex P1 on #2303). Omitted, the stored value is used.
    */
   canonicalVpd?: CanonicalTentVpd | null;
+  /** Set when rows were replaced by this canonical VPD's newer climate. */
+  adoptedNewestClimate?: boolean;
 }
 
 /** The Dashboard Tonight VPD for a tent, with its own provenance. */
@@ -306,6 +309,12 @@ export interface CanonicalTentVpd {
   captureRefs?: readonly (string | null)[];
   /** True when Tonight calculated this VPD from temperature and RH (no stored vpd_kpa). */
   calculated?: boolean;
+  /**
+   * Temperature and RH of this VPD's own capture, when that capture is newer
+   * than the stored sensor cohort. The list card adopts it so T/RH/VPD and
+   * freshness describe one reading (#3166).
+   */
+  sameCaptureClimate?: SameCaptureClimate | null;
 }
 
 /**
@@ -391,6 +400,21 @@ export function buildTentSnapshotView(
   now: number = Date.now(),
   options: BuildTentSnapshotViewOptions = {},
 ): TentSnapshotView {
+  const adopted = CaptureFreshness.rowsForNewerClimate(
+    rows ?? [],
+    options.canonicalVpd?.sameCaptureClimate,
+    rows?.[0]?.tent_id ?? null,
+    options.canonicalVpd?.rejected,
+  );
+  if (adopted) {
+    return buildTentSnapshotView(adopted as unknown as BuildTentSnapshotInput[], stage, now, {
+      ...options,
+      adoptedNewestClimate: true,
+      canonicalVpd: options.canonicalVpd
+        ? { ...options.canonicalVpd, sameCaptureClimate: null }
+        : options.canonicalVpd,
+    });
+  }
   if (!rows || rows.length === 0) return EMPTY;
   const snap = snapshotFromReadings(rows);
   if (!snap) return EMPTY;
@@ -424,9 +448,10 @@ export function buildTentSnapshotView(
   const sameCapture =
     canonical !== null &&
     sameInstant(canonical.capturedAt, snap.ts) &&
-    (captureRefsKnown(canonical.captureRefs) && captureRefsKnown(cohortRefs)
-      ? canonical.captureRefs.some((ref) => captureRefIn(ref, cohortRefs))
-      : canonical.source !== null && canonical.source === provenance);
+    (options.adoptedNewestClimate === true ||
+      (captureRefsKnown(canonical.captureRefs) && captureRefsKnown(cohortRefs)
+        ? canonical.captureRefs.some((ref) => captureRefIn(ref, cohortRefs))
+        : canonical.source !== null && canonical.source === provenance));
   // Cohort grading describes the VPD only when the cohort's provenance is the
   // VPD's own: a live VPD beside a stale-flagged manual temperature, or a CSV
   // VPD beside manual readings, keeps its own source and age instead (Codex
@@ -437,7 +462,8 @@ export function buildTentSnapshotView(
   // must not grade this device's VPD (Copilot on #2451 at 6d0fa53c).
   const cohortIsVpdCapture =
     canonical !== null &&
-    (!captureRefsKnown(canonical.captureRefs) ||
+    (options.adoptedNewestClimate === true ||
+      !captureRefsKnown(canonical.captureRefs) ||
       !captureRefsKnown(cohortRefs) ||
       cohortRefs.every((ref) => captureRefIn(ref, canonical.captureRefs ?? [])));
   const useCanonicalVpd =

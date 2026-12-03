@@ -4,6 +4,7 @@ import EnvironmentStabilityCard from "@/components/EnvironmentStabilityCard";
 import WateringCadenceHistoryStrip from "@/components/WateringCadenceHistoryStrip";
 import DrybackMonitoringStrip from "@/components/DrybackMonitoringStrip";
 import TentAiDoctorSessionsPanel from "@/components/TentAiDoctorSessionsPanel";
+import { CaptureFreshness } from "@/lib/captureFreshnessRules";
 import { computeEnvironmentStability } from "@/lib/environmentStabilityRules";
 import { formatTentHeaderDescription, formatTentLightLine } from "@/lib/tentDetailBlankFieldRules";
 import { useParams, Link, useSearchParams } from "@/lib/react-router-compat";
@@ -256,6 +257,22 @@ export default function TentDetail() {
     nowMs,
   });
   const snap = displayedClimate.snapshot;
+  const environmentHeader = CaptureFreshness.environmentHeader({
+    sensorCapturedAt: sensorHeader.capturedAt,
+    sensorStale: sensorHeader.stale,
+    sensorSourceLabel: sensorHeader.sourceLabel,
+    displayedCapturedAt:
+      displayedClimate.manualMetrics.temp && displayedClimate.manualMetrics.rh
+        ? (displayedClimate.snapshot?.ts ?? null)
+        : null,
+    displayedSource:
+      displayedClimate.manualMetrics.temp && displayedClimate.manualMetrics.rh
+        ? (displayedClimate.snapshot?.source ?? "manual")
+        : null,
+    bothClimateFromDisplayedCapture:
+      displayedClimate.manualMetrics.temp && displayedClimate.manualMetrics.rh,
+    nowMs,
+  });
   const climateChipStale = tentClimateChipStale({
     manualMetrics: displayedClimate.manualMetrics,
     manualStale: displayedClimate.manualStale,
@@ -1079,21 +1096,21 @@ export default function TentDetail() {
           <h2 className="font-display font-semibold">Environment</h2>
           {sensorHeader.hasReadings && (
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              {sensorHeader.capturedAt && (
+              {environmentHeader.capturedAt && (
                 <span data-testid="tent-detail-sensor-captured">
                   Captured{" "}
-                  {formatDistanceToNow(new Date(sensorHeader.capturedAt), { addSuffix: true })}
+                  {formatDistanceToNow(new Date(environmentHeader.capturedAt), { addSuffix: true })}
                 </span>
               )}
-              {sensorHeader.sourceLabel && (
+              {environmentHeader.sourceLabel && (
                 <span
                   className="rounded-md border px-1.5 py-0.5"
                   data-testid="tent-detail-sensor-source"
                 >
-                  {sensorHeader.sourceLabel}
+                  {environmentHeader.sourceLabel}
                 </span>
               )}
-              {sensorHeader.stale && (
+              {environmentHeader.stale && (
                 <span
                   className="rounded-md border border-[hsl(var(--warning))] px-1.5 py-0.5 text-[hsl(var(--warning))]"
                   data-testid="tent-detail-sensor-stale"

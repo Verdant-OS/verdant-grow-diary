@@ -6,10 +6,10 @@ goal: a confirmed photo save from the Quick Log dialog's "All activity types" Ph
 why: Toad Venom new-grower walks (Nov 27 build 19dd62a9, Nov 29 build d0a6ca96, Dec 3 build 958d0a55) confirmed on phone and desktop that a photo save shows only the small inline "What was saved" list. Cheek pasted the Dec 3 report; the coordinator briefed this thread.
 branch: claude/project-thread-p3dms1
 base: verdant-grow-diary (started at f1f57990a926c1cbf631fa80c73ea63782447b43)
-pr: see the draft PR for this branch
-head_sha: see the PR's live head
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3159 (#3159, draft)
+head_sha: code head 73c1a6a0bc7d1acc1599f22aa7b73f7d7b7b2628 (fix), observed on the remote 2026-12-03 07:14 UTC; this handoff refresh commit sits on top of it. Confirm the live head with git rev-parse origin/claude/project-thread-p3dms1 before reviewing.
 state: draft PR
-current_step: commit 1 adds the pure rule and both tests (component test expected RED in CI); commit 2 wires QuickLog.tsx (expected GREEN)
+current_step: RED proven at 9bf45a89d793b344ca5b54eb66eb1d4cc1e1f336 (dispatched CI run 47056007100, shard 13: the confirmed-save case failed, 0 toasts; the three failure cases passed). Fix pushed at 73c1a6a0. Full CI dispatched on the head.
 next_action: independent exact-head review (Seat A) of the final head; agents do not approve, enqueue or merge
 post_merge_check: on https://verdantgrowdiary.com once /version.json reports the merged SHA, disposable test account, fixture plant: plant page > Add photo log > All activity types > Photo > choose an image > Save; a "Photo saved" toast shows and the photo appears on Timeline. Until then NOT_MEASURED.
 active_writer: Claude thread session on claude/project-thread-p3dms1

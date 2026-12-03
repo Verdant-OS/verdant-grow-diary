@@ -439,14 +439,19 @@ function cohortClimateRows(
  * read Historical, so neither stale nor historical data reads as healthy.
  */
 export function tentsListCalculatedVpd(
-  view: Pick<TentSnapshotView, "metrics" | "cohortVpdProvenance" | "cohortVpdCapture">,
+  view: Pick<
+    TentSnapshotView,
+    "metrics" | "cohortVpdProvenance" | "cohortVpdCapture" | "lastUpdatedIso"
+  >,
   rows: readonly BuildTentSnapshotInput[],
   stage: string | null | undefined,
 ): TentsListCalculatedVpd | null {
   const byKey = (key: MetricView["key"]) => view.metrics.find((metric) => metric.key === key);
   const vpd = byKey("vpd");
   // `cohortVpdProvenance` is set only for the cohort's own stored reading, so
-  // either field names the cohort's own capture.
+  // either field names the cohort's own capture. An adopted newer climate
+  // keeps that caption, but the card is no longer this row cohort, so a
+  // companion worked out from the older rows does not belong beside it.
   const cohortCapture = view.cohortVpdCapture === true || view.cohortVpdProvenance !== undefined;
   if (!vpd || vpd.origin !== "stored" || !cohortCapture) return null;
   const temp = byKey("temp");
@@ -455,6 +460,11 @@ export function tentsListCalculatedVpd(
     return null;
   }
   const cohort = snapshotFromReadings([...rows]);
+  const shownMs = view.lastUpdatedIso ? Date.parse(view.lastUpdatedIso) : Number.NaN;
+  const rowCohortMs = cohort?.ts ? Date.parse(cohort.ts) : Number.NaN;
+  if (Number.isFinite(shownMs) && Number.isFinite(rowCohortMs) && shownMs !== rowCohortMs) {
+    return null;
+  }
   const tempC = cohort?.temp;
   const rhPct = cohort?.rh;
   if (!cohort?.ts || typeof tempC !== "number" || typeof rhPct !== "number") return null;

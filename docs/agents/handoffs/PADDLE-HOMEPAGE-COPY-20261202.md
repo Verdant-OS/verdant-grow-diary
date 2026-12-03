@@ -6,7 +6,7 @@ branch: cursor/paddle-homepage-copy-9f4a
 base: verdant-grow-diary
 checkout: git fetch origin cursor/paddle-homepage-copy-9f4a verdant-grow-diary && git switch cursor/paddle-homepage-copy-9f4a
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3149
-head_sha: pending this fix commit (rewritten to the pushed SHA before push)
+head_sha: d000bd975a6b5317e6c5ee020d627eeaf8c8db54
 state: open, not draft. Ready state left as-is. No auto-merge.
 current_step: reviewer P2 fix pushed
 next_action: independent exact-head review of the new head. Do not merge from this slice.

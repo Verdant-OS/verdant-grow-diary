@@ -17,7 +17,7 @@ tried_and_rejected: resetting to "No tent" when the default disappears (would si
 commands: bunx vitest run src/test/create-plant-current-tent-default.test.tsx src/test/create-grow-binding-dialogs.test.tsx src/test/create-plant-dialog-binding.rtl.test.tsx src/test/create-plant-dialog-fail-closed.test.tsx --reporter=dot
 files_touched: src/lib/createPlantCurrentTentDefaultRules.ts (new), src/components/CreatePlantDialog.tsx, src/test/create-plant-current-tent-default.test.tsx (new; follow-up adds two tests), this file
 files_remaining: none planned
-blockers: local vitest not run (repo dependencies not installed in this session); the follow-up's new tests need a reviewer's local run or a full CI run
+blockers: none. Local vitest still not run (package install blocked in the author session), but CI ran the new tests: 52/52 on create-plant-current-tent-default (17), create-plant-dialog-binding.rtl (29) and create-plant-dialog-fail-closed (6), from the Full test suite shard logs on #3152.
 open_questions: none
 claimed_by: Claude thread session, 2026-11-25 06:40 UTC
 owner: Claude thread session

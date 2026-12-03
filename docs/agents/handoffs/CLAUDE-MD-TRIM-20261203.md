@@ -7,8 +7,8 @@ why: Matthew ran /doctor on 2026-12-03 and asked for this trim. CLAUDE.md is alw
 branch: claude/claude-md-trim
 base: verdant-grow-diary
 checkout: git fetch origin claude/claude-md-trim verdant-grow-diary && git switch claude/claude-md-trim
-pr: opened as a draft after this commit; read the URL from GitHub
-head_sha: read the current head on GitHub (base f1f57990a926c1cbf631fa80c73ea63782447b43)
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3161
+head_sha: 4856a0b834eef9a7264f631de19bf57edf53c909 (content checkpoint, observed on origin/claude/claude-md-trim 2026-12-03 after push; base f1f57990a926c1cbf631fa80c73ea63782447b43). The next commit changes only this handoff entry; its own SHA cannot be written here, so compare the fetched head against this checkpoint as its parent.
 state: implemented, pushed as draft.
 current_step: draft PR open; CI pending.
 next_action: route an independent exact-head review (not this Claude session); then Matthew's per-item yes at that exact head.

@@ -67,6 +67,10 @@ describe("#3166 one freshness state per capture", () => {
     expect(calculateVPD(TEMP_C, 40)).toBeCloseTo(2.39, 2);
     expect(view.lastUpdatedIso).toBe(DEC3);
     expect(view.sourceLabel).toBe("Manual");
+    // The adopted newest climate is the cohort's own capture, so the VPD
+    // caption still names Manual. Reverting the adoptedNewestClimate provenance
+    // branch drops this.
+    expect(view.cohortVpdProvenance).toBe("manual");
     const labels = [view.sourceLabel, ...view.metrics.map((metric) => metric.statusLabel)].filter(
       (label): label is string => !!label,
     );

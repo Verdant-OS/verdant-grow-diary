@@ -556,30 +556,33 @@ export default function Dashboard() {
     // are never queried — a uuid column cannot hold them, so
     // their absence is established (parity with the Tents list).
     const sensorReadStatus = isUuid(tentId) ? (sensorStatusByTent[tentId] ?? "loading") : "success";
+    const canonicalVpd = tentsListCanonicalVpd(
+      snapRows as BuildTentSnapshotInput[],
+      tentId,
+      nowTick,
+      tentId === homeTent?.id
+        ? {
+            status: homeSnapshotState.status,
+            snapshot: homeSnapshotState.snapshot,
+          }
+        : { status: "idle", snapshot: null },
+      sensorReadStatus === "loading" ||
+        sensorReadStatus === "error" ||
+        sensorReadStatus === "refresh_error"
+        ? sensorReadStatus
+        : "success",
+    );
     return buildTentSnapshotView(snapRows as BuildTentSnapshotInput[], envStage, nowTick, {
       temperatureUnit,
       // Same Tonight derivation the tent page and /tents list use,
       // so a newer manual temperature/RH pair replaces an older CSV VPD.
       // It reads the rows the card shows, Quick Log manuals included, so a
       // fresh manual pair is not graded by an older sensor VPD (#3134).
-      // The home tent reuses Tonight's diary snapshot. Other tents stay
-      // idle here: Dashboard loads that diary snapshot for one tent.
-      canonicalVpd: tentsListCanonicalVpd(
-        snapRows as BuildTentSnapshotInput[],
-        tentId,
-        nowTick,
-        tentId === homeTent?.id
-          ? {
-              status: homeSnapshotState.status,
-              snapshot: homeSnapshotState.snapshot,
-            }
-          : { status: "idle", snapshot: null },
-        sensorReadStatus === "loading" ||
-          sensorReadStatus === "error" ||
-          sensorReadStatus === "refresh_error"
-          ? sensorReadStatus
-          : "success",
-      ),
+      // The home tent reuses Tonight's diary snapshot for that VPD. It must
+      // not replace the card's rows: those already pick the newest sensor or
+      // Quick Log observation (#3049). The /tents list still adopts a newer
+      // diary climate, because its rows are the stored cohort.
+      canonicalVpd: canonicalVpd ? { ...canonicalVpd, sameCaptureClimate: null } : canonicalVpd,
     });
   };
   const fieldNotebookTentSnapshots: FieldNotebookTentSnapshot[] = [];

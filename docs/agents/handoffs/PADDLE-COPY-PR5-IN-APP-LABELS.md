@@ -4,7 +4,7 @@ why: Cheek asked for Paddle merchant-review copy, PR 5 of 5, on 2026-12-02, and 
 branch: cursor/in-app-ai-plant-check-labels-e4db
 base: verdant-grow-diary
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3153
-head_sha: recorded in the follow-up note after this commit is pushed; do not open another PR
+head_sha: copy commit 051b054e41c12abdc0f1c0740b5fee616a586558; the commit that records this line is the branch head — verify with git rev-parse origin/cursor/in-app-ai-plant-check-labels-e4db
 state: pushed draft
 current_step: desktop sidebar labels and the doctor credit noun use AI Plant Check wording
 next_action: verify origin/cursor/in-app-ai-plant-check-labels-e4db equals the PR head and read its checks; keep the PR a draft

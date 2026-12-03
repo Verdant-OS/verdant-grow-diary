@@ -65,11 +65,11 @@ const prefix = "quick-log-dialog-all-activities";
 const prototype = Element.prototype as Element & { scrollIntoView?: () => void };
 prototype.scrollIntoView ??= () => {};
 
-function renderQuickLog() {
+function renderQuickLog(onOpenChange: (open: boolean) => void = () => {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   return render(
     <QueryClientProvider client={client}>
-      <QuickLog open onOpenChange={() => {}} prefill={{ plantId: "p1", growId: "g1" }} />
+      <QuickLog open onOpenChange={onOpenChange} prefill={{ plantId: "p1", growId: "g1" }} />
     </QueryClientProvider>,
   );
 }
@@ -119,6 +119,16 @@ describe("Quick Log dialog: Photo panel save confirmation", () => {
     await waitFor(() => expect(photoSavedToastCalls()).toHaveLength(1));
     expect(harness.upload).toHaveBeenCalledTimes(1);
     expect(harness.createPhotoEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the dialog open after a confirmed photo save", async () => {
+    const onOpenChange = vi.fn();
+    renderQuickLog(onOpenChange);
+    await choosePhotoAndSave();
+    await screen.findByTestId(`${prefix}-saved-item`);
+    await waitFor(() => expect(photoSavedToastCalls()).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(onOpenChange.mock.calls.filter(([open]) => open === false)).toHaveLength(0);
   });
 
   it("shows no success toast when the diary row is rejected", async () => {

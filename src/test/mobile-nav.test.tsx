@@ -86,7 +86,7 @@ describe("MobileNav More sheet — Slice 4 grouping", () => {
       Insight: [
         ["Alerts", "/alerts"],
         ["Sensors", "/sensors"],
-        ["AI Doctor", "/doctor"],
+        ["AI Plant Check", "/doctor"],
         ["Reports", "/reports"],
       ],
       Cultivation: [

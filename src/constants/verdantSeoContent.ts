@@ -3008,7 +3008,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
     sections: [
       {
         heading: "What each one is for",
-        body: "AC Infinity details come from its own Data Graphs & Charts page, checked 3 December 2026.",
+        body: "AC Infinity details come from its own app help pages (Controls Tab, Advance Automations, Alerts and Notifications, and Data Graphs & Charts), checked 3 December 2026.",
         columnTable: {
           ariaLabel: "The AC Infinity app and a dedicated grow diary, compared",
           headers: ["What it covers", "AC Infinity app, then a dedicated grow diary"],
@@ -3065,7 +3065,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
         steps: [
           "Keep the AC Infinity app for control, live readings and alarms.",
           "Export a CSV of climate data from the AC Infinity app.",
-          "Import it into your diary so the conditions sit next to your plant notes.",
+          "Import it into your diary so the conditions sit next to your plant notes. Verdant's import of AC Infinity app exports is not confirmed yet.",
         ],
       },
       {
@@ -3167,6 +3167,21 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
     },
     related: ["ac-infinity-data-logging", "import-grow-sensor-csv", "grow-diary-app"],
     sources: [
+      {
+        label: "AC Infinity Controls Tab",
+        href: "https://acinfinity.com/pages/app-programming/controls-tab.html",
+        note: "Official help for manual control in the app: fan speed, temperature and humidity triggers, and the OFF, ON, AUTO, timer, CYCLE and SCHEDULE modes. Read 2026-12-03.",
+      },
+      {
+        label: "AC Infinity Advance Automations",
+        href: "https://acinfinity.com/pages/app-programming/advance-automations.html",
+        note: "Official help for the ADVANCE tab: automated controls, alarms and notifications, and daily automation programs. Read 2026-12-03.",
+      },
+      {
+        label: "AC Infinity Alerts and Notifications",
+        href: "https://acinfinity.com/pages/app-programming/alerts-and-notifications.html",
+        note: "Official help for alarms when a temperature or humidity point is crossed, and push notifications logged in the activity log. Read 2026-12-03.",
+      },
       {
         label: "AC Infinity Data Graphs & Charts",
         href: "https://acinfinity.com/pages/app-programming/data-graphs-and-charts.html",

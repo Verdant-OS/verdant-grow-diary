@@ -8,8 +8,8 @@ fix: CaptureFreshness (src/lib/captureFreshnessRules.ts) is the shared newest-ca
 branch: cursor/one-freshness-capture-335a
 base: verdant-grow-diary
 pr: see PR head
-state: tests green locally; CI not yet recorded
-next_action: required CI at the PR head. Do not merge.
+state: tests green locally; required CI: see PR checks at head
+next_action: seat review at PR head. Do not merge.
 post_merge_check: once live /version.json reports the merged SHA, signed in, the QA tent list card, tent Environment block, and Dashboard header and strip each show one freshness state for the Dec 3 capture. NOT_MEASURED until then.
 decisions: adoption is optional and only when the snapshot climate is strictly newer, so older fixtures keep the stored cohort. Sensor-only tent headers stay on buildTentSensorHeaderView.
 tried_and_rejected: changing the locked tents-list row ternary. The adoption happens inside buildTentSnapshotView.

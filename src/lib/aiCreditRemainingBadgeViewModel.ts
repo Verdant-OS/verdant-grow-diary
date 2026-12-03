@@ -1,3 +1,5 @@
+import { AiPlantCheckDisplayCopy } from "@/constants/aiPlantCheckDisplayCopy";
+
 /**
  * aiCreditRemainingBadgeViewModel — pure view model for the post-success
  * AI Doctor credit-remaining badge (S3.1).
@@ -77,7 +79,7 @@ export interface AiCreditRemainingBadgeOptions {
 }
 
 function nounFor(surface: AiCreditRemainingSurface): string {
-  return surface === "coach" ? "AI Coach credits" : "AI Doctor credits";
+  return surface === "coach" ? "AI Coach credits" : AiPlantCheckDisplayCopy.creditsNoun();
 }
 
 export function buildAiCreditRemainingBadgeViewModel(

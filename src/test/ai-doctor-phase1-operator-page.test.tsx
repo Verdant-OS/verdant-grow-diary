@@ -175,7 +175,7 @@ describe("Operator Mode navigation — AI Doctor Results", () => {
   const APP_SRC = readAllRouteModuleSources();
 
   it("sidebar exposes 'AI Doctor Results' linking to the new route", () => {
-    expect(SIDEBAR_SRC).toMatch(/AI Doctor Results/);
+    expect(SIDEBAR_SRC).toMatch(/AI Plant Check Results/);
     expect(SIDEBAR_SRC).toMatch(/\/operator\/ai-doctor-phase1/);
   });
 
@@ -185,7 +185,7 @@ describe("Operator Mode navigation — AI Doctor Results", () => {
   });
 
   it("existing AI Doctor navigation is preserved", () => {
-    expect(SIDEBAR_SRC).toMatch(/"AI Doctor"/);
+    expect(SIDEBAR_SRC).toMatch(/"AI Plant Check"/);
     expect(SIDEBAR_SRC).toMatch(/to:\s*"\/doctor"/);
   });
 });

@@ -159,7 +159,7 @@ describe("MobileNav More sheet — Slice 4 grouping", () => {
     for (const banned of [
       "Release Readiness",
       "Demo Preview",
-      "AI Doctor Results",
+      "AI Plant Check Results",
       "Diagnostics",
     ]) {
       // operator-mode link is role-gated and renders nothing here; these labels must not leak.

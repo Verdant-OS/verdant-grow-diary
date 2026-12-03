@@ -229,7 +229,7 @@ describe("UI Simplification Slice 1 — grower-facing group structure", () => {
   it("uses cleaned-up grower-facing labels (Timeline, AI Doctor, Action Queue)", () => {
     render(wrap(<AppSidebar />));
     expect(screen.getByText("Timeline")).toBeInTheDocument();
-    expect(screen.getByText("AI Doctor")).toBeInTheDocument();
+    expect(screen.getByText("AI Plant Check")).toBeInTheDocument();
     expect(screen.getByText("Action Queue")).toBeInTheDocument();
     expect(screen.getByText("Sensors")).toBeInTheDocument();
     // Old labels should no longer appear in the grower sidebar.
@@ -278,7 +278,7 @@ describe("UI Simplification Slice 1 — grower-facing group structure", () => {
       const heading = screen.getByText(label);
       const group = heading.closest('[data-sidebar="group"]');
       const text = group?.textContent ?? "";
-      expect(text).not.toContain("AI Doctor Results");
+      expect(text).not.toContain("AI Plant Check Results");
       expect(text).not.toContain("Release Readiness");
     }
   });
@@ -298,7 +298,7 @@ describe("UI Simplification Slice 1 — operator group placement", () => {
     const group = heading?.closest('[data-sidebar="group"]');
     expect(group).not.toBeNull();
     const text = group?.textContent ?? "";
-    expect(text).toContain("AI Doctor Results");
+    expect(text).toContain("AI Plant Check Results");
     expect(text).toContain("Release Readiness");
     expect(text).toContain("EcoWitt Audit");
   });

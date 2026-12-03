@@ -48,7 +48,7 @@ describe("AI credit remaining badge — Coach surface (S3.1)", () => {
       scope: "per_grow",
       scope_limit: 3,
     });
-    expect(vm.label).toBe("2 of 3 AI Doctor credits left for this grow");
+    expect(vm.label).toBe("2 of 3 AI Plant Check credits left for this grow");
   });
 
   it("view model: missing remaining → hidden (both surfaces)", () => {

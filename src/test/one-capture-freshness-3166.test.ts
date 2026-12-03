@@ -106,6 +106,91 @@ describe("#3166 one freshness state per capture", () => {
     expect(sensorOnly.capturedAt).toBe(OCT30);
     expect(sensorOnly.stale).toBe(true);
     expect(sensorOnly.sourceLabel).toBe("Manual reading");
+    const agedAt = new Date(NOW - 25 * 60 * 60 * 1000).toISOString();
+    const agedDisplayed = CaptureFreshness.environmentHeaderForDisplayedClimate({
+      sensorCapturedAt: OCT30,
+      sensorStale: false,
+      sensorSourceLabel: "Live",
+      manualTemp: true,
+      manualRh: true,
+      displayedCapturedAt: agedAt,
+      displayedSource: "manual",
+      nowMs: NOW,
+    });
+    expect(agedDisplayed.capturedAt).toBe(agedAt);
+    expect(agedDisplayed.stale).toBe(true);
+    expect(agedDisplayed.sourceLabel).toBe("Manual reading");
+    const liveAt = new Date(NOW - 5 * 60 * 1000).toISOString();
+    const liveDisplayed = CaptureFreshness.environmentHeaderForDisplayedClimate({
+      sensorCapturedAt: OCT30,
+      sensorStale: true,
+      sensorSourceLabel: "Live",
+      manualTemp: true,
+      manualRh: true,
+      displayedCapturedAt: liveAt,
+      displayedSource: "live",
+      nowMs: NOW,
+    });
+    expect(liveDisplayed.capturedAt).toBe(liveAt);
+    expect(liveDisplayed.stale).toBe(false);
+    expect(liveDisplayed.sourceLabel).toBe("Live");
+    const manualSourceDefault = CaptureFreshness.environmentHeaderForDisplayedClimate({
+      sensorCapturedAt: OCT30,
+      sensorStale: true,
+      sensorSourceLabel: "Live",
+      manualTemp: true,
+      manualRh: true,
+      displayedCapturedAt: DEC3,
+      displayedSource: null,
+      nowMs: NOW,
+    });
+    expect(manualSourceDefault.capturedAt).toBe(DEC3);
+    expect(manualSourceDefault.stale).toBe(false);
+    expect(manualSourceDefault.sourceLabel).toBe("Manual reading");
+    const missingDisplayedTime = CaptureFreshness.environmentHeaderForDisplayedClimate({
+      sensorCapturedAt: OCT30,
+      sensorStale: true,
+      sensorSourceLabel: "Live",
+      manualTemp: true,
+      manualRh: true,
+      displayedCapturedAt: null,
+      displayedSource: "manual",
+      nowMs: NOW,
+    });
+    expect(missingDisplayedTime.capturedAt).toBe(OCT30);
+    expect(missingDisplayedTime.stale).toBe(true);
+    expect(missingDisplayedTime.sourceLabel).toBe("Live");
+    const freshSensor = CaptureFreshness.environmentHeaderForDisplayedClimate({
+      sensorCapturedAt: DEC3,
+      sensorStale: false,
+      sensorSourceLabel: "Live",
+      manualTemp: false,
+      manualRh: false,
+      displayedCapturedAt: OCT30,
+      displayedSource: "manual",
+      nowMs: NOW,
+    });
+    expect(freshSensor.capturedAt).toBe(DEC3);
+    expect(freshSensor.stale).toBe(false);
+    expect(freshSensor.sourceLabel).toBe("Live");
+    for (const only of [
+      { manualTemp: true, manualRh: false },
+      { manualTemp: false, manualRh: true },
+    ]) {
+      const oneMetric = CaptureFreshness.environmentHeaderForDisplayedClimate({
+        sensorCapturedAt: OCT30,
+        sensorStale: true,
+        sensorSourceLabel: "Live",
+        manualTemp: only.manualTemp,
+        manualRh: only.manualRh,
+        displayedCapturedAt: DEC3,
+        displayedSource: "manual",
+        nowMs: NOW,
+      });
+      expect(oneMetric.capturedAt).toBe(OCT30);
+      expect(oneMetric.stale).toBe(true);
+      expect(oneMetric.sourceLabel).toBe("Live");
+    }
     const detail = stripSourceComments(readFileSync("src/pages/TentDetail.tsx", "utf8"));
     expect(detail).toContain(
       "const environmentHeader = CaptureFreshness.environmentHeaderForDisplayedClimate(",
@@ -113,8 +198,18 @@ describe("#3166 one freshness state per capture", () => {
     const header = detail.match(/<h2[^>]*>Environment<\/h2>[\s\S]*?SensorSnapshotTruthStrip/);
     expect(header?.[0]).toContain("environmentHeader.capturedAt");
     expect(header?.[0]).toContain("environmentHeader.stale");
+    expect(header?.[0]).toContain("environmentHeader.sourceLabel");
     expect(header?.[0]).not.toContain("sensorHeader.capturedAt");
     expect(header?.[0]).not.toContain("sensorHeader.stale");
+    expect(header?.[0]).not.toContain("sensorHeader.sourceLabel");
+    const rules = stripSourceComments(readFileSync("src/lib/captureFreshnessRules.ts", "utf8"));
+    expect(rules).toContain(
+      "displayedCapturedAt: bothClimateFromDisplayedCapture ? input.displayedCapturedAt : null,",
+    );
+    expect(rules).toContain(
+      'displayedSource: bothClimateFromDisplayedCapture ? (input.displayedSource ?? "manual") : null,',
+    );
+    expect(rules).toContain('const source = input.displayedSource ?? "manual";');
   });
 
   it("(c) the Dashboard header and strip agree, and the stage card uses that state", () => {

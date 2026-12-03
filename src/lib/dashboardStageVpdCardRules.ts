@@ -103,6 +103,17 @@ export function dashboardStageCardVpd(
     if (!isGradeablePairSource(metricSource(snapshot, "vpd"))) {
       return { value: null, stale: true };
     }
+    const vpdDevice = snapshot.manual_metric_refs?.vpd
+      ? null
+      : (snapshot.metric_device_ids?.vpd ?? null);
+    const vpdRef = sensorCaptureRef(vpdAt, metricSource(snapshot, "vpd"), vpdDevice);
+    const rejected = (snapshot.rejected_quality_rows ?? []).some((row) => {
+      if (!isClimateMetric(row.metric)) return false;
+      const rowRef = sensorCaptureRef(row.captured_at, row.source, row.device_id);
+      if (vpdRef && rowRef) return captureRefsMatch(vpdRef, rowRef);
+      return Date.parse(row.captured_at) === vpdMs;
+    });
+    if (rejected) return { value: null, stale: snapshotStale };
     return { value: snapshot.vpd, stale: snapshotStale };
   }
   if (!graded || !hasCalculatedVpd(graded) || typeof graded.vpd !== "number") {

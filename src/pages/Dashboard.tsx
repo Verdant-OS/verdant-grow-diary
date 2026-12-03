@@ -93,6 +93,7 @@ import { withCaptureDerivedVpd } from "@/lib/alertSnapshotDerivedVpdRules";
 import {
   dashboardStageCardVpd,
   dashboardStageVpdInvalidText,
+  dashboardStageVpdTone,
 } from "@/lib/dashboardStageVpdCardRules";
 import {
   classifyVpdAgainstStage,
@@ -1789,11 +1790,12 @@ export default function Dashboard() {
                       stage: alertContextStage,
                       stale,
                     });
+                    // Stale is never green: the shared chip rule decides (#3135 follow-up).
+                    const tone = dashboardStageVpdTone(vpd);
                     const toneCls =
-                      vpd.classification === "in_target"
+                      tone === "ok"
                         ? "border-emerald-500 text-emerald-600"
-                        : vpd.classification === "below_target" ||
-                            vpd.classification === "above_target"
+                        : tone === "warn"
                           ? "border-amber-500 text-amber-600"
                           : "border-muted-foreground text-muted-foreground";
                     const rangeText =

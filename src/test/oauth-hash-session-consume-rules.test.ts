@@ -307,7 +307,7 @@ describe("oauthHashSessionConsumeRules", () => {
     expect(hashLooksLikeOAuthReturn("#section?next=error=value")).toBe(false);
   });
 
-  it("preserves tokenized recovery and signup hashes (do not wipe or consume)", async () => {
+  it("preserves tokenized recovery hashes and consumes signup hashes", async () => {
     const recoveryHash = hashWith({
       access_token: ACCESS,
       refresh_token: REFRESH,
@@ -355,15 +355,19 @@ describe("oauthHashSessionConsumeRules", () => {
     expect(setSession).not.toHaveBeenCalled();
     expect(replaceState).not.toHaveBeenCalled();
 
+    // Signup fix 1: an email-confirmation return is consumed into a session.
+    const signupSetSession = vi.fn(async () => ({ error: null }));
     await expect(
       consumeOAuthHashSessionIfPresent({
         hash: signupHash,
         pathname: "/",
         search: "",
-        setSession,
+        setSession: signupSetSession,
         replaceState,
       }),
-    ).resolves.toBe("noop");
+    ).resolves.toBe("consumed");
+    expect(signupSetSession).toHaveBeenCalledTimes(1);
+    expect(signupSetSession).toHaveBeenCalledWith({ access_token: ACCESS, refresh_token: REFRESH });
     expect(setSession).not.toHaveBeenCalled();
   });
 

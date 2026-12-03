@@ -743,7 +743,10 @@ export function buildTentSnapshotView(
     canAssessStage:
       canAssessStage && !cohortVpdRejected && (!vpdReplaced || metrics[2].status === "ok"),
     metrics,
-    ...(!vpdReplaced && metrics[2].origin === "stored" ? { cohortVpdProvenance: provenance } : {}),
+    ...(!vpdReplaced &&
+    (metrics[2].origin === "stored" || options.adoptedNewestClimate === true)
+      ? { cohortVpdProvenance: provenance }
+      : {}),
     ...(metrics[2].origin === "stored" && (!vpdReplaced || replacedBySameCapture)
       ? { cohortVpdCapture: true as const }
       : {}),

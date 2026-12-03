@@ -186,9 +186,9 @@ export const VERDANT_PRICING_FAQ_ADDITIONS: ReadonlyArray<FaqEntry> = [
       "No. Verdant is not a controller. It works alongside your hardware by reading your data through CSV imports (tested on Spider Farmer GGS exports), manual snapshots, or read-only integrations where available. AC Infinity app exports are not confirmed yet. Your gear keeps doing what it does.",
   },
   {
-    question: "Does Verdant charge extra for AI Doctor?",
+    question: "Does Verdant charge extra for AI Plant Check?",
     answer:
-      "Free includes 3 AI Doctor credits per grow. Pro Monthly and Pro Annual each include 100 AI Doctor credits per UTC calendar month, and Craft includes 300. Credits are capped, never unlimited. Pro and Craft members can also buy one-time credit packs when they run out: 50 credits for $9 or 150 credits for $19. Packs never expire.",
+      "Free includes 3 AI Plant Check credits per grow. Pro Monthly and Pro Annual each include 100 AI Plant Check credits per UTC calendar month, and Craft includes 300. Credits are capped, never unlimited. Pro and Craft members can also buy one-time credit packs when they run out: 50 credits for $9 or 150 credits for $19. Pack credits are used only inside Verdant and cannot be redeemed for cash.",
   },
   {
     question: "Can I use Verdant without live sensors?",

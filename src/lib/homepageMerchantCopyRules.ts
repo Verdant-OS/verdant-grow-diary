@@ -7,7 +7,7 @@ export const HOMEPAGE_AI_PLANT_CHECK_SENTENCE =
   "AI Plant Check is a cautious plant-care assistant that suggests; the grower decides. It covers plant care only, never human health.";
 
 export const HOMEPAGE_PLANT_TRACKER_SENTENCE =
-  "Verdant is a plant tracker and grow room timeline for indoor growers, from vegetables and herbs to legal cannabis, that turns scattered notes and readings into a lasting cultivation record";
+  "Verdant is a plant tracker and grow room timeline for indoor growers, from vegetables and herbs to legal cannabis, that turns scattered notes and readings into a lasting cultivation record.";
 
 export const HOMEPAGE_SOFTWARE_ONLY_FOOTER =
   "Software only. Verdant does not sell, deliver or broker cannabis, seeds, clones or cultivation equipment.";

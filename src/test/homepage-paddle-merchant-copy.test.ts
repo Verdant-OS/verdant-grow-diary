@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { createElement } from "react";
+import { render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "@/lib/react-router-compat";
 import { VERDANT_VALUE_DRIVERS } from "@/constants/verdantPositioningCopy";
 import { VERDANT_LANDING_FAQ, VERDANT_SEO_LANDING_SECTIONS } from "@/constants/verdantSeoCopy";
+import { PUBLIC_ONE_TENT_TOUR_STEPS } from "@/lib/publicOneTentTourRules";
 import {
   HOMEPAGE_AI_PLANT_CHECK_SENTENCE,
   HOMEPAGE_PLANT_TRACKER_SENTENCE,
@@ -10,31 +12,51 @@ import {
   HomepageMerchantCopy,
 } from "@/lib/homepageMerchantCopyRules";
 
-const LANDING = readFileSync(resolve(__dirname, "../pages/Landing.tsx"), "utf8");
+vi.mock("@/store/auth", () => ({
+  useAuth: () => ({ user: null, loading: false }),
+}));
+vi.mock("@/hooks/usePageSeo", () => ({
+  usePageSeo: () => undefined,
+}));
+vi.mock("@/lib/pricingAnalytics", () => ({
+  trackPricingEvent: () => undefined,
+}));
 
-function renderedHomepageParts(): string[] {
+import Landing from "@/pages/Landing";
+
+function homepageCopyParts(): string[] {
   return [
     ...VERDANT_VALUE_DRIVERS.map((card) => `${card.title}\n${card.body}`),
     ...VERDANT_SEO_LANDING_SECTIONS.map((section) => `${section.heading}\n${section.body}`),
     ...VERDANT_LANDING_FAQ.map((entry) => `${entry.question}\n${entry.answer}`),
-    HOMEPAGE_SOFTWARE_ONLY_FOOTER,
-    LANDING,
+    ...PUBLIC_ONE_TENT_TOUR_STEPS.flatMap((step) => [
+      step.navLabel,
+      step.title,
+      step.body,
+      step.safetyNote,
+      ...step.journey,
+      ...step.details.map((detail) => `${detail.label} ${detail.value}`),
+    ]),
   ];
 }
 
 describe("homepage Paddle merchant-review copy", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+  });
+
   it("renders the plant-check and tracker sentences and the software-only footer", () => {
-    const parts = renderedHomepageParts();
-    const joined = parts.join("\n");
-    expect(joined).toContain(HOMEPAGE_AI_PLANT_CHECK_SENTENCE);
-    expect(joined).toContain(HOMEPAGE_PLANT_TRACKER_SENTENCE);
-    expect(joined).toContain(HOMEPAGE_SOFTWARE_ONLY_FOOTER);
-    expect(LANDING).toContain("HOMEPAGE_SOFTWARE_ONLY_FOOTER");
+    render(createElement(MemoryRouter, null, createElement(Landing)));
+    expect(screen.getByText(HOMEPAGE_SOFTWARE_ONLY_FOOTER)).toBeInTheDocument();
+    expect(
+      screen.getByText(HOMEPAGE_AI_PLANT_CHECK_SENTENCE, { exact: false }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(HOMEPAGE_PLANT_TRACKER_SENTENCE, { exact: false })).toBeInTheDocument();
   });
 
   it("leaves no visible AI Doctor display name on the homepage surface", () => {
-    expect(HomepageMerchantCopy.visibleSurfaceHasRetiredDisplayName(renderedHomepageParts())).toBe(
-      false,
-    );
+    render(createElement(MemoryRouter, null, createElement(Landing)));
+    const visible = [document.body.textContent ?? "", ...homepageCopyParts()];
+    expect(HomepageMerchantCopy.visibleSurfaceHasRetiredDisplayName(visible)).toBe(false);
   });
 });

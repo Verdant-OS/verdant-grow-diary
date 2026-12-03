@@ -113,7 +113,7 @@ export const VERDANT_SEO_LANDING_SECTIONS: ReadonlyArray<SeoSection> = [
   {
     id: "seo-plant-memory",
     heading: "Plant memory across every run",
-    body: "See what changed, how the plant responded, what action was taken, and what should be repeated or avoided next run. Verdant is a plant tracker and grow room timeline for indoor growers, from vegetables and herbs to legal cannabis, that turns scattered notes and readings into a lasting cultivation record",
+    body: "See what changed, how the plant responded, what action was taken, and what should be repeated or avoided next run. Verdant is a plant tracker and grow room timeline for indoor growers, from vegetables and herbs to legal cannabis, that turns scattered notes and readings into a lasting cultivation record.",
     targetPhrases: [
       "plant memory",
       "grow room timeline",

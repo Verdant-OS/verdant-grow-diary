@@ -114,7 +114,13 @@ export function dashboardStageCardVpd(
       return Date.parse(row.captured_at) === vpdMs;
     });
     if (rejected) return { value: null, stale: snapshotStale };
-    return { value: snapshot.vpd, stale: snapshotStale };
+    // Its own capture time decides freshness: a temperature-only Quick Log
+    // advances the snapshot time but leaves a two-day-old stored VPD two days
+    // old (Seat A on #3135 at cb6b4fe4).
+    return {
+      value: snapshot.vpd,
+      stale: isCurrentStateStale(vpdAt, { now: nowMs, source: metricSource(snapshot, "vpd") }),
+    };
   }
   if (!graded || !hasCalculatedVpd(graded) || typeof graded.vpd !== "number") {
     // The calculation refuses a pair it cannot use (25°C at 101% RH): a present

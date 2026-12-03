@@ -65,3 +65,65 @@ describe("/tents calculated companion beside a stored VPD (Seat C P2-2 on #3135)
     expect(calculated).toBeNull();
   });
 });
+
+/**
+ * Seat C on #3135 at cb6b4fe4 (mutants C1-C4): the companion identity reads
+ * the climate rows the card shows, the first temperature, RH and VPD row of
+ * the cohort (the rows `snapshotFromReadings` selects), not every climate row
+ * at the instant (the Copilot change ae16e57b).
+ */
+describe("/tents companion reads the selected climate rows (Seat C on #3135)", () => {
+  const viewAndCalculated = (rows: ReturnType<typeof row>[]) => calculatedFor(rows);
+
+  it("keeps the companion when a second RH row from another device follows the shown one", () => {
+    const { view, calculated } = viewAndCalculated([
+      row("temperature_c", F77_IN_C, "dev-a"),
+      row("humidity_pct", 55, "dev-a"),
+      row("vpd_kpa", 1.1, "dev-a"),
+      row("humidity_pct", 70, "dev-b"),
+    ]);
+    expect(view.cohortVpdCapture).toBe(true);
+    expect(calculated).toMatchObject({ kpa: 1.43 });
+  });
+
+  it("keeps the companion when a second temperature row from another device follows", () => {
+    const { calculated } = viewAndCalculated([
+      row("temperature_c", F77_IN_C, "dev-a"),
+      row("humidity_pct", 55, "dev-a"),
+      row("vpd_kpa", 1.1, "dev-a"),
+      row("temperature_c", 22, "dev-b"),
+    ]);
+    expect(calculated).toMatchObject({ kpa: 1.43 });
+  });
+
+  it("keeps the companion beside a leaf-temperature row from another device", () => {
+    const { calculated } = viewAndCalculated([
+      row("temperature_c", F77_IN_C, "dev-a"),
+      row("humidity_pct", 55, "dev-a"),
+      row("vpd_kpa", 1.1, "dev-a"),
+      row("temperature_leaf_c", 24, "dev-b"),
+    ]);
+    expect(calculated).toMatchObject({ kpa: 1.43 });
+  });
+
+  it("does not mark the stored VPD as the capture when the shown RH is another device's", () => {
+    const { view, calculated } = viewAndCalculated([
+      row("humidity_pct", 70, "dev-b"),
+      row("temperature_c", F77_IN_C, "dev-a"),
+      row("humidity_pct", 55, "dev-a"),
+      row("vpd_kpa", 1.1, "dev-a"),
+    ]);
+    expect(view.cohortVpdCapture).toBeUndefined();
+    expect(calculated).toBeNull();
+  });
+
+  it("does not mark it when the shown temperature is another device's", () => {
+    const { view } = viewAndCalculated([
+      row("temperature_c", 22, "dev-b"),
+      row("temperature_c", F77_IN_C, "dev-a"),
+      row("humidity_pct", 55, "dev-a"),
+      row("vpd_kpa", 1.1, "dev-a"),
+    ]);
+    expect(view.cohortVpdCapture).toBeUndefined();
+  });
+});

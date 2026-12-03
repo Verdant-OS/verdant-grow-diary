@@ -93,6 +93,11 @@ export function tentsListCanonicalVpd(
   // Tonight's refresh-error semantics instead of reading as a success (Codex
   // P2 on #2303 at b2606eca).
   rowsReadStatus: TonightRowsReadStatus = "success",
+  // The Dashboard tent card already chooses its newest sensor or Quick Log
+  // row. Adopting Tonight's snapshot on top of those rows replaces that
+  // reading (#3049). The /tents list still adopts, because its rows are the
+  // stored cohort.
+  adoptNewerClimate = true,
 ): CanonicalTentVpd | null {
   const tonightRows: TonightSensorRow[] = rows.map(({ id, ...row }) => ({
     ...row,
@@ -202,7 +207,8 @@ export function tentsListCanonicalVpd(
         typeof snap.rh !== "number" ||
         !Number.isFinite(snap.rh) ||
         (Number.isFinite(cohortMs) && climateMs <= cohortMs) ||
-        (Number.isFinite(vpdMs) && vpdMs !== climateMs)
+        (Number.isFinite(vpdMs) && vpdMs !== climateMs) ||
+        !adoptNewerClimate
       ) {
         return {};
       }

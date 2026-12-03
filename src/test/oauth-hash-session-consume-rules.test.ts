@@ -319,7 +319,8 @@ describe("oauthHashSessionConsumeRules", () => {
       type: "signup",
     });
     expect(shouldPreserveAuthCallbackHash(recoveryHash)).toBe(true);
-    expect(shouldPreserveAuthCallbackHash(signupHash)).toBe(true);
+    // Email-confirmation returns sign in through the stash bootstrap (signup fix 1).
+    expect(shouldPreserveAuthCallbackHash(signupHash)).toBe(false);
     expect(shouldPreserveAuthCallbackHash(hashWith({ type: "recovery" }))).toBe(true);
     expect(
       shouldPreserveAuthCallbackHash(
@@ -374,7 +375,7 @@ describe("oauthHashSessionConsumeRules", () => {
     expect(OAUTH_HASH_EARLY_WIPE_SCRIPT).toContain('p.has("error")');
     expect(OAUTH_HASH_EARLY_WIPE_SCRIPT).toContain('p.get("type")');
     expect(OAUTH_HASH_EARLY_WIPE_SCRIPT).toContain("recovery");
-    expect(OAUTH_HASH_EARLY_WIPE_SCRIPT).toContain("signup");
+    expect(OAUTH_HASH_EARLY_WIPE_SCRIPT).not.toContain('t==="signup"');
     expect(OAUTH_HASH_EARLY_WIPE_SCRIPT).not.toContain('indexOf("error=")');
     expect(OAUTH_HASH_EARLY_WIPE_SCRIPT).toContain("history.replaceState");
     expect(OAUTH_HASH_EARLY_WIPE_SCRIPT).not.toMatch(/console\./);
@@ -413,11 +414,12 @@ describe("oauthHashSessionConsumeRules", () => {
     const signup = `#access_token=${ACCESS}&refresh_token=${REFRESH}&type=signup`;
     window.history.replaceState(window.history.state, "", `${href}${signup}`);
     Function(OAUTH_HASH_EARLY_WIPE_SCRIPT)();
-    expect(window.location.hash).toContain("type=signup");
-    expect(window.location.hash).toContain("access_token=");
-    expect(
-      (window as unknown as Record<string, unknown>)[OAUTH_RETURN_HASH_STASH_KEY],
-    ).toBeUndefined();
+    // Signup fix 1: the confirmation return is stashed and wiped like magiclink.
+    expect(window.location.hash).toBe("");
+    expect((window as unknown as Record<string, unknown>)[OAUTH_RETURN_HASH_STASH_KEY]).toBe(
+      signup,
+    );
+    delete (window as unknown as Record<string, unknown>)[OAUTH_RETURN_HASH_STASH_KEY];
 
     window.history.replaceState(window.history.state, "", `${href}#type=recovery`);
     Function(OAUTH_HASH_EARLY_WIPE_SCRIPT)();
@@ -425,9 +427,8 @@ describe("oauthHashSessionConsumeRules", () => {
     expect(
       (window as unknown as Record<string, unknown>)[OAUTH_RETURN_HASH_STASH_KEY],
     ).toBeUndefined();
-    expect(AUTH_CALLBACK_HASH_PRESERVE_TYPES).toEqual(
-      expect.arrayContaining(["recovery", "signup"]),
-    );
+    expect(AUTH_CALLBACK_HASH_PRESERVE_TYPES).toEqual(expect.arrayContaining(["recovery"]));
+    expect(AUTH_CALLBACK_HASH_PRESERVE_TYPES).not.toContain("signup");
 
     window.history.replaceState(window.history.state, "", href);
   });

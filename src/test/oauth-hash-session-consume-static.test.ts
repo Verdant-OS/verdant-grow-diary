@@ -28,7 +28,7 @@ describe("oauth hash session consume wiring", () => {
     expect(OAUTH_HASH_EARLY_WIPE_SCRIPT).toContain('p.has("error")');
     expect(OAUTH_HASH_EARLY_WIPE_SCRIPT).toContain('p.get("type")');
     expect(OAUTH_HASH_EARLY_WIPE_SCRIPT).toContain("recovery");
-    expect(OAUTH_HASH_EARLY_WIPE_SCRIPT).toContain("signup");
+    expect(OAUTH_HASH_EARLY_WIPE_SCRIPT).not.toContain('t==="signup"');
     expect(OAUTH_HASH_EARLY_WIPE_SCRIPT).toContain("invite");
     // magiclink is a sign-in return, consumed by the bootstrap like Google OAuth.
     expect(OAUTH_HASH_EARLY_WIPE_SCRIPT).not.toContain("magiclink");

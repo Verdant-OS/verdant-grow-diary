@@ -87,7 +87,10 @@ describe("resolveTimelineInViewPlantsStage", () => {
       null,
       "not a row",
     ];
-    expect(resolveTimelineInViewPlantsStage(plants, tentGrowIds, GROW, null)).toBe("Flower");
+    expect(resolveTimelineInViewPlantsStage(plants, tentGrowIds, GROW, null)).toBe("flower");
+    expect(resolveTimelineInViewPlantsStage([...plants].reverse(), tentGrowIds, GROW, null)).toBe(
+      "flower",
+    );
   });
 });
 

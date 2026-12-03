@@ -8,17 +8,23 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 type QueryResult = {
   data: Array<Record<string, unknown>>;
   error: null | { message: string };
+  count?: number | null;
 };
 
 const supabaseState = vi.hoisted(() => ({
   results: new Map<string, Promise<QueryResult>>(),
-  calls: [] as Array<{ table: string; columns: string; filters: Record<string, unknown> }>,
+  calls: [] as Array<{
+    table: string;
+    columns: string;
+    options: unknown;
+    filters: Record<string, unknown>;
+  }>,
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     from: (table: string) => ({
-      select: (columns: string) => {
+      select: (columns: string, options?: unknown) => {
         const filters: Record<string, unknown> = {};
         const builder = {
           eq(column: string, value: unknown) {
@@ -29,9 +35,10 @@ vi.mock("@/integrations/supabase/client", () => ({
             onFulfilled: (value: QueryResult) => unknown,
             onRejected?: (reason: unknown) => unknown,
           ) {
-            supabaseState.calls.push({ table, columns, filters: { ...filters } });
+            supabaseState.calls.push({ table, columns, options, filters: { ...filters } });
             const pending =
-              supabaseState.results.get(table) ?? Promise.resolve({ data: [], error: null });
+              supabaseState.results.get(table) ??
+              Promise.resolve({ data: [], error: null, count: 0 });
             return pending.then(onFulfilled, onRejected);
           },
         };
@@ -62,8 +69,15 @@ function renderStage(initialProps: Props) {
   );
 }
 
-function setLists(plants: Array<Record<string, unknown>>, tentsError = false) {
-  supabaseState.results.set("plants", Promise.resolve({ data: plants, error: null }));
+function setLists(
+  plants: Array<Record<string, unknown>>,
+  tentsError = false,
+  plantsCount: number | null = plants.length,
+) {
+  supabaseState.results.set(
+    "plants",
+    Promise.resolve({ data: plants, error: null, count: plantsCount }),
+  );
   supabaseState.results.set(
     "tents",
     Promise.resolve(
@@ -76,6 +90,7 @@ function setLists(plants: Array<Record<string, unknown>>, tentsError = false) {
               { id: "tent-b", grow_id: GROW_B },
             ],
             error: null,
+            count: 3,
           },
     ),
   );
@@ -98,11 +113,13 @@ describe("useTimelineInViewPlantsStage", () => {
     expect(supabaseState.calls).toContainEqual({
       table: "plants",
       columns: "stage,grow_id,tent_id,is_archived",
+      options: { count: "exact" },
       filters: { user_id: USER, is_archived: false },
     });
     expect(supabaseState.calls).toContainEqual({
       table: "tents",
       columns: "id,grow_id",
+      options: { count: "exact" },
       filters: { user_id: USER },
     });
   });
@@ -146,6 +163,23 @@ describe("useTimelineInViewPlantsStage", () => {
     await waitFor(() => expect(supabaseState.calls).toHaveLength(2));
     await act(async () => {});
     expect(result.current).toBeNull();
+  });
+
+  it("returns null when the plant list may be capped", async () => {
+    const flowering = [{ stage: "flower", grow_id: GROW_A, tent_id: "tent-a", is_archived: false }];
+    setLists(flowering, false, 2);
+    const capped = renderStage({ userId: USER, growId: GROW_A, plantId: null, tentId: null });
+    await waitFor(() => expect(supabaseState.calls).toHaveLength(2));
+    await act(async () => {});
+    expect(capped.result.current).toBeNull();
+    capped.unmount();
+
+    supabaseState.calls.length = 0;
+    setLists(flowering, false, null);
+    const uncounted = renderStage({ userId: USER, growId: GROW_A, plantId: null, tentId: null });
+    await waitFor(() => expect(supabaseState.calls).toHaveLength(2));
+    await act(async () => {});
+    expect(uncounted.result.current).toBeNull();
   });
 
   it("reads nothing while a plant is picked or before grow ownership is proven", async () => {

@@ -2,11 +2,16 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { resolveTimelineInViewPlantsStage } from "@/lib/timelineHeaderStageRules";
 
-/** A successful list read's rows; null for an error or a malformed result. */
-function rows(result: unknown): Array<Record<string, unknown>> | null {
+/**
+ * A complete list read's rows. Null for an error, a malformed result, or a
+ * read the server may have capped (no exact count, or fewer rows than the
+ * count): "every plant agrees" is only knowable from every row.
+ */
+function completeRows(result: unknown): Array<Record<string, unknown>> | null {
   if (!result || typeof result !== "object") return null;
-  const { data, error } = result as { data?: unknown; error?: unknown };
+  const { data, error, count } = result as { data?: unknown; error?: unknown; count?: unknown };
   if (error || !Array.isArray(data)) return null;
+  if (typeof count !== "number" || data.length < count) return null;
   return data.filter((row): row is Record<string, unknown> => !!row && typeof row === "object");
 }
 
@@ -19,8 +24,9 @@ function rows(result: unknown): Array<Record<string, unknown>> | null {
  * - Reads nothing while a plant is picked (the picked plant wins) or before
  *   grow ownership is proven.
  * - Needs both the plant list and the tent list (legacy null-grow plants are
- *   placed by their tent's grow). A failed or malformed read returns null, so
- *   the header keeps the tent or grow stage.
+ *   placed by their tent's grow), each complete by its exact count. A failed,
+ *   malformed or capped read returns null, so the header keeps the tent or
+ *   grow stage.
  * - Leaving a scope drops its result, so a previous scope's stage never shows
  *   while a fresh read is pending.
  */
@@ -42,13 +48,13 @@ export function useTimelineInViewPlantsStage(
         const [plantsResult, tentsResult] = await Promise.all([
           supabase
             .from("plants")
-            .select("stage,grow_id,tent_id,is_archived")
+            .select("stage,grow_id,tent_id,is_archived", { count: "exact" })
             .eq("user_id", userId)
             .eq("is_archived", false),
-          supabase.from("tents").select("id,grow_id").eq("user_id", userId),
+          supabase.from("tents").select("id,grow_id", { count: "exact" }).eq("user_id", userId),
         ]);
-        const plants = rows(plantsResult);
-        const tents = rows(tentsResult);
+        const plants = completeRows(plantsResult);
+        const tents = completeRows(tentsResult);
         if (plants && tents) {
           const tentGrowIds = new Map<string, unknown>();
           for (const tent of tents) {

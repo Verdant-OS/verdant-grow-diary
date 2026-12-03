@@ -153,8 +153,9 @@ function rowOf(value: unknown): Record<string, unknown> | null {
  *   `grow_id`, else its tent's for a legacy null-grow plant, looked up in
  *   `tentGrowIds`) is the active grow, and, with a tent picked, it sits in
  *   that tent.
- * - Returns the shared stage (trimmed, compared case-insensitively) only when
- *   every plant in view has one and they all match. No plants, a plant with
+ * - Returns the shared stage (trimmed and lower-cased, so it matches the
+ *   canonical stage values `stageLabel` maps) only when every plant in view
+ *   has one and they all match. No plants, a plant with
  *   no stage, or mixed stages return null, so the header keeps the tent or
  *   grow stage rather than guess.
  */
@@ -177,10 +178,10 @@ export function resolveTimelineInViewPlantsStage(
       plantTentId ? tentGrowIds.get(plantTentId) : null,
     );
     if (!isTimelineHeaderRecordInGrow(effectiveGrowId, activeGrowId)) continue;
-    const stage = typeof plant.stage === "string" ? present(plant.stage) : null;
+    const stage = typeof plant.stage === "string" ? present(plant.stage)?.toLowerCase() : null;
     if (!stage) return null;
     if (shared === null) shared = stage;
-    else if (shared.toLowerCase() !== stage.toLowerCase()) return null;
+    else if (shared !== stage) return null;
     count += 1;
   }
   return count > 0 ? shared : null;

@@ -15,6 +15,10 @@ const h = vi.hoisted(() => ({ state: null as SnapshotState | null }));
 vi.mock("@/hooks/useGrowData", () => ({
   useGrowTents: () => ({ data: [{ id: "tent-a", stage: "veg" }], isFetched: true }),
 }));
+// The Alerts snapshot hook also reads Quick Log manuals; none in these fixtures.
+vi.mock("@/hooks/useSensorsQuickLogManualReadings", () => ({
+  useSensorsQuickLogManualReadings: () => ({ data: [] }),
+}));
 vi.mock("@/hooks/useLatestSensorSnapshot", () => ({ useLatestSensorSnapshot: () => h.state }));
 vi.mock("@/hooks/useGrowTargets", () => ({
   useGrowTargets: () => ({ status: "idle", targets: null }),

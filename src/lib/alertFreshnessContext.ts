@@ -407,7 +407,7 @@ export function buildLatestSnapshotDetail(
   if (!persistableSource) {
     detailLine = `Latest snapshot: ${sourceLabel} · ${captured} · context only. Alerts persist only from fresh manual or live readings.`;
   } else if (provenanceIneligible) {
-    detailLine = `Latest snapshot: ${sourceLabel} · ${captured} · Quick Log diary evidence; it cannot create persisted alerts.`;
+    detailLine = `Latest snapshot: ${sourceLabel} · ${captured} · Quick Log diary evidence, not one confirmed Quick Log reading; it cannot create persisted alerts.`;
   } else if (!insideWindow) {
     detailLine = `Latest snapshot: ${sourceLabel} · ${captured} · outside ${FRESHNESS_WINDOW_LABEL}. Enter a fresh manual snapshot to persist alerts.`;
   } else {
@@ -606,7 +606,7 @@ export function emptyStateSnapshotCta(
   if (snap.alert_persistence_eligible === false) {
     return {
       message:
-        "Latest manual evidence is Quick Log diary evidence and cannot create persisted alerts. Add a manual sensor reading to check alerts.",
+        "Latest manual evidence is Quick Log diary evidence, not one confirmed Quick Log reading, so it cannot create persisted alerts. Add a fresh manual reading to check alerts.",
       showAddManualSnapshot: true,
       kind: "context-only",
     };

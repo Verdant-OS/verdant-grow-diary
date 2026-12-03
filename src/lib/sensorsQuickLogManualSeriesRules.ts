@@ -78,6 +78,7 @@ function buildManualReading(input: {
   rh: number | null;
   vpd: number | null;
   now: Date;
+  evidenceRef?: SensorReading["evidenceRef"];
 }): SensorReading | null {
   const tentId = input.tentId.trim();
   if (!tentId) return null;
@@ -96,6 +97,7 @@ function buildManualReading(input: {
     source: SENSORS_QL_MANUAL_SERIES_SOURCE,
     status: deriveManualStatus(input.capturedAt, input.now),
     capturedAt: input.capturedAt,
+    ...(input.evidenceRef ? { evidenceRef: input.evidenceRef } : {}),
   };
 
   if (input.tempC !== null && isTemperatureValid(input.tempC)) {
@@ -128,6 +130,9 @@ function readingFromSnapshot(
     rh: snap.rh,
     vpd: snap.vpd,
     now,
+    ...(snap.diary_evidence_ref?.id
+      ? { evidenceRef: { id: snap.diary_evidence_ref.id, type: "diary_entry" as const } }
+      : {}),
   });
 }
 
@@ -146,6 +151,9 @@ export function sensorReadingFromQuickLogEnvironmentRow(
     rh: finiteOrNull(row.environment?.humidity_pct),
     vpd: finiteOrNull(row.environment?.vpd_kpa),
     now,
+    ...(typeof row.id === "string" && row.id.trim()
+      ? { evidenceRef: { id: row.id.trim(), type: "grow_event" as const } }
+      : {}),
   });
 }
 

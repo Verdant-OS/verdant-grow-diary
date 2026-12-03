@@ -16,7 +16,7 @@ import {
 import { Link } from "@/lib/react-router-compat";
 import { Button } from "@/components/ui/button";
 import { useGrowTents } from "@/hooks/useGrowData";
-import { useLatestSensorSnapshot } from "@/hooks/useLatestSensorSnapshot";
+import { useAlertsLatestSensorSnapshot } from "@/hooks/useAlertsLatestSensorSnapshot";
 import { emptyStateSnapshotCta } from "@/lib/alertFreshnessContext";
 
 interface Props {
@@ -27,7 +27,7 @@ interface Props {
 export default function AlertsEmptyStateSnapshotCta({ growId, clock }: Props) {
   const { data: tents = [] } = useGrowTents(growId);
   const tentIds = tents.map((t) => t.id);
-  const sensorState = useLatestSensorSnapshot(growId, tentIds);
+  const sensorState = useAlertsLatestSensorSnapshot(growId, tentIds);
   const { now } = useAlertsPresentationClock(sensorState.snapshot, clock);
 
   const cta = useMemo(

@@ -3001,7 +3001,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
     h1: "AC Infinity app vs a dedicated grow diary app: which do you need?",
     description:
       "The AC Infinity app runs your gear. A grow diary remembers your plants. When to use each, how they work together, and what to look for in a diary.",
-    targetKeyword: "AC Infinity app vs grow diary app",
+    targetKeyword: "AC Infinity app vs a dedicated grow diary app",
     introHeading: "Short answer",
     intro:
       "Use both, for different jobs. The AC Infinity app runs your equipment: it controls fans and lights, shows live climate readings, and charts temperature and humidity by hour, day, week, month or year. A grow diary records what happened to each plant: waterings, feedings, training, problems, photos and harvests. The AC Infinity app can export its climate data as a CSV file, so a diary that imports that file can show the conditions next to your notes. Verdant Grow Diary keeps imported readings at their original times, labels them as CSV history rather than live data, and never sends a command to your controller. Its import is confirmed on Spider Farmer GGS app exports; it isn't yet confirmed on the AC Infinity app's own export. To be upfront, Verdant is new and still in early build.",

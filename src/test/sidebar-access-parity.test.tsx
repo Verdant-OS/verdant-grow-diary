@@ -160,7 +160,7 @@ describe("AppSidebar — operator user", () => {
     roleState.status = "granted";
   });
 
-  it("additionally exposes the operator-only AI Doctor Results deep link", () => {
+  it("additionally exposes the operator-only AI Plant Check Results deep link", () => {
     render(wrap(<AppSidebar />));
     expect(hrefSet().has("/operator/ai-doctor-phase1")).toBe(true);
   });
@@ -226,7 +226,7 @@ describe("UI Simplification Slice 1 — grower-facing group structure", () => {
     });
   }
 
-  it("uses cleaned-up grower-facing labels (Timeline, AI Doctor, Action Queue)", () => {
+  it("uses cleaned-up grower-facing labels (Timeline, AI Plant Check, Action Queue)", () => {
     render(wrap(<AppSidebar />));
     expect(screen.getByText("Timeline")).toBeInTheDocument();
     expect(screen.getByText("AI Plant Check")).toBeInTheDocument();
@@ -272,7 +272,7 @@ describe("UI Simplification Slice 1 — grower-facing group structure", () => {
     expect(screen.queryByRole("link", { name: /customer/i })).toBeNull();
   });
 
-  it("does NOT place AI Doctor Results or Release Readiness in any grower group", () => {
+  it("does NOT place AI Plant Check Results or Release Readiness in any grower group", () => {
     render(wrap(<AppSidebar />));
     for (const label of ["Today", "Cultivation", "Daily", "Insight", "More", "Account"]) {
       const heading = screen.getByText(label);
@@ -289,7 +289,7 @@ describe("UI Simplification Slice 1 — operator group placement", () => {
     roleState.status = "granted";
   });
 
-  it("places AI Doctor Results, Release Readiness, and EcoWitt Audit inside the Operator Mode group", () => {
+  it("places AI Plant Check Results, Release Readiness, and EcoWitt Audit inside the Operator Mode group", () => {
     render(wrap(<AppSidebar />));
     const heading = Array.from(document.querySelectorAll('[data-sidebar="group-label"]')).find(
       (el) => el.textContent?.trim() === "Operator Mode",

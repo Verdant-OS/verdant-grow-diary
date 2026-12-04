@@ -44,8 +44,9 @@ describe("csv preview soil humidity mapping", () => {
     for (const header of ["Soil Temp (C)", "Soil Temp", "Soil Temperature", "Substrate Temp"]) {
       expect(suggestMapping(header).field, header).toBe("substrate_temperature");
     }
-    expect(suggestMapping("Humidity Soil Temp").field).toBe("vwc");
-    expect(suggestMapping("Soil Water Temp").field).toBe("vwc");
+    expect(suggestMapping("Humidity Soil Temp").field).toBeNull();
+    expect(suggestMapping("Soil Water Temp").field).toBeNull();
+    expect(suggestMapping("Soil Temp Humidity").field).toBeNull();
     expect(suggestMapping("Water Temp").field).toBeNull();
     expect(suggestMapping("Reservoir Water Temp").field).toBeNull();
     expect(suggestMapping("Air Temp (C)").field).toBe("temperature");
@@ -53,6 +54,26 @@ describe("csv preview soil humidity mapping", () => {
 
   it("keeps a temperature qualifier on a soil-moisture header as vwc", () => {
     expect(suggestMapping("Soil Moisture Temp Compensated").field).toBe("vwc");
+  });
+
+  it("lets EC and pH win over a temperature qualifier on soil and substrate headers", () => {
+    expect(suggestMapping("Soil EC Temp Compensated").field).toBe("ec");
+    expect(suggestMapping("Soil EC (Temp Compensated)").field).toBe("ec");
+    expect(suggestMapping("Soil EC (25C temp comp)").field).toBe("ec");
+    expect(suggestMapping("Substrate EC Temp").field).toBe("ec");
+    expect(suggestMapping("Substrate pH Temperature Compensated").field).toBe("ph");
+  });
+
+  it("leaves Fahrenheit soil and substrate temperature headers unmapped", () => {
+    for (const header of [
+      "Soil Temp (F)",
+      "Soil Temp (°F)",
+      "Soil Temperature(℉)",
+      "Soil Temp F",
+      "Substrate Temp (F)",
+    ]) {
+      expect(suggestMapping(header).field, header).toBeNull();
+    }
   });
 
   it("keeps the air temperature column when a soil temperature column is present", () => {

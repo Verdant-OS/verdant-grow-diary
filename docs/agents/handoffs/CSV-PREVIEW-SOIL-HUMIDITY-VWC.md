@@ -10,13 +10,13 @@ current_step: required CI on the PR head
 next_action: record the required CI tally in the pull request body when the head is green
 post_merge_check: bunx vitest run src/test/csv-preview-soil-humidity-mapping.test.ts — soil humidity headers stay vwc, pore-water EC and pH stay ec and ph, and GGS Humi stays humidity
 active_writer: Grok cloud agent
-decisions: CsvPreviewMoistureHeader excludes soil and substrate from air humidity, then treats those headers as VWC when they also name humidity, rh, humi, moisture, vwc, or water. A lone Humi header is air humidity. EC and pH still beat the water fallback. Air temperature again excludes soil, substrate, water, and leaf. Soil and substrate temperature headers that are not moisture readings map to substrate_temperature. Water and reservoir temperature stay unmapped. A temperature qualifier on a moisture header, including Soil Moisture Temp Compensated, stays vwc.
+decisions: CsvPreviewMoistureHeader excludes soil and substrate from air humidity, then treats those headers as VWC when they also name humidity, rh, humi, moisture, vwc, or water. A lone Humi header is air humidity. EC and pH beat both the water fallback and substrate temperature, including a temperature qualifier on an EC or pH header. Air temperature excludes soil, substrate, water, and leaf. Soil and substrate temperature headers that are not moisture, EC, pH, or Fahrenheit readings map to substrate_temperature. Fahrenheit soil and substrate temperature headers stay unmapped because there is no end-to-end soil_temperature_f preview field. Water and reservoir temperature stay unmapped. Soil Moisture Temp Compensated stays vwc. Humidity Soil Temp, Soil Water Temp, and Soil Temp Humidity stay unmapped.
 tried_and_rejected: leaving the water fallback and only reordering EC and pH still mapped Humidity Soil Temp and Soil Water Temp to vwc, because the soil-water alias and the soil exclusion on the temperature rule ran first.
 commands: bunx vitest run src/test/csv-preview-soil-humidity-mapping.test.ts src/test/csv-sensor-preview-rules.test.ts src/test/csv-import-ggs-app-export.test.ts --reporter=dot
 files_touched: src/lib/csvSensorPreviewRules.ts; src/test/csv-preview-soil-humidity-mapping.test.ts; this file
 files_remaining: none
 blockers: none
-open_questions: none
+open_questions: follow-up, unchanged here — Root Zone Temp and Media Temp still map to air temperature, because the air-temperature exclusion names soil, substrate, water, and leaf only
 gotchas: RED on the review-fix tests was 2 failed / 5 passed before the matcher change (pore-water EC and soil temperature). Humi1 and Humi 2 were already unmapped. TempSoil and EcSoil stay unmapped because normalization does not split those glued tokens. Air humidity does not map to vwc. EcoWitt Soilmoisture CH1(%) maps to vwc.
 links: https://github.com/Verdant-OS/verdant-grow-diary/issues/3191 ; https://github.com/Verdant-OS/verdant-grow-diary/pull/3192
 artifacts: /opt/cursor/artifacts/red-csv-soil-humidity-review.log; /opt/cursor/artifacts/green-csv-soil-humidity-review.log

@@ -155,6 +155,8 @@ interface MappingRule {
 function norm(h: string): string {
   return h
     .toLowerCase()
+    .replace(/℉/g, " f ")
+    .replace(/°\s*f/g, " f ")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }
@@ -192,12 +194,29 @@ export class CsvPreviewMoistureHeader {
    * A moisture header may mention temperature only as a qualifier
    * ("Temp Compensated") and must stay VWC.
    */
+  static isFahrenheitLabel(normHeader: string): boolean {
+    return /\bf\b|fahrenheit/.test(normHeader);
+  }
+
+  /**
+   * Humidity or water mixed with temperature is ambiguous. It is not VWC
+   * and it is not a substrate temperature reading.
+   */
+  static isAmbiguousTemperatureMix(normHeader: string): boolean {
+    return (
+      CsvPreviewMoistureHeader.hasTemperatureToken(normHeader) &&
+      (/humidity|\brh\b|humi|\bwater\b/.test(normHeader))
+    );
+  }
+
   static isMoistureIdentity(normHeader: string): boolean {
+    if (CsvPreviewMoistureHeader.isAmbiguousTemperatureMix(normHeader)) return false;
     if (
-      /\b(vwc|soil moisture|substrate moisture|soil water|soil wc|moisture)\b/.test(normHeader)
+      /\b(vwc|soil moisture|substrate moisture|soil wc|moisture)\b/.test(normHeader)
     ) {
       return true;
     }
+    if (/\bsoil water\b/.test(normHeader)) return true;
     if (!CsvPreviewMoistureHeader.isRootZone(normHeader)) return false;
     return /humidity|\brh\b|humi|moisture|\bvwc\b|water/.test(normHeader);
   }
@@ -206,6 +225,9 @@ export class CsvPreviewMoistureHeader {
     return (
       CsvPreviewMoistureHeader.isRootZone(normHeader) &&
       CsvPreviewMoistureHeader.hasTemperatureToken(normHeader) &&
+      !CsvPreviewMoistureHeader.isCompetingMeasurement(normHeader) &&
+      !CsvPreviewMoistureHeader.isFahrenheitLabel(normHeader) &&
+      !CsvPreviewMoistureHeader.isAmbiguousTemperatureMix(normHeader) &&
       !CsvPreviewMoistureHeader.isMoistureIdentity(normHeader)
     );
   }

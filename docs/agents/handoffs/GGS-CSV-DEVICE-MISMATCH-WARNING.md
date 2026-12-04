@@ -5,11 +5,11 @@ why: The dedupe key ignores device, so a file from another device can look like 
 branch: cursor/ggs-csv-device-mismatch-warning-4646
 base: verdant-grow-diary
 checkout: git fetch origin cursor/ggs-csv-device-mismatch-warning-4646 verdant-grow-diary && git switch cursor/ggs-csv-device-mismatch-warning-4646
-pr: NOT_MEASURED until the draft is opened
-head_sha: NOT_MEASURED until the first push
-state: local implementation
+pr: draft against verdant-grow-diary, Fixes #3195
+head_sha: 1836a807b7b587ec8566d3c4292c526ea75f6740
+state: pushed draft
 current_step: device warning implemented beside the merged room warning
-next_action: push the branch and open the draft pull request
+next_action: read required CI on the draft pull request head
 post_merge_check: CSV import review shows the device mismatch warning when stored raw_payload device serials or sensor ids and the file's are not the same set, and stays silent for the same device, no stored device, or a file with no device id
 active_writer: Grok cloud agent
 decisions: Device identity is raw_payload.device_serial / raw_row.deviceSerialnum and raw_payload.sensor_id / raw_row.sensorId. No migration. Warning does not block confirm and does not change the dedupe key. Lookup failure shows no warning. A file with no device id skips the lookup. The de-identified ggs_app_export fixtures have no device columns; the Spider Farmer environment export shape does.

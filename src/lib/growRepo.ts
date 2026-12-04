@@ -9,6 +9,7 @@ import {
 import type { SensorReadingInsert } from "@/lib/db";
 import type { Tent, Plant, SensorReading } from "@/mock";
 import { mapTentRow, mapPlantRow, groupSensorReadingRows } from "./growAdapters";
+import { selectCurrentStateSourceRows } from "./dashboardSensorEvidenceRules";
 import { buildGrowScopedPlantsOrFilter } from "./growAttributionRules";
 import { isUuid } from "./isUuid";
 import { filterValidPlantRows, validatePlantRowResponse } from "./plantPayloadValidation";
@@ -115,7 +116,11 @@ export async function fetchSensorReadings(tentId?: string | null): Promise<Senso
     .order("ts", { ascending: false })
     .limit(2000);
   if (error) fail("fetchSensorReadings", error);
-  return groupSensorReadingRows(requireEffectiveSensorReadings(data));
+  // The Sensors page picks each metric card from the newest row, so a
+  // simulated, demo or unknown-source row must not reach it as a capture
+  // (#3196 / #3200 rule; the Dashboard and plant page use #3171's). Stored
+  // stale/invalid sources and quality-flagged rows stay, still labeled.
+  return groupSensorReadingRows(selectCurrentStateSourceRows(requireEffectiveSensorReadings(data)));
 }
 
 export async function insertSensorReading(row: SensorReadingInsert): Promise<void> {

@@ -31,6 +31,6 @@ reviewer_sha: none
 session_state: no routines, no paused workflows. Pending human decisions: review routing, merge yes, Lovable deploy.
 claimed_by: Claude thread session for the "Get AI credits working end to end with Paddle" task, 2026-12-03 12:20 UTC
 owner: Claude thread session for the "Get AI credits working end to end with Paddle" task
-closed: 2026-12-04, merged as #3163, final SHA 9d04022a (squash). Post-merge check measured 2026-12-04 10:31 CT after Matthew deployed ai-doctor-review through Lovable (deployed source 1d5be03c99ec5947153d77155da20c69d8c67bbf, whose supabase/functions tree matches verdant-grow-diary da1e759b2): one Pro press logged "ai-doctor-review status=unexpected stage=auth error=TypeError spend_may_exist=no". Root cause and fix continue in AI-DOCTOR-SUPABASE-JS-BUNDLE-20261204.
+closed: 2026-12-04, merged as #3163, final SHA 9d04022a. Post-merge check measured 2026-12-04 10:31 CT after Matthew deployed ai-doctor-review through Lovable (deployed source 1d5be03c99ec5947153d77155da20c69d8c67bbf, whose supabase/functions tree matches verdant-grow-diary da1e759b2): one Pro press logged "ai-doctor-review status=unexpected stage=auth error=TypeError spend_may_exist=no". Root cause and fix continue in AI-DOCTOR-SUPABASE-JS-BUNDLE-20261204.
 last_updated: 2026-12-04 16:45 UTC, by the Claude thread session for the "Get AI credits working end to end with Paddle" task
 ```

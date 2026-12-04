@@ -49,6 +49,16 @@ export function resolveDashboardSensorBadgeStatus(
   return isCurrentStateStale(capturedAt, { now, source }) ? "stale" : "usable";
 }
 
+/**
+ * The only fields the trust policy below reads (`source`, `quality` and the
+ * provenance fence's `raw_payload`). Other surfaces that need the Dashboard's
+ * exact policy (the plant page's Current Environment card) pass rows typed
+ * with just these; runtime behaviour is the same for every caller.
+ */
+export interface DashboardSensorTrustRow extends SensorProvenanceRowLike {
+  quality?: string | null;
+}
+
 export interface DashboardSensorEvidenceRow extends SensorProvenanceRowLike {
   tent_id: string;
   ts: string;
@@ -120,7 +130,7 @@ function hasUsableDashboardQuality(quality: unknown): boolean {
  * Deny-by-default trust policy for raw Dashboard rows. Source labels are
  * normalized only for comparison; the stored value is never rewritten.
  */
-export function isDashboardSensorEvidenceRow<T extends DashboardSensorEvidenceRow>(
+export function isDashboardSensorEvidenceRow<T extends DashboardSensorTrustRow>(
   row: T | null | undefined,
 ): row is T {
   if (!row || typeof row.source !== "string") return false;
@@ -135,7 +145,7 @@ export function isDashboardSensorEvidenceRow<T extends DashboardSensorEvidenceRo
  * Physical EcoWitt gateway rows remain eligible through the shared fence's
  * preserved-source + gateway-marker exception.
  */
-export function selectDashboardSensorEvidenceRows<T extends DashboardSensorEvidenceRow>(
+export function selectDashboardSensorEvidenceRows<T extends DashboardSensorTrustRow>(
   rows: readonly T[] | null | undefined,
 ): T[] {
   if (!Array.isArray(rows)) return [];

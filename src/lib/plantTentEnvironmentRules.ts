@@ -23,6 +23,14 @@ import { resolveSensorObservationTime } from "@/lib/sensorObservationTimeRules";
 import { calculateVPD } from "@/lib/sensors/calculateVPD";
 import { TENTS_LIST_VPD_ORIGIN_COPY } from "@/lib/tentsListVpdRules";
 import {
+  selectDashboardSensorEvidenceRows,
+  type DashboardSensorTrustRow,
+} from "@/lib/dashboardSensorEvidenceRules";
+import {
+  mergePlantTentReadingsWithManualEvents,
+  type ManualMergeReadingRow,
+} from "@/lib/plantManualEnvironmentEventRules";
+import {
   convertCelsiusForDisplay,
   getTemperatureUnitSymbol,
   loadTemperatureUnitPreference,
@@ -201,4 +209,40 @@ export function buildPlantTentEnvironmentView(
       metric("co2", "CO₂", snap.co2, " ppm", 0),
     ],
   };
+}
+
+/**
+ * Empty-state copy when the tent has sensor rows but none may stand as its
+ * current reading (simulated, demo, unverified, flagged or diagnostic rows).
+ * They stay listed, labeled, under Recent Sensor Readings.
+ */
+export const PLANT_ENVIRONMENT_NO_VERIFIED_READING_COPY =
+  "No verified sensor reading for this tent yet. Simulated or unverified readings stay listed below with their label." as const;
+
+/**
+ * Rows the plant page may treat as the tent's current environment.
+ *
+ * The Dashboard tent card only lets live, Pi bridge, manual and CSV rows with
+ * ok quality and no diagnostic provenance stand as a tent's latest reading
+ * (`selectDashboardSensorEvidenceRows`). The plant page used every row, so a
+ * simulated row from hours ago showed as Gelonade #1's current environment
+ * while the Dashboard skipped it and called the same tent 10 days stale
+ * (Cheek's phone pass, 2026-12-04). Both surfaces now use the same filter, so
+ * they name the same latest reading and agree on its staleness.
+ *
+ * Quick Log manual environment rows are merged after the filter exactly as
+ * before (`mergePlantTentReadingsWithManualEvents`). Pure: no React, no I/O,
+ * no clock; rows are never mutated. The recent-history list keeps every row,
+ * each with its own source label, so nothing is hidden from the grower.
+ */
+export function selectPlantCurrentEnvironmentRows<
+  T extends ManualMergeReadingRow & DashboardSensorTrustRow,
+>(
+  sensorRows: ReadonlyArray<T> | null | undefined,
+  manualRows: ReadonlyArray<ManualMergeReadingRow> | null | undefined,
+): T[] {
+  return mergePlantTentReadingsWithManualEvents<T>(
+    selectDashboardSensorEvidenceRows(sensorRows),
+    manualRows ?? [],
+  );
 }

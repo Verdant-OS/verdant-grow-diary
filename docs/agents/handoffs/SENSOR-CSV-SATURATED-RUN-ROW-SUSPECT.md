@@ -20,7 +20,7 @@ files_remaining: none
 blockers: none
 open_questions: none
 gotchas: The review-gate sample shows only the first 10 accepted writes. The new test also counts all 130 humidity writes through buildPlanFromPreview. Scorer unlock for the review-gate test is local and git-ignored.
-links: none yet
+links: https://github.com/Verdant-OS/verdant-grow-diary/issues/3194
 artifacts: local vitest, 6 files, 59 passed
 reviewer_seat: none
 reviewer_sha: none

@@ -100,7 +100,7 @@ Your direction is "growers choose what's public." Two ways to get there:
 
 ## Build plan, slice by slice
 
-Each slice is one branch, one writer, one pull request. Each needs all 35 required checks green and an independent review at the exact head. Any slice with a migration also needs your yes at that exact commit, and you apply it to production yourself.
+Each slice is one branch, one writer, one pull request. Each needs all 39 required checks passing and an independent review at the exact head. Any slice with a migration also needs your yes at that exact commit, and you apply it to production yourself.
 
 **Slice 0: Approval and decisions (no code).** Record your yes against AGENTS §3 in CURRENT\_STATE, pick the builder and the reviewer, and settle the open questions below.
 

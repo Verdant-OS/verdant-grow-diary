@@ -8,7 +8,7 @@ lint: bun run lint
 build: bun run build
 
 > test is targeted: pass the test files for the change. The full suite (`bun run test`) is very large
-> and runs sharded in CI (35 required checks); do not treat a local full run as the gate.
+> and runs sharded in CI (39 required checks); do not treat a local full run as the gate.
 > typecheck needs the 8 GB heap in this environment; the default heap runs out of memory.
 > lint: expect 0 errors and many pre-existing warnings.
 

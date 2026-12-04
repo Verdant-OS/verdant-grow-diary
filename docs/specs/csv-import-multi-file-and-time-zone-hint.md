@@ -197,7 +197,7 @@ bun run dev -- --host 127.0.0.1 --port 8080
 E2E_BASE_URL=http://127.0.0.1:8080 bunx playwright test --project=chromium-mocked <new csv import spec>
 ```
 
-The full sharded suite runs in CI (35 required checks). Local fixtures validate code, not production. A check on the live site counts only after `/version.json` reports the merged SHA, and only with the disposable test account and a `[smoke <timestamp>]` tag.
+The full sharded suite runs in CI (39 required checks). Local fixtures validate code, not production. A check on the live site counts only after `/version.json` reports the merged SHA, and only with the disposable test account and a `[smoke <timestamp>]` tag.
 
 ## Safety verdict, risk and rollback
 

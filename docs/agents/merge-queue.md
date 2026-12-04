@@ -4,7 +4,7 @@
 **Rulesets (read live 2026-12-04; classic branch protection is off):** `24445196` ("verdant-grow-diary deploy branch") holds the merge queue and 35 required checks; `26731444` ("copilot-advisory-review") requires 4 more, so 39 in all; `27609146` ("verdant-grow-diary") requires one approving review (stale approvals dismissed, the last push must be approved by someone else) and blocks deletion and force-push. The previously written ruleset id was `20421416`, which no longer exists.  
 **Target branch:** `verdant-grow-diary` only  
 **Merge method:** **MERGE**  
-**Grouping:** `ALLGREEN` · max 1 entry merged per group · up to 5 building  
+**Grouping:** `ALLGREEN` · max 1 entry merged per group · up to 2 building  
 **Check timeout:** 360 minutes  
 **Admin bypass:** repository **Admin** role may bypass on a pull request (emergency only; Cheek)  
 **Who may enqueue:** the Merge Steward seat only (backup: Steward Backup). The Merge Steward has no authority over the PR #1971 hold, which stays with the Coordinator.

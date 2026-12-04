@@ -80,7 +80,7 @@ Green CI is not release acceptance, and a merge is not a deployment. Never write
 
 Order of questions, before any fix:
 
-1. **Is it blocking?** Two sets block: the 35 required contexts, and any `mustBeGreen` context in
+1. **Is it blocking?** Two sets block: the 39 required contexts, and any `mustBeGreen` context in
    `config/required-status-checks.json` that is present-and-red (or absent, when `alwaysRuns: true`)
    — for example `test:security-regression` and `test:security-db-local`. Read that list; do not
    recite it from memory. Every other red (dependency audit, browser census, preview builds) is

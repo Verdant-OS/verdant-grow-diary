@@ -555,7 +555,6 @@ export default function Dashboard() {
       temperatureUnit,
       // A capture dated beyond the shared clock-skew allowance is Stale here,
       // as on the plant page (#3171).
-      staleBeyondFutureSkew: true,
       // Same Tonight derivation the tent page and /tents list use,
       // so a newer manual temperature/RH pair replaces an older CSV VPD.
       // It reads the rows the card shows, Quick Log manuals included, so a

@@ -4,13 +4,13 @@ why: suggestMapping tested the air-humidity rule before VWC and did not exclude 
 branch: cursor/csv-soil-humidity-vwc-f3dd
 base: verdant-grow-diary
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3192
-head_sha: 81bedf443bf0cd6b49a639931eccf5eebcda031d
+head_sha: the PR head
 state: ready for review
-current_step: required CI on the ready-for-review head 81bedf443bf0cd6b49a639931eccf5eebcda031d
+current_step: required CI on the PR head
 next_action: record the required CI tally in the pull request body when the head is green
 post_merge_check: bunx vitest run src/test/csv-preview-soil-humidity-mapping.test.ts — soil humidity headers stay vwc, pore-water EC and pH stay ec and ph, and GGS Humi stays humidity
 active_writer: Grok cloud agent
-decisions: CsvPreviewMoistureHeader excludes soil and substrate from air humidity, then treats those headers as VWC when they also name humidity, rh, humi, moisture, vwc, or water. A lone Humi header is air humidity. Temperature, EC, and pH tokens are competing measurements, so isSoilMoisture returns false before the water fallback. The temperature rule uses isTemperature and no longer drops soil, substrate, or water headers that name temperature. Leaf temperature stays unmapped.
+decisions: CsvPreviewMoistureHeader excludes soil and substrate from air humidity, then treats those headers as VWC when they also name humidity, rh, humi, moisture, vwc, or water. A lone Humi header is air humidity. EC and pH still beat the water fallback. Air temperature again excludes soil, substrate, water, and leaf. Soil and substrate temperature headers that are not moisture readings map to substrate_temperature. Water and reservoir temperature stay unmapped. A temperature qualifier on a moisture header, including Soil Moisture Temp Compensated, stays vwc.
 tried_and_rejected: leaving the water fallback and only reordering EC and pH still mapped Humidity Soil Temp and Soil Water Temp to vwc, because the soil-water alias and the soil exclusion on the temperature rule ran first.
 commands: bunx vitest run src/test/csv-preview-soil-humidity-mapping.test.ts src/test/csv-sensor-preview-rules.test.ts src/test/csv-import-ggs-app-export.test.ts --reporter=dot
 files_touched: src/lib/csvSensorPreviewRules.ts; src/test/csv-preview-soil-humidity-mapping.test.ts; this file

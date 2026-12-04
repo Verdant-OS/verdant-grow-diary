@@ -176,20 +176,48 @@ export class CsvPreviewMoistureHeader {
     );
   }
 
-  static isTemperature(normHeader: string): boolean {
+  /** Air temperature only. Soil, substrate, water, and leaf stay out of this field. */
+  static isAirTemperature(normHeader: string): boolean {
     return (
-      /\b(temp|temperature|air temp|tair)\b/.test(normHeader) && !/\bleaf\b/.test(normHeader)
+      /\b(temp|temperature|air temp|tair)\b/.test(normHeader) &&
+      !/soil|substrate|water|leaf/.test(normHeader)
+    );
+  }
+
+  static hasTemperatureToken(normHeader: string): boolean {
+    return /\b(temp|temperature|air temp|tair)\b/.test(normHeader);
+  }
+
+  /**
+   * A moisture header may mention temperature only as a qualifier
+   * ("Temp Compensated") and must stay VWC.
+   */
+  static isMoistureIdentity(normHeader: string): boolean {
+    if (
+      /\b(vwc|soil moisture|substrate moisture|soil water|soil wc|moisture)\b/.test(normHeader)
+    ) {
+      return true;
+    }
+    if (!CsvPreviewMoistureHeader.isRootZone(normHeader)) return false;
+    return /humidity|\brh\b|humi|moisture|\bvwc\b|water/.test(normHeader);
+  }
+
+  static isSubstrateTemperature(normHeader: string): boolean {
+    return (
+      CsvPreviewMoistureHeader.isRootZone(normHeader) &&
+      CsvPreviewMoistureHeader.hasTemperatureToken(normHeader) &&
+      !CsvPreviewMoistureHeader.isMoistureIdentity(normHeader)
     );
   }
 
   /**
-   * EC, pH, and temperature name a different measurement. They must not fall
-   * through the soil/substrate moisture fallback, including the "water" token
-   * in "pore water EC" and "water pH".
+   * EC and pH must not fall through the soil/substrate moisture fallback,
+   * including the "water" token in "pore water EC" and "water pH".
+   * Temperature is not one of these: a temp qualifier on a moisture header
+   * stays VWC, and a soil or substrate temperature header is its own field.
    */
   static isCompetingMeasurement(normHeader: string): boolean {
     return (
-      CsvPreviewMoistureHeader.isTemperature(normHeader) ||
       /\bec\b/.test(normHeader) ||
       /electrical conductivity/.test(normHeader) ||
       /\bph\b/.test(normHeader)
@@ -198,13 +226,7 @@ export class CsvPreviewMoistureHeader {
 
   static isSoilMoisture(normHeader: string): boolean {
     if (CsvPreviewMoistureHeader.isCompetingMeasurement(normHeader)) return false;
-    if (
-      /\b(vwc|soil moisture|substrate moisture|soil water|soil wc|moisture)\b/.test(normHeader)
-    ) {
-      return true;
-    }
-    if (!CsvPreviewMoistureHeader.isRootZone(normHeader)) return false;
-    return /humidity|\brh\b|humi|moisture|\bvwc\b|water/.test(normHeader);
+    return CsvPreviewMoistureHeader.isMoistureIdentity(normHeader);
   }
 }
 
@@ -216,8 +238,13 @@ const RULES: MappingRule[] = [
   },
   {
     field: "temperature",
-    match: (n) => CsvPreviewMoistureHeader.isTemperature(n),
-    reason: "Matches temperature",
+    match: (n) => CsvPreviewMoistureHeader.isAirTemperature(n),
+    reason: "Matches air temperature",
+  },
+  {
+    field: "substrate_temperature",
+    match: (n) => CsvPreviewMoistureHeader.isSubstrateTemperature(n),
+    reason: "Matches substrate temperature",
   },
   {
     field: "humidity",

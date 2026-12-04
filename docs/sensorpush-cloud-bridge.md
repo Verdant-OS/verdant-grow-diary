@@ -66,6 +66,8 @@ Replays are safe. The server keys each row on bridge, tent, device, metric and
    bun run scripts/sensorpush-poll-bridge.ts
    ```
 
+   Wait at least a minute between these commands: SensorPush allows one
+   request per minute, and a new run does not know when the last one called.
    `--list-sensors` proves the SensorPush sign-in. `--dry-run --once` shows
    which samples would be sent. `--once` sends one cycle; check the tent before
    leaving it running.

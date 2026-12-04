@@ -393,8 +393,9 @@ export async function signSensorPushEnvelope(input: {
 /**
  * Next `startTime` for SensorPush: the newest observed time already handled,
  * never moving backwards. A truncated response continues from `last_time`.
- * A time further in the future than the envelope builder accepts is ignored,
- * so one bad timestamp cannot push the cursor past the readings still to come.
+ * The cursor never passes `now` (when the samples were read): a sample
+ * stamped even slightly ahead is still sent, but cannot make the next poll
+ * skip readings observed before it.
  */
 export function nextSensorPushCursor(input: {
   readonly previous: string;
@@ -402,7 +403,7 @@ export function nextSensorPushCursor(input: {
   readonly now: Date;
 }): string {
   let best = input.previous;
-  const limitMs = input.now.getTime() + SENSORPUSH_FUTURE_TOLERANCE_MS;
+  const limitMs = input.now.getTime();
   const consider = (iso: string | null) => {
     if (!iso) return;
     const ms = Date.parse(iso);

@@ -322,6 +322,25 @@ describe("cursor and request body", () => {
     expect(Date.parse(cursor)).toBeLessThan(Date.parse("2026-12-04T21:05:00.000Z"));
   });
 
+  it("does not advance past now for a sample only minutes ahead", () => {
+    // NOW is 21:00. A 21:04 sample is inside the send tolerance, but the next
+    // poll must still start by 21:00 so 21:01 to 21:03 are fetched.
+    const parsed = parseSensorPushSamplesResponse(
+      response([
+        { observed: "2026-12-04T20:58:00Z", temperature: 77 },
+        { observed: "2026-12-04T21:04:00Z", temperature: 77 },
+      ]),
+    );
+    if (!parsed.ok) throw new Error("parse failed");
+    expect(
+      nextSensorPushCursor({
+        previous: "2026-12-04T20:30:00.000Z",
+        parsed: parsed.value,
+        now: NOW,
+      }),
+    ).toBe("2026-12-04T20:58:00.000Z");
+  });
+
   it("asks for one sensor from a start time with the documented measures list", () => {
     // SensorPush's SamplesRequest documents `measures` as an array of names.
     expect(

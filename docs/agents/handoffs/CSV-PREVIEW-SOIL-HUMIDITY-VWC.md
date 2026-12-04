@@ -18,7 +18,7 @@ files_remaining: none
 blockers: none
 open_questions: none
 gotchas: RED was 2 failed / 0 passed on the new test file before the matcher change. TempSoil and EcSoil stay unmapped in the preview; this slice does not map them.
-links:
+links: https://github.com/Verdant-OS/verdant-grow-diary/issues/3191
 artifacts: /opt/cursor/artifacts/red-csv-soil-humidity.log; /opt/cursor/artifacts/green-csv-soil-humidity.log
 reviewer_seat:
 reviewer_sha:

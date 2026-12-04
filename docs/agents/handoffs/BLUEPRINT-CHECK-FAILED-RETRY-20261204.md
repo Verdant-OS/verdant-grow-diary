@@ -9,8 +9,8 @@ base: verdant-grow-diary at 440e075d160b15c684d573d3d372632ac03cce39 (#3168)
 checkout: git fetch origin claude/project-thread-ae7px5 && git switch claude/project-thread-ae7px5
 pr: read from the branch (draft)
 head_sha: read from the PR
-state: commit 1 is tests + copy only (expected RED in CI, the red proof); commit 2 adds the fix.
-current_step: red proof in CI, then the fix
+state: commit 1 483b55b4 was tests + copy only. Red proof in CI at 483b55b4: tsgo and test:legal-seo failed with TS2339 'failed'/'retry' do not exist on BlueprintServerAccess, only in use-blueprint-server-access-failed.test.tsx (CI run 47314260788). The 32 test shards were skipped after that, so the section test file's runtime red is NOT_MEASURED. Commit 2 adds the fix.
+current_step: fix pushed; waiting on CI at the new head
 next_action: (1) CI red on commit 1 in the shards holding the two new test files; (2) push the fix; 35/35 required checks green at the head; (3) Seat A exact-head review (exclude this session, the author); (4) Matthew's per-item yes naming the PR and full SHA (billing-adjacent scope); UK Cheese merges.
 post_merge_check: after live /version.json reports the merge SHA, open a plant page signed in as a Founder or Craft account. If the server check still fails, the card reads "We couldn't confirm your plan" with Retry, not the upgrade card. Also still owed and separate: which failure it is (see open_questions).
 active_writer: Claude thread session for the "Find why Founder Lifetime sees the Pro Blueprint upsell" task
@@ -31,5 +31,5 @@ reviewer_sha: none yet
 session_state: no routines, no paused workflows. Pending human decisions: Matthew's merge yes; the Daily Check look.
 claimed_by: Claude thread session for the "Find why Founder Lifetime sees the Pro Blueprint upsell" task, 2026-12-04 10:25 UTC
 owner: Claude thread session for the "Find why Founder Lifetime sees the Pro Blueprint upsell" task
-last_updated: 2026-12-04 10:25 UTC, by the Claude thread session for that task
+last_updated: 2026-12-04 10:20 UTC, by the Claude thread session for that task
 ```

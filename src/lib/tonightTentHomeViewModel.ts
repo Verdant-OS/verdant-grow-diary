@@ -596,8 +596,12 @@ export function buildTonightTentMetrics(input: {
       typeof snapValue === "number" &&
       Number.isFinite(snapValue)
     ) {
-      const snapRef = snapshotCaptureRef(snap, key);
-      const atMs = Date.parse(snap.metric_refs?.[key]?.captured_at ?? snap.ts ?? "");
+      // A Quick Log manual metric is its own manual capture, never the
+      // inherited diary entry or sensor device of the merged snapshot.
+      const snapRef = isQuickLogManualMetric(snap, key)
+        ? sensorCaptureRef(snapWhen.at, "manual")
+        : snapshotCaptureRef(snap, key);
+      const atMs = snapWhen.epochMs;
       const metricSource = captureHasRejectedSibling(rejectedSiblings, snapRef, atMs)
         ? "invalid"
         : snapshotMetricSource(snap, key, snapSource);

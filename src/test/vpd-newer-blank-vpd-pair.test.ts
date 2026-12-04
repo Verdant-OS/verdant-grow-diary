@@ -24,6 +24,7 @@ import {
   buildTentSnapshotView,
   type BuildTentSnapshotInput,
 } from "@/lib/dashboardEnvironmentSnapshotViewModel";
+import { buildTonightTentMetrics } from "@/lib/tonightTentHomeViewModel";
 import type { SensorReading } from "@/mock";
 
 const NOW = Date.parse("2026-12-03T18:00:00.000Z");
@@ -115,12 +116,12 @@ describe("VER-535: a newer blank-VPD pair beats an older stored VPD", () => {
   });
 
   it("the Latest Environment panel shows the calculated VPD, labelled as calculated", () => {
-    expect(dashboardLatestEnvironmentVpd(mergedSnapshot(NEWER))).toEqual({
+    expect(dashboardLatestEnvironmentVpd(mergedSnapshot(NEWER), NOW)).toEqual({
       label: DASHBOARD_LATEST_ENV_VPD_LABEL.calculated,
       kpa: EXPECTED_KPA,
     });
     const sameCapture = snapshotFromReadings(sensorRows(OLDER) as never) as SensorSnapshot;
-    expect(dashboardLatestEnvironmentVpd(sameCapture)).toEqual({
+    expect(dashboardLatestEnvironmentVpd(sameCapture, NOW)).toEqual({
       label: DASHBOARD_LATEST_ENV_VPD_LABEL.stored,
       kpa: STORED_KPA,
     });
@@ -140,5 +141,85 @@ describe("VER-535: a newer blank-VPD pair beats an older stored VPD", () => {
     expect(vpd?.display).toBe(EXPECTED_KPA.toFixed(2));
     expect(vpd?.origin).toBe("calculated");
     expect(tentsListCalculatedVpd(view, rows, "veg")).toBeNull();
+  });
+
+  it("alerts and the tile never get a calculated VPD from a stuck newer pair (Copilot on #3188)", () => {
+    const rows = sensorRows(OLDER);
+    const base = snapshotFromReadings(rows as never) as SensorSnapshot;
+    const stuck = [{ ...blankVpdManual(NEWER)[0], temp: 25, rh: 100 } as unknown as SensorReading];
+    const merged = LatestSnapshotQuickLogMerge.merge(base, stuck, [TENT], NOW);
+    const graded = withCaptureDerivedVpd(merged);
+    expect(graded?.vpd).toBeNull();
+    expect(hasCalculatedVpd(graded)).toBe(false);
+    expect(dashboardLatestEnvironmentVpd(merged, NOW).kpa).toBeNull();
+    expect(dashboardStageCardVpd(merged, graded, NOW)).toMatchObject({
+      value: null,
+      invalid: true,
+      invalidReason: "inputs",
+    });
+  });
+
+  it("alerts never calculate VPD from a same-instant pair of two sources (Copilot on #3188)", () => {
+    const mixed = {
+      ...(snapshotFromReadings(sensorRows(OLDER) as never) as SensorSnapshot),
+      vpd: null,
+      metric_refs: {
+        temp: { id: "r-temp", captured_at: OLDER, source: "live" },
+        rh: { id: "r-rh", captured_at: OLDER, source: "csv" },
+      },
+    } as SensorSnapshot;
+    expect(withCaptureDerivedVpd(mixed)?.vpd).toBeNull();
+  });
+
+  it("a rejected manual climate row at the new pair's capture blocks Tonight's VPD (Copilot on #3188)", () => {
+    const diaryBase = {
+      ...(snapshotFromReadings(sensorRows(OLDER) as never) as SensorSnapshot),
+      metric_refs: undefined,
+      source: "diary",
+      diary_evidence_ref: { id: "diary-old", entry_at: OLDER },
+    } as unknown as SensorSnapshot;
+    const merged = {
+      ...LatestSnapshotQuickLogMerge.merge(diaryBase, blankVpdManual(NEWER), [TENT], NOW),
+      rejected_quality_rows: [
+        {
+          metric: "humidity_pct",
+          value: PAIR.rh,
+          captured_at: NEWER,
+          source: "manual",
+          device_id: null,
+          quality: "invalid",
+        },
+      ],
+    } as SensorSnapshot;
+    const vpd = buildTonightTentMetrics({
+      rows: [],
+      rowsRead: { status: "success" },
+      snapshot: { status: "ok", snapshot: merged },
+      now: new Date(NOW),
+    }).find((metric) => metric.key === "vpd");
+    expect(vpd?.value).not.toBe(EXPECTED_KPA);
+  });
+
+  it("the tile names the age of a calculated VPD from an older pair (Copilot on #3188)", () => {
+    const pairRows = sensorRows("2026-12-01T18:00:00.000Z").filter(
+      (row) => row.metric !== "vpd_kpa",
+    );
+    const base = snapshotFromReadings(pairRows as never) as SensorSnapshot;
+    const co2Only = [
+      {
+        source: "manual",
+        tentId: TENT,
+        ts: NEWER,
+        capturedAt: NEWER,
+        observedMetrics: ["co2"],
+        co2: 900,
+      } as unknown as SensorReading,
+    ];
+    const merged = LatestSnapshotQuickLogMerge.merge(base, co2Only, [TENT], NOW);
+    const tile = dashboardLatestEnvironmentVpd(merged, NOW);
+    expect(tile.kpa).toBe(calculateVpdKpa({ tempC: 26, rhPercent: 60 }));
+    expect(tile.label).toBe(
+      `${DASHBOARD_LATEST_ENV_VPD_LABEL.calculated} · ${DASHBOARD_LATEST_ENV_VPD_LABEL.stale} · 2d ago`,
+    );
   });
 });

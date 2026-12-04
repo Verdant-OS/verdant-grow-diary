@@ -1503,7 +1503,7 @@ export default function Dashboard() {
                     // A blank-VPD pair newer than the stored VPD shows its
                     // calculated VPD, as the Stage card and alerts do (VER-535).
                     (() => {
-                      const vpd = dashboardLatestEnvironmentVpd(sensorState.snapshot);
+                      const vpd = dashboardLatestEnvironmentVpd(sensorState.snapshot, nowTick);
                       return { label: vpd.label, value: formatValue(vpd.kpa, " kPa", 2) };
                     })(),
                     { label: "Soil water", value: formatValue(sensorState.snapshot.soil, "%") },

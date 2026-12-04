@@ -23,12 +23,22 @@ type Workflow = { jobs?: Record<string, Job> };
 const WORKFLOWS_DIR = resolve(__dirname, "../../.github/workflows");
 const ADMIN_ENVIRONMENT = "supabase-admin";
 
-// Matched against JSON.stringify output, where a double quote inside a value is
-// escaped as \".
+// Matched against each parsed string, not serialized JSON, so newlines and tabs
+// inside a block scalar stay real whitespace that `\s*` can match.
 const ADMIN_KEY_ANY_SPELLING =
-  /secrets\s*(?:\.\s*SUPABASE_SERVICE_ROLE_KEY\b|\[\s*\\?["']SUPABASE_SERVICE_ROLE_KEY\\?["']\s*\])/i;
+  /secrets\s*(?:\.\s*SUPABASE_SERVICE_ROLE_KEY\b|\[\s*["']SUPABASE_SERVICE_ROLE_KEY["']\s*\])/i;
 
-const refersToKey = (value: unknown): boolean => ADMIN_KEY_ANY_SPELLING.test(JSON.stringify(value));
+const stringsIn = (value: unknown): string[] => {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(stringsIn);
+  if (value && typeof value === "object") {
+    return Object.entries(value).flatMap(([key, v]) => [key, ...stringsIn(v)]);
+  }
+  return [];
+};
+
+const refersToKey = (value: unknown): boolean =>
+  stringsIn(value).some((s) => ADMIN_KEY_ANY_SPELLING.test(s));
 
 const workflows = readdirSync(WORKFLOWS_DIR)
   .filter((f) => f.endsWith(".yml") || f.endsWith(".yaml"))
@@ -48,6 +58,10 @@ describe("CI database admin key boundary holds for every static spelling", () =>
       '${{ secrets["SUPABASE_SERVICE_ROLE_KEY"] }}',
       "${{ secrets[ 'SUPABASE_SERVICE_ROLE_KEY' ] }}",
       "${{ secrets.supabase_service_role_key }}",
+      // A YAML block scalar can split an expression across lines.
+      "${{ secrets[\n  'SUPABASE_SERVICE_ROLE_KEY'\n] }}",
+      "${{ secrets\n  .SUPABASE_SERVICE_ROLE_KEY }}",
+      '${{ secrets[\t"SUPABASE_SERVICE_ROLE_KEY"\t] }}',
     ];
     for (const value of spellings) {
       expect(refersToKey({ env: { KEY: value } }), value).toBe(true);

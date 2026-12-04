@@ -315,9 +315,12 @@ export async function handleAiCoachRequest(
   try {
     const auth = req.headers.get("Authorization");
     if (!auth) return json({ error: "unauthorized" }, 401);
-    const supabaseSpecifier = "npm:@supabase/supabase-js@2";
+    // The specifier must stay a string literal. Supabase bundles only the
+    // imports it can see in the source; a computed one left supabase-js out of
+    // the deployed function (ai-doctor-review, live log 2026-12-04). Tests
+    // inject createClient and never load this module.
     const createClient = (deps.createClient ??
-      (await import(/* @vite-ignore */ supabaseSpecifier))
+      (await import("./supabaseClientFactory.ts"))
         .createClient) as unknown as AiCoachCreateClient as unknown as (
       url: string,
       key: string,

@@ -3,11 +3,11 @@ goal: CSV import preview maps soil-humidity headers to vwc and air-humidity head
 why: suggestMapping tested the air-humidity rule before VWC and did not exclude soil or substrate, so humidity_soil and soil_humidity became humidity. Humi and HumiSoil stayed unmapped while the parser stored them as air humidity and soil moisture.
 branch: cursor/csv-soil-humidity-vwc-f3dd
 base: verdant-grow-diary
-pr: filled after the draft pull request exists
-head_sha: filled after push
-state: local implementation, tests green, not pushed
-current_step: commit, push, open draft PR
-next_action: confirm required CI on the pushed head and record the tally in the PR body
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3192
+head_sha: the remote tip of cursor/csv-soil-humidity-vwc-f3dd after this paperwork commit; parent implementation b6ea4fae3fa16ee2699f976371f2e2dca20ce077
+state: draft pull request 3192
+current_step: required CI on the draft head
+next_action: record the required CI tally in the pull request body when the head is green
 post_merge_check: bunx vitest run src/test/csv-preview-soil-humidity-mapping.test.ts — soil humidity headers stay vwc and GGS Humi stays humidity
 active_writer: Grok cloud agent
 decisions: CsvPreviewMoistureHeader excludes soil and substrate from air humidity, then treats those headers as VWC when they also name humidity, rh, humi, moisture, vwc, or water. A lone Humi header is air humidity so the preview matches the parser.

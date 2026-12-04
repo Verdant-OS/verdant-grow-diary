@@ -47,6 +47,9 @@ export function usePlantTentLatestReadings(
         .order("captured_at", { ascending: false, nullsFirst: false })
         .order("ts", { ascending: false })
         .order("created_at", { ascending: false })
+        // Unique last key, as in the Dashboard window: one capture's metric rows
+        // share the keys above, so without it the cut at the limit could differ.
+        .order("id", { ascending: false })
         // Same window as the Dashboard tent card: the current reading is picked
         // from verified rows only, so a short window let newer simulated rows
         // push the tent's last verified capture out of view on this page alone.

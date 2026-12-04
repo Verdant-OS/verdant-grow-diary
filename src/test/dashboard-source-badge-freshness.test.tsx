@@ -43,16 +43,17 @@ describe("Dashboard current-health badge over historical chart evidence", () => 
     },
   );
 
-  it("keeps every future-dated capture invalid for the source badge", () => {
+  it("keeps a capture within the shared clock-skew allowance usable (#3171)", () => {
+    expect(CAPTURE_FUTURE_SKEW_MS).toBe(5 * minute);
     expect(
       resolveDashboardSensorBadgeStatus(
         { source: "live", capturedAt: captured(-CAPTURE_FUTURE_SKEW_MS) },
         NOW,
       ),
-    ).toBe("invalid");
+    ).toBe("usable");
     expect(
       resolveDashboardSensorBadgeStatus({ source: "live", capturedAt: captured(-1) }, NOW),
-    ).toBe("invalid");
+    ).toBe("usable");
   });
 
   it("does not fall back from malformed capture time to recent insertion time", () => {

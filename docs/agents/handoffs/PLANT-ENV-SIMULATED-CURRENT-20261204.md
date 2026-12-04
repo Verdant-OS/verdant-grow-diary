@@ -7,10 +7,10 @@ why: Cheek's read-only phone pass on his own account, 2026-12-04 ~04:00 CT: Gelo
 branch: claude/project-thread-764ase
 base: verdant-grow-diary at 440e075d (feat(guides) #3168)
 checkout: git fetch origin claude/project-thread-764ase verdant-grow-diary && git switch claude/project-thread-764ase
-pr: NOT_MEASURED (draft PR opened after the first push)
-head_sha: see the PR; this file is written before the first push
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3171 (draft)
+head_sha: this commit's parent is c0819c3182a272daf7cc0041a5dd511fa3c210a0; read the PR for the current head. Any later head needs fresh CI and a fresh exact-head review.
 state: pushed draft, CI pending
-current_step: RED commit (selector + tests, no wiring) then GREEN commit (wiring + future-time guard)
+current_step: RED proven at fdc4c237 (CI run 47313161555, shard 8: 3 failed, the future-time case and both rendered cases; the pure selector cases passed). GREEN at 71dbf08d plus test-typing fix c0819c31 (test:legal-seo typecheck flagged three test-only type errors). CI dispatched at the head.
 next_action: required checks green at the PR head, then one Seat A pass at that exact head; Cheek's yes naming the PR and SHA; UK Cheese merges.
 post_merge_check: once live /version.json reports the merged SHA, read only, signed in: a plant in Vegetation Alpha shows the same latest capture, source and Stale state in Current Environment and the status strip as the Dashboard's Vegetation Alpha card; a simulated row appears only in Recent Sensor Readings, labeled Simulated. No writes. NOT_MEASURED until then.
 active_writer: Claude thread session (task u468903a9321babcb8eefcab59210791d)
@@ -21,8 +21,8 @@ files_touched: src/lib/dashboardSensorEvidenceRules.ts (type only); src/lib/plan
 files_remaining: none planned
 blockers: bun install --frozen-lockfile 403s on the Lovable tarball mirror in this cloud box (2026-12-04), so local vitest, typecheck and lint are BLOCKED; CI is the evidence.
 open_questions: whether the simulated rows on Vegetation Alpha should be removed from production is Cheek's call (no data change in this slice).
-gotchas: PR #3167 edits Dashboard.tsx and other freshness rules; no file overlap. Do not touch Dashboard.tsx here.
-links: none yet
+gotchas: Dependency & Security CI (check:deps, dompurify advisory) is red on verdant-grow-diary 440e075d too; not this PR's and not in config/required-status-checks.json. Draft PRs skip ci.yml on pull_request: dispatch ci.yml on the branch (only works once the PR is open). PR #3167 edits Dashboard.tsx and other freshness rules; no file overlap. Do not touch Dashboard.tsx here.
+links: RED run https://github.com/Verdant-OS/verdant-grow-diary/actions/runs/47313161555
 artifacts: PR checks once opened
 reviewer_seat: routine: one Seat A pass (Sour Diesel) at the exact head + green CI; UK Cheese merges.
 reviewer_sha: none

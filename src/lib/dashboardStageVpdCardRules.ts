@@ -35,7 +35,8 @@
  */
 import { hasCalculatedVpd, type AlertEvaluationSnapshot } from "@/lib/alertSnapshotDerivedVpdRules";
 import type { QuickLogMergedSnapshot } from "@/lib/latestSnapshotQuickLogMerge";
-import { isCurrentStateStale, isSnapshotStale, type SensorSnapshot } from "@/lib/sensorSnapshot";
+import { CaptureFreshness } from "@/lib/captureFreshnessRules";
+import { isSnapshotStale, type SensorSnapshot } from "@/lib/sensorSnapshot";
 import type { SensorSnapshotCaptureEvidence } from "@/lib/sensorSnapshotCaptureEvidence";
 import { captureRefsMatch, sensorCaptureRef } from "@/lib/sensorCaptureRefRules";
 import { classifyManualMetric, isHumidityStuckExtreme } from "@/lib/sensorTruthRules";
@@ -140,7 +141,7 @@ export function dashboardStageCardVpd(
     // old (Seat A on #3135 at cb6b4fe4).
     return {
       value: snapshot.vpd,
-      stale: isCurrentStateStale(vpdAt, { now: nowMs, source: metricSource(snapshot, "vpd") }),
+      stale: CaptureFreshness.stale(vpdAt, nowMs, metricSource(snapshot, "vpd")),
     };
   }
   if (!graded || !hasCalculatedVpd(graded) || typeof graded.vpd !== "number") {
@@ -198,7 +199,7 @@ export function dashboardStageCardVpd(
   }
   return {
     value: graded.vpd,
-    stale: isCurrentStateStale(tempAt, { now: nowMs, source: tempSource }),
+    stale: CaptureFreshness.stale(tempAt, nowMs, tempSource),
   };
 }
 

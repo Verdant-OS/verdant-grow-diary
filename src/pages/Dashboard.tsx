@@ -162,6 +162,7 @@ import {
   buildTentSnapshotView,
   type BuildTentSnapshotInput,
 } from "@/lib/dashboardEnvironmentSnapshotViewModel";
+import { CaptureFreshness } from "@/lib/captureFreshnessRules";
 import { tentsListCanonicalVpd } from "@/lib/tentsListVpdRules";
 import { formatDistanceToNow } from "date-fns";
 import {
@@ -259,6 +260,10 @@ export default function Dashboard() {
   const chartReadings = chartTent
     ? dashboardExportReadings.filter((r) => r.tentId === chartTent.id)
     : [];
+  const sharedLatest = CaptureFreshness.newestReading(
+    chartReadings,
+    readings as unknown as SensorReading[],
+  );
   const tentNamesById = Object.fromEntries(tents.map((t) => [t.id, t.name]));
   const { byTent: readingsByTent, statusByTent: sensorStatusByTent } =
     useSensorReadingsByTents(tentIds);
@@ -560,8 +565,9 @@ export default function Dashboard() {
       // so a newer manual temperature/RH pair replaces an older CSV VPD.
       // It reads the rows the card shows, Quick Log manuals included, so a
       // fresh manual pair is not graded by an older sensor VPD (#3134).
-      // The home tent reuses Tonight's diary snapshot. Other tents stay
-      // idle here: Dashboard loads that diary snapshot for one tent.
+      // The home tent reuses Tonight's diary snapshot for that VPD. The last
+      // argument keeps that snapshot from replacing the card's rows: those
+      // already pick the newest sensor or Quick Log observation (#3049).
       canonicalVpd: tentsListCanonicalVpd(
         snapRows as BuildTentSnapshotInput[],
         tentId,
@@ -577,6 +583,7 @@ export default function Dashboard() {
           sensorReadStatus === "refresh_error"
           ? sensorReadStatus
           : "success",
+        false,
       ),
     });
   };
@@ -974,7 +981,6 @@ export default function Dashboard() {
                   )}
                   <div className="grid lg:grid-cols-3 gap-4">
                     {(() => {
-                      const latest = chartReadings.slice(-1)[0];
                       return (
                         <div className="lg:col-span-2 glass rounded-2xl p-4">
                           <div className="flex items-center justify-between mb-3 gap-2 flex-wrap">
@@ -987,10 +993,10 @@ export default function Dashboard() {
                                   Temperature, humidity, VPD
                                 </p>
                               </div>
-                              {latest && (
+                              {sharedLatest && (
                                 <SensorSourceBadge
-                                  source={latest.source}
-                                  status={resolveDashboardSensorBadgeStatus(latest, nowTick)}
+                                  source={sharedLatest.source}
+                                  status={resolveDashboardSensorBadgeStatus(sharedLatest, nowTick)}
                                   testId="dashboard-tent-chart-source-badge"
                                 />
                               )}
@@ -1054,12 +1060,11 @@ export default function Dashboard() {
                         <div className="flex items-center gap-2 flex-wrap">
                           <h2 className="font-display font-semibold">Environment strip</h2>
                           {(() => {
-                            const latest = (readings as unknown as SensorReading[]).slice(-1)[0];
-                            if (!latest) return null;
+                            if (!sharedLatest) return null;
                             return (
                               <SensorSourceBadge
-                                source={latest.source}
-                                status={resolveDashboardSensorBadgeStatus(latest, nowTick)}
+                                source={sharedLatest.source}
+                                status={resolveDashboardSensorBadgeStatus(sharedLatest, nowTick)}
                                 testId="dashboard-env-strip-source-badge"
                               />
                             );

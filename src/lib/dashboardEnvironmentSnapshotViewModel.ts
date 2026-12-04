@@ -255,6 +255,14 @@ export interface BuildTentSnapshotViewOptions {
    */
   temperatureUnit?: TemperatureUnitPreference;
   /**
+   * Grade a capture dated beyond the shared clock-skew allowance
+   * (`CAPTURE_FUTURE_SKEW_MS`) as Stale, as the plant page's Current
+   * Environment does (#3171). The Dashboard tent card passes true. Omitted,
+   * future captures keep the caller's own handling: the Tents list grades a
+   * manual card by its own boundary (tentEnvironmentSnapshotFallbackRules).
+   */
+  staleBeyondFutureSkew?: boolean;
+  /**
    * The tent's canonical VPD, as the Dashboard's Tonight card derives it
    * (VER-189, docs/specs/dashboard-canonical-tent-vpd.md; #2268). It replaces
    * the latest-cohort stored vpd_kpa. From the cohort's own capture it is
@@ -263,14 +271,6 @@ export interface BuildTentSnapshotViewOptions {
    * (Codex P1 on #2303). Omitted, the stored value is used.
    */
   canonicalVpd?: CanonicalTentVpd | null;
-  /**
-   * Grade a capture dated beyond the shared clock-skew allowance
-   * (`CAPTURE_FUTURE_SKEW_MS`) as Stale, as the plant page's Current
-   * Environment does (#3171). The Dashboard tent card passes true. Omitted,
-   * future captures keep the caller's own handling: the Tents list grades a
-   * manual card by its own boundary (tentEnvironmentSnapshotFallbackRules).
-   */
-  staleBeyondFutureSkew?: boolean;
 }
 
 /** The Dashboard Tonight VPD for a tent, with its own provenance. */

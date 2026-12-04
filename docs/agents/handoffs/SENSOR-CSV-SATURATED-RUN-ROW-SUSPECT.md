@@ -5,9 +5,9 @@ why: On base ff464222, saturated_reading_run already flags a 130-row rail at 0 a
 branch: cursor/saturated-run-row-suspect-c39b
 base: verdant-grow-diary
 checkout: git fetch origin cursor/saturated-run-row-suspect-c39b verdant-grow-diary && git switch cursor/saturated-run-row-suspect-c39b
-pr: NOT_MEASURED until the draft is opened
-head_sha: NOT_MEASURED until the first push
-state: local only
+pr: draft against verdant-grow-diary, Fixes #3194
+head_sha: dd4ea2dbba01583ece03e58ce302c798da9d96db
+state: pushed draft
 current_step: regression test green locally
 next_action: push, open the draft PR, and read required CI
 post_merge_check: after merge, the saturated-run preview tests stay green on verdant-grow-diary. Live import is NOT_MEASURED; this change does not write production.

@@ -7,9 +7,9 @@ why: issue #3196. Blue Dream (QA) on prod at ff464222, 2026-12-04 3:09 PM CT, QA
 branch: claude/project-thread-rgmlqx
 base: verdant-grow-diary at ff464222acb7592cfcfc333dff04996323ae7626 (#3184)
 checkout: git fetch origin claude/project-thread-rgmlqx verdant-grow-diary && git switch claude/project-thread-rgmlqx
-pr: see the PR that links this file (draft)
-head_sha: read the PR for the current head
-state: pushed draft; RED commit first (helper and tests, no wiring), then the wiring commit
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3200 (opened as a draft; marked ready from cheekhimself 2026-12-04 21:33 UTC)
+head_sha: RED probe 928f7f08c0d659c3b1d1f86f7f8bca69183aa4bc (remote, observed 2026-12-04 21:22 UTC). The fix commit follows it; the PR body records the full SHA of the head the reviews must cover.
+state: RED proven at 928f7f08 (CI run 47428145960: shard 17/32 3 failed, tent-detail-simulated-current-reading.test.tsx, Latest readings showed "Air 86.0 F" for the sim row and the header said "Simulated" where CSV import was expected; shard 18/32 2 failed, ecowitt-tent-snapshot-v0-simulated-current.test.tsx, the card showed 86.0 F). Wiring commit pushed after it.
 current_step: required CI at the head, then Seat A and Seat C at that exact head
 next_action: confirm the RED shard failures at the RED commit and the 35 required checks green at the head; route Seat A and Seat C (Cheek relays the copy-paste block); Cheek's own-words yes naming the PR and full SHA; UK Cheese merges.
 post_merge_check: once live /version.json reports the merged SHA, read only, signed in as the QA account: QA Test's tent page Latest readings, Environment header and truth strip, and Sensor Snapshot card show the manual 10:22 AM capture (75.0 F / 80 %), never the 2:50 PM sim row; the plant page and Dashboard still agree. No writes. NOT_MEASURED until then.

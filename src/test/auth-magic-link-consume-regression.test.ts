@@ -28,12 +28,7 @@ describe("magic-link preserve-list regression (#2106)", () => {
   });
 
   it("keeps magiclink off AUTH_CALLBACK_HASH_PRESERVE_TYPES", () => {
-    expect(AUTH_CALLBACK_HASH_PRESERVE_TYPES).toEqual([
-      "recovery",
-      "signup",
-      "invite",
-      "email_change",
-    ]);
+    expect(AUTH_CALLBACK_HASH_PRESERVE_TYPES).toEqual(["recovery", "invite", "email_change"]);
     expect(
       shouldPreserveAuthCallbackHash(
         hashWith({ access_token: ACCESS, refresh_token: REFRESH, type: "magiclink" }),

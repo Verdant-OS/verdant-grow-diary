@@ -37,6 +37,13 @@ vi.mock("@/integrations/lovable/index", () => ({
 import Auth from "@/pages/Auth";
 import { OAUTH_SIGNUP_ACQUISITION_STORAGE_KEY } from "@/lib/oauthSignupAcquisitionRules";
 import {
+  buildSignupAgreementsMetadata,
+  SIGNUP_AGREEMENTS_METADATA_KEY,
+} from "@/lib/signupAgreementCarryOverRules";
+
+// Signup fix 2: the agreement versions ticked on the form ride in metadata.
+const SIGNUP_AGREEMENTS = buildSignupAgreementsMetadata();
+import {
   consumePendingOAuthPostAuthRedirect,
   OAUTH_POST_AUTH_REDIRECT_STORAGE_KEY,
 } from "@/lib/oauthPostAuthRedirectRules";
@@ -137,7 +144,9 @@ describe("Auth signup acquisition handoff", () => {
     await waitFor(() => expect(mocks.signUp).toHaveBeenCalledTimes(1));
     expect(mocks.signUp).toHaveBeenCalledWith(
       expect.objectContaining({
-        options: expect.objectContaining({ data: { marketing_opt_in: false } }),
+        options: expect.objectContaining({
+          data: { marketing_opt_in: false, [SIGNUP_AGREEMENTS_METADATA_KEY]: SIGNUP_AGREEMENTS },
+        }),
       }),
     );
     expect(JSON.stringify(mocks.signUp.mock.calls)).not.toContain("verdant_signup_source");
@@ -161,7 +170,7 @@ describe("Auth signup acquisition handoff", () => {
       password: "correct-horse-battery-staple",
       options: {
         emailRedirectTo: `${window.location.origin}${founderRedirectTo}`,
-        data: { marketing_opt_in: false },
+        data: { marketing_opt_in: false, [SIGNUP_AGREEMENTS_METADATA_KEY]: SIGNUP_AGREEMENTS },
       },
     });
     const pending = window.sessionStorage.getItem(OAUTH_SIGNUP_ACQUISITION_STORAGE_KEY);
@@ -180,8 +189,10 @@ describe("Auth signup acquisition handoff", () => {
     expect(mocks.track).toHaveBeenCalledWith("signup_verification_required", {
       source: "founder_share",
     });
-    expect(screen.getByRole("status")).toHaveTextContent(/check your inbox/i);
-    expect(screen.getByRole("button", { name: "Account created" })).toBeDisabled();
+    // Signup fix 3: the check-your-email panel replaces the form.
+    expect(screen.getByTestId("signup-check-email")).toHaveTextContent(/check your email/i);
+    expect(screen.getByTestId("signup-check-email")).toHaveTextContent("grower@example.com");
+    expect(screen.queryByRole("button", { name: "Create account" })).not.toBeInTheDocument();
     expect(screen.queryByTestId("pricing-return")).not.toBeInTheDocument();
     expect(JSON.stringify(mocks.track.mock.calls)).not.toMatch(
       /grower@example|password|correct-horse|token|user_?id/i,
@@ -197,14 +208,14 @@ describe("Auth signup acquisition handoff", () => {
     expect(mocks.signUp).toHaveBeenCalledWith(
       expect.objectContaining({
         options: expect.objectContaining({
-          data: { marketing_opt_in: true },
+          data: { marketing_opt_in: true, [SIGNUP_AGREEMENTS_METADATA_KEY]: SIGNUP_AGREEMENTS },
         }),
       }),
     );
     expect(
       JSON.parse(window.sessionStorage.getItem(OAUTH_SIGNUP_ACQUISITION_STORAGE_KEY) ?? "{}"),
     ).toMatchObject({ source: "founder_share" });
-    expect(screen.getByRole("status")).toHaveTextContent(/check your inbox/i);
+    expect(screen.getByTestId("signup-check-email")).toHaveTextContent(/check your email/i);
   });
 
   it("retains the fixed signup source across a Google OAuth redirect without PII", async () => {
@@ -297,7 +308,11 @@ describe("Auth signup acquisition handoff", () => {
     expect(mocks.signUp).toHaveBeenCalledWith(
       expect.objectContaining({
         options: expect.objectContaining({
-          data: { verdant_ref_code: "abcdef1234", marketing_opt_in: false },
+          data: {
+            verdant_ref_code: "abcdef1234",
+            marketing_opt_in: false,
+            [SIGNUP_AGREEMENTS_METADATA_KEY]: SIGNUP_AGREEMENTS,
+          },
         }),
       }),
     );

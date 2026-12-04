@@ -1,4 +1,12 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Link } from "@/lib/react-router-compat";
+import { AuthLinkErrorNotice } from "@/components/AuthLinkErrorNotice";
+import { AUTH_LINK_ERROR_LANDING_ACTION } from "@/constants/authLinkErrorCopy";
+import type { AuthLinkErrorKind } from "@/lib/authLinkErrorRules";
+import {
+  acknowledgeAuthLinkError,
+  readPendingAuthLinkError,
+} from "@/lib/authLinkErrorNoticeService";
 import { useHydrated } from "@/hooks/useHydrated";
 import { useAuth } from "@/store/auth";
 import {
@@ -52,6 +60,15 @@ export default function RootEntry() {
     : ROOT_ENTRY_PRE_HYDRATION_SURFACE;
   const trackLandingPageView = shouldTrackRootLandingPageView(rootEntryState);
 
+  // An emailed sign-in link returns to `/` by default. When it came back with
+  // the auth server's error (expired, already used), say so above the landing
+  // page. Read after mount only, so SSR and hydration stay byte-identical.
+  const [linkError, setLinkError] = useState<AuthLinkErrorKind | null>(null);
+  useEffect(() => {
+    setLinkError(readPendingAuthLinkError());
+  }, []);
+  const showLinkError = hydrated && surface === "landing" && linkError !== null;
+
   // Keep this boundary unconditional so SSR and the first client pass retain
   // the same tree shape even when a returning grower's session is cached.
   return (
@@ -59,7 +76,28 @@ export default function RootEntry() {
       {surface === "loading" ? (
         <RootEntryLoader />
       ) : surface === "landing" ? (
-        <Landing canonicalPath="/" trackPageView={trackLandingPageView} />
+        <>
+          {showLinkError && linkError ? (
+            <div className="mx-auto w-full max-w-xl px-4 pt-4">
+              <AuthLinkErrorNotice
+                kind={linkError}
+                action={
+                  <Link
+                    to="/auth?mode=signin"
+                    className="text-sm font-medium text-primary underline underline-offset-4"
+                  >
+                    {AUTH_LINK_ERROR_LANDING_ACTION}
+                  </Link>
+                }
+                onDismiss={() => {
+                  acknowledgeAuthLinkError();
+                  setLinkError(null);
+                }}
+              />
+            </div>
+          ) : null}
+          <Landing canonicalPath="/" trackPageView={trackLandingPageView} />
+        </>
       ) : (
         <AppShell>
           <Dashboard />

@@ -426,7 +426,7 @@ function SubscriptionTile() {
             <Link to="/pricing">Upgrade to Pro</Link>
           </Button>
         )}
-        {isPaid && !isLifetime && (
+        {isPaid && (
           <Button
             size="sm"
             variant="outline"
@@ -443,7 +443,8 @@ function SubscriptionTile() {
         )}
         {isLifetime && (
           <p className="text-xs text-muted-foreground">
-            Founder Lifetime is a one-time purchase — nothing to cancel or renew.
+            Founder Lifetime is a one-time purchase and never renews. If you also pay for a monthly
+            or annual plan, use Manage subscription to change or cancel it.
           </p>
         )}
       </div>
@@ -460,8 +461,8 @@ function SubscriptionTile() {
 
       {isPaid && !isLifetime ? (
         <p className="text-[11px] text-muted-foreground mt-2">
-          Cancel, change payment method, or download invoices in the Paddle customer portal. Opens
-          in a new tab.
+          Cancel, change payment method, or download invoices in the billing portal. If you cancel,
+          you keep paid features until the end of the period you've paid for. Opens in a new tab.
         </p>
       ) : null}
     </Tile>

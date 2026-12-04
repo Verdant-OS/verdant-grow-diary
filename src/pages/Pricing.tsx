@@ -43,6 +43,8 @@ import { trackFunnelEvent } from "@/lib/funnelAnalytics";
 import { sanitizeCheckoutRecoveryPlanSlug } from "@/lib/checkoutRecoveryPlanSlug";
 import { VERDANT_PRICING_FAQ_ADDITIONS } from "@/constants/verdantSeoCopy";
 import { usePaddleCheckout } from "@/hooks/usePaddleCheckout";
+import { useStripePurchase } from "@/hooks/useStripePurchase";
+import { isStripeSku } from "@/lib/billingCheckoutRules";
 import { useStripeCheckout } from "@/hooks/useStripeCheckout";
 import { shouldUseStripeCheckout } from "@/lib/stripeCheckoutClientRules";
 import { PRO_CHECKOUT_PROVIDER } from "@/config/checkoutProvider";
@@ -229,6 +231,12 @@ export default function Pricing() {
     dismissBlocked,
   } = usePaddleCheckout();
   const stripeFallbackRef = useRef<(plan: "pro_monthly" | "pro_annual") => void>(() => {});
+  // Every new purchase goes through built-in Stripe (owner decision 2026-12-04).
+  const {
+    purchase: stripePurchase,
+    loading: stripePurchaseLoading,
+    dialog: stripeCheckoutDialog,
+  } = useStripePurchase();
   const { startStripeCheckout, loading: stripeCheckoutLoading } = useStripeCheckout({
     onFallback: (plan) => stripeFallbackRef.current(plan),
   });
@@ -284,7 +292,7 @@ export default function Pricing() {
    */
   function isSkuBlocked(sku: string): boolean {
     // A Stripe Pro checkout is not blocked by Paddle's state.
-    if (shouldUseStripeCheckout(sku, PRO_CHECKOUT_PROVIDER)) return false;
+    if (isStripeSku(sku)) return false;
     return isPaddleSkuBlocked(sku);
   }
 
@@ -328,7 +336,7 @@ export default function Pricing() {
     // Pro goes to Stripe when PRO_CHECKOUT_PROVIDER is "stripe"
     // (src/config/checkoutProvider.ts). If the server says Stripe is not set
     // up yet, the same click falls back to Paddle.
-    if (shouldUseStripeCheckout(planId, PRO_CHECKOUT_PROVIDER)) {
+    if (isStripeSku(planId)) {
       // A signed-out Pro click must reach /auth and resume into Stripe.
       // Starting checkout here returns auth_required and only toasts.
       if (!authLoading && user == null) {
@@ -346,9 +354,7 @@ export default function Pricing() {
         );
         return;
       }
-      void startStripeCheckout(planId).then((outcome) => {
-        if (outcome === "fallback") openPaddlePaidIntent(planId, source);
-      });
+      void stripePurchase(planId);
       return;
     }
     openPaddlePaidIntent(planId, source);
@@ -366,7 +372,8 @@ export default function Pricing() {
     }
     void openCheckout({ priceId: planId });
   }
-  stripeFallbackRef.current = (plan) => openPaddlePaidIntent(plan, "stripe_resume");
+  // A signed-out click resumes here after sign-in; it now always uses Stripe.
+  stripeFallbackRef.current = (plan) => void stripePurchase(plan);
 
   /**
    * Success URL for a pack SKU, or undefined for a plan.
@@ -426,6 +433,10 @@ export default function Pricing() {
     lastCheckoutSkuRef.current = sku;
     setRecoveryRequested(true);
     trackPricingEvent("pricing_cta_credit_pack_clicked", { source: "credit_pack", plan: sku });
+    if (isStripeSku(sku)) {
+      void stripePurchase(sku);
+      return;
+    }
     if (isSkuBlocked(sku)) {
       trackPricingEvent("pricing_checkout_blocked", {
         plan: sku,
@@ -663,6 +674,7 @@ export default function Pricing() {
       data-preselected-plan={preselect.plan ?? ""}
       data-preselected-billing={preselect.billing ?? ""}
     >
+      {stripeCheckoutDialog}
       <header className="px-6 py-5 flex items-center justify-between max-w-6xl mx-auto">
         <Link to="/" className="flex items-center gap-2">
           <BrandLogo size="md" showText />
@@ -820,7 +832,7 @@ export default function Pricing() {
               // Pro — $99/ year") must wrap instead of forcing the card
               // wider than a ≤390px viewport (Button defaults to nowrap).
               className="w-full h-auto min-h-11 whitespace-normal"
-              disabled={checkoutLoading || stripeCheckoutLoading}
+              disabled={checkoutLoading || stripeCheckoutLoading || stripePurchaseLoading}
               data-testid={
                 billing === "annual" ? "pricing-cta-pro-annual" : "pricing-cta-pro-monthly"
               }
@@ -948,6 +960,10 @@ export default function Pricing() {
                           });
                           trackFunnelEvent("checkout_recovery_retry", { plan });
                           dismissBlocked();
+                          if (isStripeSku(rawSku)) {
+                            void stripePurchase(rawSku);
+                            return;
+                          }
                           void openCheckout({
                             priceId: rawSku,
                             successUrl: packSuccessUrlFor(rawSku),
@@ -1388,7 +1404,7 @@ export default function Pricing() {
           </Link>
           <Button
             size="lg"
-            disabled={checkoutLoading || stripeCheckoutLoading}
+            disabled={checkoutLoading || stripeCheckoutLoading || stripePurchaseLoading}
             data-testid="pricing-cta-pro-footer"
             onClick={() => {
               handlePaidIntent("pro_monthly", "pricing_cta_pro_monthly_clicked", "footer");

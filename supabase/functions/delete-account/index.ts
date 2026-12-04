@@ -35,6 +35,38 @@ function json(status: number, body: Record<string, unknown>): Response {
   });
 }
 
+/** Cancels a Stripe subscription now through the Lovable payments gateway. */
+async function cancelStripeSubscription(
+  subscriptionId: string,
+  environment: "sandbox" | "live",
+): Promise<boolean> {
+  const connectionKey = Deno.env.get(
+    environment === "sandbox" ? "STRIPE_SANDBOX_API_KEY" : "STRIPE_LIVE_API_KEY",
+  );
+  const lovableKey = Deno.env.get("LOVABLE_API_KEY");
+  if (!connectionKey || !lovableKey) return false;
+  try {
+    const resp = await fetch(
+      `https://connector-gateway.lovable.dev/stripe/v1/subscriptions/${subscriptionId}`,
+      {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${connectionKey}`,
+          "X-Connection-Api-Key": connectionKey,
+          "Lovable-API-Key": lovableKey,
+          "Stripe-Version": "2026-03-25.dahlia",
+        },
+      },
+    );
+    if (resp.ok) return true;
+    // Already gone at Stripe: nothing left to bill.
+    return resp.status === 404;
+  } catch {
+    console.error("delete-account stripe cancellation failed");
+    return false;
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
@@ -78,7 +110,9 @@ Deno.serve(async (req) => {
           const [canonical, legacy] = await Promise.all([
             admin
               .from("subscriptions")
-              .select("paddle_subscription_id,paddle_customer_id,environment,status")
+              .select(
+                "paddle_subscription_id,paddle_customer_id,environment,status,billing_provider,stripe_subscription_id",
+              )
               .eq("user_id", userId),
             admin
               .from("billing_subscriptions")
@@ -97,6 +131,17 @@ Deno.serve(async (req) => {
           const canonicalRows: CanonicalSubscriptionRow[] = [];
           for (const row of canonical.data) {
             if (!isPaddleEnvironment(row.environment)) return { ok: false };
+            // Stripe rows: cancel immediately here, before anything is deleted.
+            // A failed cancel aborts deletion and keeps the account.
+            if (row.billing_provider === "stripe") {
+              const subId = typeof row.stripe_subscription_id === "string" ? row.stripe_subscription_id : "";
+              if (!/^sub_[A-Za-z0-9]+$/.test(subId)) return { ok: false };
+              if (row.status !== "canceled" && row.status !== "expired") {
+                const cancelled = await cancelStripeSubscription(subId, row.environment);
+                if (!cancelled) return { ok: false };
+              }
+              continue;
+            }
             canonicalRows.push({
               paddle_subscription_id: String(row.paddle_subscription_id ?? ""),
               paddle_customer_id: String(row.paddle_customer_id ?? ""),

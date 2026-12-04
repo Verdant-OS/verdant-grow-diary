@@ -1,0 +1,13 @@
+# Roadmap — billing fixes (approved 2026-12-04)
+- [x] Stripe checkout for Pro, Craft, credit packs on /pricing and /upgrade
+- [x] Provider-aware manage subscription (Stripe portal, Paddle for legacy)
+- [x] Account deletion cancels Stripe subscriptions first
+- [x] Block second paid plan; upgrades now/prorated, downgrades at renewal
+- [x] Success page confirms the specific purchase
+- [x] Refunds: full refund of a Stripe credit pack takes the credits back
+- [x] Stripe order-confirmation email
+- [x] Founder+recurring Settings; late plan lookup can't show previous account
+- [ ] Update ~50 existing tests that pin the old Paddle checkout flow (14 files)
+- [ ] Ignore stale Paddle events — needs a new column (database is write-locked)
+- [ ] 20-row subscription scan limit
+- [ ] Email/password change in Settings

@@ -9,6 +9,8 @@
  *
  * Portal URLs are one-shot per session; always mint fresh.
  */
+import { openBillingPortal } from "@/lib/payments.functions";
+import { getStripeEnvironment } from "@/lib/stripe";
 import { useCallback, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { readEdgeFunctionErrorCode } from "@/lib/edgeFunctionError";
@@ -80,6 +82,35 @@ export async function openPaddleCustomerPortal(): Promise<OpenPortalResult> {
   }
 }
 
+/**
+ * Opens the portal of whichever provider bills this account: Stripe for new
+ * subscriptions, Paddle for existing legacy ones.
+ */
+export async function openCustomerPortal(): Promise<OpenPortalResult> {
+  let environment: "sandbox" | "live";
+  try {
+    environment = getStripeEnvironment();
+  } catch {
+    return openPaddleCustomerPortal();
+  }
+  try {
+    const result = await openBillingPortal({
+      data: { environment, returnUrl: `${window.location.origin}/settings` },
+    });
+    if (result.kind === "stripe") {
+      window.open(result.url, "_blank", "noopener,noreferrer");
+      return { ok: true };
+    }
+    if (result.kind === "paddle") return openPaddleCustomerPortal();
+    if (result.kind === "none") {
+      return { ok: false, code: "no_subscription", error: PORTAL_NO_SUBSCRIPTION_MESSAGE };
+    }
+    return { ok: false, code: "unavailable", error: PORTAL_UNAVAILABLE_MESSAGE };
+  } catch {
+    return { ok: false, code: "unavailable", error: PORTAL_UNAVAILABLE_MESSAGE };
+  }
+}
+
 /** Presentation-only helper for tests + callers that want the map. */
 export function portalErrorMessage(code: OpenPortalErrorCode): string {
   return messageForCode(code);
@@ -93,7 +124,7 @@ export function useOpenCustomerPortalState() {
   const open = useCallback(async () => {
     setOpening(true);
     setError(null);
-    const result = await openPaddleCustomerPortal();
+    const result = await openCustomerPortal();
     setOpening(false);
     if (!result.ok && result.error) setError(result.error);
     return result;

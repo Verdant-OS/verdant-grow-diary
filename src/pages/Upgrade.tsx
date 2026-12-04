@@ -63,7 +63,8 @@ import PhenoTrackerPreviewCard from "@/components/PhenoTrackerPreviewCard";
 import { logsPath } from "@/lib/routes";
 import { resolvePaddleConfig, unavailableMessage, type PaddleConfig } from "@/lib/paddleConfig";
 import { sanitizeCheckoutReturnTo } from "@/lib/checkoutReturnTo";
-import { usePaddleCheckout } from "@/hooks/usePaddleCheckout";
+import { useStripePurchase } from "@/hooks/useStripePurchase";
+import { isStripeSku } from "@/lib/billingCheckoutRules";
 import { trackFunnelEvent } from "@/lib/funnelAnalytics";
 
 // --- Paddle overlay typing (loose — we only call a couple of methods). -------
@@ -291,7 +292,8 @@ function TierCard({
   onFreeStart,
 }: TierCardProps) {
   const soldOut = useSoldOut(tier);
-  const priceIdMissing = tier.paddlePriceId === null;
+  // New purchases are sold through built-in Stripe (owner decision 2026-12-04).
+  const priceIdMissing = !isStripeSku(tier.id);
   const isCurrent = currentPlanKnown && currentPlanId === tier.id;
 
   let ctaLabel = "Get started";
@@ -652,45 +654,29 @@ export default function Upgrade() {
 
   const openConfirm = (tier: PricingTier) => {
     // Defensive interlock: never surface confirmation for inert CTAs.
-    if (!tier.paddlePriceId) return;
-    if (!paddleConfig.available || !paddle?.Checkout) return;
+    if (!isStripeSku(tier.id)) return;
     setConfirmState({ tier });
   };
 
-  const { openCheckout: canonicalOpenCheckout } = usePaddleCheckout();
+  const {
+    purchase: stripePurchase,
+    dialog: stripeCheckoutDialog,
+  } = useStripePurchase({ onPlanChanged: () => void refetchEntitlement() });
 
   const handleConfirm = () => {
     const tier = confirmState?.tier;
     setConfirmState(null);
     if (!tier) return;
-    // Re-check interlocks at the moment of firing checkout.
-    if (!tier.paddlePriceId) {
+    if (!isStripeSku(tier.id)) {
       toast.error("Checkout is not available for this plan yet.");
       return;
     }
-    if (!paddleConfig.available) {
-      toast.error("Checkout is not ready yet.");
-      return;
-    }
-    // M1 (audit fix): route through the canonical usePaddleCheckout so
-    // cancel events go through the shared `checkoutOverlaySession` router
-    // (which navigates to /checkout/cancel) and the returnTo is persisted
-    // by `saveCheckoutReturnTo` for L5. The previous local `paddle.Checkout.open`
-    // path forgot to register the overlay session, so a dismissed overlay
-    // silently left the buyer on /upgrade with no signal.
-    const safeReturnTo = sanitizeCheckoutReturnTo(searchParams.get("returnTo"));
-    const successBase = `${window.location.origin}/checkout/success`;
-    const successUrl = safeReturnTo
-      ? `${successBase}?returnTo=${encodeURIComponent(safeReturnTo)}`
-      : successBase;
-    void canonicalOpenCheckout({
-      priceId: tier.paddlePriceId,
-      successUrl,
-    });
+    void stripePurchase(tier.id);
   };
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-12">
+      {stripeCheckoutDialog}
       <header className="mx-auto max-w-2xl text-center">
         <h1 className="font-display text-3xl font-bold tracking-tight md:text-4xl">
           Choose your Verdant plan
@@ -736,14 +722,6 @@ export default function Upgrade() {
         planIdFromQuery={searchParams.get("plan")}
       />
 
-      <CheckoutStatusBanner
-        configAvailable={paddleConfig.available}
-        unavailableReason={paddleUnavailableReason}
-        loading={paddleLoading}
-        error={paddleError}
-        ready={paddleReady}
-        onRetry={retryPaddle}
-      />
 
       <section
         aria-label="Pricing tiers"
@@ -756,8 +734,8 @@ export default function Upgrade() {
             currentPlanId={currentPlanId}
             currentPlanKnown={currentPlanKnown}
             planVerificationFailed={entitlementLookupFailed}
-            paddleReady={paddleReady}
-            paddleUnavailableReason={paddleUnavailableReason}
+            paddleReady={true}
+            paddleUnavailableReason={null}
             onCheckout={openConfirm}
             onFreeStart={() => navigate("/auth")}
           />

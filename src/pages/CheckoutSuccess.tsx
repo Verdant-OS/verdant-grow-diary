@@ -1,3 +1,7 @@
+import { useServerFn } from "@tanstack/react-start";
+import { getCheckoutSessionStatus } from "@/lib/payments.functions";
+import { getStripeEnvironment } from "@/lib/stripe";
+import { isStripePurchaseConfirmed } from "@/lib/billingCheckoutRules";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "@/lib/react-router-compat";
 import { Button } from "@/components/ui/button";
@@ -53,13 +57,53 @@ import { CheckCircle2, Info, Loader2 } from "lucide-react";
 const POLL_INTERVAL_MS = 1500;
 const POLL_TIMEOUT_MS = 30_000;
 
+/** Polls the Stripe session status (owned by the caller) every 3s until paid. */
+function useStripeSessionStatus(sessionId: string | null) {
+  const fetchStatus = useServerFn(getCheckoutSessionStatus);
+  const [status, setStatus] = useState<"paid" | "pending" | "open" | "unknown" | null>(null);
+  useEffect(() => {
+    if (!sessionId || !/^cs_[A-Za-z0-9_]+$/.test(sessionId)) return;
+    let cancelled = false;
+    let attempts = 0;
+    const tick = async () => {
+      attempts += 1;
+      let environment: "sandbox" | "live";
+      try {
+        environment = getStripeEnvironment();
+      } catch {
+        return;
+      }
+      const r = await fetchStatus({ data: { sessionId, environment } }).catch(() => null);
+      if (cancelled) return;
+      if (r) setStatus(r.status);
+      if (r?.status !== "paid" && attempts < 20) setTimeout(tick, 3000);
+    };
+    void tick();
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId, fetchStatus]);
+  return status;
+}
+
 export default function CheckoutSuccess() {
   const { loading, lookupFailed, entitlement, refetch } = useMyEntitlements();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  const confirmed =
-    !loading && !lookupFailed && entitlement.isActive && entitlement.effectivePlanId !== "free";
+  // Stripe return: confirm the purchase just made, not any existing paid plan.
+  const stripeSessionId = searchParams.get("session_id");
+  const stripeSku = searchParams.get("sku");
+  const stripeSession = useStripeSessionStatus(stripeSessionId);
+  const confirmed = stripeSessionId
+    ? !loading &&
+      !lookupFailed &&
+      isStripePurchaseConfirmed({
+        sessionStatus: stripeSession,
+        sku: stripeSku,
+        currentPlanId: entitlement.effectivePlanId ?? null,
+      })
+    : !loading && !lookupFailed && entitlement.isActive && entitlement.effectivePlanId !== "free";
 
   // Sanitize the returnTo query param. Never trust the raw value: only
   // same-origin absolute app paths are allowed (see checkoutReturnTo).
@@ -86,7 +130,9 @@ export default function CheckoutSuccess() {
   // Same-device checkout context, read once on mount. Distinguishes a real
   // post-checkout return ("confirming…") from a direct visit ("no checkout
   // context") — the page never claims a completed checkout without evidence.
-  const [hasCheckoutContext] = useState(() => hasFreshCheckoutContext(Date.now()));
+  const [hasCheckoutContext] = useState(
+    () => hasFreshCheckoutContext(Date.now()) || searchParams.get("session_id") !== null,
+  );
   const view = resolveCheckoutSuccessView({
     confirmed,
     lookupFailed,

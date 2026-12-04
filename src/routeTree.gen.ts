@@ -162,6 +162,7 @@ import { Route as AppGrowsGrowIdLearningRouteImport } from './routes/_app/grows_
 import { Route as AppPhenoHuntsIdKeepersRouteImport } from './routes/_app/pheno-hunts_.$id.keepers'
 import { Route as AppPhenoHuntsIdWorkspaceRouteImport } from './routes/_app/pheno-hunts_.$id.workspace'
 import { Route as AppReportsPostGrowGrowIdRouteImport } from './routes/_app/reports_.post-grow.$growId'
+import { Route as ApiPublicPaymentsWebhookRouteImport } from './routes/api/public/payments/webhook'
 import { Route as LovableEmailAuthWebhookRouteImport } from './routes/lovable/email/auth/webhook'
 import { Route as AppGeneticsHealthKindIdRouteImport } from './routes/_app/genetics.health.$kind.$id'
 import { Route as AppGeneticsTraceKindIdRouteImport } from './routes/_app/genetics.trace.$kind.$id'
@@ -978,6 +979,12 @@ const AppReportsPostGrowGrowIdRoute =
     path: '/reports/post-grow/$growId',
     getParentRoute: () => AppRoute,
   } as any)
+const ApiPublicPaymentsWebhookRoute =
+  ApiPublicPaymentsWebhookRouteImport.update({
+    id: '/api/public/payments/webhook',
+    path: '/api/public/payments/webhook',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const LovableEmailAuthWebhookRoute = LovableEmailAuthWebhookRouteImport.update({
   id: '/lovable/email/auth/webhook',
   path: '/lovable/email/auth/webhook',
@@ -1146,6 +1153,7 @@ export interface FileRoutesByFullPath {
   '/pheno-hunts/$id/keepers': typeof AppPhenoHuntsIdKeepersRoute
   '/pheno-hunts/$id/workspace': typeof AppPhenoHuntsIdWorkspaceRoute
   '/reports/post-grow/$growId': typeof AppReportsPostGrowGrowIdRoute
+  '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
   '/genetics/health/$kind/$id': typeof AppGeneticsHealthKindIdRoute
   '/genetics/trace/$kind/$id': typeof AppGeneticsTraceKindIdRoute
@@ -1301,6 +1309,7 @@ export interface FileRoutesByTo {
   '/pheno-hunts/$id/keepers': typeof AppPhenoHuntsIdKeepersRoute
   '/pheno-hunts/$id/workspace': typeof AppPhenoHuntsIdWorkspaceRoute
   '/reports/post-grow/$growId': typeof AppReportsPostGrowGrowIdRoute
+  '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
   '/genetics/health/$kind/$id': typeof AppGeneticsHealthKindIdRoute
   '/genetics/trace/$kind/$id': typeof AppGeneticsTraceKindIdRoute
@@ -1460,6 +1469,7 @@ export interface FileRoutesById {
   '/_app/pheno-hunts_/$id/keepers': typeof AppPhenoHuntsIdKeepersRoute
   '/_app/pheno-hunts_/$id/workspace': typeof AppPhenoHuntsIdWorkspaceRoute
   '/_app/reports_/post-grow/$growId': typeof AppReportsPostGrowGrowIdRoute
+  '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
   '/_app/genetics/health/$kind/$id': typeof AppGeneticsHealthKindIdRoute
   '/_app/genetics/trace/$kind/$id': typeof AppGeneticsTraceKindIdRoute
@@ -1618,6 +1628,7 @@ export interface FileRouteTypes {
     | '/pheno-hunts/$id/keepers'
     | '/pheno-hunts/$id/workspace'
     | '/reports/post-grow/$growId'
+    | '/api/public/payments/webhook'
     | '/lovable/email/auth/webhook'
     | '/genetics/health/$kind/$id'
     | '/genetics/trace/$kind/$id'
@@ -1773,6 +1784,7 @@ export interface FileRouteTypes {
     | '/pheno-hunts/$id/keepers'
     | '/pheno-hunts/$id/workspace'
     | '/reports/post-grow/$growId'
+    | '/api/public/payments/webhook'
     | '/lovable/email/auth/webhook'
     | '/genetics/health/$kind/$id'
     | '/genetics/trace/$kind/$id'
@@ -1931,6 +1943,7 @@ export interface FileRouteTypes {
     | '/_app/pheno-hunts_/$id/keepers'
     | '/_app/pheno-hunts_/$id/workspace'
     | '/_app/reports_/post-grow/$growId'
+    | '/api/public/payments/webhook'
     | '/lovable/email/auth/webhook'
     | '/_app/genetics/health/$kind/$id'
     | '/_app/genetics/trace/$kind/$id'
@@ -2001,6 +2014,7 @@ export interface RootRouteChildren {
   CustomerGuideOreozVsGelonadeComparisonRoute: typeof CustomerGuideOreozVsGelonadeComparisonRoute
   PhenoHuntsIdCompareRoute: typeof PhenoHuntsIdCompareRoute
   PhenoHuntsIdShowcaseRoute: typeof PhenoHuntsIdShowcaseRoute
+  ApiPublicPaymentsWebhookRoute: typeof ApiPublicPaymentsWebhookRoute
   LovableEmailAuthWebhookRoute: typeof LovableEmailAuthWebhookRoute
 }
 
@@ -3077,6 +3091,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppReportsPostGrowGrowIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/api/public/payments/webhook': {
+      id: '/api/public/payments/webhook'
+      path: '/api/public/payments/webhook'
+      fullPath: '/api/public/payments/webhook'
+      preLoaderRoute: typeof ApiPublicPaymentsWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/lovable/email/auth/webhook': {
       id: '/lovable/email/auth/webhook'
       path: '/lovable/email/auth/webhook'
@@ -3401,6 +3422,7 @@ const rootRouteChildren: RootRouteChildren = {
     CustomerGuideOreozVsGelonadeComparisonRoute,
   PhenoHuntsIdCompareRoute: PhenoHuntsIdCompareRoute,
   PhenoHuntsIdShowcaseRoute: PhenoHuntsIdShowcaseRoute,
+  ApiPublicPaymentsWebhookRoute: ApiPublicPaymentsWebhookRoute,
   LovableEmailAuthWebhookRoute: LovableEmailAuthWebhookRoute,
 }
 export const routeTree = rootRouteImport

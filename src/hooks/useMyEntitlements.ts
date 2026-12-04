@@ -188,6 +188,7 @@ export function useMyEntitlements(
   // an unverifiable one. A failed lookup still resolves the entitlement to
   // Free for presentation, so a caller that merely awaits completion would
   // otherwise read "we couldn't check" as "you are not entitled".
+  const loadSeqRef = useRef(0);
   const doLoad = useCallback(async (): Promise<boolean> => {
     if (!userId) {
       if (!mountedRef.current) return false;
@@ -209,9 +210,13 @@ export function useMyEntitlements(
     setLookupFailed(false);
 
     const wantsSandbox = expectedBillingEnvironment === "sandbox";
+    // Only the newest request may publish: an older one (e.g. for the
+    // previous signed-in account) that resolves late is dropped.
+    const requestSeq = ++loadSeqRef.current;
     const snapshot = await fetchEntitlementSnapshot(userId, wantsSandbox);
 
     if (!mountedRef.current) return snapshot.lookupFailed;
+    if (requestSeq !== loadSeqRef.current) return snapshot.lookupFailed;
     setLookupFailed(snapshot.lookupFailed);
     setEntitlement(
       resolveUnionEntitlements({

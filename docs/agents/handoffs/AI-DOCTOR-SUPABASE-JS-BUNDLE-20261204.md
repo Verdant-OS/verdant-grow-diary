@@ -7,11 +7,11 @@ why: After #3163 (stage logging) was deployed through Lovable from 1d5be03c99ec5
 root_cause: supabase/functions/ai-doctor-review/index.ts:78 held the specifier in a const (SUPABASE_JS_SPECIFIER = "npm:@supabase/supabase-js@2") and :104 loaded it with import(SUPABASE_JS_SPECIFIER). Stage "auth" covers index.ts:340-360, and loadSupabaseClientFactory() is its first call that can throw. Source claims: Supabase serializes a function's module graph into one eszip at deploy and loads every module from it (Supabase blog "Edge Functions: Node and native npm compatibility", 2023-12-12); Deno leaves non-statically-analyzable dynamic imports out of a bundle (docs.deno.com deno compile, "Dynamic Imports"); importing an npm specifier the graph never prepared throws "TypeError: Loading unprepared module: npm:..." (denoland/deno#20479, #18744). Inference: the computed specifier left supabase-js out of the deployed eszip, so every request threw at the auth step. Not measured: the TypeError message itself (the log records only the class name by design).
 branch: claude/project-thread-9nwy6i (restarted from verdant-grow-diary after #3163 merged)
 base: verdant-grow-diary at da1e759b2
-pr: see the PR for this branch (draft)
+pr: #3183 (open, not a draft)
 head_sha: see the PR; this file is committed in the same commit it describes
-state: draft PR #3183. Code head bc85d6669b1a1517ec0b89e2c66a8fa55355252b; neither a Seat A nor a Seat C verdict on GitHub yet. This docs-only commit corrects the review gate (Matthew, 2026-12-04 17:14 UTC: "Fix #3183 too", matching the Seat C P3-1 fix on #3184); supabase/functions and tests unchanged.
+state: open PR #3183 (not a draft). Code head bc85d6669b1a1517ec0b89e2c66a8fa55355252b; neither a Seat A nor a Seat C verdict on GitHub yet. This docs-only commit corrects the review gate (Matthew, 2026-12-04 17:14 UTC: "Fix #3183 too", matching the Seat C P3-1 fix on #3184); supabase/functions and tests unchanged.
 current_step: required CI and clean Seat A and Seat C passes at the new head
-next_action: (1) required checks green at the PR head (draft PRs skip required jobs on pull_request; a ci.yml workflow_dispatch on this branch runs them); (2) clean Seat A and Seat C passes at that exact head; (3) a VReviewer approve at that head; (4) Matthew's yes naming the PR and the full head SHA; (5) UK Cheese merges; (6) Matthew deploys ai-doctor-review through Lovable; (7) one signed-in press on a Pro plant.
+next_action: (1) required checks green at the PR head (draft PRs skip required jobs on pull_request; a ci.yml workflow_dispatch on this branch runs them); (2) clean Seat A and Seat C passes at that exact head; (3) Matthew's yes naming the PR and the full head SHA; (4) after that yes, the VReviewer APPROVE at that head (a clean gated review stays COMMENT until then; AGENTS.md section 13); (5) UK Cheese merges; (6) Matthew deploys ai-doctor-review through Lovable; (7) one signed-in press on a Pro plant.
 post_merge_check: after deploy, one AI Doctor press on a Pro plant returns a review, or the Lovable function log shows a later stage than "stage=auth". NOT_MEASURED until then.
 active_writer: Claude thread session for the "Get AI credits working end to end with Paddle" task
 decisions: (1) The default factory lives in supabase/functions/ai-doctor-review/supabaseClientFactory.ts, which re-exports createClient from a static npm import, and index.ts loads it with the string literal import("./supabaseClientFactory.ts"). Deno sees both, so the package is bundled. (2) index.ts keeps a dynamic import so vitest, which cannot resolve npm: specifiers, never loads supabase-js: every handler test injects createClient. (3) The same loader also builds the service-role client at index.ts:284; both paths are fixed by the one change. (4) Grower-facing responses unchanged.
@@ -29,8 +29,8 @@ links: task thread notes /mnt/project-files/.task-notes/cmsg_01P7pGxx3V5wxVuLXvJ
 artifacts: none
 reviewer_seat: Seat A and Seat C (gated edge PR), both required; Matthew relays review asks to seats himself
 reviewer_sha: none yet (no seat verdict at bc85d6669; owed at the new head)
-session_state: no routines, no paused workflows. Pending human decisions: VReviewer approve, merge yes naming PR and SHA, Lovable deploy. The ai-coach follow-up is #3184; d0a6ecde9 was reopened as #3185.
+session_state: no routines, no paused workflows. Pending human decisions: merge yes naming PR and SHA, then the VReviewer APPROVE, then Lovable deploy. The ai-coach follow-up is #3184; d0a6ecde9 was reopened as #3185.
 claimed_by: Claude thread session for the "Get AI credits working end to end with Paddle" task, 2026-12-04 16:45 UTC
 owner: Claude thread session for the "Get AI credits working end to end with Paddle" task
-last_updated: 2026-12-04 17:15 UTC, by the Claude thread session for the "Get AI credits working end to end with Paddle" task
+last_updated: 2026-12-04 17:28 UTC, by the Claude thread session for the "Get AI credits working end to end with Paddle" task
 ```

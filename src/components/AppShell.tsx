@@ -69,6 +69,7 @@ import { useCheckoutReturnCompletionTracking } from "@/hooks/useCheckoutReturnCo
 import { useMyEntitlements } from "@/hooks/useMyEntitlements";
 import { TentQuickLogTargetScope } from "@/components/TentQuickLogTargetScope";
 import type { TentQuickLogTargetRegistration } from "@/context/TentQuickLogTargetContext";
+import { ANALYTICS_CONSENT_BANNER_LIFT_CLASS } from "@/lib/analyticsConsentBannerLayout";
 import { APP_SHELL_HEADER_ROW_PX } from "@/lib/appShellHeaderMetrics";
 import type { TentQuickLogTargetEvidence } from "@/lib/quickLogRouteTargetRules";
 import {
@@ -605,7 +606,7 @@ export default function AppShell({ children }: { children?: ReactNode }) {
           onClick={openGrowerQuickLog}
           aria-label="Open Quick Log"
           data-testid="mobile-quick-log-fab"
-          className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full gradient-leaf text-primary-foreground shadow-elevated transition hover:scale-105 active:scale-95 glow-accent md:hidden"
+          className={`fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full gradient-leaf text-primary-foreground shadow-elevated transition hover:scale-105 active:scale-95 glow-accent md:hidden ${ANALYTICS_CONSENT_BANNER_LIFT_CLASS}`}
         >
           <Plus className="h-6 w-6" />
         </button>

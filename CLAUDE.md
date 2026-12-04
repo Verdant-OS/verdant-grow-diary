@@ -340,8 +340,10 @@ Thirty-nine contexts are required on `verdant-grow-diary`, from two active rules
 
 `Claude locked paths` runs only on pull requests from `claude-slice/` branches. Everywhere
 else, the merge queue included, it reports skipped, and GitHub counts a skipped required
-check as passing. So a normal PR shows 38 green and 1 skipped. That skip is expected; a
-skip on any other required context is not.
+check as passing. So a ready-for-review PR, and the merge queue, show 38 green and 1
+skipped. That skip is expected; a skip on any other required context is not. A draft PR is
+different: `ci.yml` skips `Lint, typecheck, test, build` and the 32 shards on drafts, so those
+skips are not merge evidence. Dispatch `ci.yml` on the branch, or mark the PR ready, to run them.
 
 The pinned mirror `config/required-status-checks.json` covers only ruleset `24445196`'s 35
 `ci.yml` contexts. The other 4 stay out of its `required` list on purpose: the post-merge

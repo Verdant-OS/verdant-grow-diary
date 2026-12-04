@@ -35,6 +35,9 @@ describe("saturated reading run review gate", () => {
     const sample = screen.getByTestId("csv-gate-sensor-sample-list").textContent ?? "";
     expect(sample).toContain("humidity = 55");
     expect(sample).toContain("quality=ok");
-    expect(sample).not.toContain("quality=suspect");
+    const railLine = sample
+      .split("humidity = ")
+      .find((part) => part.startsWith("100"));
+    expect(railLine).toContain("quality=suspect");
   });
 });

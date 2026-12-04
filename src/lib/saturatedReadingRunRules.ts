@@ -28,6 +28,8 @@ export interface SaturatedReadingRun {
   length: number;
   startedAt: string | null;
   endedAt: string | null;
+  /** File row indexes that belong to this run, in time order. */
+  rowIndexes: readonly number[];
 }
 
 export class SaturatedReadingRunRules {
@@ -59,12 +61,14 @@ export class SaturatedReadingRunRules {
       while (end < ordered.length && ordered[end].value === value) end += 1;
       const length = end - start;
       if (length >= SaturatedReadingRunRules.minimumRunLength) {
+        const span = ordered.slice(start, end);
         runs.push({
           metric,
           value,
           length,
-          startedAt: ordered[start].at,
-          endedAt: ordered[end - 1].at,
+          startedAt: span[0].at,
+          endedAt: span[span.length - 1].at,
+          rowIndexes: span.map((sample) => sample.index),
         });
       }
       start = end;

@@ -39,8 +39,11 @@ export class SaturatedReadingRunRules {
    * Twelve readings is one hour on the 5-minute Spider Farmer GGS cadence
    * and twelve minutes on a 1-minute cadence. One rail reading, or a short
    * stretch a probe can sit on while the medium is actually saturated, stays
-   * unflagged. A file whose every sampled value is 0 or 100 is still flagged
-   * by the existing whole-column check, including files shorter than this.
+   * unflagged. A real humidity dome that holds 100% RH for those twelve
+   * minutes is saved as quality=suspect with confidence 0.6. The threshold
+   * stays 12 until a product decision changes it. A file whose every sampled
+   * value is 0 or 100 is still flagged by the existing whole-column check,
+   * including files shorter than this.
    */
   static readonly minimumRunLength = 12;
 

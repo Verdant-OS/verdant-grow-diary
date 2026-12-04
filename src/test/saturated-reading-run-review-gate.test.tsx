@@ -34,10 +34,10 @@ describe("saturated reading run review gate", () => {
     fireEvent.click(screen.getByTestId("csv-gate-toggle-sensor-sample"));
     const sample = screen.getByTestId("csv-gate-sensor-sample-list").textContent ?? "";
     expect(sample).toContain("humidity = 55");
-    expect(sample).toContain("quality=ok");
-    const railLine = sample
-      .split("humidity = ")
-      .find((part) => part.startsWith("100"));
+    const normalLine = sample.split("humidity = ").find((part) => part.startsWith("55"));
+    expect(normalLine).toContain("quality=ok");
+    expect(normalLine).not.toContain("quality=suspect");
+    const railLine = sample.split("humidity = ").find((part) => part.startsWith("100"));
     expect(railLine).toContain("quality=suspect");
   });
 });

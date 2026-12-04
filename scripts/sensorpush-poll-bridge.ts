@@ -49,6 +49,12 @@ import {
 export const ACCESS_TOKEN_TTL_MS = 50 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 30_000;
 const SAMPLES_PER_CALL = 20;
+/**
+ * Pages one cycle may read to catch up. At one request per 61 s this is
+ * about 30 minutes of calls and 600 samples, enough to drain the largest
+ * backfill (1440 one-minute samples) within a few cycles.
+ */
+export const MAX_PAGES_PER_CYCLE = 30;
 
 /** Everything the bridge touches outside itself, so tests can inject it. */
 export interface SensorPushBridgeDeps {
@@ -60,8 +66,15 @@ export interface SensorPushBridgeDeps {
 
 export interface SensorPushBridge {
   listSensors(): Promise<Array<{ id: string; name: string }>>;
-  /** One poll cycle. Returns the next cursor; throws (cursor unchanged) on failure. */
+  /** One page. Returns the next cursor; throws (cursor unchanged) on failure. */
   pollOnce(cursor: string): Promise<string>;
+  /**
+   * One cycle: reads pages until SensorPush has nothing more after the
+   * cursor (a page shorter than the limit and not truncated), the cursor
+   * stops moving, or MAX_PAGES_PER_CYCLE is reached. Never throws: returns
+   * the cursor after the last page that fully succeeded, and the error.
+   */
+  pollCycle(cursor: string): Promise<{ cursor: string; pages: number; error: Error | null }>;
   /** Drop the cached access token so the next call signs in again. */
   resetToken(): void;
 }
@@ -141,65 +154,91 @@ export function createSensorPushBridge(
     },
 
     async pollOnce(cursor) {
-      const token = await getAccessToken();
-      const json = await sensorPushPost(
-        "/samples",
-        buildSensorPushSamplesRequestBody({
-          sensorId: config.sensorId as string,
-          startTime: cursor,
-          limit: SAMPLES_PER_CALL,
-        }),
-        token,
-      );
-      // The time the samples were read. Both the future check and the cursor
-      // use it, so time spent posting to Verdant cannot widen either.
-      const fetchedAt = deps.now();
-      const parsed = parseSensorPushSamplesResponse(json);
-      if (!parsed.ok) throw new Error(`Unexpected samples response: ${parsed.error}`);
+      return (await pollPage(cursor)).cursor;
+    },
 
-      const plan = buildSensorPushEnvelopes({
-        samples: parsed.value.samples,
-        tentId: config.tentId as string,
-        now: fetchedAt,
-      });
-      for (const s of plan.skipped)
-        deps.log(`skipped sample observed=${s.observed} reason=${s.reason}`);
-
-      for (const envelope of plan.envelopes) {
-        const summary = `captured_at=${String(envelope.captured_at)} readings=${(envelope.readings as unknown[]).length}`;
-        if (mode === "dry-run") {
-          deps.log(`dry-run ${summary}`);
-          continue;
+    async pollCycle(start) {
+      let cursor = start;
+      let pages = 0;
+      try {
+        while (pages < MAX_PAGES_PER_CYCLE) {
+          const page = await pollPage(cursor);
+          pages += 1;
+          const moved = page.cursor !== cursor;
+          cursor = page.cursor;
+          if (!page.more || !moved) break;
         }
-        const signed = await signSensorPushEnvelope({
-          envelope,
-          ingestUrl: config.ingestUrl as string,
-          bridgeId: config.bridgeId as string,
-          bridgeSecret: config.bridgeSecret as string,
-          now: deps.now(),
-        });
-        const res = await deps.fetch(config.ingestUrl as string, {
-          method: "POST",
-          headers: signed.headers,
-          body: signed.body,
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        });
-        if (!res.ok) {
-          // Keep the cursor where it was so the same samples are retried next cycle.
-          throw new Error(`Verdant ingest answered HTTP ${res.status} for ${summary}`);
-        }
-        const out = (await res.json().catch(() => null)) as {
-          inserted?: unknown;
-          rejected?: unknown;
-        } | null;
-        deps.log(
-          `sent ${summary} inserted=${String(out?.inserted)} duplicates=${String(out?.rejected)}`,
-        );
+        return { cursor, pages, error: null };
+      } catch (err) {
+        return { cursor, pages, error: err instanceof Error ? err : new Error(String(err)) };
       }
-
-      return nextSensorPushCursor({ previous: cursor, parsed: parsed.value, now: fetchedAt });
     },
   };
+
+  async function pollPage(cursor: string): Promise<{ cursor: string; more: boolean }> {
+    const token = await getAccessToken();
+    const json = await sensorPushPost(
+      "/samples",
+      buildSensorPushSamplesRequestBody({
+        sensorId: config.sensorId as string,
+        startTime: cursor,
+        limit: SAMPLES_PER_CALL,
+      }),
+      token,
+    );
+    // The time the samples were read. Both the future check and the cursor
+    // use it, so time spent posting to Verdant cannot widen either.
+    const fetchedAt = deps.now();
+    const parsed = parseSensorPushSamplesResponse(json);
+    if (!parsed.ok) throw new Error(`Unexpected samples response: ${parsed.error}`);
+
+    const plan = buildSensorPushEnvelopes({
+      samples: parsed.value.samples,
+      tentId: config.tentId as string,
+      now: fetchedAt,
+    });
+    for (const s of plan.skipped)
+      deps.log(`skipped sample observed=${s.observed} reason=${s.reason}`);
+
+    for (const envelope of plan.envelopes) {
+      const summary = `captured_at=${String(envelope.captured_at)} readings=${(envelope.readings as unknown[]).length}`;
+      if (mode === "dry-run") {
+        deps.log(`dry-run ${summary}`);
+        continue;
+      }
+      const signed = await signSensorPushEnvelope({
+        envelope,
+        ingestUrl: config.ingestUrl as string,
+        bridgeId: config.bridgeId as string,
+        bridgeSecret: config.bridgeSecret as string,
+        now: deps.now(),
+      });
+      const res = await deps.fetch(config.ingestUrl as string, {
+        method: "POST",
+        headers: signed.headers,
+        body: signed.body,
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      if (!res.ok) {
+        // Keep the cursor where it was so the same samples are retried next cycle.
+        throw new Error(`Verdant ingest answered HTTP ${res.status} for ${summary}`);
+      }
+      const out = (await res.json().catch(() => null)) as {
+        inserted?: unknown;
+        rejected?: unknown;
+      } | null;
+      deps.log(
+        `sent ${summary} inserted=${String(out?.inserted)} duplicates=${String(out?.rejected)}`,
+      );
+    }
+
+    return {
+      cursor: nextSensorPushCursor({ previous: cursor, parsed: parsed.value, now: fetchedAt }),
+      // startTime fills from the oldest sample, and a full page does not set
+      // `truncated`, so a full page means more may be waiting.
+      more: parsed.value.truncated || parsed.value.samples.length >= SAMPLES_PER_CALL,
+    };
+  }
 }
 
 async function main(): Promise<number> {
@@ -235,10 +274,10 @@ async function main(): Promise<number> {
     `mode=${mode} tent=${String(config.tentId)} sensor=${String(config.sensorId)} start=${cursor}`,
   );
   for (;;) {
-    try {
-      cursor = await bridge.pollOnce(cursor);
-    } catch (err) {
-      deps.log(`cycle failed: ${err instanceof Error ? err.message : String(err)}`);
+    const cycle = await bridge.pollCycle(cursor);
+    cursor = cycle.cursor;
+    if (cycle.error) {
+      deps.log(`cycle failed after ${cycle.pages} page(s): ${cycle.error.message}`);
       bridge.resetToken();
       if (once) return 1;
     }

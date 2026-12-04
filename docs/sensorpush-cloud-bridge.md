@@ -77,6 +77,9 @@ Replays are safe. The server keys each row on bridge, tent, device, metric and
 - SensorPush allows at most one request per minute. The bridge waits at least
   61 seconds between SensorPush calls and reuses its access token for up to
   50 minutes.
+- Each cycle reads pages of 20 samples until it is caught up (at most 30
+  pages, one per 61 seconds), then sleeps the poll interval. A long backfill
+  or a long interval therefore catches up instead of falling behind.
 - The bridge only runs while its machine is on. A stopped bridge means no new
   rows, and Verdant's freshness rules show the tent's readings as stale.
 - The bridge sends the bare access token in the `Authorization` header, as

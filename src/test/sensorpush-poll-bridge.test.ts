@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   ACCESS_TOKEN_TTL_MS,
+  MAX_PAGES_PER_CYCLE,
   createSensorPushBridge,
   type SensorPushBridgeDeps,
 } from "../../scripts/sensorpush-poll-bridge";
@@ -43,7 +44,13 @@ interface Harness {
   advance: (ms: number) => void;
 }
 
-function harness(opts: { samples?: unknown[]; ingestStatus?: number; startMs?: number }): Harness {
+function harness(opts: {
+  samples?: unknown[];
+  /** Page from a request body, for paging tests. */
+  samplesFor?: (body: { startTime: string; limit: number }) => unknown[];
+  ingestStatus?: number;
+  startMs?: number;
+}): Harness {
   let clock = opts.startMs ?? Date.parse("2026-12-04T21:00:00.000Z");
   let tokenCount = 0;
   const calls: Harness["calls"] = [];
@@ -77,7 +84,10 @@ function harness(opts: { samples?: unknown[]; ingestStatus?: number; startMs?: n
         return json({ [SENSOR]: { name: "Bravo HTP.xw" } });
       }
       if (url === `${SENSORPUSH_API_BASE_URL}/samples`) {
-        return json({ sensors: { [SENSOR]: opts.samples ?? [] }, truncated: false, status: "OK" });
+        const page = opts.samplesFor
+          ? opts.samplesFor(JSON.parse(String(init.body)))
+          : (opts.samples ?? []);
+        return json({ sensors: { [SENSOR]: page }, truncated: false, status: "OK" });
       }
       if (url === INGEST) {
         const status = opts.ingestStatus ?? 200;
@@ -202,5 +212,90 @@ describe("sensorpush bridge orchestration", () => {
     const h = harness({});
     const bridge = createSensorPushBridge(CONFIG, "list-sensors", h.deps);
     expect(await bridge.listSensors()).toEqual([{ id: SENSOR, name: "Bravo HTP.xw" }]);
+  });
+
+  describe("pollCycle", () => {
+    // One sample a minute from 20:00 to 20:49 (50 samples). SensorPush pages
+    // from the oldest sample at or after startTime, up to `limit`.
+    const series = Array.from({ length: 50 }, (_, i) => ({
+      observed: new Date(Date.parse("2026-12-04T20:00:00Z") + i * 60_000).toISOString(),
+      temperature: 77,
+      humidity: 60,
+    }));
+    const pageFrom = (body: { startTime: string; limit: number }) =>
+      series
+        .filter((x) => Date.parse(x.observed) >= Date.parse(body.startTime))
+        .slice(0, body.limit);
+
+    it("drains full pages until caught up instead of waiting a whole interval", async () => {
+      const h = harness({ samplesFor: pageFrom });
+      const bridge = createSensorPushBridge(CONFIG, "dry-run", h.deps);
+      const result = await bridge.pollCycle("2026-12-04T19:59:00.000Z");
+      expect(result.error).toBeNull();
+      expect(result.cursor).toBe("2026-12-04T20:49:00.000Z");
+      // 20 + 20 (one overlap) + the rest, then a short page ends the cycle.
+      expect(result.pages).toBe(3);
+      const vendor = h.calls.filter((c) => c.url.startsWith(SENSORPUSH_API_BASE_URL));
+      for (let i = 1; i < vendor.length; i++) {
+        expect(vendor[i].at - vendor[i - 1].at).toBeGreaterThanOrEqual(
+          SENSORPUSH_MIN_REQUEST_INTERVAL_MS,
+        );
+      }
+    });
+
+    it("stops after one page when SensorPush has nothing more", async () => {
+      const h = harness({ samples: SAMPLES });
+      const bridge = createSensorPushBridge(CONFIG, "dry-run", h.deps);
+      const result = await bridge.pollCycle(START);
+      expect(result).toEqual({ cursor: "2026-12-04T20:57:00.000Z", pages: 1, error: null });
+    });
+
+    it("stops when a full page does not move the cursor", async () => {
+      const same = Array.from({ length: 20 }, () => ({
+        observed: "2026-12-04T20:55:00Z",
+        temperature: 77,
+        humidity: 60,
+      }));
+      const h = harness({ samples: same });
+      const bridge = createSensorPushBridge(CONFIG, "dry-run", h.deps);
+      const result = await bridge.pollCycle(START);
+      expect(result.pages).toBe(2);
+      expect(result.cursor).toBe("2026-12-04T20:55:00.000Z");
+    });
+
+    it("caps the pages read in one cycle", async () => {
+      const long = Array.from({ length: 1000 }, (_, i) => ({
+        observed: new Date(Date.parse("2026-12-03T00:00:00Z") + i * 60_000).toISOString(),
+        temperature: 77,
+        humidity: 60,
+      }));
+      const h = harness({
+        samplesFor: (b) =>
+          long.filter((x) => Date.parse(x.observed) >= Date.parse(b.startTime)).slice(0, b.limit),
+      });
+      const bridge = createSensorPushBridge(CONFIG, "dry-run", h.deps);
+      const result = await bridge.pollCycle("2026-12-03T00:00:00.000Z");
+      expect(result.pages).toBe(MAX_PAGES_PER_CYCLE);
+      expect(result.error).toBeNull();
+    });
+
+    it("keeps the cursor from the last good page when a later page fails", async () => {
+      let ingestCalls = 0;
+      const h = harness({ samplesFor: pageFrom });
+      const failingDeps: SensorPushBridgeDeps = {
+        ...h.deps,
+        fetch: async (url, init) => {
+          if (url === INGEST && ++ingestCalls > 20) {
+            return new Response("{}", { status: 503 });
+          }
+          return h.deps.fetch(url, init);
+        },
+      };
+      const bridge = createSensorPushBridge(CONFIG, "live", failingDeps);
+      const result = await bridge.pollCycle("2026-12-04T19:59:00.000Z");
+      expect(result.pages).toBe(1);
+      expect(result.cursor).toBe("2026-12-04T20:19:00.000Z");
+      expect(result.error?.message).toMatch(/HTTP 503/);
+    });
   });
 });

@@ -358,7 +358,7 @@ describe("Dashboard tent card, future-dated capture, rendered (#3171)", () => {
     ["at the allowance", CAPTURE_FUTURE_SKEW_MS, false],
     ["1 ms past the allowance", CAPTURE_FUTURE_SKEW_MS + 1, true],
     ["6 minutes ahead", 6 * 60_000, true],
-  ] as const)("a live capture %s renders stale=%s", (_label, aheadMs, stale) => {
+  ] as const)("a live capture %s (+%i ms) renders stale=%s", (_label, aheadMs, stale) => {
     expect(CAPTURE_FUTURE_SKEW_MS).toBe(5 * 60_000);
     const at = new Date(NOW_MS + aheadMs).toISOString();
     H.perTentRows = sensorRows(at);

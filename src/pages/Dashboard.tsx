@@ -91,6 +91,11 @@ import {
 } from "@/lib/environmentTargetComparison";
 import { withCaptureDerivedVpd } from "@/lib/alertSnapshotDerivedVpdRules";
 import {
+  dashboardStageCardVpd,
+  dashboardStageVpdInvalidText,
+  dashboardStageVpdTone,
+} from "@/lib/dashboardStageVpdCardRules";
+import {
   classifyVpdAgainstStage,
   normalizeVpdStage,
   vpdMetricChipStatus,
@@ -529,7 +534,6 @@ export default function Dashboard() {
       envStage,
       last: chartRows[chartRows.length - 1],
       stability,
-      tentRows,
       snapRows,
     };
   });
@@ -541,7 +545,6 @@ export default function Dashboard() {
     tentId: string,
     envStage: (typeof latestPerTent)[number]["envStage"],
     snapRows: (typeof latestPerTent)[number]["snapRows"],
-    tentRows: (typeof latestPerTent)[number]["tentRows"],
   ) => {
     // Pending/failed reads must not masquerade as established
     // absence or as data. Non-UUID ids (mock-fallback tents)
@@ -552,10 +555,12 @@ export default function Dashboard() {
       temperatureUnit,
       // Same Tonight derivation the tent page and /tents list use,
       // so a newer manual temperature/RH pair replaces an older CSV VPD.
+      // It reads the rows the card shows, Quick Log manuals included, so a
+      // fresh manual pair is not graded by an older sensor VPD (#3134).
       // The home tent reuses Tonight's diary snapshot. Other tents stay
       // idle here: Dashboard loads that diary snapshot for one tent.
       canonicalVpd: tentsListCanonicalVpd(
-        tentRows as BuildTentSnapshotInput[],
+        snapRows as BuildTentSnapshotInput[],
         tentId,
         nowTick,
         tentId === homeTent?.id
@@ -573,10 +578,10 @@ export default function Dashboard() {
     });
   };
   const fieldNotebookTentSnapshots: FieldNotebookTentSnapshot[] = [];
-  for (const { tent, envStage, snapRows, tentRows } of latestPerTent) {
+  for (const { tent, envStage, snapRows } of latestPerTent) {
     fieldNotebookTentSnapshots.push({
       tentId: tent.id,
-      view: tentPanelSnapshotView(tent.id, envStage, snapRows, tentRows),
+      view: tentPanelSnapshotView(tent.id, envStage, snapRows),
     });
   }
   const fieldNotebookReadingsByTent = buildFieldNotebookReadingsByTent(
@@ -1081,7 +1086,7 @@ export default function Dashboard() {
                         className="mb-2"
                       />
                       <div className="space-y-2.5">
-                        {latestPerTent.map(({ tent, envStage, stability, tentRows, snapRows }) => {
+                        {latestPerTent.map(({ tent, envStage, stability, snapRows }) => {
                           const stabilityView = formatStabilityChipView(stability);
                           // Pending/failed reads must not masquerade as established
                           // absence or as data. Non-UUID ids (mock-fallback tents)
@@ -1090,12 +1095,7 @@ export default function Dashboard() {
                           const sensorReadStatus = isUuid(tent.id)
                             ? (sensorStatusByTent[tent.id] ?? "loading")
                             : "success";
-                          const snapView = tentPanelSnapshotView(
-                            tent.id,
-                            envStage,
-                            snapRows,
-                            tentRows,
-                          );
+                          const snapView = tentPanelSnapshotView(tent.id, envStage, snapRows);
                           const sensorReadStatusLabel =
                             sensorReadStatus === "loading"
                               ? "sensor data loading"
@@ -1775,18 +1775,27 @@ export default function Dashboard() {
                     </ul>
                   )}
                   {(() => {
-                    const vpdValue = snap?.vpd ?? null;
-                    const stale = snap ? isSnapshotStale(snap) : false;
+                    // The capture-derived VPD the alerts grade, so a manual
+                    // temperature and RH with no stored VPD is not "—" here (#3134),
+                    // behind Tonight's fences and dated by its own capture (#3135).
+                    const stageVpd = dashboardStageCardVpd(
+                      snap,
+                      dashboardAlertSnapshot,
+                      Date.now(),
+                    );
+                    const vpdValue = stageVpd.value;
+                    const stale = stageVpd.stale;
                     const vpd = classifyVpdAgainstStage({
                       value: vpdValue,
                       stage: alertContextStage,
                       stale,
                     });
+                    // Stale is never green: the shared chip rule decides (#3135 follow-up).
+                    const tone = dashboardStageVpdTone(vpd);
                     const toneCls =
-                      vpd.classification === "in_target"
+                      tone === "ok"
                         ? "border-emerald-500 text-emerald-600"
-                        : vpd.classification === "below_target" ||
-                            vpd.classification === "above_target"
+                        : tone === "warn"
                           ? "border-amber-500 text-amber-600"
                           : "border-muted-foreground text-muted-foreground";
                     const rangeText =
@@ -1804,12 +1813,23 @@ export default function Dashboard() {
                             Stage VPD · {vpd.band.stage.replace("_", " ")}
                           </Badge>
                           <span className="text-xs">
-                            {vpd.value === null ? "—" : `${vpd.value.toFixed(2)} kPa`}{" "}
-                            <span className="text-muted-foreground">(target {rangeText})</span>
+                            {stageVpd.invalid
+                              ? "Invalid"
+                              : vpd.value === null
+                                ? "—"
+                                : `${vpd.value.toFixed(2)} kPa`}
+                            {stageVpd.invalid ? null : (
+                              <>
+                                {" "}
+                                <span className="text-muted-foreground">(target {rangeText})</span>
+                              </>
+                            )}
                           </span>
                         </div>
                         <p className="text-[11px] text-muted-foreground mt-1">
-                          {vpd.label}. {vpd.band.helper}
+                          {stageVpd.invalid
+                            ? dashboardStageVpdInvalidText(stageVpd.invalidReason ?? "inputs")
+                            : `${vpd.label}. ${vpd.band.helper}`}
                         </p>
                         {vpd.classification === "stage_unknown" && (
                           <p className="text-[11px] text-muted-foreground mt-0.5">

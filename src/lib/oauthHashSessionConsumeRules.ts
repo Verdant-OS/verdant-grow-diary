@@ -155,13 +155,12 @@ export const OAUTH_RETURN_HASH_STASH_KEY = "__VERDANT_OAUTH_RETURN_HASH__" as co
  * the same stash → setSession bootstrap as Google OAuth, so sign-in never
  * depends on auth-js reading the hash after first paint (production QA
  * 2026-10-14: magic-link returns landed signed out).
+ * `type=signup` (the email-confirmation link, which returns to /onboarding)
+ * is the same kind of sign-in return and takes the same bootstrap, so a
+ * grower who confirms their address lands signed in. Nothing reads a signup
+ * fragment from the address bar.
  */
-export const AUTH_CALLBACK_HASH_PRESERVE_TYPES = [
-  "recovery",
-  "signup",
-  "invite",
-  "email_change",
-] as const;
+export const AUTH_CALLBACK_HASH_PRESERVE_TYPES = ["recovery", "invite", "email_change"] as const;
 
 export type AuthCallbackHashPreserveType = (typeof AUTH_CALLBACK_HASH_PRESERVE_TYPES)[number];
 
@@ -182,7 +181,7 @@ function readAuthCallbackType(hash: unknown): string {
   return (params.get("type") ?? "").trim().toLowerCase();
 }
 
-/** True when the fragment is a recovery/signup (etc.) callback that ResetPassword needs. */
+/** True when the fragment is a recovery (etc.) callback that ResetPassword needs. */
 export function shouldPreserveAuthCallbackHash(hash: unknown): boolean {
   return AUTH_CALLBACK_HASH_PRESERVE_TYPE_SET.has(readAuthCallbackType(hash));
 }
@@ -236,8 +235,8 @@ export function resolveOAuthHashSource(locationHash: unknown, stashedHash: unkno
  * Tiny blocking head script: stash an OAuth-looking hash, then replaceState
  * before first paint. Must stay import-free so it can run before module graph.
  * Detection mirrors parseOAuthHashFragment's oauth-looking keys, then skips
- * type=recovery/signup (and sibling GoTrue callbacks) so ResetPassword can
- * still read the tokenized fragment.
+ * type=recovery (and sibling GoTrue callbacks) so ResetPassword can still
+ * read the tokenized fragment.
  */
 const AUTH_CALLBACK_PRESERVE_TYPE_SCRIPT_CHECK = AUTH_CALLBACK_HASH_PRESERVE_TYPES.map(
   (type) => `t==="${type}"`,

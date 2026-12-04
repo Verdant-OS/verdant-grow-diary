@@ -5,22 +5,25 @@ import { useTimelineGrowDayNow } from "@/hooks/useTimelineGrowDayNow";
 /**
  * `startedAt` and `stage` are the grow's. When the Timeline is scoped to a
  * plant or tent, pass that record too: its stage (and the plant's start
- * date) win over the grow's.
+ * date) win over the grow's. With no plant picked, `plantsInView` is the
+ * stage every plant in view shares, and it wins over the tent and grow.
  */
 export function TimelineGrowDayLabel({
   startedAt,
   stage,
   plant,
+  plantsInView,
   tent,
 }: {
   startedAt: string | null | undefined;
   stage: string | null | undefined;
   plant?: { stage?: string | null; started_at?: string | null } | null;
+  plantsInView?: { stage?: string | null } | null;
   tent?: { stage?: string | null } | null;
 }) {
   const now = useTimelineGrowDayNow();
   const header = resolveTimelineHeaderStage(
-    { plant, tent, grow: { stage, started_at: startedAt } },
+    { plant, plantsInView, tent, grow: { stage, started_at: startedAt } },
     now,
   );
   return (

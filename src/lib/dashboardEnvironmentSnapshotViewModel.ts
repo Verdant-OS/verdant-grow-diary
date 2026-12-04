@@ -38,6 +38,7 @@ import type { TemperatureUnitPreference } from "@/lib/temperatureUnitPreference"
 import type { SensorReadingSource } from "@/mock";
 import { isDiagnosticSensorProvenanceRow } from "@/lib/sensorProvenanceFenceRules";
 import { resolveSensorObservationTime } from "@/lib/sensorObservationTimeRules";
+import { isClimateMetric } from "@/lib/tonightTentHomeViewModel";
 
 export type MetricStatus = "ok" | "stale" | "invalid" | "degraded" | "unknown";
 
@@ -120,6 +121,14 @@ export interface TentSnapshotView {
    * otherwise.
    */
   cohortVpdProvenance?: TentSnapshotProvenance;
+  /**
+   * Set when the shown stored VPD belongs to the latest cohort's own capture,
+   * whichever label describes it: the cohort's stored reading, or Tonight's
+   * value for that same capture shown with its own source (a live capture
+   * that aged into "stale"). Capture identity only, never a caption: the
+   * Tents list's calculated companion keys on it (Copilot on #3135).
+   */
+  cohortVpdCapture?: true;
 }
 
 export interface BuildTentSnapshotInput extends SensorReadingLike {
@@ -638,7 +647,24 @@ export function buildTentSnapshotView(
   // A canonical VPD from another capture, or from a mixed-source one, keeps
   // its own source and age.
   let vpdReplaced = false;
+  // Replaced only for its label: Tonight's value is the cohort's own capture
+  // (for example a live capture now read as stale), not another capture.
+  let replacedBySameCapture = false;
   if (canonical !== null && !canonicalRejected && !useCanonicalVpd && canonical.kpa !== null) {
+    // Companion identity reads only the displayed climate rows: a CO2 or soil
+    // row from another device at the same instant does not make the stored
+    // VPD another capture (Seat C on #3135 at 7d2acec1, P2-2).
+    const climateRefs = ["temperature_c", "humidity_pct", "vpd_kpa"]
+      .map((metric) => latestRows.find((row) => row.metric === metric))
+      .filter(
+        (row): row is BuildTentSnapshotInput => row !== undefined && isClimateMetric(row.metric),
+      )
+      .map(rowCaptureRef);
+    replacedBySameCapture =
+      sameCapture &&
+      (!captureRefsKnown(canonical.captureRefs) ||
+        !captureRefsKnown(climateRefs) ||
+        climateRefs.every((ref) => captureRefIn(ref, canonical.captureRefs ?? [])));
     const cohortInstant =
       sameInstant(canonical.capturedAt, snap.ts) &&
       canonical.source === provenance &&
@@ -692,5 +718,8 @@ export function buildTentSnapshotView(
       canAssessStage && !cohortVpdRejected && (!vpdReplaced || metrics[2].status === "ok"),
     metrics,
     ...(!vpdReplaced && metrics[2].origin === "stored" ? { cohortVpdProvenance: provenance } : {}),
+    ...(metrics[2].origin === "stored" && (!vpdReplaced || replacedBySameCapture)
+      ? { cohortVpdCapture: true as const }
+      : {}),
   };
 }

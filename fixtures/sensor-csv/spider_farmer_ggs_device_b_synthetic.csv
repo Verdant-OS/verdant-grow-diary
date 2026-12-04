@@ -1,0 +1,2 @@
+deviceSerialnum,roomId,sensorId,temperature(°C),humidity,vpd,Timestamp
+SYNTHETIC-DEVICE-B,1,SYNTHETIC-SENSOR-B,22.0,60,0.90,2026-06-01T12:00:00Z

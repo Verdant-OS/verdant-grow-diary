@@ -171,7 +171,7 @@ export function buildPlantTentEnvironmentView(
   // A capture time later than now is not a current reading: it can never be
   // fresh (the Dashboard badge calls it invalid), so it renders Stale and is
   // never scored against the stage.
-  const capturedMs = Date.parse(snap.ts);
+  const capturedMs = snap.ts === null ? Number.NaN : Date.parse(snap.ts);
   const capturedInFuture = Number.isFinite(capturedMs) && capturedMs > now;
   const stale = capturedInFuture || isStale(snap.ts, now, undefined, snap.source);
   const tempSymbol = getTemperatureUnitSymbol(tempUnit);

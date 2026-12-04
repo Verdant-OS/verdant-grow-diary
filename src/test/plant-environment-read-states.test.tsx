@@ -63,7 +63,8 @@ function rows() {
     created_at: ts,
     device_id: null,
     raw_payload: {},
-    quality: "good",
+    // sensor_readings.quality only accepts ok | degraded | stale | invalid.
+    quality: "ok",
     correction_valid: true,
   }));
 }

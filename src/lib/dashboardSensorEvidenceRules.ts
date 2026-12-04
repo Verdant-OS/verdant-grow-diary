@@ -10,6 +10,7 @@ import {
   withoutDiagnosticSensorRows,
   type SensorProvenanceRowLike,
 } from "@/lib/sensorProvenanceFenceRules";
+import { CAPTURE_FUTURE_SKEW_MS } from "@/lib/captureFutureSkewRules";
 import type { StabilityReadingInput } from "@/lib/environmentStabilityRules";
 import {
   QUALITY_HEADLINE,
@@ -36,7 +37,13 @@ export function resolveDashboardSensorBadgeStatus(
   if (!reading) return "no_data";
   const capturedAt = resolveSensorObservationTime(reading);
   const capturedMs = capturedAt === null ? Number.NaN : Date.parse(capturedAt);
-  if (!Number.isFinite(now) || !Number.isFinite(capturedMs) || capturedMs > now) {
+  // A capture dated beyond the shared clock-skew allowance is never current
+  // evidence (Matthew's call on #3171: one allowance for every surface).
+  if (
+    !Number.isFinite(now) ||
+    !Number.isFinite(capturedMs) ||
+    capturedMs - now > CAPTURE_FUTURE_SKEW_MS
+  ) {
     return "invalid";
   }
   const source = typeof reading.source === "string" ? reading.source : null;
@@ -47,6 +54,16 @@ export function resolveDashboardSensorBadgeStatus(
   // provenance may support a green current-health cue on the Dashboard.
   if (kind !== "live" && kind !== "manual") return "needs_review";
   return isCurrentStateStale(capturedAt, { now, source }) ? "stale" : "usable";
+}
+
+/**
+ * The only fields the trust policy below reads (`source`, `quality` and the
+ * provenance fence's `raw_payload`). Other surfaces that need the Dashboard's
+ * exact policy (the plant page's Current Environment card) pass rows typed
+ * with just these; runtime behaviour is the same for every caller.
+ */
+export interface DashboardSensorTrustRow extends SensorProvenanceRowLike {
+  quality?: string | null;
 }
 
 export interface DashboardSensorEvidenceRow extends SensorProvenanceRowLike {
@@ -120,7 +137,7 @@ function hasUsableDashboardQuality(quality: unknown): boolean {
  * Deny-by-default trust policy for raw Dashboard rows. Source labels are
  * normalized only for comparison; the stored value is never rewritten.
  */
-export function isDashboardSensorEvidenceRow<T extends DashboardSensorEvidenceRow>(
+export function isDashboardSensorEvidenceRow<T extends DashboardSensorTrustRow>(
   row: T | null | undefined,
 ): row is T {
   if (!row || typeof row.source !== "string") return false;
@@ -135,7 +152,7 @@ export function isDashboardSensorEvidenceRow<T extends DashboardSensorEvidenceRo
  * Physical EcoWitt gateway rows remain eligible through the shared fence's
  * preserved-source + gateway-marker exception.
  */
-export function selectDashboardSensorEvidenceRows<T extends DashboardSensorEvidenceRow>(
+export function selectDashboardSensorEvidenceRows<T extends DashboardSensorTrustRow>(
   rows: readonly T[] | null | undefined,
 ): T[] {
   if (!Array.isArray(rows)) return [];

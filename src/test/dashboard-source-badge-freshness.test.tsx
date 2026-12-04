@@ -5,6 +5,7 @@ import {
   groupDashboardSensorReadings,
   resolveDashboardSensorBadgeStatus,
 } from "@/lib/dashboardSensorEvidenceRules";
+import { CAPTURE_FUTURE_SKEW_MS } from "@/lib/captureFutureSkewRules";
 
 afterEach(cleanup);
 const NOW = Date.parse("2026-09-23T12:00:00Z");
@@ -33,7 +34,7 @@ describe("Dashboard current-health badge over historical chart evidence", () => 
     );
   });
 
-  it.each([null, undefined, "", "not-a-time", captured(-1)])(
+  it.each([null, undefined, "", "not-a-time", captured(-(CAPTURE_FUTURE_SKEW_MS + 1))])(
     "does not claim usable for timestamp %s",
     (capturedAt) => {
       expect(resolveDashboardSensorBadgeStatus({ source: "live", capturedAt }, NOW)).toBe(
@@ -41,6 +42,19 @@ describe("Dashboard current-health badge over historical chart evidence", () => 
       );
     },
   );
+
+  it("keeps a capture within the shared clock-skew allowance usable (#3171)", () => {
+    expect(CAPTURE_FUTURE_SKEW_MS).toBe(5 * minute);
+    expect(
+      resolveDashboardSensorBadgeStatus(
+        { source: "live", capturedAt: captured(-CAPTURE_FUTURE_SKEW_MS) },
+        NOW,
+      ),
+    ).toBe("usable");
+    expect(
+      resolveDashboardSensorBadgeStatus({ source: "live", capturedAt: captured(-1) }, NOW),
+    ).toBe("usable");
+  });
 
   it("does not fall back from malformed capture time to recent insertion time", () => {
     expect(

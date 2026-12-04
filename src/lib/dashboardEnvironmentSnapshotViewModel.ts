@@ -23,6 +23,7 @@ import {
 import { format } from "date-fns";
 import { calculateVPD } from "@/lib/sensors/calculateVPD";
 import { isStale, snapshotFromReadings, type SensorReadingLike } from "@/lib/sensorSnapshot";
+import { isCapturedBeyondFutureSkew } from "@/lib/captureFutureSkewRules";
 import { evaluateSensorQuality } from "@/lib/sensorQuality";
 import { classifyManualMetric } from "@/lib/sensorTruthRules";
 import { resolveSensorSourceLabel } from "@/lib/sensorSourceLabelRules";
@@ -253,6 +254,14 @@ export interface BuildTentSnapshotViewOptions {
    * pure and never reads storage.
    */
   temperatureUnit?: TemperatureUnitPreference;
+  /**
+   * Grade a capture dated beyond the shared clock-skew allowance
+   * (`CAPTURE_FUTURE_SKEW_MS`) as Stale, as the plant page's Current
+   * Environment does (#3171). The Dashboard tent card passes true. Omitted,
+   * future captures keep the caller's own handling: the Tents list grades a
+   * manual card by its own boundary (tentEnvironmentSnapshotFallbackRules).
+   */
+  staleBeyondFutureSkew?: boolean;
   /**
    * The tent's canonical VPD, as the Dashboard's Tonight card derives it
    * (VER-189, docs/specs/dashboard-canonical-tent-vpd.md; #2268). It replaces
@@ -506,7 +515,11 @@ export function buildTentSnapshotView(
   const flaggedDegraded = latestRows.some((r) => explicitRowFlag(r) === "degraded");
   const stale =
     flaggedStale ||
-    (!!capturedAt && isStale(capturedAt, now, undefined, canonicalSource ?? provenance));
+    (!!capturedAt &&
+      // On the Dashboard, a capture dated beyond the shared clock-skew
+      // allowance is never current, matching the plant page (#3171).
+      ((options.staleBeyondFutureSkew === true && isCapturedBeyondFutureSkew(capturedAt, now)) ||
+        isStale(capturedAt, now, undefined, canonicalSource ?? provenance)));
   // Beyond explicit flags, "Invalid" is reserved for present-but-implausible
   // values. evaluateSensorQuality also marks an absent VPD as suspicious
   // (review hint for the quality card), but a missing metric is

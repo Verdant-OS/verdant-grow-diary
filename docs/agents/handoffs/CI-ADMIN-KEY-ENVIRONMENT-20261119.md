@@ -1,7 +1,7 @@
 # CI-ADMIN-KEY-ENVIRONMENT-20261119
 
 ```text
-TASK CI-ADMIN-KEY-ENVIRONMENT-20261119  priority: P1  status: OPEN
+TASK CI-ADMIN-KEY-ENVIRONMENT-20261119  priority: P1  status: CLOSED
 goal: No pull-request workflow can read the Supabase database admin key (SUPABASE_SERVICE_ROLE_KEY). The only job that still needs it reads it from a protected GitHub Environment, so the repository-level secret can be deleted and the key rotated.
 why: Security review finding B1 (2026-11-18, read-only review): the key is a plain repository secret, and ci.yml's PR-triggered `test` job names it, so any pushed branch can edit a workflow on its own PR and read it. Matthew asked "Draft the CI key fix" on 2026-11-19 08:02 UTC.
 branch: claude/project-thread-bju4hh
@@ -9,7 +9,7 @@ base: verdant-grow-diary at 25f8bf6d1c05574488a8d2c48c65aba81f1d0b4d
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3025 (taken out of draft 2026-11-19 08:58 UTC by the matt816cheek-bit account)
 head_sha: 335101d7023637f370ec055550f3c60b45cd1f2f (final PR head of #3025; the owed review covers this SHA)
 state: merged. #3025 merged to verdant-grow-diary at 2026-11-19 12:57 UTC as c81a47d227ce3e0430abe5df451746d1ad45b387, from the merge queue Matthew queued himself. 35/35 required checks green at 335101d7023637f370ec055550f3c60b45cd1f2f. Approvals at that head came only from matt816cheek-bit (Reviewer F, Matthew's own account, not independent). No independent exact-head review was posted before the merge. This entry stays OPEN until that review lands, so startup readers still see it.
-next_action: Keep this entry OPEN until the post-merge review lands. Owner: Coordinator seat, routing to Reviewer D (fallback C). Full SHA: 335101d7023637f370ec055550f3c60b45cd1f2f. Canonical request: https://github.com/Verdant-OS/verdant-grow-diary/pull/3025#issuecomment-7015612365. Follow-ups listed in #3025 (SUPABASE_DB_URL secret, workflows without permissions blocks, a local-Supabase lane, guards for direct save-event/save-manual runs) are separate tasks.
+next_action: none for this task. Closed 2026-12-04 08:40 UTC after the post-merge review landed. Residual, owned by Matthew: Reviewer C's P1 is a sign-off record gap, not a code defect. The Nov 19 scorer unlocks were local and git-ignored (window ended 2026-11-20), so they cannot be reproduced at 335101d7023637f370ec055550f3c60b45cd1f2f; only Matthew's own-words record can settle it. Follow-ups listed in #3025 (SUPABASE_DB_URL secret, workflows without permissions blocks, a local-Supabase lane, guards for direct save-event/save-manual runs) remain separate tasks.
 links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3025#issuecomment-7015612365
 post_merge_check: on the deploy branch after merge, `grep -n "secrets.SUPABASE_SERVICE_ROLE_KEY" .github/workflows/*.yml` lists only gamification-staging-smoke.yml, and the required ci.yml checks stay green on the next PR. Repository-secret deletion and key rotation are Matthew's settings actions: NOT_MEASURED until he reports them.
 decisions:
@@ -29,10 +29,11 @@ gotchas: once the environment exists with required reviewers, every push to main
 blockers: none.
 post_merge_result: source inspection PASS (2026-11-19 12:58 UTC): on verdant-grow-diary at c81a47d227ce3e0430abe5df451746d1ad45b387, only gamification-staging-smoke.yml names secrets.SUPABASE_SERVICE_ROLE_KEY and ci.yml names it nowhere. Required ci.yml checks on the next PR after the merge: NOT_MEASURED (the next same-repo PR is #3039, a draft, which skips the full suite). Settings steps: Matthew reported on 2026-11-19 15:51 UTC that they are done (environment with protections, environment secret, repository secret deleted, key rotated); this session did not read settings, so that part is NOT_MEASURED here.
 exclusions_for_review: this Claude thread session and the earlier session on the same thread (both authors)
-reviewer_seat: Coordinator seat routing to Reviewer D (fallback C); post-merge review requested; no verdict yet
-reviewer_sha: none yet; the owed review covers 335101d7023637f370ec055550f3c60b45cd1f2f
+reviewer_seat: Reviewer C (Durban Poison), after the request transferred once from Reviewer D on 2026-12-04 (https://github.com/Verdant-OS/verdant-grow-diary/pull/3025#issuecomment-7404214617); D posted no verdict.
+reviewer_sha: 335101d7023637f370ec055550f3c60b45cd1f2f. Verdict FAIL 1/2/0 (COMMENT review 6184945614, 2026-12-04 07:15 UTC); code-only PASS-with-P2. P1: sign-off gap above (Matthew's). P2-1: stale head/reviewer fields at that SHA, already fixed forward in #3039. P2-2: the guard test's pattern missed the bracket spelling secrets['SUPABASE_SERVICE_ROLE_KEY']; closed by src/test/ci-database-admin-key-any-spelling.test.ts in the close-out PR, without editing the locked guard test.
 session_state: no routines, no paused workflows; no secrets read or set; no settings read or changed.
 claimed_by: Claude thread session for the CI admin-key task, 2026-11-19 08:30 UTC (Matthew's request); held while the owed review is open
 owner: Claude thread session for the CI admin-key task
-last_updated: 2026-11-19 17:05 UTC, by Claude thread session for the CI admin-key task
+released_by: Claude thread session for the CI admin-key task, 2026-12-04 08:40 UTC (task closed; final merged SHA c81a47d227ce3e0430abe5df451746d1ad45b387)
+last_updated: 2026-12-04 08:40 UTC, by Claude thread session for the CI admin-key task
 ```

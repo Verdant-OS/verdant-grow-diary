@@ -19,14 +19,12 @@ import { AlertTriangle, Bell, Box, Gauge, ListTodo } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { usePlantTentLatestReadings } from "@/hooks/usePlantTentLatestReadings";
 import { usePlantManualEnvironmentReadings } from "@/hooks/usePlantManualEnvironmentReadings";
-import {
-  combinePlantEnvironmentReads,
-  mergePlantTentReadingsWithManualEvents,
-} from "@/lib/plantManualEnvironmentEventRules";
+import { combinePlantEnvironmentReads } from "@/lib/plantManualEnvironmentEventRules";
 import { useNowTick } from "@/hooks/useNowTick";
 import {
   buildPlantEnvironmentReadView,
   buildPlantTentEnvironmentView,
+  selectPlantCurrentEnvironmentRows,
 } from "@/lib/plantTentEnvironmentRules";
 import { usePlantAssignedTentAlerts } from "@/hooks/usePlantAssignedTentAlerts";
 import { usePlantAssignedTentActions } from "@/hooks/usePlantAssignedTentActions";
@@ -49,8 +47,10 @@ export default function PlantStatusStrip({ tentId, tentName, growId, plantId }: 
     hasTent ? (tentId ?? null) : null,
     plantId ?? null,
   );
+  // Same rows as the Current Environment card and the Dashboard tent card: a
+  // simulated or unverified row never stands as this tent's environment.
   const readings = hasTent
-    ? mergePlantTentReadingsWithManualEvents(environmentQuery.data ?? [], manualQuery.data ?? [])
+    ? selectPlantCurrentEnvironmentRows(environmentQuery.data, manualQuery.data)
     : [];
   const env = buildPlantTentEnvironmentView(readings, nowMs);
   const environmentReadView = buildPlantEnvironmentReadView({

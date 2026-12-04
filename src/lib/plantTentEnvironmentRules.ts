@@ -168,7 +168,12 @@ export function buildPlantTentEnvironmentView(
   if (!rows || rows.length === 0) return EMPTY_VIEW;
   const snap: SensorSnapshot | null = snapshotFromReadings(rows);
   if (!snap) return EMPTY_VIEW;
-  const stale = isStale(snap.ts, now, undefined, snap.source);
+  // A capture time later than now is not a current reading: it can never be
+  // fresh (the Dashboard badge calls it invalid), so it renders Stale and is
+  // never scored against the stage.
+  const capturedMs = Date.parse(snap.ts);
+  const capturedInFuture = Number.isFinite(capturedMs) && capturedMs > now;
+  const stale = capturedInFuture || isStale(snap.ts, now, undefined, snap.source);
   const tempSymbol = getTemperatureUnitSymbol(tempUnit);
   const calculatedVpd =
     snap.vpd === null && !stale && tempAndRhShareCapture(rows, snap.ts)

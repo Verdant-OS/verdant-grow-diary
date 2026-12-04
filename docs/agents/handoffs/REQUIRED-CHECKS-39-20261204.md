@@ -8,7 +8,7 @@ branch: claude/project-thread-moooky
 base: verdant-grow-diary at ff464222acb7592cfcfc333dff04996323ae7626 (#3184)
 pr: #3201 https://github.com/Verdant-OS/verdant-grow-diary/pull/3201 (opened as a draft; marked ready for review 2026-12-04 22:09 UTC from cheekhimself)
 head_sha: the commit that adds this line; the previous head a78802ec82b830945ae0df6618ce72c201c9e985 had 38 required green + 1 expected skip ("Claude locked paths"). Re-read the head from the PR before resuming.
-state: draft PR. Docs list 39; pinned JSON repointed to ruleset 24445196 under Cheek's "Unlock both" (main chat, 2026-12-04 21:59 UTC)
+state: PR open, ready for review (not a draft). Docs list 39; pinned JSON repointed to ruleset 24445196 under Cheek's "Unlock both" (main chat, 2026-12-04 21:59 UTC)
 current_step: required CI, then an outside reviewer (governance scope)
 next_action: (1) CI green at the PR head; (2) eligible non-author reviewer PASS at that exact head; (3) Cheek's yes naming the PR and full SHA.
 post_merge_check: CLAUDE.md on verdant-grow-diary lists 39 contexts and two ruleset ids matching gh api rules/branches/verdant-grow-diary. Not measured until merge.

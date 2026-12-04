@@ -349,7 +349,12 @@ The pinned mirror `config/required-status-checks.json` covers only ruleset `2444
 `ci.yml` contexts. The other 4 stay out of its `required` list on purpose: the post-merge
 audit reads one ruleset, and it fails a required context that was skipped.
 
-Cheek approves; merges go through the merge queue as squash. Green checks from a
+A third active ruleset, `27609146` ("verdant-grow-diary"), requires one approving review
+(stale approvals dismissed, the last push approved by someone else) and blocks deletion and
+force-push.
+
+Cheek approves; merges go through the merge queue, whose merge method is MERGE (ruleset
+`24445196`). Green checks from a
 pre-resolution SHA do not count. See `docs/agents/merge-queue.md` and
 `docs/agents/cheek-approval-workflow.md`.
 

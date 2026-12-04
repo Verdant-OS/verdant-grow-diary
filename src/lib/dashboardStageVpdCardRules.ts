@@ -94,10 +94,12 @@ export const DASHBOARD_LATEST_ENV_VPD_LABEL = {
 /**
  * The Latest Environment panel's VPD tile. It reads the VPD the alerts grade
  * (`withCaptureDerivedVpd`), so a blank-VPD reading newer than the stored VPD
- * shows its calculated VPD, labelled as calculated (VER-535). The panel header
- * dates the snapshot's newest reading; a calculated VPD from an older pair
- * (a CO2-only Quick Log came later) names its own age, and Stale when its
- * pair is stale, so it never reads as current under that header.
+ * shows its calculated VPD, labelled as calculated (VER-535). A calculated VPD
+ * passes the Stage card's own fences (future skew, gradeable source such as
+ * no imported CSV pair, freshness), so the tile never shows one the card
+ * withholds. The panel header dates the snapshot's newest reading; a VPD from
+ * an older pair (a CO2-only Quick Log came later) names its own age, and
+ * Stale when its pair is stale.
  */
 export function dashboardLatestEnvironmentVpd(
   snapshot: PairSnapshot | null | undefined,
@@ -107,20 +109,21 @@ export function dashboardLatestEnvironmentVpd(
   if (!snapshot || !hasCalculatedVpd(shown)) {
     return { label: DASHBOARD_LATEST_ENV_VPD_LABEL.stored, kpa: shown?.vpd ?? null };
   }
-  const pairAt = snapshotMetricCapturedAt(snapshot, "temp");
-  const pairMs = pairAt ? Date.parse(pairAt) : Number.NaN;
-  const headerMs = snapshot.ts ? Date.parse(snapshot.ts) : Number.NaN;
+  const card = dashboardStageCardVpd(snapshot, shown, nowMs);
   const notes: string[] = [];
-  if (Number.isFinite(pairMs) && pairMs !== headerMs) {
-    const age = formatAgeLabel(Math.max(0, nowMs - pairMs));
-    if (age) notes.push(age);
-  }
-  if (CaptureFreshness.stale(pairAt, nowMs, pairMetricSource(snapshot, "temp"))) {
-    notes.unshift(DASHBOARD_LATEST_ENV_VPD_LABEL.stale);
+  if (card.value !== null) {
+    if (card.stale) notes.push(DASHBOARD_LATEST_ENV_VPD_LABEL.stale);
+    const pairAt = snapshotMetricCapturedAt(snapshot, "temp");
+    const pairMs = pairAt ? Date.parse(pairAt) : Number.NaN;
+    const headerMs = snapshot.ts ? Date.parse(snapshot.ts) : Number.NaN;
+    if (Number.isFinite(pairMs) && pairMs !== headerMs) {
+      const age = formatAgeLabel(Math.max(0, nowMs - pairMs));
+      if (age) notes.push(age);
+    }
   }
   return {
     label: [DASHBOARD_LATEST_ENV_VPD_LABEL.calculated, ...notes].join(" · "),
-    kpa: shown?.vpd ?? null,
+    kpa: card.value,
   };
 }
 

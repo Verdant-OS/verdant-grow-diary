@@ -222,4 +222,20 @@ describe("VER-535: a newer blank-VPD pair beats an older stored VPD", () => {
       `${DASHBOARD_LATEST_ENV_VPD_LABEL.calculated} · ${DASHBOARD_LATEST_ENV_VPD_LABEL.stale} · 2d ago`,
     );
   });
+
+  it("the tile shows no calculated VPD for an imported CSV or future-dated pair (Copilot on #3188)", () => {
+    const pairOnly = (at: string, source: string) =>
+      snapshotFromReadings(
+        sensorRows(at)
+          .filter((row) => row.metric !== "vpd_kpa")
+          .map((row) => ({ ...row, source })) as never,
+      ) as SensorSnapshot;
+    expect(dashboardLatestEnvironmentVpd(pairOnly(NEWER, "csv"), NOW).kpa).toBeNull();
+    expect(
+      dashboardLatestEnvironmentVpd(pairOnly("2026-12-03T18:30:00.000Z", "live"), NOW).kpa,
+    ).toBeNull();
+    expect(dashboardLatestEnvironmentVpd(pairOnly(NEWER, "live"), NOW).kpa).toBe(
+      calculateVpdKpa({ tempC: 26, rhPercent: 60 }),
+    );
+  });
 });

@@ -159,6 +159,34 @@ function norm(h: string): string {
     .trim();
 }
 
+/**
+ * Air humidity and soil moisture are different canonical fields. Soil and
+ * substrate headers are excluded from air humidity the same way the
+ * temperature rule excludes them, then matched as VWC.
+ */
+export class CsvPreviewMoistureHeader {
+  static isRootZone(normHeader: string): boolean {
+    return /soil|substrate/.test(normHeader);
+  }
+
+  static isAirHumidity(normHeader: string): boolean {
+    if (CsvPreviewMoistureHeader.isRootZone(normHeader)) return false;
+    return (
+      /\b(humidity|rh|relative humidity)\b/.test(normHeader) || /^humi$/.test(normHeader)
+    );
+  }
+
+  static isSoilMoisture(normHeader: string): boolean {
+    if (
+      /\b(vwc|soil moisture|substrate moisture|soil water|soil wc|moisture)\b/.test(normHeader)
+    ) {
+      return true;
+    }
+    if (!CsvPreviewMoistureHeader.isRootZone(normHeader)) return false;
+    return /humidity|\brh\b|humi|moisture|\bvwc\b|water/.test(normHeader);
+  }
+}
+
 const RULES: MappingRule[] = [
   {
     field: "captured_at",
@@ -173,7 +201,7 @@ const RULES: MappingRule[] = [
   },
   {
     field: "humidity",
-    match: (n) => /\b(humidity|rh|relative humidity)\b/.test(n),
+    match: (n) => CsvPreviewMoistureHeader.isAirHumidity(n),
     reason: "Matches relative humidity",
   },
   {
@@ -188,7 +216,7 @@ const RULES: MappingRule[] = [
   },
   {
     field: "vwc",
-    match: (n) => /\b(vwc|soil moisture|substrate moisture|soil water|soil wc|moisture)\b/.test(n),
+    match: (n) => CsvPreviewMoistureHeader.isSoilMoisture(n),
     reason: "Matches soil moisture / VWC",
   },
   {

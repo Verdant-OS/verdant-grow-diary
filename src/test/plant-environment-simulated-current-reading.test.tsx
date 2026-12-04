@@ -22,6 +22,7 @@ import {
 import { selectDashboardTentSnapshotRows } from "@/lib/dashboardTentSnapshotRowsRules";
 import { snapshotFromReadings } from "@/lib/sensorSnapshot";
 import { resolveSensorObservationTime } from "@/lib/sensorObservationTimeRules";
+import { TENT_SENSOR_READ_WINDOW } from "@/hooks/use-sensor-readings";
 
 const NOW = new Date("2026-12-04T10:00:00Z");
 const NOW_MS = NOW.getTime();
@@ -182,6 +183,22 @@ describe("selectPlantCurrentEnvironmentRows (pure)", () => {
     );
     expect(view.stale).toBe(false);
     expect(view.canAssessStage).toBe(true);
+  });
+
+  it("still finds the CSV capture behind 60 newer simulated captures in the tent window", () => {
+    // 60 captures x 2 metrics = 120 simulated rows, newest first, then the CSV.
+    const sims = Array.from({ length: 60 }, (_, i) =>
+      capture(`sim${i}`, "sim", (i + 1) * 60_000, { temp: 30, rh: 20 }),
+    ).flat();
+    const window = [...sims, ...CSV_10D].slice(0, TENT_SENSOR_READ_WINDOW);
+    const view = buildPlantTentEnvironmentView(
+      selectPlantCurrentEnvironmentRows(window, []),
+      NOW_MS,
+      "celsius",
+    );
+    expect(view.capturedAt).toBe(CSV_10D[0].captured_at);
+    expect(view.sourceLabel).toBe("CSV import");
+    expect(view.stale).toBe(true);
   });
 
   it("does not mutate its inputs and tolerates null reads", () => {

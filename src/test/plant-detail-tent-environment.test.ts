@@ -37,6 +37,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 
 import { usePlantTentLatestReadings } from "@/hooks/usePlantTentLatestReadings";
+import { TENT_SENSOR_READ_WINDOW } from "@/hooks/use-sensor-readings";
 
 function wrapper() {
   const client = new QueryClient({
@@ -276,6 +277,10 @@ describe("usePlantTentLatestReadings (scoping)", () => {
     });
     expect(orderMock).toHaveBeenCalledWith("ts", { ascending: false });
     expect(orderMock).toHaveBeenCalledWith("created_at", { ascending: false });
+    // Same window as the Dashboard tent card (#3171): a 50-row window let 50
+    // newer simulated rows hide the last verified capture on this page only.
+    expect(limitMock).toHaveBeenCalledWith(TENT_SENSOR_READ_WINDOW);
+    expect(TENT_SENSOR_READ_WINDOW).toBe(200);
   });
 });
 

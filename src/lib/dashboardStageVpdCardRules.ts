@@ -91,7 +91,7 @@ export const DASHBOARD_LATEST_ENV_VPD_LABEL = {
  * shows its calculated VPD, labelled as calculated (VER-535).
  */
 export function dashboardLatestEnvironmentVpd(snapshot: SensorSnapshot | null | undefined): {
-  label: (typeof DASHBOARD_LATEST_ENV_VPD_LABEL)[keyof typeof DASHBOARD_LATEST_ENV_VPD_LABEL];
+  label: string;
   kpa: number | null;
 } {
   const shown = withCaptureDerivedVpd(snapshot ?? null);

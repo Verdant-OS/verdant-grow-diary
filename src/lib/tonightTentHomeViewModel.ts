@@ -285,14 +285,13 @@ function snapshotMetricSourceProven(
   if (snap.source === "diary" || snap.diary_evidence_ref) return true;
   // A Quick Log merge names each manual metric, so its manual source is its
   // own, and a newer blank-VPD manual pair can be calculated (VER-535).
-  if (source === "manual" && snapshotManualMetricAt(snap, key)) return true;
+  if (source === "manual" && isQuickLogManualMetric(snap, key)) return true;
   const ref = snap.metric_refs?.[key];
   return ref != null && normalizeSensorSource(ref.source) === source;
 }
 
-function snapshotManualMetricAt(snap: TonightSnapshot, key: TonightMetricKey): string | null {
-  const refs = (snap as Pick<QuickLogMergedSnapshot, "manual_metric_refs">).manual_metric_refs;
-  return refs?.[key]?.captured_at ?? null;
+function isQuickLogManualMetric(snap: TonightSnapshot, key: TonightMetricKey): boolean {
+  return !!(snap as Pick<QuickLogMergedSnapshot, "manual_metric_refs">).manual_metric_refs?.[key];
 }
 
 /**

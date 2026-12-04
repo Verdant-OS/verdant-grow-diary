@@ -5,9 +5,9 @@ why: Number("") is 0, so a blank cell was a zero reading in colValues and raised
 branch: cursor/csv-blank-cell-numeric-3275
 base: verdant-grow-diary
 checkout: git fetch origin cursor/csv-blank-cell-numeric-3275 verdant-grow-diary && git switch cursor/csv-blank-cell-numeric-3275
-pr: draft pull request from this branch
-head_sha: set after the first push
-state: local until pushed
+pr: draft for issue https://github.com/Verdant-OS/verdant-grow-diary/issues/3193
+head_sha: c8820b92fe7ce2547f6d73ec51c18e70736ea508 is the implementation commit; the branch tip is this paperwork commit
+state: pushed draft
 current_step: fix and regression test
 next_action: read the draft PR checks
 post_merge_check: src/test/csv-sensor-preview-blank-cells.test.ts stays green on verdant-grow-diary

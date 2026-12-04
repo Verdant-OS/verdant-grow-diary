@@ -3,7 +3,7 @@
 
 # Claude startup rule
 
-**Sentinel-Version: 2026-12-03.1**
+**Sentinel-Version: 2026-12-04.1**
 
 Sentinel block (read, do not restate): docs/agents/SENTINEL_BLOCK.md
 Start page (do not restate): docs/agents/START_HERE.md
@@ -326,10 +326,26 @@ Environment and install gotchas are owned by
 
 ## Merge path
 
-Thirty-five contexts are required by the `verdant-grow-diary` ruleset, all produced by
-`ci.yml`: `Full test suite (shard 1/32)` … `(shard 32/32)`, `Lint, typecheck, test, build`,
-`Preflight — edge shared-lib mirror in sync`, and `test:legal-seo`. The pinned mirror is
-`config/required-status-checks.json`.
+Thirty-nine contexts are required on `verdant-grow-diary`, from two active rulesets
+(read live 2026-12-04; re-read before citing):
+
+- Ruleset `24445196` ("verdant-grow-diary deploy branch"), 35 contexts, all from `ci.yml`:
+  `Full test suite (shard 1/32)` … `(shard 32/32)`, `Lint, typecheck, test, build`,
+  `Preflight — edge shared-lib mirror in sync`, and `test:legal-seo`. It also holds the
+  merge queue rule.
+- Ruleset `26731444` ("copilot-advisory-review"), 4 contexts: `Claude locked paths`
+  (`claude-slices.yml`), `EcoWitt custom-upload claims pgTAP (disposable local Postgres)`
+  (`ecowitt-custom-upload-claims-pgtap.yml`), and `Analyze (actions)` and
+  `Analyze (python)` (`codeql.yml`).
+
+`Claude locked paths` runs only on pull requests from `claude-slice/` branches. Everywhere
+else, the merge queue included, it reports skipped, and GitHub counts a skipped required
+check as passing. So a normal PR shows 38 green and 1 skipped. That skip is expected; a
+skip on any other required context is not.
+
+The pinned mirror `config/required-status-checks.json` covers only the 35 `ci.yml`
+contexts, and still names the retired ruleset `20421416`. Changing it is a locked-scorer
+edit and needs Cheek's unlock.
 
 Cheek approves; merges go through the merge queue as squash. Green checks from a
 pre-resolution SHA do not count. See `docs/agents/merge-queue.md` and

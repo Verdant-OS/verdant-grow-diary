@@ -292,13 +292,23 @@ JSX; use the capability helpers.
 
 ### The required set
 
-Thirty-five contexts are required by ruleset 20421416 on `refs/heads/verdant-grow-diary`,
-pinned in `config/required-status-checks.json`. **All 35 come from `ci.yml`:**
+Thirty-nine contexts are required on `refs/heads/verdant-grow-diary` (read live 2026-12-04).
+Ruleset `24445196` ("verdant-grow-diary deploy branch") requires 35, pinned in
+`config/required-status-checks.json`, which still names the retired ruleset `20421416`.
+**All 35 come from `ci.yml`:**
 
 - `Full test suite (shard 1/32)` … `(shard 32/32)` — the `full-suite` matrix job
 - `Lint, typecheck, test, build` — job `test`
 - `Preflight — edge shared-lib mirror in sync` — job `edge-shared-sync-preflight`
 - `test:legal-seo` — job `legal-seo`
+
+Ruleset `26731444` ("copilot-advisory-review") requires 4 more, not in the pinned file:
+
+- `Claude locked paths` — `claude-slices.yml`; runs only on PRs from `claude-slice/`
+  branches, and reports skipped (which GitHub counts as passing) everywhere else
+- `EcoWitt custom-upload claims pgTAP (disposable local Postgres)` —
+  `ecowitt-custom-upload-claims-pgtap.yml`
+- `Analyze (actions)`, `Analyze (python)` — `codeql.yml`
 
 `mustBeGreen` but **not** in the ruleset: `test:security-regression`. The config records
 that it failed on the head of PR #769 and merged anyway — a documented enforcement hole.

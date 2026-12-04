@@ -104,6 +104,7 @@ import { buildGlanceNameListView } from "@/lib/glanceNameListRules";
 import {
   resolveTentSensorStripFreshness,
   resolveTentSensorStripVpd,
+  tentEnvironmentHeaderVisible,
 } from "@/lib/tentSensorStripRules";
 import FirstPlantMemoryCta from "@/components/FirstPlantMemoryCta";
 import { buildPlantQuickLogPrefill } from "@/lib/plantQuickLogPrefillRules";
@@ -274,6 +275,11 @@ export default function TentDetail() {
     displayedCapturedAt: displayedClimate.snapshot?.ts ?? null,
     displayedSource: displayedClimate.snapshot?.source ?? null,
     nowMs,
+  });
+  const showEnvironmentHeader = tentEnvironmentHeaderVisible({
+    currentHasReadings: sensorHeader.hasReadings,
+    anySensorRowsHadReadings: buildTentSensorHeaderView(readings, nowMs).hasReadings,
+    headerCapturedAt: environmentHeader.capturedAt,
   });
   const climateChipStale = tentClimateChipStale({
     manualMetrics: displayedClimate.manualMetrics,
@@ -1098,7 +1104,7 @@ export default function TentDetail() {
       <div className="glass rounded-2xl p-4 mb-6">
         <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
           <h2 className="font-display font-semibold">Environment</h2>
-          {sensorHeader.hasReadings && (
+          {showEnvironmentHeader && (
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               {environmentHeader.capturedAt && (
                 <span data-testid="tent-detail-sensor-captured">

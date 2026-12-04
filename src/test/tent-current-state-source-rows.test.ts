@@ -12,6 +12,7 @@ import {
   selectCurrentStateSourceRows,
   selectDashboardSensorEvidenceRows,
 } from "@/lib/dashboardSensorEvidenceRules";
+import { tentEnvironmentHeaderVisible } from "@/lib/tentSensorStripRules";
 
 const AT = "2026-12-04T20:50:00.000Z";
 
@@ -103,5 +104,56 @@ describe("selectCurrentStateSourceRows (#3196)", () => {
     const before = JSON.stringify(rows);
     selectCurrentStateSourceRows(rows);
     expect(JSON.stringify(rows)).toBe(before);
+  });
+});
+
+describe("tentEnvironmentHeaderVisible (#3196)", () => {
+  const AT_ISO = "2026-12-04T16:22:00.000Z";
+
+  it("shows whenever a current-state sensor reading exists", () => {
+    expect(
+      tentEnvironmentHeaderVisible({
+        currentHasReadings: true,
+        anySensorRowsHadReadings: true,
+        headerCapturedAt: null,
+      }),
+    ).toBe(true);
+  });
+
+  it("shows a manual fallback's provenance when only simulated rows were dropped", () => {
+    expect(
+      tentEnvironmentHeaderVisible({
+        currentHasReadings: false,
+        anySensorRowsHadReadings: true,
+        headerCapturedAt: AT_ISO,
+      }),
+    ).toBe(true);
+  });
+
+  it("hides when the dropped rows leave nothing to name", () => {
+    expect(
+      tentEnvironmentHeaderVisible({
+        currentHasReadings: false,
+        anySensorRowsHadReadings: true,
+        headerCapturedAt: null,
+      }),
+    ).toBe(false);
+    expect(
+      tentEnvironmentHeaderVisible({
+        currentHasReadings: false,
+        anySensorRowsHadReadings: true,
+        headerCapturedAt: "not a time",
+      }),
+    ).toBe(false);
+  });
+
+  it("keeps a tent that never had a stored sensor reading header-free, as before", () => {
+    expect(
+      tentEnvironmentHeaderVisible({
+        currentHasReadings: false,
+        anySensorRowsHadReadings: false,
+        headerCapturedAt: AT_ISO,
+      }),
+    ).toBe(false);
   });
 });

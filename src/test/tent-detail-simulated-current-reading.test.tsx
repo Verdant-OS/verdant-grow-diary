@@ -233,6 +233,9 @@ describe("Tent page current reading skips simulated rows (#3196)", () => {
     expect(air).not.toHaveTextContent(shownTemp(SIM_TEMP_C));
     expect(screen.getByTestId("tent-detail-sensor-strip-rh")).toHaveTextContent("80");
     expect(screen.getByTestId("tent-detail-sensor-strip")).not.toHaveTextContent(/simulated/i);
+    // The Environment header keeps the fallback's provenance (Copilot on #3200).
+    expect(screen.getByTestId("tent-detail-sensor-source")).toHaveTextContent("Manual reading");
+    expect(screen.getByTestId("tent-detail-sensor-captured")).toBeVisible();
   });
 
   it("Environment: the header and truth strip name the older verified capture, never Simulated", () => {

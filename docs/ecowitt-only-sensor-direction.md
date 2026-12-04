@@ -71,15 +71,17 @@ readings into the same tent.
 
 The exception is narrow:
 
-- **Receive-only.** The bridge calls SensorPush's sign-in and samples
-  endpoints only. It never calls a SensorPush write endpoint (such as
+- **Receive-only.** The bridge calls SensorPush's read-only endpoints only:
+  sign-in, sensor discovery (`/devices/sensors`, for `--list-sensors`) and
+  samples. It never calls a SensorPush write endpoint (such as
   `/tags`) and never controls a device.
 - **Existing ingest path.** Readings go through the signed `pi-ingest-readings`
   Edge Function with `source = pi_bridge`. No new schema, RLS, edge function,
   or auth change comes with it.
-- **Truthful readings.** Each row keeps the time the sensor observed it, the
-  unit SensorPush reported (°F, %RH), a `sensorpush:<sensor id>` device id,
-  and the vendor fields in the raw payload. VPD is derived by Verdant, the
+- **Truthful readings.** Each row keeps the time the sensor observed it and
+  a `sensorpush:<sensor id>` device id. Temperature is sent in °F and stored
+  as °C; the raw payload keeps SensorPush's original °F and %RH values and
+  its other vendor fields. VPD is derived by Verdant, the
   same way as for other air readings.
 - **Credentials stay with the grower.** The SensorPush login and the bridge
   credential live only in environment variables where the bridge runs.

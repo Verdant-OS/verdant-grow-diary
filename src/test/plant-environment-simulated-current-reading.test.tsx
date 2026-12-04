@@ -173,6 +173,17 @@ describe("selectPlantCurrentEnvironmentRows (pure)", () => {
     expect(view.canAssessStage).toBe(false);
   });
 
+  it("allows clock skew: a capture 30 s ahead of the last tick is still current", () => {
+    const nearlyNow = capture("skew", "live", -30_000, { temp: 24, rh: 55 });
+    const view = buildPlantTentEnvironmentView(
+      selectPlantCurrentEnvironmentRows(nearlyNow, []),
+      NOW_MS,
+      "celsius",
+    );
+    expect(view.stale).toBe(false);
+    expect(view.canAssessStage).toBe(true);
+  });
+
   it("does not mutate its inputs and tolerates null reads", () => {
     const input = [...SIM_14H, ...CSV_10D];
     const snapshot = JSON.stringify(input);

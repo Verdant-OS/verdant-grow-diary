@@ -160,6 +160,12 @@ function tempAndRhShareCapture(rows: readonly SensorReadingLike[], ts: string | 
   return captureRefsMatch(rowCaptureRef(temp), rowCaptureRef(rh));
 }
 
+/**
+ * Clock-skew allowance for a capture time ahead of `now`; the same two
+ * minutes as `classifySnapshotFreshness`'s default future tolerance.
+ */
+export const PLANT_ENVIRONMENT_FUTURE_TOLERANCE_MS = 2 * 60 * 1000;
+
 export function buildPlantTentEnvironmentView(
   rows: SensorReadingLike[] | null | undefined,
   now: number = Date.now(),
@@ -168,11 +174,13 @@ export function buildPlantTentEnvironmentView(
   if (!rows || rows.length === 0) return EMPTY_VIEW;
   const snap: SensorSnapshot | null = snapshotFromReadings(rows);
   if (!snap) return EMPTY_VIEW;
-  // A capture time later than now is not a current reading: it can never be
-  // fresh (the Dashboard badge calls it invalid), so it renders Stale and is
-  // never scored against the stage.
+  // A capture time well after now is not a current reading: it can never be
+  // fresh, so it renders Stale and is never scored against the stage. The
+  // allowance covers clock skew and the one-minute `useNowTick` lag, so a
+  // capture that lands between ticks is not called future.
   const capturedMs = snap.ts === null ? Number.NaN : Date.parse(snap.ts);
-  const capturedInFuture = Number.isFinite(capturedMs) && capturedMs > now;
+  const capturedInFuture =
+    Number.isFinite(capturedMs) && capturedMs > now + PLANT_ENVIRONMENT_FUTURE_TOLERANCE_MS;
   const stale = capturedInFuture || isStale(snap.ts, now, undefined, snap.source);
   const tempSymbol = getTemperatureUnitSymbol(tempUnit);
   const calculatedVpd =

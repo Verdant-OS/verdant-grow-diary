@@ -207,7 +207,7 @@ The full sharded suite runs in CI (39 required checks). Local fixtures validate 
 - **No schema, RLS, Edge or migration change.** All three slices are client-side parsing, preview and copy, plus the existing write path.
 - **Nothing guessed silently.** The time zone hint is a suggestion the grower taps. Conflicting readings are held, not resolved by the app. Ambiguous and nonexistent times stay held as today unless the grower changes the zone.
 - **Provenance stays `csv`.** Every row keeps its source, tent, captured time and batch id. Zero stays zero.
-- **Review.** Each slice goes to an eligible independent reviewer who neither wrote nor repaired it, at the exact head SHA, with 35/35 required checks green and no P1 or P2.
+- **Review.** Each slice goes to an eligible independent reviewer who neither wrote nor repaired it, at the exact head SHA, with all 39 required checks green and no P1 or P2.
 
 ### Risk and rollback
 

@@ -125,6 +125,30 @@ function canonicalDashboardSource(source: string): DashboardChartReading["source
 /** Raw sources that are themselves a downgrade of the row they label. */
 const REJECTED_SOURCES = new Set(["stale", "invalid"]);
 
+/**
+ * The source half of the trust policy below, for a surface that labels a
+ * quality-flagged capture instead of hiding it (the tent page, #3196). A row
+ * stays when its source is a Dashboard telemetry source (live, pi_bridge,
+ * manual, csv) or an explicit stale/invalid downgrade, and it passes the
+ * shared diagnostic fence. Simulated, demo and unknown-source rows are
+ * dropped, as `selectDashboardSensorEvidenceRows` drops them for the
+ * Dashboard and the plant page (#3171), so they can never stand as a tent's
+ * current reading. Unlike that selector, a quality flag keeps the row, so the
+ * surface can still say the capture was rejected. Order is preserved; the
+ * stored source is never rewritten.
+ */
+export function selectCurrentStateSourceRows<T extends DashboardSensorTrustRow>(
+  rows: readonly T[] | null | undefined,
+): T[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.filter((row) => {
+    if (!row || typeof row.source !== "string") return false;
+    const source = row.source.trim().toLowerCase();
+    if (!DASHBOARD_TELEMETRY_SOURCES.has(source) && !REJECTED_SOURCES.has(source)) return false;
+    return withoutDiagnosticSensorRows([row]).length === 1;
+  });
+}
+
 /** Explicit quality flags other than `ok` cannot feed unlabeled telemetry. */
 function hasUsableDashboardQuality(quality: unknown): boolean {
   if (quality == null) return true; // Preserve legacy rows created before quality was exposed.

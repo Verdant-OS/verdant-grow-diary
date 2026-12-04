@@ -6,7 +6,7 @@ branch: cursor/ggs-csv-device-mismatch-warning-4646
 base: verdant-grow-diary
 checkout: git fetch origin cursor/ggs-csv-device-mismatch-warning-4646 verdant-grow-diary && git switch cursor/ggs-csv-device-mismatch-warning-4646
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3199 ready for review, Fixes #3195
-head_sha: HEAD_SHA_AFTER_COMMIT
+head_sha: 59953e5232ddc1468c618d2eaba9fcbd3346eba7
 state: pushed, ready for review
 current_step: review fixes for subset warning, sensor copy, case-insensitive compare, blank-id scan, and confirm disabled during lookup
 next_action: read required CI on the pull request head

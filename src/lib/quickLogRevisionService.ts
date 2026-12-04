@@ -83,19 +83,6 @@ function isJson(value: unknown, seen: Set<object> = new Set(), depth = 0): value
 }
 
 /**
- * Same validation as isJson, but rejects a top-level null. Used for columns the
- * database declares NOT NULL, where a null payload is malformed rather than an
- * acceptable JSON value.
- */
-function isPresentJson(
-  value: unknown,
-  seen: Set<object> = new Set(),
-  depth = 0,
-): value is NonNullable<Json> {
-  return isJson(value, seen, depth) && value !== null;
-}
-
-/**
  * Validate the physical PostgREST row before handing it to the pure revision
  * rules. This keeps malformed or stale API payloads out of timeline state.
  */
@@ -109,7 +96,7 @@ export function adaptQuickLogRevisionDatabaseRow(value: unknown): QuickLogRevisi
     typeof value.id !== "string" ||
     typeof value.kind !== "string" ||
     !isJson(value.new_state) ||
-    !isPresentJson(value.previous_state) ||
+    !isJson(value.previous_state) ||
     typeof value.reason_code !== "string" ||
     !isNullableString(value.reason_note) ||
     typeof value.revision_no !== "number" ||

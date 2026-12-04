@@ -361,9 +361,20 @@ describe("Quick Log revision client contract", () => {
   it.each([
     ["undefined array entries", { new_state: [undefined] }],
     ["non-plain JSON objects", { previous_state: new Date("2026-08-15T12:00:00.000Z") }],
-    ["null in the NOT NULL previous_state column", { previous_state: null }],
   ])("rejects %s in physical JSON fields", (_label, overrides) => {
     expect(adaptQuickLogRevisionDatabaseRow(makeRevisionRow(overrides))).toBeNull();
+  });
+
+  // `previous_state JSONB NOT NULL` forbids SQL NULL but still stores the JSON value
+  // 'null'::jsonb, which PostgREST returns as JavaScript null. The rules layer reads it as {}.
+  // Rejecting it here would make the whole revision response unreadable for one such row.
+  it("accepts a JSON null previous_state and keeps the response readable", () => {
+    const row = makeRevisionRow({ previous_state: null });
+
+    expect(adaptQuickLogRevisionDatabaseRow(row)).not.toBeNull();
+    const decoded = decodeQuickLogRevisionDatabaseRows([makeRevisionRow(), row]);
+    expect(decoded.ok).toBe(true);
+    expect(decoded.ok && decoded.rows).toHaveLength(2);
   });
 
   it("rejects malformed physical revision rows before retraction disclosure", async () => {

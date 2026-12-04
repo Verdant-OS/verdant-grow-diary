@@ -263,6 +263,14 @@ export interface BuildTentSnapshotViewOptions {
    * (Codex P1 on #2303). Omitted, the stored value is used.
    */
   canonicalVpd?: CanonicalTentVpd | null;
+  /**
+   * Grade a capture dated beyond the shared clock-skew allowance
+   * (`CAPTURE_FUTURE_SKEW_MS`) as Stale, as the plant page's Current
+   * Environment does (#3171). The Dashboard tent card passes true. Omitted,
+   * future captures keep the caller's own handling: the Tents list grades a
+   * manual card by its own boundary (tentEnvironmentSnapshotFallbackRules).
+   */
+  staleBeyondFutureSkew?: boolean;
 }
 
 /** The Dashboard Tonight VPD for a tent, with its own provenance. */
@@ -508,9 +516,9 @@ export function buildTentSnapshotView(
   const stale =
     flaggedStale ||
     (!!capturedAt &&
-      // A capture dated beyond the shared clock-skew allowance is never current,
-      // matching the plant page's Current Environment (#3171).
-      (isCapturedBeyondFutureSkew(capturedAt, now) ||
+      // On the Dashboard, a capture dated beyond the shared clock-skew
+      // allowance is never current, matching the plant page (#3171).
+      ((options.staleBeyondFutureSkew === true && isCapturedBeyondFutureSkew(capturedAt, now)) ||
         isStale(capturedAt, now, undefined, canonicalSource ?? provenance)));
   // Beyond explicit flags, "Invalid" is reserved for present-but-implausible
   // values. evaluateSensorQuality also marks an absent VPD as suspicious

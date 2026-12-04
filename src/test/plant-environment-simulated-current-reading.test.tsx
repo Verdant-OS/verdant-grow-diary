@@ -214,6 +214,7 @@ describe("selectPlantCurrentEnvironmentRows (pure)", () => {
         selectDashboardSensorEvidenceRows(rows),
         "veg",
         NOW_MS,
+        { staleBeyondFutureSkew: true },
       );
       expect(plant.stale).toBe(stale);
       expect(dashboard.stale).toBe(stale);
@@ -294,9 +295,7 @@ describe("plant page presenters with a simulated row on the tent", () => {
     state.rows = [...SIM_14H, ...CSV_10D];
     mount();
     expect(screen.getByTestId("plant-tent-environment-source")).toHaveTextContent("CSV import");
-    expect(screen.getByTestId("plant-tent-environment-source")).not.toHaveTextContent(
-      "Simulated",
-    );
+    expect(screen.getByTestId("plant-tent-environment-source")).not.toHaveTextContent("Simulated");
     expect(screen.getByTestId("plant-tent-environment-stale")).toBeVisible();
     expect(screen.getByTestId("plant-tent-environment-captured")).toHaveTextContent("10 days ago");
     expect(screen.getByTestId("plant-tent-environment-metric-temp")).toHaveTextContent("25.0");
@@ -317,9 +316,9 @@ describe("plant page presenters with a simulated row on the tent", () => {
   it("says no verified reading when the tent only has simulated rows", () => {
     state.rows = [...SIM_14H];
     mount();
-    expect(screen.getByTestId("plant-tent-environment-empty-no-verified-reading")).toHaveTextContent(
-      PLANT_ENVIRONMENT_NO_VERIFIED_READING_COPY,
-    );
+    expect(
+      screen.getByTestId("plant-tent-environment-empty-no-verified-reading"),
+    ).toHaveTextContent(PLANT_ENVIRONMENT_NO_VERIFIED_READING_COPY);
     expect(screen.queryByTestId("plant-tent-environment-source")).toBeNull();
     expect(
       within(screen.getByTestId("plant-tent-environment-recent-history")).getAllByTestId(

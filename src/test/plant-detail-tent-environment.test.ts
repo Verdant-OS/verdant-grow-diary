@@ -279,6 +279,9 @@ describe("usePlantTentLatestReadings (scoping)", () => {
     expect(orderMock).toHaveBeenCalledWith("created_at", { ascending: false });
     // Same window as the Dashboard tent card (#3171): a 50-row window let 50
     // newer simulated rows hide the last verified capture on this page only.
+    // Same unique last key as the Dashboard window, so a capture whose metric
+    // rows straddle row 200 is cut the same way on both surfaces.
+    expect(orderMock).toHaveBeenLastCalledWith("id", { ascending: false });
     expect(limitMock).toHaveBeenCalledWith(TENT_SENSOR_READ_WINDOW);
     expect(TENT_SENSOR_READ_WINDOW).toBe(200);
   });

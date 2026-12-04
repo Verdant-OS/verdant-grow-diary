@@ -20,6 +20,8 @@ import {
 import { formatAgeLabel } from "@/lib/sensorSnapshotFreshnessRules";
 import { LIVE_CURRENT_STATE_STALE_MS } from "@/lib/sensorTruthCanon";
 import { calculateVpdKpa } from "@/lib/greenhouseClimateRules";
+import { snapshotMetricCapturedAt } from "@/lib/snapshotVpdPrecedenceRules";
+import type { QuickLogMergedSnapshot } from "@/lib/latestSnapshotQuickLogMerge";
 import { snapshotFromReadings, type SensorSnapshot } from "@/lib/sensorSnapshot";
 import type {
   SensorSnapshotCaptureEvidence,
@@ -281,8 +283,16 @@ function snapshotMetricSourceProven(
 ): boolean {
   // One diary blob or one diary row: every metric shares that record's source.
   if (snap.source === "diary" || snap.diary_evidence_ref) return true;
+  // A Quick Log merge names each manual metric, so its manual source is its
+  // own, and a newer blank-VPD manual pair can be calculated (VER-535).
+  if (source === "manual" && snapshotManualMetricAt(snap, key)) return true;
   const ref = snap.metric_refs?.[key];
   return ref != null && normalizeSensorSource(ref.source) === source;
+}
+
+function snapshotManualMetricAt(snap: TonightSnapshot, key: TonightMetricKey): string | null {
+  const refs = (snap as Pick<QuickLogMergedSnapshot, "manual_metric_refs">).manual_metric_refs;
+  return refs?.[key]?.captured_at ?? null;
 }
 
 /**
@@ -577,7 +587,9 @@ export function buildTonightTentMetrics(input: {
 
     const snapValue = snap ? snap[key] : null;
     const snapSource = snap ? snapshotSource(snap.source) : null;
-    const snapWhen = snap ? parseAt(snap.ts) : null;
+    // Each metric keeps its own capture time: after a Quick Log merge, an
+    // older stored VPD is not dated by the newer manual pair (VER-535).
+    const snapWhen = snap ? parseAt(snapshotMetricCapturedAt(snap, key)) : null;
     if (
       snap &&
       snapSource &&

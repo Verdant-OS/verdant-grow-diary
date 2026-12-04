@@ -91,6 +91,7 @@ import {
 } from "@/lib/environmentTargetComparison";
 import { withCaptureDerivedVpd } from "@/lib/alertSnapshotDerivedVpdRules";
 import {
+  dashboardLatestEnvironmentVpd,
   dashboardStageCardVpd,
   dashboardStageVpdInvalidText,
   dashboardStageVpdTone,
@@ -1499,7 +1500,12 @@ export default function Dashboard() {
                       value: formatTemperatureDisplay(sensorState.snapshot.temp, { digits: 1 }),
                     },
                     { label: "Humidity", value: formatValue(sensorState.snapshot.rh, "%") },
-                    { label: "VPD", value: formatValue(sensorState.snapshot.vpd, " kPa", 2) },
+                    // A blank-VPD pair newer than the stored VPD shows its
+                    // calculated VPD, as the Stage card and alerts do (VER-535).
+                    (() => {
+                      const vpd = dashboardLatestEnvironmentVpd(sensorState.snapshot);
+                      return { label: vpd.label, value: formatValue(vpd.kpa, " kPa", 2) };
+                    })(),
                     { label: "Soil water", value: formatValue(sensorState.snapshot.soil, "%") },
                     {
                       label: "Soil EC",

@@ -7,7 +7,10 @@
  * grades it (issue #3124). This fills `vpd` for alert evaluation only, with
  * the same `calculateVpdKpa` the tent page uses, and marks it as calculated.
  *
- * - A stored VPD always wins; nothing is replaced.
+ * - A stored VPD wins unless the pair is a newer capture
+ *   (`storedVpdSupersededByPair`, VER-535). Then the stored VPD and its
+ *   `metric_refs.vpd` link are dropped, so no alert grades or links the older
+ *   row, and the VPD is calculated from the pair when it can be.
  * - Temperature and RH must come from one capture: the same instant on their
  *   per-metric refs (a Quick Log value merged over an older sensor value is
  *   not one capture), else the snapshot `ts`.
@@ -15,7 +18,11 @@
  * - Pure: no I/O, no React, no clock.
  */
 import { calculateVpdKpa } from "@/lib/greenhouseClimateRules";
-import type { SensorSnapshot, SensorSnapshotMetricRefKey } from "@/lib/sensorSnapshot";
+import type { SensorSnapshot } from "@/lib/sensorSnapshot";
+import {
+  snapshotPairCapturedMs,
+  storedVpdSupersededByPair,
+} from "@/lib/snapshotVpdPrecedenceRules";
 
 export const CALCULATED_VPD_ORIGIN = "calculated_from_temp_rh" as const;
 
@@ -27,31 +34,24 @@ export type AlertEvaluationSnapshot = SensorSnapshot & {
   vpd_origin?: typeof CALCULATED_VPD_ORIGIN;
 };
 
-type PerMetricCaptureRefs = {
-  manual_metric_refs?: Partial<Record<string, { captured_at: string }>>;
-};
-
-function captureMs(
-  snapshot: SensorSnapshot & PerMetricCaptureRefs,
-  key: SensorSnapshotMetricRefKey,
-): number {
-  const at =
-    snapshot.manual_metric_refs?.[key]?.captured_at ??
-    snapshot.metric_refs?.[key]?.captured_at ??
-    snapshot.ts;
-  return typeof at === "string" ? Date.parse(at) : Number.NaN;
-}
-
 export function withCaptureDerivedVpd(
   snapshot: SensorSnapshot | null,
 ): AlertEvaluationSnapshot | null {
   if (!snapshot) return snapshot;
-  if (typeof snapshot.vpd === "number" && Number.isFinite(snapshot.vpd)) return snapshot;
-  const tempAt = captureMs(snapshot, "temp");
-  if (!Number.isFinite(tempAt) || tempAt !== captureMs(snapshot, "rh")) return snapshot;
-  const vpd = calculateVpdKpa({ tempC: snapshot.temp, rhPercent: snapshot.rh });
-  if (vpd === null) return snapshot;
-  return { ...snapshot, vpd, vpd_origin: CALCULATED_VPD_ORIGIN };
+  const stored = typeof snapshot.vpd === "number" && Number.isFinite(snapshot.vpd);
+  if (stored && !storedVpdSupersededByPair(snapshot)) return snapshot;
+  const base = stored ? withoutStoredVpd(snapshot) : snapshot;
+  if (!Number.isFinite(snapshotPairCapturedMs(base))) return base;
+  const vpd = calculateVpdKpa({ tempC: base.temp, rhPercent: base.rh });
+  if (vpd === null) return base;
+  return { ...base, vpd, vpd_origin: CALCULATED_VPD_ORIGIN };
+}
+
+/** The snapshot with no VPD: an older stored VPD is not graded beside a newer pair. */
+function withoutStoredVpd(snapshot: SensorSnapshot): SensorSnapshot {
+  const { metric_refs, ...rest } = snapshot;
+  const { vpd: _olderVpdRow, ...refs } = metric_refs ?? {};
+  return { ...rest, vpd: null, ...(Object.keys(refs).length > 0 ? { metric_refs: refs } : {}) };
 }
 
 export function hasCalculatedVpd(snapshot: SensorSnapshot | null | undefined): boolean {

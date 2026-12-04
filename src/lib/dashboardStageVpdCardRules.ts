@@ -1,6 +1,11 @@
 /**
  * The VPD the Dashboard's Stage-aware VPD card shows, and whether it is stale.
  *
+ * A stored VPD is shown only when its capture is at least as new as the
+ * temperature and RH pair (`storedVpdSupersededByPair`, VER-535): a blank-VPD
+ * manual reading newer than the stored VPD shows the VPD calculated from that
+ * reading, never the older stored one.
+ *
  * A stored VPD is shown dated by the snapshot, unless the temperature and RH
  * beside it are stuck or unrealistic: then it reads Invalid, as Tonight does,
  * because a stored 1.10 kPa next to RH 0% is not a reading to trust (Seat C on
@@ -33,13 +38,21 @@
  *
  * Pure: no React, no I/O; the clock is a parameter.
  */
-import { hasCalculatedVpd, type AlertEvaluationSnapshot } from "@/lib/alertSnapshotDerivedVpdRules";
+import {
+  hasCalculatedVpd,
+  withCaptureDerivedVpd,
+  type AlertEvaluationSnapshot,
+} from "@/lib/alertSnapshotDerivedVpdRules";
 import type { QuickLogMergedSnapshot } from "@/lib/latestSnapshotQuickLogMerge";
 import { CaptureFreshness } from "@/lib/captureFreshnessRules";
 import { isSnapshotStale, type SensorSnapshot } from "@/lib/sensorSnapshot";
 import type { SensorSnapshotCaptureEvidence } from "@/lib/sensorSnapshotCaptureEvidence";
 import { captureRefsMatch, sensorCaptureRef } from "@/lib/sensorCaptureRefRules";
 import { classifyManualMetric, isHumidityStuckExtreme } from "@/lib/sensorTruthRules";
+import {
+  snapshotMetricCapturedAt,
+  storedVpdSupersededByPair,
+} from "@/lib/snapshotVpdPrecedenceRules";
 import { isClimateMetric, TONIGHT_FUTURE_SKEW_MS } from "@/lib/tonightTentHomeViewModel";
 import { classifyCurrentStateSource } from "@/lib/sensorTruthCanon";
 import { classifyLiveMembershipRoles } from "@/lib/sensorLiveMembership";
@@ -64,6 +77,30 @@ export function dashboardStageVpdInvalidText(reason: DashboardStageVpdInvalidRea
   return reason === "vpd_range"
     ? DASHBOARD_STAGE_VPD_OUT_OF_RANGE_TEXT
     : DASHBOARD_STAGE_VPD_INVALID_TEXT;
+}
+
+/** The Latest Environment panel's VPD tile labels; data, so tests pin them. */
+export const DASHBOARD_LATEST_ENV_VPD_LABEL = {
+  stored: "VPD",
+  calculated: "VPD (calculated)",
+} as const;
+
+/**
+ * The Latest Environment panel's VPD tile. It reads the VPD the alerts grade
+ * (`withCaptureDerivedVpd`), so a blank-VPD reading newer than the stored VPD
+ * shows its calculated VPD, labelled as calculated (VER-535).
+ */
+export function dashboardLatestEnvironmentVpd(snapshot: SensorSnapshot | null | undefined): {
+  label: (typeof DASHBOARD_LATEST_ENV_VPD_LABEL)[keyof typeof DASHBOARD_LATEST_ENV_VPD_LABEL];
+  kpa: number | null;
+} {
+  const shown = withCaptureDerivedVpd(snapshot ?? null);
+  return {
+    label: hasCalculatedVpd(shown)
+      ? DASHBOARD_LATEST_ENV_VPD_LABEL.calculated
+      : DASHBOARD_LATEST_ENV_VPD_LABEL.stored,
+    kpa: shown?.vpd ?? null,
+  };
 }
 
 /** The Stage card badge's tone: green, amber or muted. */
@@ -111,13 +148,17 @@ export function dashboardStageCardVpd(
   if (!snapshot) return { value: null, stale: false };
   const snapshotStale = isSnapshotStale(snapshot, nowMs);
   const inputsInvalid = presentPairInvalid(snapshot);
-  if (typeof snapshot.vpd === "number" && Number.isFinite(snapshot.vpd)) {
+  if (
+    typeof snapshot.vpd === "number" &&
+    Number.isFinite(snapshot.vpd) &&
+    !storedVpdSupersededByPair(snapshot)
+  ) {
     if (inputsInvalid) return invalidVpd("inputs", snapshotStale);
     // A stored VPD passes the same fences as a calculated one: no capture
     // time (an inherited value after a Quick Log merge), a time past Tonight's
     // skew, or imported/unknown provenance shows no grade (Seat A on #3135 at
     // 7d2acec1, P2-1).
-    const vpdAt = metricCapturedAt(snapshot, "vpd");
+    const vpdAt = snapshotMetricCapturedAt(snapshot, "vpd");
     const vpdMs = vpdAt ? Date.parse(vpdAt) : Number.NaN;
     if (!Number.isFinite(vpdMs) || vpdMs > nowMs + TONIGHT_FUTURE_SKEW_MS) {
       return { value: null, stale: snapshotStale };
@@ -152,8 +193,8 @@ export function dashboardStageCardVpd(
       ? invalidVpd("inputs", snapshotStale)
       : { value: null, stale: snapshotStale };
   }
-  const tempAt = metricCapturedAt(snapshot, "temp");
-  const rhAt = metricCapturedAt(snapshot, "rh");
+  const tempAt = snapshotMetricCapturedAt(snapshot, "temp");
+  const rhAt = snapshotMetricCapturedAt(snapshot, "rh");
   const tempMs = tempAt ? Date.parse(tempAt) : Number.NaN;
   if (!Number.isFinite(tempMs) || !rhAt || Date.parse(rhAt) !== tempMs) {
     return { value: null, stale: snapshotStale };
@@ -231,19 +272,6 @@ function presentPairInvalid(snapshot: StageCardSnapshot): boolean {
     !classifyManualMetric("temperature_c", temp).valid ||
     !classifyManualMetric("humidity_pct", rh).valid
   );
-}
-
-function metricCapturedAt(snapshot: StageCardSnapshot, key: PairKey): string | null {
-  const own =
-    snapshot.manual_metric_refs?.[key]?.captured_at ?? snapshot.metric_refs?.[key]?.captured_at;
-  if (own) return own;
-  // After a Quick Log merge, `snapshot.ts` is the newest manual reading, not
-  // this inherited metric's time: use the retained diary entry time, or none
-  // (Seat C on #3135 at 7d2acec1, P2-1).
-  if (Object.keys(snapshot.manual_metric_refs ?? {}).length > 0) {
-    return snapshot.diary_evidence_ref?.entry_at ?? null;
-  }
-  return snapshot.ts ?? null;
 }
 
 type PairKey = "temp" | "rh" | "vpd";

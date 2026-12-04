@@ -9,9 +9,9 @@ branch: claude/project-thread-9nwy6i (restarted from verdant-grow-diary after #3
 base: verdant-grow-diary at da1e759b2
 pr: see the PR for this branch (draft)
 head_sha: see the PR; this file is committed in the same commit it describes
-state: pushed as a draft PR; no independent review yet
-current_step: waiting on required CI at the PR head
-next_action: (1) required checks green at the PR head (draft PRs skip required jobs on pull_request; a ci.yml workflow_dispatch on this branch runs them); (2) independent exact-head review (edge change: Seat A or Seat C; no _shared file this time); (3) Matthew's per-item yes naming the PR and full head SHA, then the Merge Steward queues it; (4) Matthew deploys ai-doctor-review; (5) one signed-in press on a Pro plant.
+state: draft PR #3183. Code head bc85d6669b1a1517ec0b89e2c66a8fa55355252b; neither a Seat A nor a Seat C verdict on GitHub yet. This docs-only commit corrects the review gate (Matthew, 2026-12-04 17:14 UTC: "Fix #3183 too", matching the Seat C P3-1 fix on #3184); supabase/functions and tests unchanged.
+current_step: required CI and clean Seat A and Seat C passes at the new head
+next_action: (1) required checks green at the PR head (draft PRs skip required jobs on pull_request; a ci.yml workflow_dispatch on this branch runs them); (2) clean Seat A and Seat C passes at that exact head; (3) a VReviewer approve at that head; (4) Matthew's yes naming the PR and the full head SHA; (5) UK Cheese merges; (6) Matthew deploys ai-doctor-review through Lovable; (7) one signed-in press on a Pro plant.
 post_merge_check: after deploy, one AI Doctor press on a Pro plant returns a review, or the Lovable function log shows a later stage than "stage=auth". NOT_MEASURED until then.
 active_writer: Claude thread session for the "Get AI credits working end to end with Paddle" task
 decisions: (1) The default factory lives in supabase/functions/ai-doctor-review/supabaseClientFactory.ts, which re-exports createClient from a static npm import, and index.ts loads it with the string literal import("./supabaseClientFactory.ts"). Deno sees both, so the package is bundled. (2) index.ts keeps a dynamic import so vitest, which cannot resolve npm: specifiers, never loads supabase-js: every handler test injects createClient. (3) The same loader also builds the service-role client at index.ts:284; both paths are fixed by the one change. (4) Grower-facing responses unchanged.
@@ -27,10 +27,10 @@ open_questions: whether ai-coach fails live the same way (not measured).
 gotchas: src/test/ai-credit-replay-provider-boundary.test.ts and the grounding static test pin lines in index.ts; untouched. Lovable commit d0a6ecde9 (sync branch lovable-sync-1796401867) is not on verdant-grow-diary and is not part of this slice.
 links: task thread notes /mnt/project-files/.task-notes/cmsg_01P7pGxx3V5wxVuLXvJUxaGsTf2z49tQ4uiMmojFvUnMgM/working-notes.md (project folder, not repo)
 artifacts: none
-reviewer_seat: Seat A or Seat C; not yet requested; Matthew relays review asks to seats himself
-reviewer_sha: none
-session_state: no routines, no paused workflows. Pending human decisions: review routing, merge yes, Lovable deploy, ai-coach follow-up, keep or revert d0a6ecde9.
+reviewer_seat: Seat A and Seat C (gated edge PR), both required; Matthew relays review asks to seats himself
+reviewer_sha: none yet (no seat verdict at bc85d6669; owed at the new head)
+session_state: no routines, no paused workflows. Pending human decisions: VReviewer approve, merge yes naming PR and SHA, Lovable deploy. The ai-coach follow-up is #3184; d0a6ecde9 was reopened as #3185.
 claimed_by: Claude thread session for the "Get AI credits working end to end with Paddle" task, 2026-12-04 16:45 UTC
 owner: Claude thread session for the "Get AI credits working end to end with Paddle" task
-last_updated: 2026-12-04 16:45 UTC, by the Claude thread session for the "Get AI credits working end to end with Paddle" task
+last_updated: 2026-12-04 17:15 UTC, by the Claude thread session for the "Get AI credits working end to end with Paddle" task
 ```

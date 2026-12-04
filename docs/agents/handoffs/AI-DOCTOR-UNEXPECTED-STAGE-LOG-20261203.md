@@ -1,7 +1,7 @@
 # AI-DOCTOR-UNEXPECTED-STAGE-LOG-20261203
 
 ```text
-TASK AI-DOCTOR-UNEXPECTED-STAGE-LOG-20261203  priority: P2  status: OPEN
+TASK AI-DOCTOR-UNEXPECTED-STAGE-LOG-20261203  priority: P2  status: CLOSED
 goal: When ai-doctor-review's outer catch fires, its log line names the last handler stage reached, the thrown value's class name and whether a credit spend may exist, never the error message, so one live press names the broken step.
 why: Live checks 2026-12-03 (Blue Dream on the Free QA account and Matthew's Pro account, build ae38d8d1fbbb7071933d6f0c707495ddd53c19aa, plant page "Run cautious AI Doctor review"): two POSTs to ai-doctor-review at 11:57:43 and 11:58:20 UTC returned HTTP 200 and logged only "ai-doctor-review status=unexpected" (Lovable function logs, read by Matthew's browser agent). The page showed the generic "could not be safely displayed" copy. The catch swallowed the error, so no fix could be named. Matthew said "Yes" to building this logging change (2026-12-03 12:12 UTC, task thread).
 branch: claude/project-thread-9nwy6i
@@ -31,5 +31,6 @@ reviewer_sha: none
 session_state: no routines, no paused workflows. Pending human decisions: review routing, merge yes, Lovable deploy.
 claimed_by: Claude thread session for the "Get AI credits working end to end with Paddle" task, 2026-12-03 12:20 UTC
 owner: Claude thread session for the "Get AI credits working end to end with Paddle" task
-last_updated: 2026-12-03 12:20 UTC, by the Claude thread session for the "Get AI credits working end to end with Paddle" task
+closed: 2026-12-04, merged as #3163, final SHA 9d04022a (squash). Post-merge check measured 2026-12-04 10:31 CT after Matthew deployed ai-doctor-review through Lovable (deployed source 1d5be03c99ec5947153d77155da20c69d8c67bbf, whose supabase/functions tree matches verdant-grow-diary da1e759b2): one Pro press logged "ai-doctor-review status=unexpected stage=auth error=TypeError spend_may_exist=no". Root cause and fix continue in AI-DOCTOR-SUPABASE-JS-BUNDLE-20261204.
+last_updated: 2026-12-04 16:45 UTC, by the Claude thread session for the "Get AI credits working end to end with Paddle" task
 ```

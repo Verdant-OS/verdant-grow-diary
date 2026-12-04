@@ -20,7 +20,7 @@ import {
 import { formatSensorSourceLabel } from "@/lib/manualSensorSourceLabel";
 import { captureRefsMatch, rowCaptureRef } from "@/lib/sensorCaptureRefRules";
 import { resolveSensorObservationTime } from "@/lib/sensorObservationTimeRules";
-import { isCapturedBeyondFutureSkew } from "@/lib/sensorTruthCanon";
+import { isCapturedBeyondFutureSkew } from "@/lib/captureFutureSkewRules";
 import { calculateVPD } from "@/lib/sensors/calculateVPD";
 import { TENTS_LIST_VPD_ORIGIN_COPY } from "@/lib/tentsListVpdRules";
 import {

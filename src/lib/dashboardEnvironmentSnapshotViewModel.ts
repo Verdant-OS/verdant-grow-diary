@@ -23,7 +23,7 @@ import {
 import { format } from "date-fns";
 import { calculateVPD } from "@/lib/sensors/calculateVPD";
 import { isStale, snapshotFromReadings, type SensorReadingLike } from "@/lib/sensorSnapshot";
-import { isCapturedBeyondFutureSkew } from "@/lib/sensorTruthCanon";
+import { isCapturedBeyondFutureSkew } from "@/lib/captureFutureSkewRules";
 import { evaluateSensorQuality } from "@/lib/sensorQuality";
 import { classifyManualMetric } from "@/lib/sensorTruthRules";
 import { resolveSensorSourceLabel } from "@/lib/sensorSourceLabelRules";

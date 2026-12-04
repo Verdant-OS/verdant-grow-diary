@@ -25,7 +25,8 @@ import { resolveSensorObservationTime } from "@/lib/sensorObservationTimeRules";
 import { TENT_SENSOR_READ_WINDOW } from "@/hooks/use-sensor-readings";
 import { buildTentSnapshotView } from "@/lib/dashboardEnvironmentSnapshotViewModel";
 import { selectDashboardSensorEvidenceRows } from "@/lib/dashboardSensorEvidenceRules";
-import { CAPTURE_FUTURE_SKEW_MS, MANUAL_SNAPSHOT_FUTURE_SKEW_MS } from "@/constants/sensorTiming";
+import { MANUAL_SNAPSHOT_FUTURE_SKEW_MS } from "@/constants/sensorTiming";
+import { CAPTURE_FUTURE_SKEW_MS } from "@/lib/captureFutureSkewRules";
 
 const NOW = new Date("2026-12-04T10:00:00Z");
 const NOW_MS = NOW.getTime();

@@ -17,7 +17,6 @@
  */
 
 import {
-  CAPTURE_FUTURE_SKEW_MS,
   MANUAL_SNAPSHOT_CURRENT_STALE_HOURS,
   SENSOR_FRESH_WINDOW_MINUTES,
   SENSOR_SNAPSHOT_STALE_THRESHOLD_MS,
@@ -138,22 +137,6 @@ export function isCurrentStateStale(
       ? options.thresholdMs
       : resolveCurrentStateStaleWindowMs(options.source);
   return now - t > threshold;
-}
-
-/**
- * True when `capturedAt` is more than {@link CAPTURE_FUTURE_SKEW_MS} after
- * `nowMs`. Such a capture is never current: the plant page and the Dashboard
- * tent card render it Stale. Missing or unparseable times return false here;
- * callers already treat those as no reading.
- */
-export function isCapturedBeyondFutureSkew(
-  capturedAt: string | null | undefined,
-  nowMs: number,
-): boolean {
-  if (capturedAt == null || capturedAt === "") return false;
-  const t = Date.parse(capturedAt);
-  if (!Number.isFinite(t) || !Number.isFinite(nowMs)) return false;
-  return t - nowMs > CAPTURE_FUTURE_SKEW_MS;
 }
 
 /**

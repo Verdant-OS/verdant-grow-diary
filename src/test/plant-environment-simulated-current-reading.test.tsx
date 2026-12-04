@@ -23,6 +23,9 @@ import { selectDashboardTentSnapshotRows } from "@/lib/dashboardTentSnapshotRows
 import { snapshotFromReadings } from "@/lib/sensorSnapshot";
 import { resolveSensorObservationTime } from "@/lib/sensorObservationTimeRules";
 import { TENT_SENSOR_READ_WINDOW } from "@/hooks/use-sensor-readings";
+import { buildTentSnapshotView } from "@/lib/dashboardEnvironmentSnapshotViewModel";
+import { selectDashboardSensorEvidenceRows } from "@/lib/dashboardSensorEvidenceRules";
+import { CAPTURE_FUTURE_SKEW_MS, MANUAL_SNAPSHOT_FUTURE_SKEW_MS } from "@/constants/sensorTiming";
 
 const NOW = new Date("2026-12-04T10:00:00Z");
 const NOW_MS = NOW.getTime();
@@ -174,27 +177,47 @@ describe("selectPlantCurrentEnvironmentRows (pure)", () => {
     expect(view.canAssessStage).toBe(false);
   });
 
-  it("allows clock skew: a capture 30 s ahead of the last tick is still current", () => {
-    const nearlyNow = capture("skew", "live", -30_000, { temp: 24, rh: 55 });
-    const view = buildPlantTentEnvironmentView(
-      selectPlantCurrentEnvironmentRows(nearlyNow, []),
-      NOW_MS,
-      "celsius",
-    );
-    expect(view.stale).toBe(false);
-    expect(view.canAssessStage).toBe(true);
+  it("uses one 5-minute skew allowance: +5 min is current, +5 min + 1 ms is Stale", () => {
+    expect(CAPTURE_FUTURE_SKEW_MS).toBe(5 * 60_000);
+    expect(MANUAL_SNAPSHOT_FUTURE_SKEW_MS).toBe(CAPTURE_FUTURE_SKEW_MS);
+    const view = (aheadMs: number) =>
+      buildPlantTentEnvironmentView(
+        selectPlantCurrentEnvironmentRows(
+          capture("edge", "live", -aheadMs, { temp: 24, rh: 55 }),
+          [],
+        ),
+        NOW_MS,
+        "celsius",
+      );
+    expect(view(30_000).stale).toBe(false);
+    expect(view(CAPTURE_FUTURE_SKEW_MS).stale).toBe(false);
+    expect(view(CAPTURE_FUTURE_SKEW_MS).canAssessStage).toBe(true);
+    expect(view(CAPTURE_FUTURE_SKEW_MS + 1).stale).toBe(true);
+    expect(view(CAPTURE_FUTURE_SKEW_MS + 1).canAssessStage).toBe(false);
   });
 
-  it("calls a capture 3 minutes ahead Stale: the skew allowance is 2 minutes, not more", () => {
-    const ahead = capture("ahead", "live", -3 * 60_000, { temp: 24, rh: 55 });
-    const view = buildPlantTentEnvironmentView(
-      selectPlantCurrentEnvironmentRows(ahead, []),
-      NOW_MS,
-      "celsius",
-    );
-    expect(view.stale).toBe(true);
-    expect(view.canAssessStage).toBe(false);
-  });
+  it.each([
+    [3, false],
+    [6, true],
+    [60, true],
+  ])(
+    "a live capture %i min ahead: plant page and Dashboard tent card agree (stale=%s)",
+    (minutes, stale) => {
+      const rows = capture("ahead", "live", -minutes * 60_000, { temp: 24, rh: 55 });
+      const plant = buildPlantTentEnvironmentView(
+        selectPlantCurrentEnvironmentRows(rows, []),
+        NOW_MS,
+        "celsius",
+      );
+      const dashboard = buildTentSnapshotView(
+        selectDashboardSensorEvidenceRows(rows),
+        "veg",
+        NOW_MS,
+      );
+      expect(plant.stale).toBe(stale);
+      expect(dashboard.stale).toBe(stale);
+    },
+  );
 
   it("still finds the CSV capture behind 60 newer simulated captures in the tent window", () => {
     // 60 captures x 2 metrics = 120 simulated rows, newest first, then the CSV.

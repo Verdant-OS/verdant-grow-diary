@@ -23,6 +23,7 @@ import {
 import { format } from "date-fns";
 import { calculateVPD } from "@/lib/sensors/calculateVPD";
 import { isStale, snapshotFromReadings, type SensorReadingLike } from "@/lib/sensorSnapshot";
+import { isCapturedBeyondFutureSkew } from "@/lib/sensorTruthCanon";
 import { evaluateSensorQuality } from "@/lib/sensorQuality";
 import { classifyManualMetric } from "@/lib/sensorTruthRules";
 import { resolveSensorSourceLabel } from "@/lib/sensorSourceLabelRules";
@@ -506,7 +507,11 @@ export function buildTentSnapshotView(
   const flaggedDegraded = latestRows.some((r) => explicitRowFlag(r) === "degraded");
   const stale =
     flaggedStale ||
-    (!!capturedAt && isStale(capturedAt, now, undefined, canonicalSource ?? provenance));
+    (!!capturedAt &&
+      // A capture dated beyond the shared clock-skew allowance is never current,
+      // matching the plant page's Current Environment (#3171).
+      (isCapturedBeyondFutureSkew(capturedAt, now) ||
+        isStale(capturedAt, now, undefined, canonicalSource ?? provenance)));
   // Beyond explicit flags, "Invalid" is reserved for present-but-implausible
   // values. evaluateSensorQuality also marks an absent VPD as suspicious
   // (review hint for the quality card), but a missing metric is

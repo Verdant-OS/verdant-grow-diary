@@ -80,11 +80,22 @@ export const ECOWITT_CHANNEL_LABELING_STALE_AFTER_MS = 60 * 60 * 1000;
 export const MANUAL_SNAPSHOT_CURRENT_STALE_HOURS = 24;
 
 /**
- * Tolerated client clock skew for a manual snapshot stamped slightly in the
- * future — 5 minutes. A capture time further ahead is never current
- * (isManualSnapshotCurrent) and never fresh AI Doctor evidence.
+ * Shared clock-skew allowance for a capture stamped in the future: 5 minutes.
+ * A capture time further ahead is never current. The plant page's Current
+ * Environment and the Dashboard tent card both render it Stale (Matthew's call
+ * on #3171), and 5 minutes matches the ingest gates (EcoWitt, Pi bridge, live
+ * source gate) and the sensor-truth contract, so a row ingest accepts as
+ * on time is never shown Stale for being early.
  */
-export const MANUAL_SNAPSHOT_FUTURE_SKEW_MS = 5 * 60_000;
+export const CAPTURE_FUTURE_SKEW_MS = 5 * 60_000;
+
+/**
+ * Tolerated client clock skew for a manual snapshot stamped slightly in the
+ * future: the shared {@link CAPTURE_FUTURE_SKEW_MS}. A capture time further
+ * ahead is never current (isManualSnapshotCurrent) and never fresh AI Doctor
+ * evidence.
+ */
+export const MANUAL_SNAPSHOT_FUTURE_SKEW_MS = CAPTURE_FUTURE_SKEW_MS;
 
 /**
  * AI context sufficiency coarse sensor window — 24h

@@ -25,6 +25,12 @@
       "sourcePullRequest": 3003,
       "rationale": "This public guide answers how to log a grow without a spreadsheet, states that spreadsheet diary import is not available, and sits outside the immutable v1 roadmap allocation.",
       "paths": ["/guides/grow-log-without-spreadsheets"]
+    },
+    {
+      "id": "PV1-AC-INFINITY-APP-VS-DIARY-GUIDE",
+      "sourcePullRequest": 3168,
+      "rationale": "This public guide answers whether a grower needs the AC Infinity app, a dedicated grow diary, or both, states that AC Infinity app export import is not confirmed yet, and sits outside the immutable v1 roadmap allocation.",
+      "paths": ["/guides/ac-infinity-app-vs-grow-diary"]
     }
   ]
 }

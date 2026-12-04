@@ -54,6 +54,7 @@ import {
   GgsCsvDeviceMismatchRules,
   type GgsCsvDeviceIdSets,
 } from "@/lib/ggsCsvDeviceMismatchRules";
+import { GgsCsvPriorDeviceLookup } from "@/lib/ggsCsvPriorDeviceLookup";
 import {
   ENVIRONMENT_CSV_SATURATED_RUN_TEST_ID,
   EnvironmentCsvSaturatedRunRules,
@@ -193,6 +194,7 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
   const [roomMismatchWarning, setRoomMismatchWarning] = useState<string | null>(null);
   const [deviceMismatchWarning, setDeviceMismatchWarning] = useState<string | null>(null);
   const [deviceLookupPending, setDeviceLookupPending] = useState(false);
+  const [deviceLookupNote, setDeviceLookupNote] = useState<string | null>(null);
   const zoneSelectId = useId();
   const { deviceZone, zones } = useMemo(listTimeZones, []);
 
@@ -346,23 +348,42 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
     if (!lookupDifferentGgsDeviceIds || !hasDevice || state.phase !== "preview") {
       setDeviceMismatchWarning(null);
       setDeviceLookupPending(false);
+      setDeviceLookupNote(null);
       return;
     }
     let cancelled = false;
     setDeviceLookupPending(true);
+    setDeviceLookupNote(GgsCsvPriorDeviceLookup.pendingNote);
+    const timer = setTimeout(() => {
+      if (cancelled) return;
+      cancelled = true;
+      setDeviceMismatchWarning(null);
+      setDeviceLookupNote(GgsCsvPriorDeviceLookup.unknownNote);
+      setDeviceLookupPending(false);
+    }, GgsCsvPriorDeviceLookup.lookupTimeoutMs);
     void lookupDifferentGgsDeviceIds(fileDeviceIds)
       .then((stored) => {
         if (cancelled) return;
+        if (stored.complete === false) {
+          setDeviceMismatchWarning(null);
+          setDeviceLookupNote(GgsCsvPriorDeviceLookup.unknownNote);
+          return;
+        }
+        setDeviceLookupNote(null);
         setDeviceMismatchWarning(GgsCsvDeviceMismatchRules.warning(fileDeviceIds, stored));
       })
       .catch(() => {
-        if (!cancelled) setDeviceMismatchWarning(null);
+        if (cancelled) return;
+        setDeviceMismatchWarning(null);
+        setDeviceLookupNote(GgsCsvPriorDeviceLookup.unknownNote);
       })
       .finally(() => {
+        clearTimeout(timer);
         if (!cancelled) setDeviceLookupPending(false);
       });
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [fileDeviceKey, fileDeviceIds, lookupDifferentGgsDeviceIds, state.phase]);
 
@@ -649,6 +670,15 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
                 className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-950 dark:text-amber-100"
               >
                 {roomMismatchWarning}
+              </p>
+            ) : null}
+            {deviceLookupNote ? (
+              <p
+                role="status"
+                data-testid={GgsCsvPriorDeviceLookup.lookupStatusTestId}
+                className="text-sm text-muted-foreground"
+              >
+                {deviceLookupNote}
               </p>
             ) : null}
             {deviceMismatchWarning ? (

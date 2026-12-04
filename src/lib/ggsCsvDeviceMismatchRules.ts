@@ -16,6 +16,8 @@ const DEVICE_TOKEN = /^[A-Za-z0-9_-]{1,64}$/;
 export type GgsCsvDeviceIdSets = {
   serials: readonly string[];
   sensors: readonly string[];
+  /** False when the tent scan stopped early. Missing means the set is complete. */
+  complete?: boolean;
 };
 
 export class GgsCsvDeviceMismatchRules {
@@ -87,8 +89,9 @@ export class GgsCsvDeviceMismatchRules {
    * A file that is a subset (one zone, the new controller after both
    * serials are stored, or a repeat of device B when A and B are stored)
    * stays silent. An empty tent stays silent. Confirm stays available.
-   * Comparison trims and ignores case. The stored label uses stored ids
-   * only, and never the file's own id.
+   * Comparison trims and ignores case. The stored label names every stored
+   * id of a kind the file does not fully cover, including an id the file
+   * also carries. A new id beside a stored one must not leave that list empty.
    */
   static warning(file: GgsCsvDeviceIdSets, stored: GgsCsvDeviceIdSets): string | null {
     const fileSerials = GgsCsvDeviceMismatchRules.present(file.serials);
@@ -104,8 +107,8 @@ export class GgsCsvDeviceMismatchRules {
     if (missingSerials.length === 0 && missingSensors.length === 0) return null;
     const fileLabel = GgsCsvDeviceMismatchRules.label(missingSerials, missingSensors);
     const storedLabel = GgsCsvDeviceMismatchRules.label(
-      missingSerials.length > 0 ? GgsCsvDeviceMismatchRules.others(storedSerials, fileSerials) : [],
-      missingSensors.length > 0 ? GgsCsvDeviceMismatchRules.others(storedSensors, fileSensors) : [],
+      missingSerials.length > 0 ? storedSerials : [],
+      missingSensors.length > 0 ? storedSensors : [],
     );
     const mismatch =
       missingSerials.length > 0 && missingSensors.length > 0
@@ -172,11 +175,6 @@ export class GgsCsvDeviceMismatchRules {
   private static absent(fileIds: readonly string[], storedIds: readonly string[]): string[] {
     const stored = new Set(storedIds.map((id) => GgsCsvDeviceMismatchRules.key(id)));
     return fileIds.filter((id) => !stored.has(GgsCsvDeviceMismatchRules.key(id)));
-  }
-
-  private static others(storedIds: readonly string[], fileIds: readonly string[]): string[] {
-    const file = new Set(fileIds.map((id) => GgsCsvDeviceMismatchRules.key(id)));
-    return storedIds.filter((id) => !file.has(GgsCsvDeviceMismatchRules.key(id)));
   }
 
   private static label(serials: readonly string[], sensors: readonly string[]): string {

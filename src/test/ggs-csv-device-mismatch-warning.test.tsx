@@ -112,6 +112,26 @@ describe("GgsCsvDeviceMismatchRules", () => {
     ).toBeNull();
   });
 
+  it("names the stored device when the file adds another device beside it", () => {
+    const warning = GgsCsvDeviceMismatchRules.warning(
+      { serials: ["A", "B"], sensors: [] },
+      { serials: ["A"], sensors: [] },
+    );
+    expect(warning).toContain("device B");
+    expect(warning).toContain("already has Spider Farmer CSV data from device A");
+    expect(warning).not.toContain("from .");
+  });
+
+  it("names the stored sensor when a GGS Pro file adds a zone beside it", () => {
+    const warning = GgsCsvDeviceMismatchRules.warning(
+      { serials: [], sensors: ["S1", "S2"] },
+      { serials: [], sensors: ["S1"] },
+    );
+    expect(warning).toContain("sensor S2");
+    expect(warning).toContain("already has Spider Farmer CSV data from sensor S1");
+    expect(warning).not.toContain("from .");
+  });
+
   it("uses sensor-id wording when the serial matches and the sensor id does not", () => {
     const warning = GgsCsvDeviceMismatchRules.warning(
       { serials: ["A"], sensors: ["S2"] },
@@ -224,6 +244,9 @@ describe("GgsCsvPriorDeviceLookup", () => {
             calls.push(filters);
             return this;
           },
+          order() {
+            return this;
+          },
           limit() {
             if (filter.includes("device_serial.eq.SYNTHETIC-DEVICE-B")) {
               return Promise.resolve({ data: [], error: null });
@@ -265,6 +288,9 @@ describe("GgsCsvPriorDeviceLookup", () => {
             filter = filters;
             return this;
           },
+          order() {
+            return this;
+          },
           range(from: number) {
             offset = from;
             return this;
@@ -293,6 +319,50 @@ describe("GgsCsvPriorDeviceLookup", () => {
       client,
     );
     expect(ids.serials).toContain("STORED-OTHER");
+    expect(ids.complete).not.toBe(false);
+  });
+
+  it("orders each page by id and treats a capped scan as unknown", async () => {
+    const orders: Array<{ column: string; ascending: boolean }> = [];
+    const client = {
+      from() {
+        let filter = "";
+        return {
+          select() {
+            return this;
+          },
+          eq() {
+            return this;
+          },
+          or(filters: string) {
+            filter = filters;
+            return this;
+          },
+          order(column: string, options: { ascending: boolean }) {
+            orders.push({ column, ascending: options.ascending });
+            return this;
+          },
+          limit() {
+            if (filter.includes("device_serial.neq.") || filter.includes("device_serial.not.in.")) {
+              return Promise.resolve({
+                data: [{ raw_payload: storedPayload(`EXTRA-${orders.length}`, "S") }],
+                error: null,
+              });
+            }
+            return Promise.resolve({ data: [], error: null });
+          },
+        };
+      },
+    };
+    const ids = await GgsCsvPriorDeviceLookup.storedDeviceIds(
+      "tent-1",
+      { serials: ["FILE"], sensors: [] },
+      client,
+    );
+    expect(orders.length).toBeGreaterThan(0);
+    expect(orders.every((order) => order.column === "id" && order.ascending)).toBe(true);
+    expect(ids.complete).toBe(false);
+    expect(ids.serials).toEqual([]);
   });
 });
 
@@ -349,6 +419,9 @@ describe("import review device warning", () => {
     await waitFor(() =>
       expect(screen.getByTestId("csv-import-confirm")).toHaveProperty("disabled", true),
     );
+    expect(screen.getByTestId("csv-import-device-lookup").textContent).toContain(
+      "Checking devices already stored on this tent.",
+    );
     fireEvent.click(screen.getByTestId("csv-import-confirm"));
     expect(onConfirm).not.toHaveBeenCalled();
     settle({ serials: ["SYNTHETIC-DEVICE-A"], sensors: ["SYNTHETIC-SENSOR-A"] });
@@ -379,5 +452,52 @@ describe("import review device warning", () => {
     await openFile(NO_DEVICE, "environment_no_room_id_synthetic.csv", untouched);
     expect(untouched).not.toHaveBeenCalled();
     expect(screen.queryByTestId("csv-import-device-mismatch")).toBeNull();
+  });
+
+  it("re-enables confirm when the prior-device lookup fails", async () => {
+    const lookup = vi.fn().mockRejectedValue(new Error("lookup down"));
+    await openFile(DEVICE_B, "spider_farmer_ggs_device_b_synthetic.csv", lookup);
+    await waitFor(() =>
+      expect(screen.getByTestId("csv-import-confirm")).toHaveProperty("disabled", false),
+    );
+    expect(screen.queryByTestId("csv-import-device-mismatch")).toBeNull();
+    expect(screen.getByTestId("csv-import-device-lookup").textContent).toContain(
+      "Could not check prior devices.",
+    );
+  });
+
+  it("re-enables confirm when the prior-device lookup does not finish", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const lookup = vi.fn().mockImplementation(() => new Promise(() => {}));
+    const onConfirm = vi.fn().mockResolvedValue({ insertedCount: 1, error: null });
+    render(
+      <EnvironmentCsvImportModal
+        open
+        onOpenChange={() => {}}
+        onConfirm={onConfirm}
+        lookupDifferentGgsDeviceIds={lookup}
+      />,
+    );
+    const input = screen.getByTestId("csv-import-file-input") as HTMLInputElement;
+    Object.defineProperty(input, "files", {
+      value: [
+        new File([DEVICE_B], "spider_farmer_ggs_device_b_synthetic.csv", { type: "text/csv" }),
+      ],
+    });
+    fireEvent.change(input);
+    await vi.advanceTimersByTimeAsync(0);
+    await waitFor(() => expect(screen.getByTestId("csv-import-preview")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByTestId("csv-import-confirm")).toHaveProperty("disabled", true),
+    );
+    await vi.advanceTimersByTimeAsync(GgsCsvPriorDeviceLookup.lookupTimeoutMs);
+    await waitFor(() =>
+      expect(screen.getByTestId("csv-import-confirm")).toHaveProperty("disabled", false),
+    );
+    expect(screen.queryByTestId("csv-import-device-mismatch")).toBeNull();
+    expect(screen.getByTestId("csv-import-device-lookup").textContent).toContain(
+      "Could not check prior devices.",
+    );
+    vi.useRealTimers();
   });
 });

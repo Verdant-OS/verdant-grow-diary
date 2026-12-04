@@ -15,6 +15,7 @@ type DeviceProbeQuery = {
   select(columns: string): DeviceProbeQuery;
   eq(column: string, value: string): DeviceProbeQuery;
   or(filters: string): DeviceProbeQuery;
+  order(column: string, options: { ascending: boolean }): DeviceProbeQuery;
   range?(from: number, to: number): DeviceProbeQuery;
   limit(count: number): Promise<{
     data: { raw_payload: unknown }[] | null;
@@ -22,11 +23,18 @@ type DeviceProbeQuery = {
   }>;
 };
 
+type ScanEnd = "complete" | "capped" | "failed";
+
 type DeviceProbeClient = {
   from(table: "sensor_readings"): DeviceProbeQuery;
 };
 
 export class GgsCsvPriorDeviceLookup {
+  static readonly lookupTimeoutMs = 8_000;
+  static readonly pendingNote = "Checking devices already stored on this tent.";
+  static readonly unknownNote = "Could not check prior devices. You can still import.";
+  static readonly lookupStatusTestId = "csv-import-device-lookup";
+
   static async probe(
     client: DeviceProbeClient,
     tentId: string,
@@ -39,7 +47,8 @@ export class GgsCsvPriorDeviceLookup {
       .select("raw_payload")
       .eq("tent_id", tentId)
       .eq("source", "csv")
-      .or(filter);
+      .or(filter)
+      .order("id", { ascending: true });
     if (offset > 0) {
       if (!query.range) return null;
       query = query.range(offset, offset + limit - 1);
@@ -53,8 +62,9 @@ export class GgsCsvPriorDeviceLookup {
     tentId: string,
     file: GgsCsvDeviceIdSets,
     client: DeviceProbeClient = supabase as unknown as DeviceProbeClient,
-  ): Promise<{ serials: string[]; sensors: string[] }> {
-    const empty = { serials: [] as string[], sensors: [] as string[] };
+  ): Promise<GgsCsvDeviceIdSets> {
+    const empty = { serials: [] as string[], sensors: [] as string[], complete: true };
+    const unknown = { serials: [] as string[], sensors: [] as string[], complete: false };
     const tent = tentId.trim();
     const serials = [...file.serials];
     const sensors = [...file.sensors];
@@ -78,9 +88,9 @@ export class GgsCsvPriorDeviceLookup {
 
     for (const id of serials) {
       const filter = GgsCsvDeviceMismatchRules.serialEqualityOrFilter(id);
-      if (!filter) return empty;
+      if (!filter) return unknown;
       const rows = await GgsCsvPriorDeviceLookup.probe(client, tent, filter, PROBE_LIMIT);
-      if (!rows) return empty;
+      if (!rows) return unknown;
       absorb(rows);
     }
 
@@ -92,14 +102,14 @@ export class GgsCsvPriorDeviceLookup {
       "serial",
       absorb,
     );
-    if (!serialScan) return empty;
+    if (serialScan !== "complete") return unknown;
 
     const excludedSensors = new Set<string>(sensors);
     for (const id of sensors) {
       const filter = GgsCsvDeviceMismatchRules.sensorEqualityOrFilter(id);
-      if (!filter) return empty;
+      if (!filter) return unknown;
       const rows = await GgsCsvPriorDeviceLookup.probe(client, tent, filter, PROBE_LIMIT);
-      if (!rows) return empty;
+      if (!rows) return unknown;
       absorb(rows);
     }
     const sensorScan = await GgsCsvPriorDeviceLookup.collectBeyond(
@@ -109,9 +119,9 @@ export class GgsCsvPriorDeviceLookup {
       "sensor",
       absorb,
     );
-    if (!sensorScan) return empty;
+    if (sensorScan !== "complete") return unknown;
 
-    return { serials: foundSerials, sensors: foundSensors };
+    return { serials: foundSerials, sensors: foundSensors, complete: true };
   }
 
   /** Skip blank id cells and keep scanning. A blank row is not the end of the tent. */
@@ -121,17 +131,17 @@ export class GgsCsvPriorDeviceLookup {
     excluded: Set<string>,
     kind: "serial" | "sensor",
     absorb: (rows: { raw_payload: unknown }[]) => void,
-  ): Promise<boolean> {
+  ): Promise<ScanEnd> {
     let offset = 0;
     for (let n = 0; n < MAX_EXTRA; n += 1) {
       const filter =
         kind === "serial"
           ? GgsCsvDeviceMismatchRules.differentSerialOrFilter([...excluded])
           : GgsCsvDeviceMismatchRules.differentSensorOrFilter([...excluded]);
-      if (!filter) break;
+      if (!filter) return "complete";
       const rows = await GgsCsvPriorDeviceLookup.probe(client, tentId, filter, PROBE_LIMIT, offset);
-      if (!rows) return false;
-      if (rows.length === 0) break;
+      if (!rows) return "failed";
+      if (rows.length === 0) return "complete";
       const ids = GgsCsvDeviceMismatchRules.uniqueStoredDeviceIds(
         rows.map((row) => row.raw_payload),
       );
@@ -156,8 +166,8 @@ export class GgsCsvPriorDeviceLookup {
         }
         excluded.add(id);
       }
-      if (stopped) break;
+      if (stopped) return "failed";
     }
-    return true;
+    return "capped";
   }
 }

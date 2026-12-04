@@ -1,5 +1,5 @@
 /**
- * The admin key boundary must hold however a workflow spells the secret.
+ * The admin key boundary must hold for every static spelling of the secret.
  *
  * GitHub Actions expressions accept dot and bracket property access
  * (`secrets.NAME`, `secrets['NAME']`, `secrets["NAME"]`), and property names are
@@ -7,6 +7,10 @@
  * recognises the dot form, so a workflow using the bracket form would pass it.
  * This guard closes that gap without editing that locked scorer.
  * Reviewer C, #3025 review 6184945614, finding P2-2.
+ *
+ * Not covered: dynamic lookups such as `secrets[env.KEY_NAME]` or
+ * `secrets[format(...)]`, whose key name is only known at run time. No workflow
+ * uses them today (Reviewer C, #3170 review 6188071231, finding P2-2).
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -36,7 +40,7 @@ const workflows = readdirSync(WORKFLOWS_DIR)
 const environmentName = (job: Job): string | undefined =>
   typeof job.environment === "string" ? job.environment : job.environment?.name;
 
-describe("CI database admin key boundary holds for every spelling", () => {
+describe("CI database admin key boundary holds for every static spelling", () => {
   it("recognises the dot, bracket and lower-case spellings of the key", () => {
     const spellings = [
       "${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}",

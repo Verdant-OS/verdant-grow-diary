@@ -185,6 +185,17 @@ describe("selectPlantCurrentEnvironmentRows (pure)", () => {
     expect(view.canAssessStage).toBe(true);
   });
 
+  it("calls a capture 3 minutes ahead Stale: the skew allowance is 2 minutes, not more", () => {
+    const ahead = capture("ahead", "live", -3 * 60_000, { temp: 24, rh: 55 });
+    const view = buildPlantTentEnvironmentView(
+      selectPlantCurrentEnvironmentRows(ahead, []),
+      NOW_MS,
+      "celsius",
+    );
+    expect(view.stale).toBe(true);
+    expect(view.canAssessStage).toBe(false);
+  });
+
   it("still finds the CSV capture behind 60 newer simulated captures in the tent window", () => {
     // 60 captures x 2 metrics = 120 simulated rows, newest first, then the CSV.
     const sims = Array.from({ length: 60 }, (_, i) =>

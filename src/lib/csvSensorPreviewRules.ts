@@ -161,8 +161,8 @@ function norm(h: string): string {
 
 /**
  * Air humidity and soil moisture are different canonical fields. Soil and
- * substrate headers are excluded from air humidity the same way the
- * temperature rule excludes them, then matched as VWC.
+ * substrate headers are excluded from air humidity, then matched as VWC
+ * unless the header names temperature, EC, or pH.
  */
 export class CsvPreviewMoistureHeader {
   static isRootZone(normHeader: string): boolean {
@@ -176,7 +176,28 @@ export class CsvPreviewMoistureHeader {
     );
   }
 
+  static isTemperature(normHeader: string): boolean {
+    return (
+      /\b(temp|temperature|air temp|tair)\b/.test(normHeader) && !/\bleaf\b/.test(normHeader)
+    );
+  }
+
+  /**
+   * EC, pH, and temperature name a different measurement. They must not fall
+   * through the soil/substrate moisture fallback, including the "water" token
+   * in "pore water EC" and "water pH".
+   */
+  static isCompetingMeasurement(normHeader: string): boolean {
+    return (
+      CsvPreviewMoistureHeader.isTemperature(normHeader) ||
+      /\bec\b/.test(normHeader) ||
+      /electrical conductivity/.test(normHeader) ||
+      /\bph\b/.test(normHeader)
+    );
+  }
+
   static isSoilMoisture(normHeader: string): boolean {
+    if (CsvPreviewMoistureHeader.isCompetingMeasurement(normHeader)) return false;
     if (
       /\b(vwc|soil moisture|substrate moisture|soil water|soil wc|moisture)\b/.test(normHeader)
     ) {
@@ -195,9 +216,8 @@ const RULES: MappingRule[] = [
   },
   {
     field: "temperature",
-    match: (n) =>
-      /\b(temp|temperature|air temp|tair)\b/.test(n) && !/soil|substrate|water|leaf/.test(n),
-    reason: "Matches air temperature",
+    match: (n) => CsvPreviewMoistureHeader.isTemperature(n),
+    reason: "Matches temperature",
   },
   {
     field: "humidity",

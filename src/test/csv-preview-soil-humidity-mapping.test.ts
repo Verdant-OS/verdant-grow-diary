@@ -30,6 +30,36 @@ describe("csv preview soil humidity mapping", () => {
     expect(suggestMapping("RH").field).toBe("humidity");
   });
 
+  it("maps pore-water EC and pH to ec and ph, not vwc", () => {
+    expect(suggestMapping("Substrate pore water EC (mS/cm)").field).toBe("ec");
+    expect(suggestMapping("Soil pore water EC").field).toBe("ec");
+    expect(suggestMapping("Substrate water pH").field).toBe("ph");
+  });
+
+  it("maps soil and water temperature headers to temperature, not vwc", () => {
+    expect(suggestMapping("Humidity Soil Temp").field).toBe("temperature");
+    expect(suggestMapping("Soil Water Temp").field).toBe("temperature");
+  });
+
+  it("leaves numbered bare Humi headers unmapped", () => {
+    expect(suggestMapping("Humi1").field).toBeNull();
+    expect(suggestMapping("Humi 2").field).toBeNull();
+  });
+
+  it("maps soil humidity headers that carry a unit suffix or probe number to vwc", () => {
+    expect(suggestMapping("Humidity Soil (%)").field).toBe("vwc");
+    expect(suggestMapping("soil_humidity_pct").field).toBe("vwc");
+    expect(suggestMapping("Soil Humidity 1").field).toBe("vwc");
+    expect(suggestMapping("HumiSoil2").field).toBe("vwc");
+    expect(suggestMapping("Soilmoisture CH1(%)").field).toBe("vwc");
+  });
+
+  it("keeps air humidity off vwc", () => {
+    for (const header of ["Humidity", "Humi", "Relative Humidity", "RH", "humidity_pct"]) {
+      expect(suggestMapping(header).field).not.toBe("vwc");
+    }
+  });
+
   it("agrees with the parser on GGS fixture humidity columns", () => {
     for (const name of GGS) {
       const text = read(name);

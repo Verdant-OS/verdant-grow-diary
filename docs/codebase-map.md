@@ -294,7 +294,7 @@ JSX; use the capability helpers.
 
 Thirty-nine contexts are required on `refs/heads/verdant-grow-diary` (read live 2026-12-04).
 Ruleset `24445196` ("verdant-grow-diary deploy branch") requires 35, pinned in
-`config/required-status-checks.json`, which still names the retired ruleset `20421416`.
+`config/required-status-checks.json` (it replaced ruleset `20421416`, which no longer exists).
 **All 35 come from `ci.yml`:**
 
 - `Full test suite (shard 1/32)` … `(shard 32/32)` — the `full-suite` matrix job
@@ -302,7 +302,8 @@ Ruleset `24445196` ("verdant-grow-diary deploy branch") requires 35, pinned in
 - `Preflight — edge shared-lib mirror in sync` — job `edge-shared-sync-preflight`
 - `test:legal-seo` — job `legal-seo`
 
-Ruleset `26731444` ("copilot-advisory-review") requires 4 more, not in the pinned file:
+Ruleset `26731444` ("copilot-advisory-review") requires 4 more. The pinned file names them in
+its header but leaves them out of `required`, because the audit reads one ruleset:
 
 - `Claude locked paths` — `claude-slices.yml`; runs only on PRs from `claude-slice/`
   branches, and reports skipped (which GitHub counts as passing) everywhere else

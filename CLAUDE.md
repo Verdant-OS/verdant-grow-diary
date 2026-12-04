@@ -343,9 +343,9 @@ else, the merge queue included, it reports skipped, and GitHub counts a skipped 
 check as passing. So a normal PR shows 38 green and 1 skipped. That skip is expected; a
 skip on any other required context is not.
 
-The pinned mirror `config/required-status-checks.json` covers only the 35 `ci.yml`
-contexts, and still names the retired ruleset `20421416`. Changing it is a locked-scorer
-edit and needs Cheek's unlock.
+The pinned mirror `config/required-status-checks.json` covers only ruleset `24445196`'s 35
+`ci.yml` contexts. The other 4 stay out of its `required` list on purpose: the post-merge
+audit reads one ruleset, and it fails a required context that was skipped.
 
 Cheek approves; merges go through the merge queue as squash. Green checks from a
 pre-resolution SHA do not count. See `docs/agents/merge-queue.md` and

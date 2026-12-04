@@ -15,6 +15,7 @@ type DeviceProbeQuery = {
   select(columns: string): DeviceProbeQuery;
   eq(column: string, value: string): DeviceProbeQuery;
   or(filters: string): DeviceProbeQuery;
+  range(from: number, to: number): DeviceProbeQuery;
   limit(count: number): Promise<{
     data: { raw_payload: unknown }[] | null;
     error: { message: string } | null;
@@ -31,14 +32,16 @@ export class GgsCsvPriorDeviceLookup {
     tentId: string,
     filter: string,
     limit: number,
+    offset = 0,
   ): Promise<{ raw_payload: unknown }[] | null> {
-    const { data, error } = await client
+    let query = client
       .from("sensor_readings")
       .select("raw_payload")
       .eq("tent_id", tentId)
       .eq("source", "csv")
-      .or(filter)
-      .limit(limit);
+      .or(filter);
+    if (offset > 0) query = query.range(offset, offset + limit - 1);
+    const { data, error } = await query.limit(limit);
     if (error || !data) return null;
     return data;
   }
@@ -79,27 +82,14 @@ export class GgsCsvPriorDeviceLookup {
     }
 
     const excludedSerials = new Set<string>(serials);
-    for (let n = 0; n < MAX_EXTRA; n += 1) {
-      const filter = GgsCsvDeviceMismatchRules.differentSerialOrFilter([...excludedSerials]);
-      if (!filter) break;
-      const rows = await GgsCsvPriorDeviceLookup.probe(client, tent, filter, PROBE_LIMIT);
-      if (!rows) return empty;
-      if (rows.length === 0) break;
-      const fresh = GgsCsvDeviceMismatchRules.uniqueStoredDeviceIds(
-        rows.map((row) => row.raw_payload),
-      ).serials.filter((id) => !excludedSerials.has(id));
-      absorb(rows);
-      if (fresh.length === 0) break;
-      let stopped = false;
-      for (const id of fresh) {
-        if (!GgsCsvDeviceMismatchRules.serialEqualityOrFilter(id)) {
-          stopped = true;
-          break;
-        }
-        excludedSerials.add(id);
-      }
-      if (stopped) break;
-    }
+    const serialScan = await GgsCsvPriorDeviceLookup.collectBeyond(
+      client,
+      tent,
+      excludedSerials,
+      "serial",
+      absorb,
+    );
+    if (!serialScan) return empty;
 
     const excludedSensors = new Set<string>(sensors);
     for (const id of sensors) {
@@ -109,28 +99,62 @@ export class GgsCsvPriorDeviceLookup {
       if (!rows) return empty;
       absorb(rows);
     }
+    const sensorScan = await GgsCsvPriorDeviceLookup.collectBeyond(
+      client,
+      tent,
+      excludedSensors,
+      "sensor",
+      absorb,
+    );
+    if (!sensorScan) return empty;
+
+    return { serials: foundSerials, sensors: foundSensors };
+  }
+
+  /** Skip blank id cells and keep scanning. A blank row is not the end of the tent. */
+  private static async collectBeyond(
+    client: DeviceProbeClient,
+    tentId: string,
+    excluded: Set<string>,
+    kind: "serial" | "sensor",
+    absorb: (rows: { raw_payload: unknown }[]) => void,
+  ): Promise<boolean> {
+    let offset = 0;
     for (let n = 0; n < MAX_EXTRA; n += 1) {
-      const filter = GgsCsvDeviceMismatchRules.differentSensorOrFilter([...excludedSensors]);
+      const filter =
+        kind === "serial"
+          ? GgsCsvDeviceMismatchRules.differentSerialOrFilter([...excluded])
+          : GgsCsvDeviceMismatchRules.differentSensorOrFilter([...excluded]);
       if (!filter) break;
-      const rows = await GgsCsvPriorDeviceLookup.probe(client, tent, filter, PROBE_LIMIT);
-      if (!rows) return empty;
+      const rows = await GgsCsvPriorDeviceLookup.probe(client, tentId, filter, PROBE_LIMIT, offset);
+      if (!rows) return false;
       if (rows.length === 0) break;
-      const fresh = GgsCsvDeviceMismatchRules.uniqueStoredDeviceIds(
+      const ids = GgsCsvDeviceMismatchRules.uniqueStoredDeviceIds(
         rows.map((row) => row.raw_payload),
-      ).sensors.filter((id) => !excludedSensors.has(id));
+      );
+      const fresh = (kind === "serial" ? ids.serials : ids.sensors).filter(
+        (id) => !excluded.has(id),
+      );
       absorb(rows);
-      if (fresh.length === 0) break;
+      if (fresh.length === 0) {
+        offset += rows.length;
+        continue;
+      }
+      offset = 0;
       let stopped = false;
       for (const id of fresh) {
-        if (!GgsCsvDeviceMismatchRules.sensorEqualityOrFilter(id)) {
+        const usable =
+          kind === "serial"
+            ? GgsCsvDeviceMismatchRules.serialEqualityOrFilter(id)
+            : GgsCsvDeviceMismatchRules.sensorEqualityOrFilter(id);
+        if (!usable) {
           stopped = true;
           break;
         }
-        excludedSensors.add(id);
+        excluded.add(id);
       }
       if (stopped) break;
     }
-
-    return { serials: foundSerials, sensors: foundSensors };
+    return true;
   }
 }

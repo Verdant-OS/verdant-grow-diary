@@ -136,9 +136,7 @@ export interface EnvironmentCsvImportModalProps {
    * already stored as CSV provenance. Omitted lookups show no device
    * warning. A failure shows no warning and does not block confirm.
    */
-  lookupDifferentGgsDeviceIds?: (
-    fileDeviceIds: GgsCsvDeviceIdSets,
-  ) => Promise<GgsCsvDeviceIdSets>;
+  lookupDifferentGgsDeviceIds?: (fileDeviceIds: GgsCsvDeviceIdSets) => Promise<GgsCsvDeviceIdSets>;
 }
 
 const ERROR_COPY: Record<string, string> = {
@@ -194,6 +192,7 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
   const [undoing, setUndoing] = useState(false);
   const [roomMismatchWarning, setRoomMismatchWarning] = useState<string | null>(null);
   const [deviceMismatchWarning, setDeviceMismatchWarning] = useState<string | null>(null);
+  const [deviceLookupPending, setDeviceLookupPending] = useState(false);
   const zoneSelectId = useId();
   const { deviceZone, zones } = useMemo(listTimeZones, []);
 
@@ -243,7 +242,7 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
   }, []);
 
   const handleConfirm = useCallback(async () => {
-    if (inFlightRef.current) return;
+    if (inFlightRef.current || deviceLookupPending) return;
     if (!canConfirmImport(state)) return;
     const rows = rowsToPersist(state.parsed, state.timeExclusion);
     if (rows.length === 0) return;
@@ -290,7 +289,7 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
     } finally {
       inFlightRef.current = false;
     }
-  }, [state, onConfirm]);
+  }, [state, onConfirm, deviceLookupPending]);
 
   const handleUndo = useCallback(async () => {
     if (!onUndoImport || undoing) return;
@@ -346,9 +345,11 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
     const hasDevice = fileDeviceIds.serials.length > 0 || fileDeviceIds.sensors.length > 0;
     if (!lookupDifferentGgsDeviceIds || !hasDevice || state.phase !== "preview") {
       setDeviceMismatchWarning(null);
+      setDeviceLookupPending(false);
       return;
     }
     let cancelled = false;
+    setDeviceLookupPending(true);
     void lookupDifferentGgsDeviceIds(fileDeviceIds)
       .then((stored) => {
         if (cancelled) return;
@@ -356,6 +357,9 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
       })
       .catch(() => {
         if (!cancelled) setDeviceMismatchWarning(null);
+      })
+      .finally(() => {
+        if (!cancelled) setDeviceLookupPending(false);
       });
     return () => {
       cancelled = true;
@@ -686,7 +690,7 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
               </Button>
               <Button
                 onClick={handleConfirm}
-                disabled={!canConfirmImport(state)}
+                disabled={!canConfirmImport(state) || deviceLookupPending}
                 data-testid="csv-import-confirm"
               >
                 {CSV_IMPORT_CONFIRM_LABEL}

@@ -20,9 +20,10 @@ export type GgsCsvDeviceIdSets = {
 
 export class GgsCsvDeviceMismatchRules {
   /** Non-empty device serial and sensor cells on parsed rows. First-seen order. */
-  static fileDeviceIds(
-    rows: readonly { raw_payload?: Record<string, string> | null }[],
-  ): { serials: string[]; sensors: string[] } {
+  static fileDeviceIds(rows: readonly { raw_payload?: Record<string, string> | null }[]): {
+    serials: string[];
+    sensors: string[];
+  } {
     const serials: string[] = [];
     const sensors: string[] = [];
     const seenSerial = new Set<string>();
@@ -82,32 +83,37 @@ export class GgsCsvDeviceMismatchRules {
   }
 
   /**
-   * Warn when the tent already has a device serial or sensor id and that
-   * set is not equal to the file's. A file with no device id, or a tent
-   * with none stored, stays silent. Confirm stays available either way.
+   * Warn only when a file serial or sensor id is not already stored.
+   * A file that is a subset (one zone, the new controller after both
+   * serials are stored, or a repeat of device B when A and B are stored)
+   * stays silent. An empty tent stays silent. Confirm stays available.
+   * Comparison trims and ignores case. The stored label uses stored ids
+   * only, and never the file's own id.
    */
   static warning(file: GgsCsvDeviceIdSets, stored: GgsCsvDeviceIdSets): string | null {
-    const fileSerials = [...file.serials];
-    const fileSensors = [...file.sensors];
+    const fileSerials = GgsCsvDeviceMismatchRules.present(file.serials);
+    const fileSensors = GgsCsvDeviceMismatchRules.present(file.sensors);
     if (fileSerials.length === 0 && fileSensors.length === 0) return null;
-    const storedSerials = [...stored.serials];
-    const storedSensors = [...stored.sensors];
+    const storedSerials = GgsCsvDeviceMismatchRules.present(stored.serials);
+    const storedSensors = GgsCsvDeviceMismatchRules.present(stored.sensors);
     if (storedSerials.length === 0 && storedSensors.length === 0) return null;
-    const serialDiffers =
-      fileSerials.length > 0 &&
-      storedSerials.length > 0 &&
-      !GgsCsvDeviceMismatchRules.sameSet(fileSerials, storedSerials);
-    const sensorDiffers =
-      fileSensors.length > 0 &&
-      storedSensors.length > 0 &&
-      !GgsCsvDeviceMismatchRules.sameSet(fileSensors, storedSensors);
-    if (!serialDiffers && !sensorDiffers) return null;
-    const fileLabel = GgsCsvDeviceMismatchRules.label(fileSerials, fileSensors);
+    const missingSerials =
+      storedSerials.length > 0 ? GgsCsvDeviceMismatchRules.absent(fileSerials, storedSerials) : [];
+    const missingSensors =
+      storedSensors.length > 0 ? GgsCsvDeviceMismatchRules.absent(fileSensors, storedSensors) : [];
+    if (missingSerials.length === 0 && missingSensors.length === 0) return null;
+    const fileLabel = GgsCsvDeviceMismatchRules.label(missingSerials, missingSensors);
     const storedLabel = GgsCsvDeviceMismatchRules.label(
-      serialDiffers ? storedSerials : fileSerials,
-      sensorDiffers ? storedSensors : fileSensors,
+      missingSerials.length > 0 ? GgsCsvDeviceMismatchRules.others(storedSerials, fileSerials) : [],
+      missingSensors.length > 0 ? GgsCsvDeviceMismatchRules.others(storedSensors, fileSensors) : [],
     );
-    return `This file is Spider Farmer ${fileLabel}. This tent already has Spider Farmer CSV data from ${storedLabel}. Those devices do not match. You can still import. The duplicate check only compares tent, source, metric, and time, so a wrong-device file can look like a full set of duplicates.`;
+    const mismatch =
+      missingSerials.length > 0 && missingSensors.length > 0
+        ? "Those devices and sensor ids do not match."
+        : missingSensors.length > 0
+          ? "Those sensor ids do not match."
+          : "Those devices do not match.";
+    return `This file is Spider Farmer ${fileLabel}. This tent already has Spider Farmer CSV data from ${storedLabel}. ${mismatch} You can still import. The duplicate check only compares tent, source, metric, and time, so a wrong-device file can look like a full set of duplicates.`;
   }
 
   static serialEqualityOrFilter(serial: string): string | null {
@@ -146,16 +152,36 @@ export class GgsCsvDeviceMismatchRules {
     return typeof value === "string" ? value.trim() : "";
   }
 
-  private static sameSet(left: readonly string[], right: readonly string[]): boolean {
-    if (left.length !== right.length) return false;
-    return left.every((id) => right.includes(id));
+  /** Trimmed, case-folded identity. Hardware serials in the exports are hex. */
+  private static key(id: string): string {
+    return id.trim().toLowerCase();
+  }
+
+  private static present(ids: readonly string[]): string[] {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const id of ids) {
+      const key = GgsCsvDeviceMismatchRules.key(id);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      out.push(id.trim());
+    }
+    return out;
+  }
+
+  private static absent(fileIds: readonly string[], storedIds: readonly string[]): string[] {
+    const stored = new Set(storedIds.map((id) => GgsCsvDeviceMismatchRules.key(id)));
+    return fileIds.filter((id) => !stored.has(GgsCsvDeviceMismatchRules.key(id)));
+  }
+
+  private static others(storedIds: readonly string[], fileIds: readonly string[]): string[] {
+    const file = new Set(fileIds.map((id) => GgsCsvDeviceMismatchRules.key(id)));
+    return storedIds.filter((id) => !file.has(GgsCsvDeviceMismatchRules.key(id)));
   }
 
   private static label(serials: readonly string[], sensors: readonly string[]): string {
-    const serialLabel =
-      serials.length > 0 ? serials.map((id) => `device ${id}`).join(" and ") : "";
-    const sensorLabel =
-      sensors.length > 0 ? sensors.map((id) => `sensor ${id}`).join(" and ") : "";
+    const serialLabel = serials.length > 0 ? serials.map((id) => `device ${id}`).join(" and ") : "";
+    const sensorLabel = sensors.length > 0 ? sensors.map((id) => `sensor ${id}`).join(" and ") : "";
     if (serialLabel && sensorLabel) return `${serialLabel} (${sensorLabel})`;
     return serialLabel || sensorLabel;
   }

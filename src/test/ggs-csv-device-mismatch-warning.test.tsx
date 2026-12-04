@@ -49,8 +49,12 @@ describe("GgsCsvDeviceMismatchRules", () => {
   });
 
   it("warns when the file device differs from a device already stored on the tent", () => {
-    const file = GgsCsvDeviceMismatchRules.fileDeviceIds(parseEnvironmentCSVText(DEVICE_B).validRows);
-    const stored = GgsCsvDeviceMismatchRules.storedDeviceIds(storedPayload("SYNTHETIC-DEVICE-A", "SYNTHETIC-SENSOR-A"));
+    const file = GgsCsvDeviceMismatchRules.fileDeviceIds(
+      parseEnvironmentCSVText(DEVICE_B).validRows,
+    );
+    const stored = GgsCsvDeviceMismatchRules.storedDeviceIds(
+      storedPayload("SYNTHETIC-DEVICE-A", "SYNTHETIC-SENSOR-A"),
+    );
     expect(stored.serials).toEqual(["SYNTHETIC-DEVICE-A"]);
     expect(stored.sensors).toEqual(["SYNTHETIC-SENSOR-A"]);
     const warning = GgsCsvDeviceMismatchRules.warning(file, {
@@ -64,7 +68,9 @@ describe("GgsCsvDeviceMismatchRules", () => {
   });
 
   it("stays silent when the stored device matches the file", () => {
-    const file = GgsCsvDeviceMismatchRules.fileDeviceIds(parseEnvironmentCSVText(DEVICE_A).validRows);
+    const file = GgsCsvDeviceMismatchRules.fileDeviceIds(
+      parseEnvironmentCSVText(DEVICE_A).validRows,
+    );
     expect(
       GgsCsvDeviceMismatchRules.warning(file, {
         serials: ["SYNTHETIC-DEVICE-A"],
@@ -73,11 +79,114 @@ describe("GgsCsvDeviceMismatchRules", () => {
     ).toBeNull();
   });
 
-  it("stays silent when the tent has no device-tagged CSV data", () => {
-    const file = GgsCsvDeviceMismatchRules.fileDeviceIds(parseEnvironmentCSVText(DEVICE_B).validRows);
+  it("warns only for a file id that is not already stored", () => {
     expect(
-      GgsCsvDeviceMismatchRules.warning(file, { serials: [], sensors: [] }),
+      GgsCsvDeviceMismatchRules.warning(
+        { serials: ["B"], sensors: ["SB"] },
+        { serials: ["A", "B"], sensors: ["SA", "SB"] },
+      ),
     ).toBeNull();
+    const named = GgsCsvDeviceMismatchRules.warning(
+      { serials: ["C"], sensors: ["SC"] },
+      { serials: ["A", "B"], sensors: ["SA", "SB"] },
+    );
+    expect(named).toContain("device C");
+    expect(named).not.toMatch(/already has[\s\S]*device C/);
+    expect(
+      GgsCsvDeviceMismatchRules.warning(
+        { serials: ["NEW"], sensors: [] },
+        { serials: ["OLD", "NEW"], sensors: [] },
+      ),
+    ).toBeNull();
+    expect(
+      GgsCsvDeviceMismatchRules.warning(
+        { serials: ["ZONE-1"], sensors: ["Z1"] },
+        { serials: ["ZONE-1", "ZONE-2"], sensors: ["Z1", "Z2"] },
+      ),
+    ).toBeNull();
+    expect(
+      GgsCsvDeviceMismatchRules.warning(
+        { serials: ["FIRST"], sensors: ["S"] },
+        { serials: [], sensors: [] },
+      ),
+    ).toBeNull();
+  });
+
+  it("uses sensor-id wording when the serial matches and the sensor id does not", () => {
+    const warning = GgsCsvDeviceMismatchRules.warning(
+      { serials: ["A"], sensors: ["S2"] },
+      { serials: ["A"], sensors: ["S1"] },
+    );
+    expect(warning).toContain("sensor S2");
+    expect(warning).toContain("sensor S1");
+    expect(warning).not.toContain("devices do not match");
+    expect(warning).toContain("sensor ids do not match");
+  });
+
+  it("does not borrow the file sensor id when the tent has a serial and no stored sensor", () => {
+    const warning = GgsCsvDeviceMismatchRules.warning(
+      { serials: ["B"], sensors: ["S-FILE"] },
+      { serials: ["A"], sensors: [] },
+    );
+    expect(warning).toContain("device B");
+    expect(warning).toContain("device A");
+    expect(warning).not.toContain("S-FILE");
+  });
+
+  it("treats trimmed and case-different ids as the same device", () => {
+    expect(
+      GgsCsvDeviceMismatchRules.warning(
+        { serials: [" 80F1b2b8091c "], sensors: [" 383938370d30393 "] },
+        { serials: ["80F1B2B8091C"], sensors: ["383938370D30393"] },
+      ),
+    ).toBeNull();
+  });
+
+  it("accepts serials and sensor ids from the real Spider Farmer and GGS export fixtures", () => {
+    const files = [
+      "spider_farmer_primary_sparse_20260612214427.csv",
+      "spider_farmer_primary_full_20260612214443.csv",
+      "spider_farmer_sensor_only_20260612214453.csv",
+      "ggs_app_export_air_only.csv",
+      "ggs_app_export_air_soil_tent_a.csv",
+      "ggs_app_export_air_soil_tent_b.csv",
+      "ggs_app_export_soil_only.csv",
+    ];
+    const ids: string[] = [];
+    for (const name of files) {
+      const lines = readFixture(name)
+        .replace(/^\uFEFF/, "")
+        .split(/\r?\n/)
+        .filter((line) => line.length > 0);
+      const headers = lines[0].split(",");
+      const columns = ["deviceSerialnum", "sensorId"]
+        .map((header) => headers.indexOf(header))
+        .filter((index) => index >= 0);
+      for (const line of lines.slice(1)) {
+        const cells = line.split(",");
+        for (const index of columns) {
+          const id = (cells[index] ?? "").trim();
+          if (id) ids.push(id);
+        }
+      }
+    }
+    expect(ids).toContain("80F1B2B8091C");
+    expect(ids).toContain("383938370D30393");
+    const unique = [...new Set(ids)];
+    expect(unique.length).toBeGreaterThan(0);
+    for (const id of unique) {
+      expect(
+        GgsCsvDeviceMismatchRules.serialEqualityOrFilter(id) ??
+          GgsCsvDeviceMismatchRules.sensorEqualityOrFilter(id),
+      ).not.toBeNull();
+    }
+  });
+
+  it("stays silent when the tent has no device-tagged CSV data", () => {
+    const file = GgsCsvDeviceMismatchRules.fileDeviceIds(
+      parseEnvironmentCSVText(DEVICE_B).validRows,
+    );
+    expect(GgsCsvDeviceMismatchRules.warning(file, { serials: [], sensors: [] })).toBeNull();
   });
 
   it("leaves a file with no device id unchanged", () => {
@@ -139,6 +248,52 @@ describe("GgsCsvPriorDeviceLookup", () => {
     expect(ids.serials).toEqual(["SYNTHETIC-DEVICE-A"]);
     expect(ids.sensors).toEqual(["SYNTHETIC-SENSOR-A"]);
   });
+
+  it("keeps scanning when an exclusion row has a blank id", async () => {
+    const client = {
+      from() {
+        let filter = "";
+        let offset = 0;
+        return {
+          select() {
+            return this;
+          },
+          eq() {
+            return this;
+          },
+          or(filters: string) {
+            filter = filters;
+            return this;
+          },
+          range(from: number) {
+            offset = from;
+            return this;
+          },
+          limit() {
+            if (filter.includes("device_serial.neq.FILE") && offset === 0) {
+              return Promise.resolve({
+                data: [{ raw_payload: { device_serial: "   ", sensor_id: "" } }],
+                error: null,
+              });
+            }
+            if (filter.includes("device_serial.neq.FILE") && offset === 1) {
+              return Promise.resolve({
+                data: [{ raw_payload: storedPayload("STORED-OTHER", "SENSOR-OTHER") }],
+                error: null,
+              });
+            }
+            return Promise.resolve({ data: [], error: null });
+          },
+        };
+      },
+    };
+    const ids = await GgsCsvPriorDeviceLookup.storedDeviceIds(
+      "tent-1",
+      { serials: ["FILE"], sensors: [] },
+      client,
+    );
+    expect(ids.serials).toContain("STORED-OTHER");
+  });
 });
 
 async function openFile(
@@ -178,6 +333,28 @@ describe("import review device warning", () => {
     expect(warning.textContent).toContain("SYNTHETIC-DEVICE-B");
     expect(warning.textContent).toContain("SYNTHETIC-DEVICE-A");
     expect(screen.getByTestId("csv-import-confirm")).toHaveProperty("disabled", false);
+    fireEvent.click(screen.getByTestId("csv-import-confirm"));
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+  });
+
+  it("disables confirm while the prior-device lookup is running and enables it after", async () => {
+    let settle: (value: { serials: string[]; sensors: string[] }) => void = () => {};
+    const lookup = vi.fn().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          settle = resolve;
+        }),
+    );
+    const onConfirm = await openFile(DEVICE_B, "spider_farmer_ggs_device_b_synthetic.csv", lookup);
+    await waitFor(() =>
+      expect(screen.getByTestId("csv-import-confirm")).toHaveProperty("disabled", true),
+    );
+    fireEvent.click(screen.getByTestId("csv-import-confirm"));
+    expect(onConfirm).not.toHaveBeenCalled();
+    settle({ serials: ["SYNTHETIC-DEVICE-A"], sensors: ["SYNTHETIC-SENSOR-A"] });
+    await waitFor(() =>
+      expect(screen.getByTestId("csv-import-confirm")).toHaveProperty("disabled", false),
+    );
     fireEvent.click(screen.getByTestId("csv-import-confirm"));
     await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
   });

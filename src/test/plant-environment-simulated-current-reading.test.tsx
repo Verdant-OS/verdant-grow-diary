@@ -27,6 +27,8 @@ import { buildTentSnapshotView } from "@/lib/dashboardEnvironmentSnapshotViewMod
 import { selectDashboardSensorEvidenceRows } from "@/lib/dashboardSensorEvidenceRules";
 import { MANUAL_SNAPSHOT_FUTURE_SKEW_MS } from "@/constants/sensorTiming";
 import { CAPTURE_FUTURE_SKEW_MS } from "@/lib/captureFutureSkewRules";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 const NOW = new Date("2026-12-04T10:00:00Z");
 const NOW_MS = NOW.getTime();
@@ -326,5 +328,56 @@ describe("plant page presenters with a simulated row on the tent", () => {
       )[0],
     ).toHaveTextContent("Simulated");
     expect(screen.getByTestId("plant-status-environment")).toHaveAttribute("data-known", "false");
+  });
+});
+
+/**
+ * The options object Dashboard.tsx passes to its one buildTentSnapshotView call,
+ * read with comments stripped so a commented-out option does not count. Seat A
+ * P2-1 at b7a2f542: removing the opt-in left every test green, because the
+ * parity cases above call buildTentSnapshotView themselves.
+ */
+function dashboardTentSnapshotOptionsSource(source: string): {
+  calls: number;
+  options: string | null;
+} {
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const calls = code.match(/\bbuildTentSnapshotView\s*\(/g)?.length ?? 0;
+  const callAt = code.search(/\bbuildTentSnapshotView\s*\(/);
+  if (callAt < 0) return { calls, options: null };
+  const open = code.indexOf("{", callAt);
+  if (open < 0) return { calls, options: null };
+  let depth = 0;
+  for (let i = open; i < code.length; i += 1) {
+    if (code[i] === "{") depth += 1;
+    if (code[i] === "}") depth -= 1;
+    if (depth === 0) return { calls, options: code.slice(open, i + 1) };
+  }
+  return { calls, options: null };
+}
+
+describe("Dashboard tent card opts in to the shared future-skew rule (#3171)", () => {
+  const dashboard = readFileSync(resolve(__dirname, "../pages/Dashboard.tsx"), "utf8");
+
+  it("passes staleBeyondFutureSkew: true on its one buildTentSnapshotView call", () => {
+    const { calls, options } = dashboardTentSnapshotOptionsSource(dashboard);
+    expect(calls).toBe(1);
+    expect(options).not.toBeNull();
+    expect(options).toMatch(/\bstaleBeyondFutureSkew:\s*true\b/);
+  });
+
+  it("does not count a commented-out or missing opt-in", () => {
+    const withoutOptIn = dashboard.replace(/^\s*staleBeyondFutureSkew: true,\n/m, "");
+    expect(withoutOptIn).not.toBe(dashboard);
+    expect(dashboardTentSnapshotOptionsSource(withoutOptIn).options).not.toMatch(
+      /\bstaleBeyondFutureSkew:\s*true\b/,
+    );
+    const commentedOut = dashboard.replace(
+      /^(\s*)staleBeyondFutureSkew: true,$/m,
+      "$1// staleBeyondFutureSkew: true,",
+    );
+    expect(dashboardTentSnapshotOptionsSource(commentedOut).options).not.toMatch(
+      /\bstaleBeyondFutureSkew:\s*true\b/,
+    );
   });
 });

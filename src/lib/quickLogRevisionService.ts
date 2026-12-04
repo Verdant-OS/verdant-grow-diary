@@ -83,6 +83,14 @@ function isJson(value: unknown, seen: Set<object> = new Set(), depth = 0): value
 }
 
 /**
+ * The physical `previous_state` column is NOT NULL, so a JSON null there is a
+ * malformed row rather than a valid empty state.
+ */
+function isPresentJson(value: unknown): value is NonNullable<Json> {
+  return value !== null && isJson(value);
+}
+
+/**
  * Validate the physical PostgREST row before handing it to the pure revision
  * rules. This keeps malformed or stale API payloads out of timeline state.
  */
@@ -96,7 +104,7 @@ export function adaptQuickLogRevisionDatabaseRow(value: unknown): QuickLogRevisi
     typeof value.id !== "string" ||
     typeof value.kind !== "string" ||
     !isJson(value.new_state) ||
-    !isJson(value.previous_state) ||
+    !isPresentJson(value.previous_state) ||
     typeof value.reason_code !== "string" ||
     !isNullableString(value.reason_note) ||
     typeof value.revision_no !== "number" ||

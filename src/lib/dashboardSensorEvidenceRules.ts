@@ -10,6 +10,7 @@ import {
   withoutDiagnosticSensorRows,
   type SensorProvenanceRowLike,
 } from "@/lib/sensorProvenanceFenceRules";
+import { CAPTURE_FUTURE_SKEW_MS } from "@/lib/captureFutureSkewRules";
 import type { StabilityReadingInput } from "@/lib/environmentStabilityRules";
 import {
   QUALITY_HEADLINE,
@@ -36,7 +37,13 @@ export function resolveDashboardSensorBadgeStatus(
   if (!reading) return "no_data";
   const capturedAt = resolveSensorObservationTime(reading);
   const capturedMs = capturedAt === null ? Number.NaN : Date.parse(capturedAt);
-  if (!Number.isFinite(now) || !Number.isFinite(capturedMs) || capturedMs > now) {
+  // A capture dated beyond the shared clock-skew allowance is never current
+  // evidence (Matthew's call on #3171: one allowance for every surface).
+  if (
+    !Number.isFinite(now) ||
+    !Number.isFinite(capturedMs) ||
+    capturedMs - now > CAPTURE_FUTURE_SKEW_MS
+  ) {
     return "invalid";
   }
   const source = typeof reading.source === "string" ? reading.source : null;

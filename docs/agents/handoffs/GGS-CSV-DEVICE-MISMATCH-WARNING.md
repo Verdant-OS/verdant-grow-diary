@@ -6,9 +6,9 @@ branch: cursor/ggs-csv-device-mismatch-warning-4646
 base: verdant-grow-diary
 checkout: git fetch origin cursor/ggs-csv-device-mismatch-warning-4646 verdant-grow-diary && git switch cursor/ggs-csv-device-mismatch-warning-4646
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3199 ready for review, Fixes #3195
-head_sha: b914a373c5360264d993ea4cd4035c2790c9b765
+head_sha: 0bdc338ea4554b0f0310f3b4f788ca1ea23725da
 state: pushed, ready for review
-current_step: review fixes for subset warning, sensor copy, case-insensitive compare, blank-id scan, and confirm disabled during lookup
+current_step: typecheck follow-up on the review fix. DeviceProbeQuery.range is optional so existing lookup mocks still typecheck. The branch tip is the commit that contains this line.
 next_action: read required CI on the pull request head
 post_merge_check: CSV import review warns when a file serial or sensor id is not already stored, stays silent when every file id is already stored (including a subset, a controller swap, or another zone) and on the first import into an empty tent, and keeps Confirm disabled only while the prior-device lookup is in flight
 active_writer: Grok cloud agent

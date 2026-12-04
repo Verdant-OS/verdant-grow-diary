@@ -15,7 +15,7 @@ type DeviceProbeQuery = {
   select(columns: string): DeviceProbeQuery;
   eq(column: string, value: string): DeviceProbeQuery;
   or(filters: string): DeviceProbeQuery;
-  range(from: number, to: number): DeviceProbeQuery;
+  range?(from: number, to: number): DeviceProbeQuery;
   limit(count: number): Promise<{
     data: { raw_payload: unknown }[] | null;
     error: { message: string } | null;
@@ -40,7 +40,10 @@ export class GgsCsvPriorDeviceLookup {
       .eq("tent_id", tentId)
       .eq("source", "csv")
       .or(filter);
-    if (offset > 0) query = query.range(offset, offset + limit - 1);
+    if (offset > 0) {
+      if (!query.range) return null;
+      query = query.range(offset, offset + limit - 1);
+    }
     const { data, error } = await query.limit(limit);
     if (error || !data) return null;
     return data;

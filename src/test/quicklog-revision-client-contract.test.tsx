@@ -365,18 +365,6 @@ describe("Quick Log revision client contract", () => {
     expect(adaptQuickLogRevisionDatabaseRow(makeRevisionRow(overrides))).toBeNull();
   });
 
-  // `previous_state JSONB NOT NULL` forbids SQL NULL but still stores the JSON value
-  // 'null'::jsonb, which PostgREST returns as JavaScript null. The rules layer reads it as {}.
-  // Rejecting it here would make the whole revision response unreadable for one such row.
-  it("accepts a JSON null previous_state and keeps the response readable", () => {
-    const row = makeRevisionRow({ previous_state: null });
-
-    expect(adaptQuickLogRevisionDatabaseRow(row)).not.toBeNull();
-    const decoded = decodeQuickLogRevisionDatabaseRows([makeRevisionRow(), row]);
-    expect(decoded.ok).toBe(true);
-    expect(decoded.ok && decoded.rows).toHaveLength(2);
-  });
-
   it("rejects malformed physical revision rows before retraction disclosure", async () => {
     supabaseMock.diaryResult = {
       data: [

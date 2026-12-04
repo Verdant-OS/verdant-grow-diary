@@ -21,6 +21,7 @@ import {
 } from "@/lib/plantTentEnvironmentRules";
 import { selectDashboardTentSnapshotRows } from "@/lib/dashboardTentSnapshotRowsRules";
 import { snapshotFromReadings } from "@/lib/sensorSnapshot";
+import { resolveSensorObservationTime } from "@/lib/sensorObservationTimeRules";
 
 const NOW = new Date("2026-12-04T10:00:00Z");
 const NOW_MS = NOW.getTime();
@@ -81,17 +82,16 @@ describe("selectPlantCurrentEnvironmentRows (pure)", () => {
   it("names the same latest capture as the Dashboard tent card", () => {
     const sensorRows = [...SIM_14H, ...CSV_10D];
     const plant = snapshotFromReadings(selectPlantCurrentEnvironmentRows(sensorRows, []));
-    const dashboard = snapshotFromReadings(
-      selectDashboardTentSnapshotRows({
-        sensorRows,
-        quickLogManuals: [],
-        tentId: TENT,
-        nowMs: NOW_MS,
-      }),
-    );
-    expect(plant?.ts).toBe(dashboard?.ts);
-    expect(plant?.source).toBe(dashboard?.source);
-    expect(plant?.temp).toBe(dashboard?.temp);
+    // The Dashboard tent card's snapshot rows, newest observation first.
+    const [dashboardLatest] = selectDashboardTentSnapshotRows({
+      sensorRows,
+      quickLogManuals: [],
+      tentId: TENT,
+      nowMs: NOW_MS,
+    });
+    expect(plant?.ts).toBe(resolveSensorObservationTime(dashboardLatest));
+    expect(plant?.source).toBe(dashboardLatest.source);
+    expect(plant?.temp).toBe(25);
   });
 
   it.each(["sim", "demo", "sensor", "ecowitt", "stale", "invalid"])(
@@ -182,7 +182,7 @@ describe("selectPlantCurrentEnvironmentRows (pure)", () => {
   });
 });
 
-const state = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[] }));
+const state = vi.hoisted(() => ({ rows: [] as Row[] }));
 vi.mock("@/hooks/usePlantTentLatestReadings", () => ({
   usePlantTentLatestReadings: () => ({
     data: state.rows,

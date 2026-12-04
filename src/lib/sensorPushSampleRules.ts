@@ -236,6 +236,11 @@ export function buildSensorPushSamplesRequestBody(input: {
 export function parseSensorPushSamplesResponse(json: unknown): SensorPushParseResult {
   if (!isRecord(json)) return { ok: false, error: "samples response is not a JSON object" };
   const sensors = json.sensors;
+  if (sensors === undefined && json.status !== "OK") {
+    // Only a completed response with no samples may omit `sensors`; anything
+    // else (an error object, `{}`) is not a successful empty read.
+    return { ok: false, error: "samples response has no 'sensors' and no OK status" };
+  }
   if (sensors !== undefined && !isRecord(sensors)) {
     return { ok: false, error: "samples response 'sensors' is not an object" };
   }
@@ -298,7 +303,9 @@ export function buildSensorPushEnvelopes(input: {
       continue;
     }
 
-    const readings: Array<{ metric: string; value: number; unit: string; quality?: string }> = [];
+    type Reading = { metric: string; value: number; unit: string; quality?: string };
+    const readings: Reading[] = [];
+    let railHumidity: Reading | null = null;
     if (s.temperatureF !== null) {
       const c = fahrenheitToCelsius(s.temperatureF);
       if (c >= SENSORPUSH_AIR_TEMP_MIN_C && c <= SENSORPUSH_AIR_TEMP_MAX_C) {
@@ -306,37 +313,48 @@ export function buildSensorPushEnvelopes(input: {
       }
     }
     if (s.humidityPct !== null && s.humidityPct >= 0 && s.humidityPct <= 100) {
-      const rail = s.humidityPct === 0 || s.humidityPct === 100;
-      readings.push({
-        metric: "humidity_pct",
-        value: s.humidityPct,
-        unit: "%",
-        ...(rail ? { quality: "degraded" } : {}),
-      });
+      if (s.humidityPct === 0 || s.humidityPct === 100) {
+        // A railed humidity is kept but marked degraded, and sent in its own
+        // envelope: the server derives VPD only from a temperature and a
+        // humidity in the same request, and VPD from a railed reading
+        // (0 kPa at 100 %) would read as healthy.
+        railHumidity = {
+          metric: "humidity_pct",
+          value: s.humidityPct,
+          unit: "%",
+          quality: "degraded",
+        };
+      } else {
+        readings.push({ metric: "humidity_pct", value: s.humidityPct, unit: "%" });
+      }
     }
-    if (readings.length === 0) {
+    if (readings.length === 0 && railHumidity === null) {
       skipped.push({ observed: s.observed, reason: "no_usable_readings" });
       continue;
     }
 
-    envelopes.push({
-      tent_id: input.tentId,
-      device_id: sensorPushDeviceId(s.sensorId),
-      captured_at: s.observed,
-      source: "pi_bridge",
-      readings,
-      raw: {
-        vendor: "sensorpush",
-        ingest_path: "sensorpush_cloud_bridge",
-        sensor_id: s.sensorId,
-        observed: s.observed,
-        temperature_f: s.temperatureF,
-        humidity_pct: s.humidityPct,
-        vendor_vpd_kpa: s.vpdKpa,
-        dewpoint_f: s.dewpointF,
-        barometric_pressure_inhg: s.barometricPressureInHg,
-      },
-    });
+    const raw = {
+      vendor: "sensorpush",
+      ingest_path: "sensorpush_cloud_bridge",
+      sensor_id: s.sensorId,
+      observed: s.observed,
+      temperature_f: s.temperatureF,
+      humidity_pct: s.humidityPct,
+      vendor_vpd_kpa: s.vpdKpa,
+      dewpoint_f: s.dewpointF,
+      barometric_pressure_inhg: s.barometricPressureInHg,
+    };
+    for (const group of [readings, railHumidity ? [railHumidity] : []]) {
+      if (group.length === 0) continue;
+      envelopes.push({
+        tent_id: input.tentId,
+        device_id: sensorPushDeviceId(s.sensorId),
+        captured_at: s.observed,
+        source: "pi_bridge",
+        readings: group,
+        raw,
+      });
+    }
   }
 
   return { envelopes, skipped };
@@ -375,14 +393,20 @@ export async function signSensorPushEnvelope(input: {
 /**
  * Next `startTime` for SensorPush: the newest observed time already handled,
  * never moving backwards. A truncated response continues from `last_time`.
+ * A time further in the future than the envelope builder accepts is ignored,
+ * so one bad timestamp cannot push the cursor past the readings still to come.
  */
 export function nextSensorPushCursor(input: {
   readonly previous: string;
   readonly parsed: ParsedSensorPushSamples;
+  readonly now: Date;
 }): string {
   let best = input.previous;
+  const limitMs = input.now.getTime() + SENSORPUSH_FUTURE_TOLERANCE_MS;
   const consider = (iso: string | null) => {
-    if (iso && Number.isFinite(Date.parse(iso)) && Date.parse(iso) > Date.parse(best)) best = iso;
+    if (!iso) return;
+    const ms = Date.parse(iso);
+    if (Number.isFinite(ms) && ms <= limitMs && ms > Date.parse(best)) best = iso;
   };
   for (const s of input.parsed.samples) consider(canonicalIso(s.observed));
   if (input.parsed.truncated) consider(input.parsed.lastTime);

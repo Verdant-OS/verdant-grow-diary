@@ -25,8 +25,8 @@ SensorPush sensor → SensorPush gateway → SensorPush cloud
 | `device_id`   | `sensorpush:<sensor id>`                                              |
 | `source`      | `pi_bridge`                                                           |
 | temperature   | sent in °F (`unit: f`); the server converts to °C                     |
-| humidity      | sent in %; exactly 0 or 100 % is kept but marked `degraded`           |
-| VPD           | derived by the server from temperature and humidity                   |
+| humidity      | sent in %; exactly 0 or 100 % is kept, marked `degraded`, sent alone  |
+| VPD           | derived by the server from temperature and humidity; none on the rail |
 | raw payload   | vendor, sensor id, °F, %RH, SensorPush's own VPD, dew point, pressure |
 
 Dropped, never sent as 0: missing or non-numeric values, air temperature

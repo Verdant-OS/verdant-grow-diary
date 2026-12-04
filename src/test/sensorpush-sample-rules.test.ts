@@ -84,6 +84,11 @@ describe("parseSensorPushSamplesResponse", () => {
     const parsed = parseSensorPushSamplesResponse({ status: "OK", total_samples: 0 });
     expect(parsed).toEqual({ ok: true, value: { samples: [], truncated: false, lastTime: null } });
   });
+
+  it("rejects a response with no sensors unless its status is OK", () => {
+    expect(parseSensorPushSamplesResponse({}).ok).toBe(false);
+    expect(parseSensorPushSamplesResponse({ status: "ERROR" }).ok).toBe(false);
+  });
 });
 
 describe("buildSensorPushEnvelopes", () => {
@@ -152,7 +157,7 @@ describe("buildSensorPushEnvelopes", () => {
     expect(plan.envelopes[0].readings).toEqual([{ metric: "humidity_pct", value: 50, unit: "%" }]);
   });
 
-  it("keeps humidity on the 0 or 100 rail but marks it degraded", () => {
+  it("keeps humidity on the 0 or 100 rail, marked degraded, in its own envelope", () => {
     const plan = buildSensorPushEnvelopes({
       samples: [
         sample({ observed: "2026-12-04T20:50:00.000Z", humidityPct: 100 }),
@@ -161,13 +166,33 @@ describe("buildSensorPushEnvelopes", () => {
       tentId: BRAVO,
       now: NOW,
     });
-    expect(plan.envelopes).toHaveLength(2);
+    // Each railed sample yields a temperature envelope and a humidity-only one.
+    expect(
+      plan.envelopes.map((e) => (e.readings as Array<{ metric: string }>).map((r) => r.metric)),
+    ).toEqual([["temperature_c"], ["humidity_pct"], ["temperature_c"], ["humidity_pct"]]);
     for (const env of plan.envelopes) {
       const rh = (env.readings as Array<{ metric: string; quality?: string }>).find(
         (r) => r.metric === "humidity_pct",
       );
-      expect(rh?.quality).toBe("degraded");
+      if (rh) expect(rh.quality).toBe("degraded");
       expect(validatePiIngestRequestEnvelope(env, { now: NOW }).ok).toBe(true);
+    }
+  });
+
+  it("never lets the server derive VPD from a railed humidity", () => {
+    const plan = buildSensorPushEnvelopes({
+      samples: [sample({ humidityPct: 100 })],
+      tentId: BRAVO,
+      now: NOW,
+    });
+    for (const env of plan.envelopes) {
+      const validated = validatePiIngestRequestEnvelope(env, { now: NOW });
+      if (!validated.ok) throw new Error("expected valid envelope");
+      const normalized = normalizeIngestPayload(toExternalSensorIngestPayload(validated.envelope), {
+        now: NOW,
+      });
+      expect(normalized.ok).toBe(true);
+      expect(normalized.rows.filter((r) => r.metric === "vpd_kpa")).toEqual([]);
     }
   });
 
@@ -244,10 +269,18 @@ describe("cursor and request body", () => {
     );
     if (!parsed.ok) throw new Error("parse failed");
     expect(
-      nextSensorPushCursor({ previous: "2026-12-04T20:30:00.000Z", parsed: parsed.value }),
+      nextSensorPushCursor({
+        previous: "2026-12-04T20:30:00.000Z",
+        parsed: parsed.value,
+        now: NOW,
+      }),
     ).toBe("2026-12-04T20:57:00.000Z");
     expect(
-      nextSensorPushCursor({ previous: "2026-12-04T21:00:00.000Z", parsed: parsed.value }),
+      nextSensorPushCursor({
+        previous: "2026-12-04T21:00:00.000Z",
+        parsed: parsed.value,
+        now: NOW,
+      }),
     ).toBe("2026-12-04T21:00:00.000Z");
   });
 
@@ -260,18 +293,49 @@ describe("cursor and request body", () => {
     );
     if (!parsed.ok) throw new Error("parse failed");
     expect(
-      nextSensorPushCursor({ previous: "2026-12-04T20:30:00.000Z", parsed: parsed.value }),
+      nextSensorPushCursor({
+        previous: "2026-12-04T20:30:00.000Z",
+        parsed: parsed.value,
+        now: NOW,
+      }),
     ).toBe("2026-12-04T20:58:00.000Z");
   });
 
-  it("asks for one sensor from a start time", () => {
+  it("ignores a future time so it cannot skip later readings", () => {
+    const parsed = parseSensorPushSamplesResponse(
+      response(
+        [
+          { observed: "2026-12-04T20:55:00Z", temperature: 77 },
+          { observed: "2027-06-01T00:00:00Z", temperature: 77 },
+        ],
+        { truncated: true, last_time: "2027-06-01T00:00:00Z" },
+      ),
+    );
+    if (!parsed.ok) throw new Error("parse failed");
+    const cursor = nextSensorPushCursor({
+      previous: "2026-12-04T20:30:00.000Z",
+      parsed: parsed.value,
+      now: NOW,
+    });
+    expect(cursor).toBe("2026-12-04T20:55:00.000Z");
+    // The next poll still asks from before the next normal reading.
+    expect(Date.parse(cursor)).toBeLessThan(Date.parse("2026-12-04T21:05:00.000Z"));
+  });
+
+  it("asks for one sensor from a start time with the documented measures list", () => {
+    // SensorPush's SamplesRequest documents `measures` as an array of names.
     expect(
       buildSensorPushSamplesRequestBody({
         sensorId: SENSOR,
         startTime: "2026-12-04T20:30:00.000Z",
         limit: 20,
       }),
-    ).toMatchObject({ sensors: [SENSOR], startTime: "2026-12-04T20:30:00.000Z", limit: 20 });
+    ).toEqual({
+      sensors: [SENSOR],
+      startTime: "2026-12-04T20:30:00.000Z",
+      limit: 20,
+      measures: ["temperature", "humidity", "vpd", "dewpoint", "barometric_pressure"],
+    });
   });
 });
 

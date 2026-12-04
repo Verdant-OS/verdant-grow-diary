@@ -168,7 +168,7 @@ async function pollOnce(config: SensorPushBridgeConfig, cursor: string): Promise
     log(`sent ${summary} inserted=${String(out?.inserted)} duplicates=${String(out?.rejected)}`);
   }
 
-  return nextSensorPushCursor({ previous: cursor, parsed: parsed.value });
+  return nextSensorPushCursor({ previous: cursor, parsed: parsed.value, now: new Date() });
 }
 
 async function main(): Promise<number> {

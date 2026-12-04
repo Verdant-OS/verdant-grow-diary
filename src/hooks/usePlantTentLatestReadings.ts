@@ -13,6 +13,7 @@ import {
   requireEffectiveSensorReadings,
   EFFECTIVE_SENSOR_QUERY_VERSION,
 } from "@/lib/effectiveSensorReadings";
+import { TENT_SENSOR_READ_WINDOW } from "@/hooks/use-sensor-readings";
 
 export interface PlantTentReadingRow {
   ts: string;
@@ -46,7 +47,10 @@ export function usePlantTentLatestReadings(
         .order("captured_at", { ascending: false, nullsFirst: false })
         .order("ts", { ascending: false })
         .order("created_at", { ascending: false })
-        .limit(50);
+        // Same window as the Dashboard tent card: the current reading is picked
+        // from verified rows only, so a short window let newer simulated rows
+        // push the tent's last verified capture out of view on this page alone.
+        .limit(TENT_SENSOR_READ_WINDOW);
       if (error) throw error;
       return requireEffectiveSensorReadings(data);
     },

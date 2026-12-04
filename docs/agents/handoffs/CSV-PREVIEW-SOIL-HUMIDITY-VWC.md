@@ -4,9 +4,9 @@ why: suggestMapping tested the air-humidity rule before VWC and did not exclude 
 branch: cursor/csv-soil-humidity-vwc-f3dd
 base: verdant-grow-diary
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3192
-head_sha: 59560823819beb5cacfc85f336960f5bc2e700ea
+head_sha: 81bedf443bf0cd6b49a639931eccf5eebcda031d
 state: ready for review
-current_step: required CI on the ready-for-review head 59560823819beb5cacfc85f336960f5bc2e700ea
+current_step: required CI on the ready-for-review head 81bedf443bf0cd6b49a639931eccf5eebcda031d
 next_action: record the required CI tally in the pull request body when the head is green
 post_merge_check: bunx vitest run src/test/csv-preview-soil-humidity-mapping.test.ts — soil humidity headers stay vwc, pore-water EC and pH stay ec and ph, and GGS Humi stays humidity
 active_writer: Grok cloud agent

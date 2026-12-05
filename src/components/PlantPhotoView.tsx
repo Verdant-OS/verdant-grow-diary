@@ -86,6 +86,14 @@ export default function PlantPhotoView({
         >
           {PlantCardPhotoPresentation.errorCaption}
         </span>
+        {ctaLabel && (
+          <span
+            className="text-[10px] uppercase tracking-wider text-primary/80"
+            data-testid={`${testId}-error-cta`}
+          >
+            {ctaLabel}
+          </span>
+        )}
       </div>
     );
   }

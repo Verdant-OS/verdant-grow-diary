@@ -234,7 +234,7 @@ describe("/plants photo loading (#3177)", () => {
   it("shows an error caption when signing failed and there is no fallback", () => {
     renderPhoto(null, { failed: true });
     expect(screen.getByText(/photo unavailable/i)).toBeInTheDocument();
+    expect(screen.getByText(/add photo/i)).toBeInTheDocument();
     expect(screen.queryByText(/no plant photo yet/i)).toBeNull();
-    expect(screen.queryByText(/add photo/i)).toBeNull();
   });
 });

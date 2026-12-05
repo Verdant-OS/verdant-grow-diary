@@ -15,6 +15,11 @@ interface Props {
   fallbackPending?: boolean;
   /** True when that fallback read or its signing failed. */
   fallbackFailed?: boolean;
+  /**
+   * False in the frame after this profile sign fails and before the caller
+   * records it. The card stays on the loading placeholder for that frame.
+   */
+  fallbackKnown?: boolean;
   /** Notify the caller after this exact profile reference fails to resolve. */
   onProfileUnavailable?: (source: string) => void;
   alt?: string;
@@ -39,6 +44,7 @@ export default function PlantPhoto({
   fallbackSrc,
   fallbackPending = false,
   fallbackFailed = false,
+  fallbackKnown = true,
   onProfileUnavailable,
   alt = "",
   className,
@@ -66,6 +72,7 @@ export default function PlantPhoto({
     fallbackDisplayUrl: typeof fallbackSrc === "string" ? fallbackSrc : null,
     fallbackPending,
     fallbackError: fallbackFailed,
+    fallbackKnown,
   });
   return (
     <PlantPhotoView

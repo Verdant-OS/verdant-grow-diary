@@ -15,8 +15,13 @@ export interface PlantCardPhotoInputs {
   readonly fallbackDisplayUrl: string | null;
   /** Diary rows or this card's signed fallback URL are not settled yet. */
   readonly fallbackPending: boolean;
-  /** The fallback read or its URL signing failed for this card. */
+  /** Caller says the fallback read failed. This class does not detect that. */
   readonly fallbackError: boolean;
+  /**
+   * False only in the frame after a profile sign fails and before the caller
+   * has recorded that failure. Loading, not the unavailable caption.
+   */
+  readonly fallbackKnown?: boolean;
 }
 
 export interface PlantCardPhotoDecision {
@@ -39,11 +44,14 @@ export class PlantCardPhotoPresentation {
   static resolve(input: PlantCardPhotoInputs): PlantCardPhotoDecision {
     const profileUrl = displayUrl(input.profileDisplayUrl);
     if (profileUrl) return { phase: "ready", src: profileUrl };
-    if (input.profileLoading) return { phase: "loading", src: null };
 
     const fallbackUrl = displayUrl(input.fallbackDisplayUrl);
     if (fallbackUrl) return { phase: "ready", src: fallbackUrl };
-    if (input.fallbackPending) return { phase: "loading", src: null };
+
+    const fallbackKnown = input.fallbackKnown !== false;
+    if (input.profileLoading || input.fallbackPending || (input.profileError && !fallbackKnown)) {
+      return { phase: "loading", src: null };
+    }
 
     if (input.profileError || input.fallbackError) return { phase: "error", src: null };
     return { phase: "empty", src: null };

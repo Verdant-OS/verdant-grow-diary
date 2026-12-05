@@ -355,6 +355,7 @@ export default function Plants() {
   const diaryPhotoFailed = diaryQuery.isError;
   const fallbackSigningPending =
     photoFallbackDisplay.isResolvingPrivatePhotos || photoFallbackDisplay.isPrivatePhotoReadPaused;
+  const fallbackBatchFailed = photoFallbackDisplay.hasPrivatePhotoBatchError;
 
   // Filter summary — counts only active plants under the current grow scope.
   // Uses plantsForList, the same list the grid, chips and archived toggle use,
@@ -881,7 +882,16 @@ export default function Plants() {
                         !photoFallbackByPlant.has(p.id) &&
                         fallbackSigningPending)
                     }
-                    fallbackFailed={diaryPhotoFailed}
+                    fallbackKnown={
+                      unavailableProfilePhotoPlantIds.has(p.id) ||
+                      !(typeof p.photo === "string" && p.photo.startsWith("storage://"))
+                    }
+                    fallbackFailed={
+                      diaryPhotoFailed ||
+                      (photoFallbackPlantIds.has(p.id) &&
+                        !photoFallbackByPlant.has(p.id) &&
+                        fallbackBatchFailed)
+                    }
                     onProfileUnavailable={noteUnavailableProfilePhoto}
                     alt={p.name}
                     className="aspect-[4/3]"

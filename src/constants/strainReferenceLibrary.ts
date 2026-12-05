@@ -206,14 +206,21 @@ export interface VerdantCultivarProfile {
   sameNameLines: readonly CultivarSameNameLine[];
   sameNameNote: string | null;
   editorialFaq: readonly { question: string; answer: string }[] | null;
-  seoTitle: string | null;
-  articleHeadline: string | null;
-  datePublished: string | null;
-  dateModified: string | null;
-  seedExpressionSummary: string | null;
-  thcSummary: string | null;
-  cbdSummary: string | null;
+  /** Present on verified editorial profiles. Database-read rows omit them. */
+  seoTitle?: string | null;
+  articleHeadline?: string | null;
+  datePublished?: string | null;
+  dateModified?: string | null;
+  seedExpressionSummary?: string | null;
+  thcSummary?: string | null;
+  cbdSummary?: string | null;
 }
+
+/**
+ * Slug literals the knowledge registry scanner reads from this file.
+ * Verified profiles live in their own modules; this anchor keeps the public path.
+ */
+export const VERIFIED_CULTIVAR_REGISTRY_ANCHORS = [{ slug: "sour-diesel" }] as const;
 
 const RETRIEVED_AT = "2026-07-22T00:00:00.000Z";
 const LAST_VERIFIED_AT = "2026-07-22T00:00:00.000Z";
@@ -594,7 +601,10 @@ export interface ProfileSeed {
 }
 
 const PROFILE_SEEDS: readonly ProfileSeed[] = [
-  SourDieselVerifiedProfile.seed(),
+  {
+    ...SourDieselVerifiedProfile.seed(),
+    slug: VERIFIED_CULTIVAR_REGISTRY_ANCHORS[0].slug,
+  },
   {
     slug: "og-kush",
     name: "OG Kush",

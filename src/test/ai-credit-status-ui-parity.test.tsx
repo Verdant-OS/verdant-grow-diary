@@ -129,7 +129,7 @@ describe("Remaining badge — hidden for missing/invalid/replayed credit (both s
     });
   }
 
-  it("doctor success renders doctor badge with 'AI Doctor credits left'", () => {
+  it("doctor success renders doctor badge with 'AI Plant Check credits left'", () => {
     render(
       <AiCreditRemainingBadge
         credit={{ remaining: 2, scope: "per_grow", scope_limit: 3 }}
@@ -138,7 +138,7 @@ describe("Remaining badge — hidden for missing/invalid/replayed credit (both s
       />,
     );
     expect(screen.getByTestId("doctor-badge-label").textContent).toBe(
-      "2 of 3 AI Doctor credits left for this grow",
+      "2 of 3 AI Plant Check credits left for this grow",
     );
   });
 

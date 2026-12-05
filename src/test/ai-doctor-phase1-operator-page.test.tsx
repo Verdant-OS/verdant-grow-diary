@@ -170,12 +170,12 @@ describe("OperatorAiDoctorPhase1 — page + routing", () => {
 // Navigation + App integration
 // ---------------------------------------------------------------------------
 
-describe("Operator Mode navigation — AI Doctor Results", () => {
+describe("Operator Mode navigation — AI Plant Check Results", () => {
   const SIDEBAR_SRC = readFileSync(resolve(__dirname, "../components/AppSidebar.tsx"), "utf8");
   const APP_SRC = readAllRouteModuleSources();
 
-  it("sidebar exposes 'AI Doctor Results' linking to the new route", () => {
-    expect(SIDEBAR_SRC).toMatch(/AI Doctor Results/);
+  it("sidebar exposes 'AI Plant Check Results' linking to the new route", () => {
+    expect(SIDEBAR_SRC).toMatch(/AI Plant Check Results/);
     expect(SIDEBAR_SRC).toMatch(/\/operator\/ai-doctor-phase1/);
   });
 
@@ -184,8 +184,8 @@ describe("Operator Mode navigation — AI Doctor Results", () => {
     expect(APP_SRC).toMatch(/OperatorAiDoctorPhase1/);
   });
 
-  it("existing AI Doctor navigation is preserved", () => {
-    expect(SIDEBAR_SRC).toMatch(/"AI Doctor"/);
+  it("existing AI Plant Check navigation is preserved", () => {
+    expect(SIDEBAR_SRC).toMatch(/"AI Plant Check"/);
     expect(SIDEBAR_SRC).toMatch(/to:\s*"\/doctor"/);
   });
 });

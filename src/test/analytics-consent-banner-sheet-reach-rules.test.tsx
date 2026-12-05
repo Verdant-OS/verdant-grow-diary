@@ -9,6 +9,7 @@ import {
   isInsideAnalyticsConsentBanner,
 } from "@/lib/analyticsConsentBannerLayout";
 import {
+  isTopmostModalLayer,
   useAnalyticsConsentBannerReachable,
   useKeepAnalyticsConsentBannerReachable,
 } from "@/hooks/useAnalyticsConsentBannerReachable";
@@ -71,6 +72,42 @@ describe("Quick Log banner reach", () => {
     const closed = renderHook(() => useKeepAnalyticsConsentBannerReachable(false));
     expect(reader.result.current).toBe(false);
     closed.unmount();
+    reader.unmount();
+  });
+});
+
+describe("isTopmostModalLayer", () => {
+  it("is false only when Radix has disabled the layer under a newer modal", () => {
+    expect(isTopmostModalLayer("none")).toBe(false);
+    expect(isTopmostModalLayer("auto")).toBe(true);
+    expect(isTopmostModalLayer("")).toBe(true);
+    expect(isTopmostModalLayer(null)).toBe(true);
+    expect(isTopmostModalLayer(undefined)).toBe(true);
+  });
+});
+
+describe("Quick Log banner reach with a covered layer", () => {
+  it("lets go while the sheet's layer is marked pointer-events none and holds again after", async () => {
+    const layer = document.createElement("div");
+    document.body.appendChild(layer);
+    const reader = renderHook(() => useAnalyticsConsentBannerReachable());
+    const holder = renderHook(() => useKeepAnalyticsConsentBannerReachable(true, layer));
+    expect(reader.result.current).toBe(true);
+
+    await act(async () => {
+      layer.style.pointerEvents = "none";
+      await Promise.resolve();
+    });
+    expect(reader.result.current).toBe(false);
+
+    await act(async () => {
+      layer.style.pointerEvents = "auto";
+      await Promise.resolve();
+    });
+    expect(reader.result.current).toBe(true);
+
+    holder.unmount();
+    expect(reader.result.current).toBe(false);
     reader.unmount();
   });
 });

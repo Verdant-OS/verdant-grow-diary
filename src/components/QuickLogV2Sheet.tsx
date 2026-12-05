@@ -469,8 +469,10 @@ function QuickLogV2SheetForOwner({
   starterDraftIdRef.current = starterDraftId;
   starterDraftUpdatedAtRef.current = starterDraftUpdatedAt;
   const restoreOpenerFocus = useDialogOpenerRestore(open);
-  // VER-543: the consent banner stays answerable while this sheet is open.
-  useKeepAnalyticsConsentBannerReachable(open);
+  // VER-543: the consent banner stays answerable while this sheet is open
+  // and is the topmost modal layer.
+  const [sheetContentNode, setSheetContentNode] = useState<HTMLDivElement | null>(null);
+  useKeepAnalyticsConsentBannerReachable(open, sheetContentNode);
   const { user } = useAuth();
   const [initialRecovery] = useState(() => readPendingQuickLogNote(user?.id ?? null));
   const initialNote = initialRecovery.status === "pending" ? initialRecovery.record : null;
@@ -3610,6 +3612,7 @@ function QuickLogV2SheetForOwner({
   return (
     <Sheet open={open} onOpenChange={handleSheetOpenChange}>
       <SheetContent
+        ref={setSheetContentNode}
         side="bottom"
         className="max-h-[92vh] overflow-y-auto text-base"
         aria-describedby="qlv2-sheet-description"

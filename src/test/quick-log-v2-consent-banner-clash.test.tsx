@@ -80,19 +80,40 @@ vi.mock("@/hooks/useTemperatureUnitPreference", () => ({
 
 const consent = vi.hoisted(() => ({
   decision: "unset" as "unset" | "granted" | "denied",
+  listeners: new Set<() => void>(),
   accept: vi.fn(),
   decline: vi.fn(),
 }));
 
-vi.mock("@/hooks/useAnalyticsConsent", () => ({
-  useAnalyticsConsent: () => ({
-    decision: consent.decision,
-    hydrated: true,
-    paidSince: null,
-    accept: consent.accept,
-    decline: consent.decline,
-  }),
-}));
+function setDecision(next: "unset" | "granted" | "denied") {
+  consent.decision = next;
+  for (const listener of consent.listeners) listener();
+}
+
+// Reactive like the real hook: answering re-renders the banner (and unmounts it).
+vi.mock("@/hooks/useAnalyticsConsent", async () => {
+  const React = await import("react");
+  return {
+    useAnalyticsConsent: () => {
+      const decision = React.useSyncExternalStore(
+        (listener: () => void) => {
+          consent.listeners.add(listener);
+          return () => {
+            consent.listeners.delete(listener);
+          };
+        },
+        () => consent.decision,
+      );
+      return {
+        decision,
+        hydrated: true,
+        paidSince: null,
+        accept: consent.accept,
+        decline: consent.decline,
+      };
+    },
+  };
+});
 
 // Radix relies on pointer-capture APIs jsdom does not implement.
 const elementPrototype = Element.prototype as Element & {
@@ -158,11 +179,16 @@ function tap(element: Element) {
 const noteValue = () => (screen.getByTestId("qlv2-note") as HTMLTextAreaElement).value;
 const saveCalls = () => rpcMock.mock.calls.filter(([name]) => name === "quicklog_save_manual");
 const bannerRoot = () => screen.getByTestId("analytics-consent-banner");
+const OFFSET_PROPERTY = "--analytics-consent-banner-offset";
+const publishedOffset = () => document.documentElement.style.getPropertyValue(OFFSET_PROPERTY);
 
 beforeEach(() => {
   consent.decision = "unset";
+  consent.listeners.clear();
   consent.accept.mockReset();
   consent.decline.mockReset();
+  consent.accept.mockImplementation(() => setDecision("granted"));
+  consent.decline.mockImplementation(() => setDecision("denied"));
   rpcMock.mockReset();
   rpcMock.mockResolvedValue({ data: null, error: null });
   window.sessionStorage.clear();
@@ -182,6 +208,9 @@ describe("Quick Log sheet with the consent banner unanswered (VER-543)", () => {
 
     tap(screen.getByTestId("analytics-consent-decline"));
 
+    expect(screen.queryByTestId("analytics-consent-banner")).toBeNull();
+    expect(publishedOffset()).toBe("");
+    expect(screen.getByTestId("qlv2-note")).toBeInTheDocument();
     expect(consent.decline).toHaveBeenCalledTimes(1);
     expect(consent.accept).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
@@ -197,6 +226,9 @@ describe("Quick Log sheet with the consent banner unanswered (VER-543)", () => {
 
     tap(screen.getByTestId("analytics-consent-accept"));
 
+    expect(screen.queryByTestId("analytics-consent-banner")).toBeNull();
+    expect(publishedOffset()).toBe("");
+    expect(screen.getByTestId("qlv2-note")).toBeInTheDocument();
     expect(consent.accept).toHaveBeenCalledTimes(1);
     expect(consent.decline).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
@@ -278,13 +310,39 @@ describe("Quick Log sheet with the consent banner unanswered (VER-543)", () => {
     await screen.findByTestId("qlv2-note");
 
     expect(screen.queryByTestId("analytics-consent-banner")).toBeNull();
-    expect(
-      document.documentElement.style.getPropertyValue("--analytics-consent-banner-offset"),
-    ).toBe("");
+    expect(publishedOffset()).toBe("");
   });
 });
 
 describe("other dialogs keep today's banner behaviour", () => {
+  it("releases the banner while another dialog is open above Quick Log", async () => {
+    const quickLogOpenChange = vi.fn();
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    });
+    const tree = (searchOpen: boolean) => (
+      <QueryClientProvider client={client}>
+        <QuickLogV2Sheet open onOpenChange={quickLogOpenChange} defaultTargetKey="plant:plant-1" />
+        <Dialog open={searchOpen} onOpenChange={() => {}}>
+          <DialogContent aria-describedby={undefined}>
+            <DialogTitle>Search</DialogTitle>
+          </DialogContent>
+        </Dialog>
+        <AnalyticsConsentBanner />
+      </QueryClientProvider>
+    );
+    const view = render(tree(false));
+    await screen.findByTestId("qlv2-note");
+    await waitFor(() => expect(bannerRoot().style.pointerEvents).toBe("auto"));
+
+    view.rerender(tree(true));
+    await waitFor(() => expect(bannerRoot().style.pointerEvents).toBe(""));
+
+    view.rerender(tree(false));
+    await waitFor(() => expect(bannerRoot().style.pointerEvents).toBe("auto"));
+    expect(quickLogOpenChange).not.toHaveBeenCalledWith(false);
+  });
+
   it("does not make the banner reachable or exempt banner taps", async () => {
     const onOpenChange = vi.fn();
     render(

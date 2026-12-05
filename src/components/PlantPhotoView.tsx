@@ -1,15 +1,26 @@
 import { useState, useEffect } from "react";
 import { ImageOff, Sprout } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  PlantCardPhotoPresentation,
+  type PlantCardPhotoPhase,
+} from "@/lib/plantCardPhotoPresentationRules";
 
 interface Props {
   src?: string | null;
+  /** Classified display URL. Used when `src` is still empty and phase is ready. */
+  readySrc?: string | null;
   alt?: string;
   className?: string;
   iconClassName?: string;
   caption?: string;
   ctaLabel?: string | null;
   testId?: string;
+  /**
+   * When set, loading and error stay distinct from the empty caption.
+   * Omitted keeps the historical placeholder for a missing URL.
+   */
+  phase?: PlantCardPhotoPhase;
   /** Makes the photo a control that opens the shared viewer. */
   onOpen?: () => void;
 }
@@ -25,19 +36,59 @@ export default function PlantPhotoView({
   alt = "",
   className,
   iconClassName = "h-6 w-6",
-  caption = "No plant photo yet",
-  ctaLabel = "Add photo",
+  caption = PlantCardPhotoPresentation.emptyCaption,
+  ctaLabel = PlantCardPhotoPresentation.emptyCta,
   testId = "plant-photo",
+  phase,
+  readySrc,
   onOpen,
 }: Props) {
   const trimmed = typeof src === "string" ? src.trim() : "";
+  const ready = typeof readySrc === "string" ? readySrc.trim() : "";
+  const shown = trimmed || (phase === "ready" ? ready : "");
   const [errored, setErrored] = useState(false);
   // Reset the error latch when the resolved src changes (e.g. after
   // a fresh upload replaces the previous photo).
   useEffect(() => {
     setErrored(false);
-  }, [trimmed]);
-  const showPlaceholder = !trimmed || errored;
+  }, [trimmed, ready]);
+  const showLoading = phase === "loading";
+  const showError = phase === "error" || (phase === "ready" && errored);
+  const showPlaceholder = showError || (!showLoading && (!trimmed || errored) && phase !== "ready");
+
+  if (showLoading) {
+    return (
+      <div
+        className={cn("bg-muted animate-pulse", className)}
+        data-testid={`${testId}-loading`}
+        role="img"
+        aria-busy="true"
+        aria-label={PlantCardPhotoPresentation.loadingLabel}
+      />
+    );
+  }
+
+  if (showError) {
+    return (
+      <div
+        className={cn(
+          "flex flex-col items-center justify-center gap-1.5 bg-secondary/40 text-muted-foreground",
+          className,
+        )}
+        data-testid={`${testId}-error`}
+        aria-label={PlantCardPhotoPresentation.errorCaption}
+        role="img"
+      >
+        <ImageOff className={iconClassName} />
+        <span
+          className="text-[10px] uppercase tracking-wider"
+          data-testid={`${testId}-error-caption`}
+        >
+          {PlantCardPhotoPresentation.errorCaption}
+        </span>
+      </div>
+    );
+  }
 
   if (showPlaceholder) {
     return (
@@ -74,7 +125,7 @@ export default function PlantPhotoView({
 
   const image = (
     <img
-      src={trimmed}
+      src={shown}
       alt={alt}
       onError={() => setErrored(true)}
       className={cn("w-full h-full object-cover", className)}

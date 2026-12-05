@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import PlantPhotoView from "@/components/PlantPhotoView";
 import { usePlantProfilePhotoSource } from "@/hooks/usePlantProfilePhotoSource";
+import { PlantCardPhotoPresentation } from "@/lib/plantCardPhotoPresentationRules";
 
 interface Props {
   src?: string | null;
@@ -10,6 +11,10 @@ interface Props {
    * photo from useDiaryPhotoDisplayRows), so it is rendered as given.
    */
   fallbackSrc?: string | null;
+  /** True while the diary fallback for this card is still loading or signing. */
+  fallbackPending?: boolean;
+  /** True when that fallback read or its signing failed. */
+  fallbackFailed?: boolean;
   /** Notify the caller after this exact profile reference fails to resolve. */
   onProfileUnavailable?: (source: string) => void;
   alt?: string;
@@ -26,12 +31,14 @@ interface Props {
  * (which may be a durable `storage://` reference, a legacy http(s)
  * URL, a permitted data: URL, or a local blob: preview) into a
  * display URL, then delegates rendering to the pure `PlantPhotoView`
- * presenter. Placeholder is shown while a signed URL is loading or
- * when resolution fails.
+ * presenter. A signed URL that is still loading is a loading
+ * placeholder, not the empty-photo caption. A failed read is its own state.
  */
 export default function PlantPhoto({
   src,
   fallbackSrc,
+  fallbackPending = false,
+  fallbackFailed = false,
   onProfileUnavailable,
   alt = "",
   className,
@@ -52,32 +59,26 @@ export default function PlantPhoto({
       onProfileUnavailable?.(src);
     }
   }, [onProfileUnavailable, resolved.displayUrl, resolved.isError, resolved.isLoading, src]);
-  const fallbackUrl = typeof fallbackSrc === "string" && fallbackSrc.trim() ? fallbackSrc : null;
-  const signedUrl = resolved.displayUrl;
-  if (!signedUrl && fallbackUrl) {
-    return (
-      <PlantPhotoView
-        src={fallbackUrl}
-        alt={alt}
-        className={className}
-        iconClassName={iconClassName}
-        caption={caption}
-        ctaLabel={ctaLabel}
-        testId={testId}
-        onOpen={onOpen ? () => onOpen(fallbackUrl) : undefined}
-      />
-    );
-  }
+  const decision = PlantCardPhotoPresentation.resolve({
+    profileDisplayUrl: resolved.displayUrl,
+    profileLoading: resolved.isLoading,
+    profileError: resolved.isError,
+    fallbackDisplayUrl: typeof fallbackSrc === "string" ? fallbackSrc : null,
+    fallbackPending,
+    fallbackError: fallbackFailed,
+  });
   return (
     <PlantPhotoView
       src={resolved.displayUrl}
+      readySrc={decision.src}
+      phase={decision.phase}
       alt={alt}
       className={className}
       iconClassName={iconClassName}
       caption={caption}
       ctaLabel={ctaLabel}
       testId={testId}
-      onOpen={onOpen && signedUrl ? () => onOpen(signedUrl) : undefined}
+      onOpen={onOpen && decision.src ? () => onOpen(decision.src as string) : undefined}
     />
   );
 }

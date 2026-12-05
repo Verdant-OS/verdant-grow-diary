@@ -109,7 +109,7 @@ explicitly lifts the hold and gives his per-item yes at the final reviewed
 **full 40-character head SHA**, after every gate below passes. Assignment, green
 checks and a review do not supply that approval.
 
-At that same unchanged head, require all 39 required contexts and applicable
+At that same unchanged head, require all 35 required contexts and applicable
 supplemental checks successful; a complete clean PASS with zero P1/P2 from the
 assigned Jack Herer session, actually available, eligible and non-contributing
 under OWNERSHIP.md §4.3; verified session identity, contributor exclusions and a

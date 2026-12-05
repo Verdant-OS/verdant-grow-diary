@@ -108,7 +108,7 @@ including for Codex-authored work; **Durban Poison** remains eligible when avail
 Exclude every author and repairer even after a task transfer. A shared GitHub identity
 alone does not establish independence: record session, role, contributor exclusions,
 full 40-character head SHA, complete scope, evidence and verdict.
-Chemdawg's existing merge gate still requires **35/35 required checks** and an independent
+Chemdawg's existing merge gate still requires **all 39 required checks** and an independent
 **PASS at the exact head SHA**, with no P1 or P2. **Graft** retains only its existing
 OWNERSHIP.md low-risk allowlist on work Graft neither authored nor repaired; governance,
 protected or mixed scopes still need an eligible outside reviewer. Required CI and

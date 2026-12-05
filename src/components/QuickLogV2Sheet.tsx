@@ -376,7 +376,7 @@ function rememberConfirmedPlantTarget(
 ): void {
   if (!resolved.ok) return;
   TimelineOpenedGrow.record({
-    storage: typeof window === "undefined" ? null : window.sessionStorage,
+    storage: TimelineOpenedGrow.browserSessionStorage(),
     ownerId: userId ?? null,
     growId: resolved.growId,
     reason: "log",

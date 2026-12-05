@@ -1,14 +1,15 @@
 /**
  * Which grow the Timeline opens on when the route does not name one.
  *
- * Order: the URL grow, then the newer of the grow the grower was just
- * viewing and the grow a confirmed log named, then the stored active grow,
+ * Order: the URL grow, then the newest session mark (a viewed grow, a
+ * confirmed log, or an explicit active-grow choice), then the stored
+ * active grow,
  * then the newest created grow (id ascending breaks a timestamp tie).
  * An explicit URL id that is not in the settled grow list does not fall
  * through to another grow.
  */
 
-export type TimelineOpenedGrowReason = "route" | "log";
+export type TimelineOpenedGrowReason = "route" | "log" | "choice";
 
 export interface TimelineOpenedGrowVisit {
   growId: string;
@@ -42,6 +43,37 @@ export interface TimelineOpenedGrowChoice {
 const STORAGE_PREFIX = "verdant.timelineOpenedGrow.";
 
 export class TimelineOpenedGrow {
+  static browserSessionStorage(): TimelineVisitStorage | null {
+    try {
+      if (typeof window === "undefined") return null;
+      return window.sessionStorage;
+    } catch {
+      return null;
+    }
+  }
+
+  static isReason(value: unknown): value is TimelineOpenedGrowReason {
+    return value === "route" || value === "log" || value === "choice";
+  }
+
+  static forgetReason(input: {
+    storage: TimelineVisitStorage | null;
+    ownerId: string | null | undefined;
+    reason: TimelineOpenedGrowReason;
+  }): void {
+    if (!input.storage || !TimelineOpenedGrow.isReason(input.reason)) return;
+    const key = TimelineOpenedGrow.storageKey(input.ownerId);
+    if (!key) return;
+    const current = TimelineOpenedGrow.read(input.storage, input.ownerId).filter(
+      (visit) => visit.reason !== input.reason,
+    );
+    try {
+      input.storage.setItem(key, JSON.stringify(current));
+    } catch {
+      // A blocked session store leaves the previous marks in place.
+    }
+  }
+
   static storageKey(ownerId: string | null | undefined): string | null {
     const owner = typeof ownerId === "string" ? ownerId.trim() : "";
     return owner.length > 0 ? `${STORAGE_PREFIX}${owner}` : null;
@@ -58,7 +90,7 @@ export class TimelineOpenedGrow {
     const key = TimelineOpenedGrow.storageKey(input.ownerId);
     const growId = typeof input.growId === "string" ? input.growId.trim() : "";
     if (!key || growId.length === 0) return;
-    if (input.reason !== "route" && input.reason !== "log") return;
+    if (!TimelineOpenedGrow.isReason(input.reason)) return;
     if (!Number.isFinite(input.atMs)) return;
     const current = TimelineOpenedGrow.read(input.storage, input.ownerId).filter(
       (visit) => visit.reason !== input.reason,
@@ -101,7 +133,7 @@ export class TimelineOpenedGrow {
       const atMs = typeof record.atMs === "number" ? record.atMs : Number.NaN;
       const reason = record.reason;
       if (growId.length === 0 || !Number.isFinite(atMs)) continue;
-      if (reason !== "route" && reason !== "log") continue;
+      if (!TimelineOpenedGrow.isReason(reason)) continue;
       visits.push({ growId, atMs, reason });
     }
     return visits;

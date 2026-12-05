@@ -618,12 +618,13 @@ export default function Timeline() {
   // The stored id is restored from local storage verbatim; trim it like the
   // URL id so the query and the read key always name the same grow.
   const persistedGrowId = rawStoreGrowId?.trim() || null;
+  const openedGrowVisits = useMemo(
+    () => TimelineOpenedGrow.read(TimelineOpenedGrow.browserSessionStorage(), ownerId),
+    [ownerId],
+  );
   const openedGrow = TimelineOpenedGrow.resolve({
     urlGrowId: null,
-    visits: TimelineOpenedGrow.read(
-      typeof window === "undefined" ? null : window.sessionStorage,
-      ownerId,
-    ),
+    visits: openedGrowVisits,
     storeGrowId: persistedGrowId,
     grows: grows.map((grow) => ({ id: grow.id, createdAt: grow.created_at ?? null })),
     growsSettled: !growsLoading && !growsError,

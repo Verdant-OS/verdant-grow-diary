@@ -422,7 +422,7 @@ function rememberLastTarget(target: LastQuickLogTarget, userId?: string | null) 
   // there is no key and nothing is written at all.
   rememberRecentQuickLogTarget(target, userId ?? null);
   TimelineOpenedGrow.record({
-    storage: typeof window === "undefined" ? null : window.sessionStorage,
+    storage: TimelineOpenedGrow.browserSessionStorage(),
     ownerId: userId ?? null,
     growId: target.growId,
     reason: "log",

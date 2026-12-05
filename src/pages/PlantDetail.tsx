@@ -275,7 +275,7 @@ export default function PlantDetail() {
   const contextTentId = searchParams.get("tentId");
   const contextGrowId = searchParams.get("growId");
   const { data: plant, isLoading, isPending, fetchStatus, isError, refetch } = useGrowPlant(id);
-  const visitedGrowId = plant?.growId ?? contextGrowId;
+  const visitedGrowId = plant?.growId?.trim() ? plant.growId : null;
   const tentQuery = useGrowTent(plant?.tentId);
   // The plant row owns the assignment; a missing/failed details read must
   // neither clear that assignment nor substitute a row for another tent.

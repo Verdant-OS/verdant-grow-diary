@@ -15,7 +15,7 @@ export default function TimelineGrowVisitRecorder({
 }) {
   const ownerId = useAuth().user?.id ?? null;
   useEffect(() => {
-    const storage = typeof window === "undefined" ? null : window.sessionStorage;
+    const storage = TimelineOpenedGrow.browserSessionStorage();
     TimelineOpenedGrow.record({
       storage,
       ownerId,

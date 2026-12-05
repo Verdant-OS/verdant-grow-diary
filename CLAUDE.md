@@ -3,7 +3,7 @@
 
 # Claude startup rule
 
-**Sentinel-Version: 2026-12-03.1**
+**Sentinel-Version: 2026-12-04.1**
 
 Sentinel block (read, do not restate): docs/agents/SENTINEL_BLOCK.md
 Start page (do not restate): docs/agents/START_HERE.md
@@ -326,12 +326,35 @@ Environment and install gotchas are owned by
 
 ## Merge path
 
-Thirty-five contexts are required by the `verdant-grow-diary` ruleset, all produced by
-`ci.yml`: `Full test suite (shard 1/32)` … `(shard 32/32)`, `Lint, typecheck, test, build`,
-`Preflight — edge shared-lib mirror in sync`, and `test:legal-seo`. The pinned mirror is
-`config/required-status-checks.json`.
+Thirty-nine contexts are required on `verdant-grow-diary`, from two active rulesets
+(read live 2026-12-04; re-read before citing):
 
-Cheek approves; merges go through the merge queue as squash. Green checks from a
+- Ruleset `24445196` ("verdant-grow-diary deploy branch"), 35 contexts, all from `ci.yml`:
+  `Full test suite (shard 1/32)` … `(shard 32/32)`, `Lint, typecheck, test, build`,
+  `Preflight — edge shared-lib mirror in sync`, and `test:legal-seo`. It also holds the
+  merge queue rule.
+- Ruleset `26731444` ("copilot-advisory-review"), 4 contexts: `Claude locked paths`
+  (`claude-slices.yml`), `EcoWitt custom-upload claims pgTAP (disposable local Postgres)`
+  (`ecowitt-custom-upload-claims-pgtap.yml`), and `Analyze (actions)` and
+  `Analyze (python)` (`codeql.yml`).
+
+`Claude locked paths` runs only on pull requests from `claude-slice/` branches. Everywhere
+else, the merge queue included, it reports skipped, and GitHub counts a skipped required
+check as passing. So a ready-for-review PR, and the merge queue, show 38 green and 1
+skipped. That skip is expected; a skip on any other required context is not. A draft PR is
+different: `ci.yml` skips `Lint, typecheck, test, build` and the 32 shards on drafts, so those
+skips are not merge evidence. Dispatch `ci.yml` on the branch, or mark the PR ready, to run them.
+
+The pinned mirror `config/required-status-checks.json` covers only ruleset `24445196`'s 35
+`ci.yml` contexts. The other 4 stay out of its `required` list on purpose: the post-merge
+audit reads one ruleset, and it fails a required context that was skipped.
+
+A third active ruleset, `27609146` ("verdant-grow-diary"), requires one approving review
+(stale approvals dismissed, the last push approved by someone else) and blocks deletion and
+force-push.
+
+Cheek approves; merges go through the merge queue, whose merge method is MERGE (ruleset
+`24445196`). Green checks from a
 pre-resolution SHA do not count. See `docs/agents/merge-queue.md` and
 `docs/agents/cheek-approval-workflow.md`.
 

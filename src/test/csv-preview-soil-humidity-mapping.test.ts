@@ -41,8 +41,11 @@ describe("csv preview soil humidity mapping", () => {
   });
 
   it("maps soil and substrate temperature to substrate_temperature and leaves water temperature unmapped", () => {
-    for (const header of ["Soil Temp (C)", "Soil Temp", "Soil Temperature", "Substrate Temp"]) {
+    for (const header of ["Soil Temp (C)", "Soil Temp (°C)", "Soil Temp ℃", "Soil Temp C"]) {
       expect(suggestMapping(header).field, header).toBe("substrate_temperature");
+    }
+    for (const header of ["Soil Temp", "Soil Temperature", "Substrate Temp"]) {
+      expect(suggestMapping(header).field, header).toBeNull();
     }
     expect(suggestMapping("Humidity Soil Temp").field).toBeNull();
     expect(suggestMapping("Soil Water Temp").field).toBeNull();
@@ -54,6 +57,14 @@ describe("csv preview soil humidity mapping", () => {
 
   it("keeps a temperature qualifier on a soil-moisture header as vwc", () => {
     expect(suggestMapping("Soil Moisture Temp Compensated").field).toBe("vwc");
+    expect(suggestMapping("Soil Water Content Temp Compensated").field).toBe("vwc");
+    expect(suggestMapping("Soil Humidity Temp Compensated").field).toBe("vwc");
+  });
+
+  it("leaves water potential, tension, and suction unmapped", () => {
+    expect(suggestMapping("Substrate Water Potential").field).toBeNull();
+    expect(suggestMapping("Soil Water Potential").field).toBeNull();
+    expect(suggestMapping("Soil Water Tension").field).toBeNull();
   });
 
   it("lets EC and pH win over a temperature qualifier on soil and substrate headers", () => {
@@ -78,18 +89,20 @@ describe("csv preview soil humidity mapping", () => {
 
   it("keeps the air temperature column when a soil temperature column is present", () => {
     const preview = buildCsvPreview(
-      "timestamp,Air Temp,Soil Temp\n2026-06-01T10:00,24.1,78\n",
+      "timestamp,Air Temp,Soil Temp,Soil Temp (C)\n2026-06-01T10:00,24.1,78,22.0\n",
       "air-soil.csv",
     );
     expect(preview.ok).toBe(true);
     const air = preview.mappings.find((m) => m.header === "Air Temp");
     const soil = preview.mappings.find((m) => m.header === "Soil Temp");
+    const soilC = preview.mappings.find((m) => m.header === "Soil Temp (C)");
     expect(air?.field).toBe("temperature");
-    expect(soil?.field).toBe("substrate_temperature");
+    expect(soil?.field).toBeNull();
+    expect(soilC?.field).toBe("substrate_temperature");
     expect(preview.flags.some((f) => f.code === "temp_unit_ambiguous")).toBe(false);
     const row = buildCsvTimelinePreviewRows(preview, 10)[0];
     expect(row.values.temperature).toBe("24.1");
-    expect(row.values.substrate_temperature).toBe("78");
+    expect(row.values.substrate_temperature).toBe("22.0");
   });
 
   it("leaves numbered bare Humi headers unmapped", () => {

@@ -41,6 +41,7 @@ import {
   plantListPhotoFallbackUrls,
   selectPlantListPhotoFallbackRows,
 } from "@/lib/plantListPhotoFallbackRules";
+import { PlantCardPhotoPresentation } from "@/lib/plantCardPhotoPresentationRules";
 import { useSensorReadings } from "@/hooks/use-sensor-readings";
 import { dashboardPath, plantDetailPath, plantsPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
@@ -342,6 +343,20 @@ export default function Plants() {
     () => plantListPhotoFallbackUrls(photoFallbackDisplay.rows),
     [photoFallbackDisplay.rows],
   );
+  const photoFallbackPlantIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const row of photoFallbackRows) {
+      const plantId = PlantCardPhotoPresentation.plantIdFromDiaryRow(row);
+      if (plantId) ids.add(plantId);
+    }
+    return ids;
+  }, [photoFallbackRows]);
+  const diaryPhotoPending = diaryQuery.isLoading || diaryQuery.isPending;
+  const diaryPhotoFailed =
+    diaryQuery.isError && selectCurrentPlantsQueryData(diaryQuery) == null;
+  const fallbackSigningPending =
+    photoFallbackDisplay.isResolvingPrivatePhotos || photoFallbackDisplay.isPrivatePhotoReadPaused;
+  const fallbackBatchFailed = photoFallbackDisplay.hasPrivatePhotoBatchError;
 
   // Filter summary — counts only active plants under the current grow scope.
   // Uses plantsForList, the same list the grid, chips and archived toggle use,
@@ -862,6 +877,22 @@ export default function Plants() {
                   <PlantPhoto
                     src={p.photo}
                     fallbackSrc={photoFallbackByPlant.get(p.id) ?? null}
+                    fallbackPending={
+                      diaryPhotoPending ||
+                      (photoFallbackPlantIds.has(p.id) &&
+                        !photoFallbackByPlant.has(p.id) &&
+                        fallbackSigningPending)
+                    }
+                    fallbackKnown={
+                      unavailableProfilePhotoPlantIds.has(p.id) ||
+                      !(typeof p.photo === "string" && p.photo.startsWith("storage://"))
+                    }
+                    fallbackFailed={
+                      diaryPhotoFailed ||
+                      (photoFallbackPlantIds.has(p.id) &&
+                        !photoFallbackByPlant.has(p.id) &&
+                        fallbackBatchFailed)
+                    }
                     onProfileUnavailable={noteUnavailableProfilePhoto}
                     alt={p.name}
                     className="aspect-[4/3]"

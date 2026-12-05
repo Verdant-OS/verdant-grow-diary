@@ -82,8 +82,11 @@ export interface CultivarSeedPayloadBreeder {
   name: string;
   normalized_name: string;
   slug: string;
-  /** Disputed prose is not a breeder row. The migration leaves breeder_id null. */
-  insertable?: false;
+}
+
+/** Prose that names no reviewed breeder. It never becomes a breeders row. */
+function isUnreviewedBreederSentence(name: string): boolean {
+  return name.startsWith("Unknown");
 }
 
 export interface CultivarSeedPayloadClaim {
@@ -312,14 +315,13 @@ export function buildCultivarDatabaseSeedPayload(
     ...new Set(input.profiles.map((profile) => profile.breeder).filter((b) => b !== null)),
   ] as string[];
   const breeders = breederNames
+    .filter((name) => !isUnreviewedBreederSentence(name))
     .map((name) => {
       const normalized = normalizeSharedSearchText(name);
-      const disputed = name.startsWith("Unknown");
       return {
         name,
         normalized_name: normalized,
-        slug: disputed ? "disputed" : (V1_BREEDER_SLUGS[normalized] ?? slugifyNormalized(normalized)),
-        ...(disputed ? { insertable: false as const } : {}),
+        slug: V1_BREEDER_SLUGS[normalized] ?? slugifyNormalized(normalized),
       };
     })
     .sort((a, b) => (a.normalized_name < b.normalized_name ? -1 : 1));
@@ -452,7 +454,10 @@ export function buildCultivarDatabaseSeedPayload(
       slug: profile.slug,
       canonical_name: profile.name,
       normalized_name: normalizeSharedSearchText(profile.name),
-      breeder_normalized_name: profile.breeder ? normalizeSharedSearchText(profile.breeder) : null,
+      breeder_normalized_name:
+        profile.breeder && !isUnreviewedBreederSentence(profile.breeder)
+          ? normalizeSharedSearchText(profile.breeder)
+          : null,
       life_cycle: profile.lifeCycle,
       seed_expression: profile.seedExpression,
       market_classification: profile.marketClassification,

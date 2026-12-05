@@ -31,7 +31,7 @@ export const SERVER_CULTIVAR_QA_CONTEXTS: Readonly<Record<string, string>> = Obj
     "Cultivar: Sour Diesel",
     "Also searched as: East Coast Sour Diesel, ECSD, AJ's Sour Diesel, Sour D, Sour Deez",
     "Reported lineage: Chem 91 plus a disputed second parent (Super Skunk and Northern Lights lines are most often named)",
-    "Reported breeder/source: Unknown / disputed. Kept and spread by AJ; a breeder known as the Weasel is credited in competing accounts.",
+    "Reported breeder/source: varies / disputed",
     "Life cycle (reported): photoperiod",
     "Reported difficulty: Advanced",
     "Reported flower window: About 10–12 weeks (70–85 days) reported for the clone",

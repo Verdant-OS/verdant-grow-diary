@@ -500,12 +500,6 @@ declare
       "name": "Sensi Seeds",
       "normalized_name": "sensi seeds",
       "slug": "sensi-seeds"
-    },
-    {
-      "name": "Unknown / disputed. Kept and spread by AJ; a breeder known as the Weasel is credited in competing accounts.",
-      "normalized_name": "unknown disputed kept and spread by aj a breeder known as the weasel is credited in competing accounts",
-      "slug": "disputed",
-      "insertable": false
     }
   ],
   "cultivars": [
@@ -514,7 +508,7 @@ declare
       "slug": "sour-diesel",
       "canonical_name": "Sour Diesel",
       "normalized_name": "sour diesel",
-      "breeder_normalized_name": "unknown disputed kept and spread by aj a breeder known as the weasel is credited in competing accounts",
+      "breeder_normalized_name": null,
       "life_cycle": "photoperiod",
       "seed_expression": "clone_only",
       "market_classification": "unknown",

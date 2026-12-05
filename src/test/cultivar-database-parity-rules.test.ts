@@ -72,6 +72,7 @@ describe("cultivar database parity — approved content", () => {
     const report = audit(freshSnapshot());
     expect(report.status).toBe("ready");
     expect(report.issues).toEqual([]);
+    expect(cultivarRow(freshSnapshot(), "sour-diesel").breeder_id).toBeNull();
     expect(report.expectedSlugs).toEqual([
       "blue-cookies",
       "blue-dream",
@@ -106,6 +107,8 @@ describe("cultivar database parity — approved content", () => {
       serializeCultivarSeedPayload(bundledPayload()),
     );
     expect(audit(cultivarSeedPayloadToSnapshot(extraction.payload)).status).toBe("ready");
+    const sourDiesel = extraction.payload.cultivars.find((row) => row.slug === "sour-diesel");
+    expect(sourDiesel?.breeder_normalized_name).toBeNull();
   });
 
   it("is deterministic and independent of row order", () => {
@@ -382,6 +385,7 @@ describe("cultivar database parity — blocked content", () => {
     const report = audit(snapshot);
     expect(report.status).toBe("blocked");
     expect(paths(report)).toEqual(["changed oreoz rows.cultivars.oreoz.normalized_name"]);
+    expect(cultivarRow(freshSnapshot(), "sour-diesel").breeder_id).toBeNull();
     expect(report.matchedSlugs).not.toContain("oreoz");
     expect(report.matchedSlugs).toHaveLength(report.expectedSlugs.length - 1);
   });

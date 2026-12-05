@@ -53,6 +53,7 @@ describe("cultivar database read model — approved view model", () => {
     for (const bundled of VERDANT_CULTIVARS) {
       const mapped = result.catalog.profiles.find((profile) => profile.slug === bundled.slug);
       expect(mapped).toEqual({ ...bundled, guideOverlays: {} });
+      if (bundled.slug === "sour-diesel") expect(mapped?.breeder).toBeNull();
       expect(result.catalog.sectionsBySlug[bundled.slug]).toEqual(
         getCultivarGuideSections(bundled),
       );

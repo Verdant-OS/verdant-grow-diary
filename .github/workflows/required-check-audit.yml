@@ -2,8 +2,11 @@ name: Required-check audit
 
 # Gate on the bypass, not the shard.
 #
-# Ruleset 20421416 requires 35 contexts on `verdant-grow-diary`, but grants
-# `RepositoryRole 5` a `pull_request` bypass. On PR #769 the context
+# Ruleset 20421416 required 35 contexts on `verdant-grow-diary`, but granted
+# `RepositoryRole 5` a `pull_request` bypass. (That ruleset no longer exists:
+# rulesets 24445196 and 26731444 now require 39 contexts, and this audit pins
+# the 35 of 24445196; see config/required-status-checks.json.)
+# On PR #769 the context
 # `Full test suite (shard 26/32)` reported `failure`, the PR was merged by an
 # admin anyway, and the deploy branch stayed red for roughly nine hours until
 # someone noticed by hand. A green merge is not proof the gates ran.

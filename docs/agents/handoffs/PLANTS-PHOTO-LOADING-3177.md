@@ -4,7 +4,7 @@ why: Issue #3177, re-observed on production build 4f576bfdf486. Signing and an u
 branch: cursor/plants-photo-loading-state-e30d
 base: verdant-grow-diary
 pr: #3212
-head_sha: the commit that contains this file, on cursor/plants-photo-loading-state-e30d
+head_sha: 5196c33b44255b2d473782c16e4fde9478705c17
 state: implemented
 current_step: awaiting re-review of the #3212 follow-ups
 next_action: independent review at the pushed head of #3212

@@ -8,6 +8,7 @@
  */
 
 import { CultivarVerifiedProfileRules } from "@/lib/cultivarVerifiedProfileRules";
+import { SourDieselVerifiedProfile } from "@/lib/sourDieselVerifiedProfile";
 
 export const CULTIVAR_GUIDE_SECTION_KEYS = [
   "overview",
@@ -150,13 +151,15 @@ export interface CultivarSamplePheno {
   finishNote: string;
 }
 
-interface CultivarGuideSectionOverlay {
+export interface CultivarGuideSectionOverlay {
   summary?: string;
   confidence?: CultivarConfidence;
   reportedTendencies?: readonly CultivarReportedTendency[];
   guidance?: readonly CultivarGuidanceItem[];
   cautions?: readonly string[];
   missingInformation?: readonly string[];
+  /** When true, this overlay replaces the shared sample template for that section. */
+  replacesBase?: boolean;
 }
 
 export interface VerdantCultivarProfile {
@@ -203,7 +206,21 @@ export interface VerdantCultivarProfile {
   sameNameLines: readonly CultivarSameNameLine[];
   sameNameNote: string | null;
   editorialFaq: readonly { question: string; answer: string }[] | null;
+  /** Present on verified editorial profiles. Database-read rows omit them. */
+  seoTitle?: string | null;
+  articleHeadline?: string | null;
+  datePublished?: string | null;
+  dateModified?: string | null;
+  seedExpressionSummary?: string | null;
+  thcSummary?: string | null;
+  cbdSummary?: string | null;
 }
+
+/**
+ * Slug literals the knowledge registry scanner reads from this file.
+ * Verified profiles live in their own modules; this anchor keeps the public path.
+ */
+export const VERIFIED_CULTIVAR_REGISTRY_ANCHORS = [{ slug: "sour-diesel" }] as const;
 
 const RETRIEVED_AT = "2026-07-22T00:00:00.000Z";
 const LAST_VERIFIED_AT = "2026-07-22T00:00:00.000Z";
@@ -268,14 +285,6 @@ export const CULTIVAR_SOURCES: readonly CultivarSource[] = [
     "https://academic.oup.com/gbe/article/13/8/evab130/6294932",
     "horticultural_reference",
     "Citation and high-level genetic context only; no publication text is reproduced.",
-  ),
-  source(
-    "sour-diesel-public-profile",
-    "Sour Diesel cultivar information",
-    "Leafly",
-    "https://www.leafly.com/strains/sour-diesel",
-    "community",
-    "Directional public source; Verdant copy is original and cautious.",
   ),
   source(
     "og-kush-public-profile",
@@ -349,6 +358,7 @@ export const CULTIVAR_SOURCES: readonly CultivarSource[] = [
     "breeder",
     "Used for breeder-reported identity and timing context; copy is not reproduced.",
   ),
+  ...SourDieselVerifiedProfile.sources(),
 ];
 
 const SECTION_TITLES: Readonly<Record<CultivarGuideSectionKey, string>> = {
@@ -578,53 +588,22 @@ export interface ProfileSeed {
   sameNameLines?: readonly CultivarSameNameLine[];
   sameNameNote?: string | null;
   editorialFaq?: readonly { question: string; answer: string }[] | null;
+  seoTitle?: string | null;
+  articleHeadline?: string | null;
+  datePublished?: string | null;
+  dateModified?: string | null;
+  guideVersion?: number;
+  omitCommonSources?: boolean;
+  seedExpressionSummary?: string | null;
+  thcSummary?: string | null;
+  cbdSummary?: string | null;
+  editorialOverlays?: Partial<Record<CultivarGuideSectionKey, CultivarGuideSectionOverlay>>;
 }
 
 const PROFILE_SEEDS: readonly ProfileSeed[] = [
   {
-    slug: "sour-diesel",
-    name: "Sour Diesel",
-    aliases: ["Sour D", "Sour Deez"],
-    breeder: null,
-    lineage: "Commonly reported as Chemdog-family genetics; exact origin remains disputed",
-    intro:
-      "A sample reference for the widely circulated Sour Diesel name. Public reports often emphasize vigorous stretch and fuel, citrus, and pine aroma direction, while release and phenotype identity can differ substantially.",
-    lifeCycle: "photoperiod",
-    seedExpression: "unknown",
-    marketClassification: "sativa",
-    difficulty: "Advanced",
-    heightCategory: "tall",
-    flowerWeeks: "11–12 weeks reported",
-    floweringDays: [77, 84],
-    stretch: [1.8, 3],
-    thc: [20, 26],
-    chemotype: "type_i",
-    sourceKey: "sour-diesel-public-profile",
-    terpenes: [
-      { name: "myrcene", aromas: ["earthy", "herbal"] },
-      { name: "limonene", aromas: ["citrus", "lemon"] },
-      { name: "beta-caryophyllene", aromas: ["peppery", "woody"] },
-    ],
-    tendencies: {
-      overview: ["Fuel, citrus, and pine direction is commonly reported."],
-      vegetative: ["Many reports describe vigorous vertical growth and longer internodes."],
-      flowering: [
-        "A longer directional flower window makes stage observation more useful than a fixed calendar.",
-      ],
-      training: [
-        "Early low-stress canopy planning may help manage stretch when the plant is healthy.",
-      ],
-      pheno_tips: [
-        "Compare fuel, citrus, and pine expression separately rather than treating the name as one fixed profile.",
-      ],
-    },
-    phenoHuntFocus: [
-      "Stretch ratio",
-      "Fuel/citrus/pine balance",
-      "Finish timing",
-      "Post-cure aroma retention",
-    ],
-    sampleAromas: ["Fuel and citrus direction", "Pine and herbal direction"],
+    ...SourDieselVerifiedProfile.seed(),
+    slug: VERIFIED_CULTIVAR_REGISTRY_ANCHORS[0].slug,
   },
   {
     slug: "og-kush",
@@ -1073,10 +1052,13 @@ function buildProfile(seed: ProfileSeed): VerdantCultivarProfile {
     verificationStatus: seed.verificationStatus ?? "sample",
     dataOrigin: seed.dataOrigin ?? "sample",
     lastVerifiedAt: seed.lastVerifiedAt ?? LAST_VERIFIED_AT,
-    guideVersion: 1,
+    guideVersion: seed.guideVersion ?? 1,
     contentSchemaVersion: 1,
-    sourceKeys: [...(seed.sourceKeys ?? [seed.sourceKey]), ...COMMON_SOURCE_KEYS],
-    guideOverlays: overlays,
+    sourceKeys: [
+      ...(seed.sourceKeys ?? [seed.sourceKey]),
+      ...(seed.omitCommonSources ? [] : COMMON_SOURCE_KEYS),
+    ],
+    guideOverlays: seed.editorialOverlays ?? overlays,
     phenoHuntFocus: seed.phenoHuntFocus,
     samplePhenos: CultivarVerifiedProfileRules.suppressesSamplePhenos(
       seed.verificationStatus ?? "sample",
@@ -1089,6 +1071,13 @@ function buildProfile(seed: ProfileSeed): VerdantCultivarProfile {
     editorialFaq: seed.editorialFaq ?? null,
     dek: seed.dek ?? null,
     metaDescription: seed.metaDescription ?? null,
+    ...(seed.seoTitle ? { seoTitle: seed.seoTitle } : {}),
+    ...(seed.articleHeadline ? { articleHeadline: seed.articleHeadline } : {}),
+    ...(seed.datePublished ? { datePublished: seed.datePublished } : {}),
+    ...(seed.dateModified ? { dateModified: seed.dateModified } : {}),
+    ...(seed.seedExpressionSummary ? { seedExpressionSummary: seed.seedExpressionSummary } : {}),
+    ...(seed.thcSummary ? { thcSummary: seed.thcSummary } : {}),
+    ...(seed.cbdSummary ? { cbdSummary: seed.cbdSummary } : {}),
   };
 }
 
@@ -1152,6 +1141,17 @@ export function getCultivarGuideSections(
 ): readonly CultivarGuideSection[] {
   return buildBaseGuide(cultivar.lifeCycle).map((section) => {
     const overlay = cultivar.guideOverlays[section.key];
+    if (overlay?.replacesBase) {
+      return {
+        ...section,
+        summary: overlay.summary ?? section.summary,
+        confidence: overlay.confidence ?? section.confidence,
+        reportedTendencies: overlay.reportedTendencies ?? [],
+        guidance: overlay.guidance ?? [],
+        cautions: overlay.cautions ?? [],
+        missingInformation: overlay.missingInformation ?? [],
+      };
+    }
     return overlay
       ? {
           ...section,

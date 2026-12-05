@@ -90,6 +90,11 @@ import {
 import { buildFeedingRecoveryForm } from "@/lib/quickLogFeedingRecoveryViewModel";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useDialogOpenerRestore } from "@/hooks/useDialogOpenerRestore";
+import { useKeepAnalyticsConsentBannerReachable } from "@/hooks/useAnalyticsConsentBannerReachable";
+import {
+  ANALYTICS_CONSENT_BANNER_SPACER_CLASS,
+  isInsideAnalyticsConsentBanner,
+} from "@/lib/analyticsConsentBannerLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -464,6 +469,8 @@ function QuickLogV2SheetForOwner({
   starterDraftIdRef.current = starterDraftId;
   starterDraftUpdatedAtRef.current = starterDraftUpdatedAt;
   const restoreOpenerFocus = useDialogOpenerRestore(open);
+  // VER-543: the consent banner stays answerable while this sheet is open.
+  useKeepAnalyticsConsentBannerReachable(open);
   const { user } = useAuth();
   const [initialRecovery] = useState(() => readPendingQuickLogNote(user?.id ?? null));
   const initialNote = initialRecovery.status === "pending" ? initialRecovery.record : null;
@@ -3588,6 +3595,18 @@ function QuickLogV2SheetForOwner({
     onOpenChange(next);
   }
 
+  /**
+   * The consent banner sits outside this sheet. Answering it is not a
+   * dismissal: the sheet and the typed note stay (VER-543). A backdrop tap
+   * still closes the sheet as before.
+   */
+  function keepOpenOnConsentBannerTap(event: {
+    target: EventTarget | null;
+    preventDefault(): void;
+  }) {
+    if (isInsideAnalyticsConsentBanner(event.target)) event.preventDefault();
+  }
+
   return (
     <Sheet open={open} onOpenChange={handleSheetOpenChange}>
       <SheetContent
@@ -3596,6 +3615,7 @@ function QuickLogV2SheetForOwner({
         aria-describedby="qlv2-sheet-description"
         onCloseAutoFocus={restoreOpenerFocus}
         onOpenAutoFocus={handleSheetOpenAutoFocus}
+        onInteractOutside={keepOpenOnConsentBannerTap}
       >
         {diaryEntries.source}
         <SheetHeader>
@@ -4738,6 +4758,13 @@ function QuickLogV2SheetForOwner({
             )}
           </div>
         </div>
+        {/* The consent banner (z-[100]) covers the sheet's bottom edge until it
+            is answered; this strip lets Save scroll above it. */}
+        <div
+          aria-hidden="true"
+          data-testid="qlv2-consent-banner-spacer"
+          className={ANALYTICS_CONSENT_BANNER_SPACER_CLASS}
+        />
       </SheetContent>
     </Sheet>
   );

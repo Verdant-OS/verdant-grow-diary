@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { useAnalyticsConsent } from "@/hooks/useAnalyticsConsent";
 import { Button } from "@/components/ui/button";
+import { useAnalyticsConsentBannerReachable } from "@/hooks/useAnalyticsConsentBannerReachable";
 import {
   ANALYTICS_CONSENT_BANNER_OFFSET_PROPERTY,
   analyticsConsentBannerOffsetValue,
@@ -17,6 +18,9 @@ import {
  */
 export function AnalyticsConsentBanner() {
   const { decision, hydrated, accept, decline } = useAnalyticsConsent();
+  // An open Quick Log sheet disables pointer events outside itself; it holds
+  // this so the banner can still be answered without closing it (VER-543).
+  const reachable = useAnalyticsConsentBannerReachable();
   const bannerRef = useRef<HTMLDivElement>(null);
   const visible = hydrated && decision === "unset";
 
@@ -58,6 +62,8 @@ export function AnalyticsConsentBanner() {
       aria-live="polite"
       aria-label="Analytics consent"
       data-testid="analytics-consent-banner"
+      data-analytics-consent-banner=""
+      style={reachable ? { pointerEvents: "auto" } : undefined}
       className="fixed inset-x-0 bottom-0 z-[100] border-t border-border bg-card/95 px-3 py-2 backdrop-blur supports-[backdrop-filter]:bg-card/80 sm:px-4 sm:py-1.5"
     >
       <div className="mx-auto flex max-w-3xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">

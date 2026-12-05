@@ -446,7 +446,7 @@ declare
       "source_key": "sd-rqs-unlinked",
       "title": "Royal Queen Seeds Sour Diesel (seed company marketing; product page not linked)",
       "publisher": "Royal Queen Seeds",
-      "url": "https://verdantgrowdiary.com/cultivars/sour-diesel#royal-queen-seeds-not-linked",
+      "url": "https://www.royalqueenseeds.com/us/feminized-cannabis-seeds/185-sour-diesel.html",
       "source_type": "breeder",
       "retrieved_at": "2026-12-04T00:00:00.000Z",
       "license_or_usage_notes": "Named citation only. Verdant does not copy source marketing text.",
@@ -457,7 +457,7 @@ declare
       "source_key": "sd-barneys-unlinked",
       "title": "Barney's Farm Sour Diesel (seed company marketing; blog May 21, 2026, not linked)",
       "publisher": "Barney's Farm",
-      "url": "https://verdantgrowdiary.com/cultivars/sour-diesel#barneys-farm-not-linked",
+      "url": "https://www.barneysfarm.com/us/blog/about-sour-diesel-strain",
       "source_type": "breeder",
       "retrieved_at": "2026-12-04T00:00:00.000Z",
       "license_or_usage_notes": "Named citation only. Verdant does not copy source marketing text.",
@@ -468,7 +468,7 @@ declare
       "source_key": "sd-hso-unlinked",
       "title": "Humboldt Seed Organization Sour Diesel #2 (seed company marketing; product page not linked)",
       "publisher": "Humboldt Seed Organization",
-      "url": "https://verdantgrowdiary.com/cultivars/sour-diesel#humboldt-seed-organization-not-linked",
+      "url": "https://www.humboldtseeds.net/en/sour-diesel-2/",
       "source_type": "breeder",
       "retrieved_at": "2026-12-04T00:00:00.000Z",
       "license_or_usage_notes": "Named citation only. Verdant does not copy source marketing text.",
@@ -504,7 +504,8 @@ declare
     {
       "name": "Unknown / disputed. Kept and spread by AJ; a breeder known as the Weasel is credited in competing accounts.",
       "normalized_name": "unknown disputed kept and spread by aj a breeder known as the weasel is credited in competing accounts",
-      "slug": "unknown-disputed-kept-and-spread-by-aj-a-breeder-known-as-the-weasel-is-credited-in-competing-accounts"
+      "slug": "disputed",
+      "insertable": false
     }
   ],
   "cultivars": [
@@ -813,7 +814,7 @@ declare
       ],
       "claims": [
         {
-          "id": "57000000-0000-4000-8000-000000000103",
+          "id": "57000000-0000-4000-8000-000000100103",
           "trait_key": "chemotype",
           "value_min": null,
           "value_max": null,
@@ -829,7 +830,7 @@ declare
           "verified_at": "2026-12-04T00:00:00.000Z"
         },
         {
-          "id": "57000000-0000-4000-8000-000000000104",
+          "id": "57000000-0000-4000-8000-000000100104",
           "trait_key": "reported_dominant_terpenes",
           "value_min": null,
           "value_max": null,
@@ -850,7 +851,7 @@ declare
           "verified_at": "2026-12-04T00:00:00.000Z"
         },
         {
-          "id": "56000000-0000-4000-8000-000000000101",
+          "id": "56000000-0000-4000-8000-000000100101",
           "trait_key": "terpene",
           "value_min": 0.4,
           "value_max": 0.4,
@@ -872,7 +873,7 @@ declare
           "verified_at": "2026-12-04T00:00:00.000Z"
         },
         {
-          "id": "56000000-0000-4000-8000-000000000102",
+          "id": "56000000-0000-4000-8000-000000100102",
           "trait_key": "terpene",
           "value_min": 0.37,
           "value_max": 0.37,
@@ -894,7 +895,7 @@ declare
           "verified_at": "2026-12-04T00:00:00.000Z"
         },
         {
-          "id": "56000000-0000-4000-8000-000000000103",
+          "id": "56000000-0000-4000-8000-000000100103",
           "trait_key": "terpene",
           "value_min": 0.26,
           "value_max": 0.26,
@@ -917,7 +918,7 @@ declare
         }
       ],
       "guide": {
-        "id": "55000000-0000-4000-8000-000000000009",
+        "id": "55000000-0000-4000-8000-000000000902",
         "version": 2,
         "title": "Sour Diesel sample reference guide",
         "base_template_key": "photoperiod_general",
@@ -7696,7 +7697,24 @@ declare
 }
 $verdant_cultivar_payload$::jsonb;
 begin
-  -- 2a. Sources: citation fields upserted on the stable source key.
+  -- Replace only sour-diesel child rows. Shared cultivar_sources rows stay.
+  delete from public.cultivar_profile_sources ps
+  using public.cultivars cv
+  where ps.cultivar_id = cv.id and cv.slug = 'sour-diesel';
+
+  delete from public.cultivar_claims cc
+  using public.cultivars cv
+  where cc.cultivar_id = cv.id and cv.slug = 'sour-diesel';
+
+  delete from public.cultivar_aliases a
+  using public.cultivars cv
+  where a.cultivar_id = cv.id and cv.slug = 'sour-diesel';
+
+  delete from public.cultivar_guides g
+  using public.cultivars cv
+  where g.cultivar_id = cv.id and cv.slug = 'sour-diesel';
+
+  -- 2a. Sour Diesel sources only. Existing literature rows are not rewritten.
   insert into public.cultivar_sources (
     id, source_key, title, publisher, url, source_type, retrieved_at,
     license_or_usage_notes, link_policy
@@ -7706,6 +7724,7 @@ begin
     s->>'source_type', (s->>'retrieved_at')::timestamptz, s->>'license_or_usage_notes',
     s->>'link_policy'
   from jsonb_array_elements(payload->'sources') as s
+  where s->>'source_key' like 'sd-%'
   on conflict (source_key) do update set
     title = excluded.title,
     publisher = excluded.publisher,
@@ -7719,12 +7738,14 @@ begin
   insert into public.breeders (name, normalized_name, slug, verification_status)
   select b->>'name', b->>'normalized_name', b->>'slug', 'reviewed'
   from jsonb_array_elements(payload->'breeders') as b
+  where coalesce(b->>'insertable', 'true') <> 'false'
   on conflict do nothing;
 
   update public.breeders br
   set name = b->>'name', updated_at = now()
   from jsonb_array_elements(payload->'breeders') as b
   where br.normalized_name = b->>'normalized_name'
+    and coalesce(b->>'insertable', 'true') <> 'false'
     and br.name is distinct from b->>'name';
 
   -- 2c. Cultivars: every public field, upserted on slug.
@@ -7766,6 +7787,7 @@ begin
     c->>'seo_title', c->>'article_headline', c->>'date_published', c->>'date_modified',
     c->>'seed_expression_summary', c->>'thc_summary', c->>'cbd_summary'
   from jsonb_array_elements(payload->'cultivars') as c
+  where c->>'slug' = 'sour-diesel'
   on conflict (slug) do update set
     breeder_id = excluded.breeder_id,
     canonical_name = excluded.canonical_name,
@@ -7820,6 +7842,7 @@ begin
   cross join lateral jsonb_array_elements(c->'aliases') as a
   join public.cultivars cv on cv.slug = c->>'slug'
   left join public.cultivar_sources src on src.source_key = a->>'source_key'
+  where c->>'slug' = 'sour-diesel'
   on conflict (cultivar_id, normalized_alias) do update set
     alias = excluded.alias,
     source_id = excluded.source_id,
@@ -7832,6 +7855,7 @@ begin
   cross join lateral jsonb_array_elements(c->'profile_sources') as ps
   join public.cultivars cv on cv.slug = c->>'slug'
   join public.cultivar_sources src on src.source_key = ps->>'source_key'
+  where c->>'slug' = 'sour-diesel'
   on conflict (cultivar_id, source_id) do update set
     sort_order = excluded.sort_order;
 
@@ -7853,7 +7877,8 @@ begin
   cross join lateral jsonb_array_elements(c->'claims') as cl
   join public.cultivars cv on cv.slug = c->>'slug'
   join public.cultivar_sources src on src.source_key = cl->>'source_key'
-  where cc.cultivar_id = cv.id
+  where c->>'slug' = 'sour-diesel'
+    and cc.cultivar_id = cv.id
     and cc.trait_key = cl->>'trait_key'
     and (cl->>'trait_key' <> 'terpene' or cc.value_text = cl->>'value_text');
 
@@ -7870,7 +7895,8 @@ begin
   cross join lateral jsonb_array_elements(c->'claims') as cl
   join public.cultivars cv on cv.slug = c->>'slug'
   join public.cultivar_sources src on src.source_key = cl->>'source_key'
-  where not exists (
+  where c->>'slug' = 'sour-diesel'
+    and not exists (
     select 1 from public.cultivar_claims cc
     where cc.cultivar_id = cv.id
       and cc.trait_key = cl->>'trait_key'
@@ -7893,6 +7919,7 @@ begin
   join public.cultivars cv on cv.slug = c->>'slug'
   left join public.cultivar_guide_templates tpl
     on tpl.template_key = c->'guide'->>'base_template_key' and tpl.version = 1
+  where c->>'slug' = 'sour-diesel'
   on conflict (cultivar_id, version) do update set
     base_template_id = excluded.base_template_id,
     title = excluded.title,
@@ -7916,6 +7943,7 @@ begin
   join public.cultivars cv on cv.slug = c->>'slug'
   join public.cultivar_guides g
     on g.cultivar_id = cv.id and g.version = (c->'guide'->>'version')::integer
+  where c->>'slug' = 'sour-diesel'
   on conflict (guide_id, section_key) do update set
     sort_order = excluded.sort_order,
     content = excluded.content,
@@ -7935,6 +7963,7 @@ begin
   join public.cultivar_guide_sections gs
     on gs.guide_id = g.id and gs.section_key = sec->>'section_key'
   join public.cultivar_sources src on src.source_key = link->>'source_key'
+  where c->>'slug' = 'sour-diesel'
   on conflict (guide_section_id, source_id) do update set
     support_note = excluded.support_note;
 end

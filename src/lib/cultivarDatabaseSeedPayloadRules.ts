@@ -82,6 +82,8 @@ export interface CultivarSeedPayloadBreeder {
   name: string;
   normalized_name: string;
   slug: string;
+  /** Disputed prose is not a breeder row. The migration leaves breeder_id null. */
+  insertable?: false;
 }
 
 export interface CultivarSeedPayloadClaim {
@@ -312,10 +314,12 @@ export function buildCultivarDatabaseSeedPayload(
   const breeders = breederNames
     .map((name) => {
       const normalized = normalizeSharedSearchText(name);
+      const disputed = name.startsWith("Unknown");
       return {
         name,
         normalized_name: normalized,
-        slug: V1_BREEDER_SLUGS[normalized] ?? slugifyNormalized(normalized),
+        slug: disputed ? "disputed" : (V1_BREEDER_SLUGS[normalized] ?? slugifyNormalized(normalized)),
+        ...(disputed ? { insertable: false as const } : {}),
       };
     })
     .sort((a, b) => (a.normalized_name < b.normalized_name ? -1 : 1));
@@ -325,6 +329,10 @@ export function buildCultivarDatabaseSeedPayload(
 
   const cultivars = input.profiles.map((profile, index): CultivarSeedPayloadCultivar => {
     const ordinal = index + 1;
+    // Version 1 keeps the V1 ordinals. A later guide version must not reuse them:
+    // the v1 sour-diesel guide is 5500…0009 and its terpene claims use 5600…0101+.
+    const claimOrdinal = profile.guideVersion === 1 ? ordinal : 1000 + ordinal;
+    const slugOrdinal = slugsInOrder.indexOf(profile.slug) + 1;
     const profileSourceKey = profile.sourceKeys[0];
     if (!profileSourceKey) throw new Error(`${profile.slug} has no profile source`);
 
@@ -342,7 +350,7 @@ export function buildCultivarDatabaseSeedPayload(
         context.decarboxylation_factor = claim.context.decarboxylationFactor;
       }
       claims.push({
-        id: stableUuid("57000000", ordinal * 100 + (traitKey === "reported_thc_pct" ? 1 : 2)),
+        id: stableUuid("57000000", claimOrdinal * 100 + (traitKey === "reported_thc_pct" ? 1 : 2)),
         trait_key: traitKey,
         value_min: claim.valueMinPct,
         value_max: claim.valueMaxPct,
@@ -356,7 +364,7 @@ export function buildCultivarDatabaseSeedPayload(
       });
     }
     claims.push({
-      id: stableUuid("57000000", ordinal * 100 + 3),
+      id: stableUuid("57000000", claimOrdinal * 100 + 3),
       trait_key: "chemotype",
       value_min: null,
       value_max: null,
@@ -369,7 +377,7 @@ export function buildCultivarDatabaseSeedPayload(
       verified_at: profile.lastVerifiedAt,
     });
     claims.push({
-      id: stableUuid("57000000", ordinal * 100 + 4),
+      id: stableUuid("57000000", claimOrdinal * 100 + 4),
       trait_key: "reported_dominant_terpenes",
       value_min: null,
       value_max: null,
@@ -385,7 +393,7 @@ export function buildCultivarDatabaseSeedPayload(
       if (terpene.rank === null) throw new Error(`${profile.slug}: unranked terpene claim`);
       const hasValue = terpene.valueMinPct !== null || terpene.valueMaxPct !== null;
       claims.push({
-        id: stableUuid("56000000", ordinal * 100 + terpene.rank),
+        id: stableUuid("56000000", claimOrdinal * 100 + terpene.rank),
         trait_key: CULTIVAR_TERPENE_TRAIT,
         value_min: terpene.valueMinPct,
         value_max: terpene.valueMaxPct,
@@ -503,7 +511,10 @@ export function buildCultivarDatabaseSeedPayload(
       })),
       claims,
       guide: {
-        id: stableUuid("55000000", slugsInOrder.indexOf(profile.slug) + 1),
+        id: stableUuid(
+          "55000000",
+          profile.guideVersion === 1 ? slugOrdinal : slugOrdinal * 100 + profile.guideVersion,
+        ),
         version: profile.guideVersion,
         title: `${profile.name} sample reference guide`,
         base_template_key:

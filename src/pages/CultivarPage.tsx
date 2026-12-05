@@ -525,8 +525,8 @@ export default function CultivarPage({
           </p>
           {cultivar.verificationStatus === "verified" ? (
             <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
-              The public record has no finished home harvest. If you are running this cut, your
-              diary is the data. {CultivarVerifiedProfileRules.phenoHuntNote()}{" "}
+              Reported flower window: {cultivar.flowerWeeks}. Your diary is the record for your
+              own plant. {CultivarVerifiedProfileRules.phenoHuntNote()}{" "}
               <Link to="/pricing" className="font-semibold text-primary">
                 Pricing
               </Link>

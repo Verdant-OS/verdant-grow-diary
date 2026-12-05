@@ -51,10 +51,13 @@ export const CULTIVAR_DATABASE_READ_SURFACE = {
     "flowering_days_min,flowering_days_max,flowering_window_label,stretch_min,stretch_max," +
     "yield_indoor_g_per_m2_min,yield_indoor_g_per_m2_max,thc_pct_min,thc_pct_max," +
     "cbd_pct_min,cbd_pct_max,dominant_terpenes,pheno_hunt_focus,sample_phenos," +
-    "publication_status,verification_status,data_origin,last_verified_at",
+    "publication_status,verification_status,data_origin,last_verified_at," +
+    "lineage_claims,same_name_lines,same_name_note,editorial_faq,dek,meta_description," +
+    "seo_title,article_headline,date_published,date_modified,seed_expression_summary," +
+    "thc_summary,cbd_summary",
   cultivar_aliases: "cultivar_id,alias,normalized_alias,source_id,sort_order",
   cultivar_sources:
-    "id,source_key,title,publisher,url,source_type,retrieved_at,license_or_usage_notes",
+    "id,source_key,title,publisher,url,source_type,retrieved_at,license_or_usage_notes,link_policy",
   cultivar_profile_sources: "cultivar_id,source_id,sort_order",
   cultivar_claims:
     "id,cultivar_id,trait_key,value_min,value_max,value_text,value_jsonb,unit,context_jsonb," +
@@ -605,6 +608,9 @@ function mapSources(
     const sourceType = read.oneOf("source_type", SOURCE_TYPES);
     const retrievedAt = read.timestamp("retrieved_at");
     const licenseNotes = read.text("license_or_usage_notes");
+    const linkPolicyRaw = row.link_policy;
+    const linkPolicy =
+      linkPolicyRaw === "nofollow" || linkPolicyRaw === "unlinked" ? linkPolicyRaw : undefined;
     if (url !== undefined && !url.startsWith("https://")) read.fail("url", "must be https");
     if (
       id === undefined ||
@@ -624,7 +630,6 @@ function mapSources(
       continue;
     }
     seenKeys.add(key);
-    const linkPolicy = row.link_policy;
     byId.set(id, {
       key,
       title,
@@ -633,7 +638,7 @@ function mapSources(
       sourceType,
       retrievedAt,
       licenseNotes,
-      ...(linkPolicy === "nofollow" || linkPolicy === "unlinked" ? { linkPolicy } : {}),
+      ...(linkPolicy ? { linkPolicy } : {}),
     });
   }
   return byId;

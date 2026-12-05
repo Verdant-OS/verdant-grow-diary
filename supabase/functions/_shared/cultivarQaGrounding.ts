@@ -39,7 +39,7 @@ export const SERVER_CULTIVAR_QA_CONTEXTS: Readonly<Record<string, string>> = Obj
     "Evidence state: verified",
     "Commonly reported terpene directions: beta-caryophyllene, limonene, beta-myrcene (reported, varies by phenotype and lab method)",
     "Source keys: [sd-hightimes-chem-dog-2016], [sd-hightimes-25-greatest-2014], [sd-danko-top-ten-2005], [sd-leaf-nation-2023], [sd-katsu], [sd-leafly], [sd-leafly-2022], [sd-thcfarmer], [sd-nughub], [sd-sourdiesel-com], [sd-cannlytics], [sd-schwabe-2019], [sd-canniseur], [sd-onward-2024], [sd-bia-2025], [sd-icmag-2005], [sd-hightimes-illinois-2020], [sd-kgb-2001], [sd-kgb-2002], [sd-kgb-2004], [sd-ccw-2003], [sd-rqs-unlinked], [sd-barneys-unlinked], [sd-hso-unlinked]",
-    "Note: this is a sample/reference profile. Values are reported and not guaranteed for any specific plant.",
+    "Note: this is a verified reference profile. Values are reported and not guaranteed for any specific plant.",
   ].join("\n"),
   "og-kush": [
     "Cultivar: OG Kush",

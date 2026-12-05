@@ -23,13 +23,11 @@ export const inspectSeoBuildArtifacts = createServerFn({ method: "GET" }).handle
     try {
       fs = await import("node:fs");
       path = await import("node:path");
-    } catch (error) {
+    } catch {
       return summariseSeoBuildArtifacts({
         distDir,
         distDirExists: false,
-        blockedReason: `Filesystem access unavailable in this runtime: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+        blockedReason: "Filesystem access unavailable in this runtime.",
         checkedAt,
       });
     }
@@ -37,7 +35,7 @@ export const inspectSeoBuildArtifacts = createServerFn({ method: "GET" }).handle
     const resolvedDist = path.resolve(distDir);
     const distDirExists = fs.existsSync(resolvedDist);
     if (!distDirExists) {
-      return summariseSeoBuildArtifacts({ distDir: resolvedDist, distDirExists: false, checkedAt });
+      return summariseSeoBuildArtifacts({ distDir, distDirExists: false, checkedAt });
     }
 
     const { STATIC_PUBLIC_OUTPUT_DOCUMENTS } = await import("./build/staticPublicSeoDocuments");
@@ -61,7 +59,7 @@ export const inspectSeoBuildArtifacts = createServerFn({ method: "GET" }).handle
     }
 
     return summariseSeoBuildArtifacts({
-      distDir: resolvedDist,
+      distDir,
       distDirExists: true,
       manifest: check("seo-manifest.json", "generate-seo-artifacts"),
       documents,

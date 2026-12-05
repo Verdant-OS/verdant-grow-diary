@@ -212,7 +212,7 @@ export class CsvPreviewMoistureHeader {
 
   /** Pressure, not percent moisture. */
   static isWaterPotential(normHeader: string): boolean {
-    return /water potential|water tension|water suction/.test(normHeader);
+    return /water potential|water tension|water suction|water pressure/.test(normHeader);
   }
 
   static isMoistureIdentity(normHeader: string): boolean {
@@ -259,7 +259,8 @@ export class CsvPreviewMoistureHeader {
     );
   }
 
-  static isSoilMoisture(normHeader: string): boolean {
+  static isSoilMoisture(normHeader: string, rawHeader: string): boolean {
+    if (isTargetHeader(rawHeader.toLowerCase().trim())) return false;
     if (CsvPreviewMoistureHeader.isCompetingMeasurement(normHeader)) return false;
     return CsvPreviewMoistureHeader.isMoistureIdentity(normHeader);
   }
@@ -298,7 +299,7 @@ const RULES: MappingRule[] = [
   },
   {
     field: "vwc",
-    match: (n) => CsvPreviewMoistureHeader.isSoilMoisture(n),
+    match: (n, raw) => CsvPreviewMoistureHeader.isSoilMoisture(n, raw),
     reason: "Matches soil moisture / VWC",
   },
   {

@@ -71,10 +71,27 @@ describe("csv preview soil humidity mapping", () => {
     expect(suggestMapping("Reservoir Water Content (L)").field).toBeNull();
   });
 
-  it("leaves water potential, tension, and suction unmapped", () => {
+  it("leaves water potential, tension, suction, and pressure unmapped", () => {
     expect(suggestMapping("Substrate Water Potential").field).toBeNull();
     expect(suggestMapping("Soil Water Potential").field).toBeNull();
     expect(suggestMapping("Soil Water Tension").field).toBeNull();
+    expect(suggestMapping("Substrate Water Pressure (kPa)").field).toBeNull();
+  });
+
+  it("leaves configured soil moisture headers unmapped", () => {
+    for (const header of [
+      "HumiSoilTarget",
+      "HumiSoil_target_pct",
+      "HumiSoil_alarm",
+      "Soil Humidity Target",
+      "soil_humidity_setpoint",
+      "Soil Moisture Target",
+      "Soil Moisture Alarm",
+      "Soil VWC Limit",
+      "Soil Water Content Target",
+    ]) {
+      expect(suggestMapping(header).field, header).toBeNull();
+    }
   });
 
   it("lets EC and pH win over a temperature qualifier on soil and substrate headers", () => {

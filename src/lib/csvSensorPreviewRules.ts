@@ -234,13 +234,30 @@ export function suggestMappings(headers: string[]): FieldMapping[] {
 // Suspicious value flags
 // ---------------------------------------------------------------------------
 
+/**
+ * Numeric cells sampled for preview flags.
+ * A blank cell is missing. It is not a reading of 0.
+ * A real 0, including one with surrounding whitespace, stays 0.
+ */
+export class CsvSensorNumericSample {
+  static isBlank(raw: string | undefined): boolean {
+    return raw == null || raw.trim() === "";
+  }
+
+  static finiteNumber(raw: string | undefined): number | null {
+    if (CsvSensorNumericSample.isBlank(raw)) return null;
+    const value = Number(raw);
+    return Number.isFinite(value) ? value : null;
+  }
+}
+
 function colValues(headers: string[], rows: string[][], header: string): number[] {
   const idx = headers.indexOf(header);
   if (idx < 0) return [];
   const out: number[] = [];
   for (const row of rows) {
-    const v = Number(row[idx]);
-    if (Number.isFinite(v)) out.push(v);
+    const value = CsvSensorNumericSample.finiteNumber(row[idx]);
+    if (value !== null) out.push(value);
   }
   return out;
 }
@@ -251,9 +268,9 @@ const SATURATED_RUN_FIELD: Record<SaturatedReadingMetric, CanonicalField> = {
 };
 
 function parseSaturatedCell(raw: string | undefined): number | null {
-  if (raw == null) return null;
+  if (raw == null || CsvSensorNumericSample.isBlank(raw)) return null;
   const trimmed = raw.trim();
-  if (!trimmed || /^(-|--|n\/?a|null|none)$/i.test(trimmed)) return null;
+  if (/^(-|--|n\/?a|null|none)$/i.test(trimmed)) return null;
   const value = Number(trimmed.replace(/[,_]/g, ""));
   return Number.isFinite(value) ? value : null;
 }

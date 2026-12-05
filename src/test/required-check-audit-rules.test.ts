@@ -272,8 +272,8 @@ describe("queued merges with supplemental PR-only checks", () => {
 });
 
 describe("config/required-status-checks.json", () => {
-  it("pins the 35 contexts of ruleset 20421416 and targets the deploy branch", () => {
-    expect(PINNED.rulesetId).toBe(20421416);
+  it("pins the 35 contexts of ruleset 24445196 and targets the deploy branch", () => {
+    expect(PINNED.rulesetId).toBe(24445196);
     expect(PINNED.branch).toBe("verdant-grow-diary");
     expect(PINNED.enforcement).toBe("active");
     expect(PINNED.refNameConditions).toEqual({
@@ -281,7 +281,7 @@ describe("config/required-status-checks.json", () => {
       exclude: [],
     });
     expect(PINNED.required).toHaveLength(35);
-    expect(PINNED.strictRequiredStatusChecksPolicy).toBe(true);
+    expect(PINNED.strictRequiredStatusChecksPolicy).toBe(false);
     // 32 sharded full-suite contexts plus three named gates.
     expect(PINNED.required.filter((c: string) => c.startsWith("Full test suite"))).toHaveLength(32);
     expect(PINNED.required).toContain("Lint, typecheck, test, build");

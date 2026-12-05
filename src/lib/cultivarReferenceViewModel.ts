@@ -24,6 +24,18 @@ export function formatReportedPercentRange(min: number | null, max: number | nul
   return `${min}–${max}% reported`;
 }
 
+/** The guide already cites a sourced difficulty as a reported tendency. */
+export function sourcedDifficultyCitation(
+  sections: readonly {
+    reportedTendencies: readonly { text: string; evidenceKeys: readonly string[] }[];
+  }[],
+): string | null {
+  const match = sections
+    .flatMap((section) => section.reportedTendencies)
+    .find((item) => item.evidenceKeys.length > 0 && /notoriously difficult/i.test(item.text));
+  return match?.text ?? null;
+}
+
 export function buildCultivarSummaryRows(
   cultivar: VerdantCultivarProfile,
   formattedVerifiedDate: string,

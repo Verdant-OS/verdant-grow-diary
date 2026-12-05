@@ -27,7 +27,10 @@ import {
   buildFaqPageJsonLd,
   safeJsonLdStringify,
 } from "@/lib/seoStructuredData";
-import { buildCultivarSummaryRows } from "@/lib/cultivarReferenceViewModel";
+import {
+  buildCultivarSummaryRows,
+  sourcedDifficultyCitation,
+} from "@/lib/cultivarReferenceViewModel";
 import {
   buildCultivarBreadcrumbItems,
   buildCultivarFaqItems,
@@ -81,6 +84,7 @@ export default function CultivarPage({
   const summaryRows = cultivar
     ? buildCultivarSummaryRows(cultivar, formatDate(cultivar.lastVerifiedAt))
     : [];
+  const difficultyCitation = sourcedDifficultyCitation(sections);
   const faqItems = cultivar ? buildCultivarFaqItems(cultivar) : [];
 
   usePageSeo({
@@ -350,7 +354,14 @@ export default function CultivarPage({
                   <dt className="text-xs uppercase tracking-wide text-muted-foreground">
                     Difficulty
                   </dt>
-                  <dd className="mt-1">{cultivar.difficulty ?? "Not sourced"}</dd>
+                  <dd className="mt-1">
+                    {cultivar.difficulty ?? "Not sourced"}
+                    {cultivar.difficulty && difficultyCitation ? (
+                      <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                        {difficultyCitation}
+                      </span>
+                    ) : null}
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-xs uppercase tracking-wide text-muted-foreground">

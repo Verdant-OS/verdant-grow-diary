@@ -482,7 +482,7 @@ export class SourDieselVerifiedProfile {
       seedExpression: "clone_only",
       seedExpressionSummary: "Clone-only (original cut)",
       marketClassification: "unknown",
-      difficulty: null,
+      difficulty: "Advanced",
       heightCategory: "variable",
       flowerWeeks: "About 10–12 weeks (70–85 days) reported for the clone",
       floweringDays: [70, 85],

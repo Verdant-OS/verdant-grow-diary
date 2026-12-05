@@ -270,11 +270,14 @@ export function expectedAliasSourceKey(profile: VerdantCultivarProfile): string 
   return profile.sourceKeys[0] ?? null;
 }
 
-/** Null public difficulty is the unsourced case. The cultivars.difficulty
- * check allows `unknown` and does not allow null. */
-function databaseDifficulty(profile: VerdantCultivarProfile): string {
-  if (profile.difficulty == null) return "unknown";
-  return CULTIVAR_DIFFICULTY_DATABASE_VALUES[profile.difficulty];
+/** The seed column is NOT NULL. A null public difficulty cannot be stored. */
+function requireDifficulty(
+  profile: VerdantCultivarProfile,
+): Exclude<VerdantCultivarProfile["difficulty"], null> {
+  if (profile.difficulty == null) {
+    throw new Error(`${profile.slug}: a seed profile needs a sourced difficulty`);
+  }
+  return profile.difficulty;
 }
 
 // ---------------------------------------------------------------------------
@@ -447,7 +450,7 @@ export function buildCultivarDatabaseSeedPayload(
       market_classification: profile.marketClassification,
       lineage_text: profile.lineage,
       description: profile.intro,
-      difficulty: databaseDifficulty(profile),
+      difficulty: CULTIVAR_DIFFICULTY_DATABASE_VALUES[requireDifficulty(profile)],
       height_category: profile.heightCategory,
       chemotype: profile.chemotype,
       flowering_days_min: profile.floweringDaysMin,

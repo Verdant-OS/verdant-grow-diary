@@ -519,7 +519,7 @@ declare
       "market_classification": "unknown",
       "lineage_text": "Chem 91 plus a disputed second parent (Super Skunk and Northern Lights lines are most often named)",
       "description": "Sour Diesel is a 1990s New York cannabis cultivar that reportedly traces to Chem 91 (Chemdog) genetics. The original circulates as a clone-only cut, usually called East Coast Sour Diesel (ECSD) or AJ's Sour Diesel. Who made it, and from which second parent, is disputed. We found no 1990s breeder record or lab pedigree. Reports put the clone at roughly 10 to 12 weeks of flower, and seed packs sold under the same name are described as outcrosses or inbred lines, not the original.",
-      "difficulty": "unknown",
+      "difficulty": "advanced",
       "height_category": "variable",
       "chemotype": "unknown",
       "flowering_days_min": 70,

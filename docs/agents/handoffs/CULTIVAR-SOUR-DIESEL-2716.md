@@ -19,7 +19,7 @@ Local scorer unlocks only, file `.claude/scorer-unlock.json` (gitignored, not co
 - Pins updated to expect sour-diesel verified and indexed. Sample examples that used sour-diesel moved to og-kush or gg4.
 - New migration `supabase/migrations/20261205040000_sour_diesel_verified_profile_parity.sql`. Published V1.1 migration not edited. `CULTIVAR_PARITY_MIGRATION_PATH` points at the new file.
 - `supabase/functions/_shared/cultivarQaGrounding.ts` sour-diesel context matches `buildCultivarQaContext`. No second mirror file.
-- Null public difficulty stores as SQL `unknown` and reads back as null without demoting verification. Editorial fields (lineage claims, same-name lines, FAQ, SEO summaries, source link_policy) round-trip on the new payload. V1 source ordinals stay pinned; new sources start at 111.
+- Sour Diesel difficulty is Advanced, cited to Danko 2005 ("notoriously difficult"). SQL `unknown` stays excluded. Editorial fields (lineage claims, same-name lines, FAQ, SEO summaries, source link_policy) round-trip on the new payload. V1 source ordinals stay pinned; new sources start at 111.
 
 ## Resume
 New regression: `src/test/cultivar-sour-diesel-verified-index.test.tsx` (2 passing).

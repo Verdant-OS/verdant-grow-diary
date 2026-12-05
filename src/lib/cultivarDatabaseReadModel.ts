@@ -947,9 +947,7 @@ export function mapCultivarDatabaseSnapshot(
     const seedExpression = read.oneOf("seed_expression", SEED_EXPRESSIONS);
     const marketClassification = read.oneOf("market_classification", MARKET_CLASSIFICATIONS);
     const difficultyRaw =
-      row.difficulty == null || row.difficulty === "unknown"
-        ? null
-        : read.oneOf("difficulty", Object.keys(DIFFICULTY_LABELS));
+      row.difficulty == null ? null : read.oneOf("difficulty", Object.keys(DIFFICULTY_LABELS));
     const heightCategory = read.oneOf("height_category", HEIGHT_CATEGORIES);
     const chemotype = read.oneOf("chemotype", CHEMOTYPES);
     const bundledStatus =
@@ -1313,11 +1311,9 @@ export function mapCultivarDatabaseSnapshot(
       cannabinoidClaims: claims.cannabinoidClaims,
       publicationStatus,
       verificationStatus:
-        (row.difficulty == null && difficultyRaw == null) || bundledStatus === undefined
-          ? "sample"
-          : verificationStatus,
+        difficultyRaw == null || bundledStatus === undefined ? "sample" : verificationStatus,
       dataOrigin:
-        (row.difficulty == null && difficultyRaw == null) || bundledStatus === undefined
+        difficultyRaw == null || bundledStatus === undefined
           ? "sample"
           : DATA_ORIGINS[dataOriginRaw],
       lastVerifiedAt,
@@ -1344,7 +1340,7 @@ export function mapCultivarDatabaseSnapshot(
       ...(typeof row.thc_summary === "string" ? { thcSummary: row.thc_summary } : {}),
       ...(typeof row.cbd_summary === "string" ? { cbdSummary: row.cbd_summary } : {}),
     });
-    if (row.difficulty == null) {
+    if (difficultyRaw == null) {
       issues.push({
         slug,
         path: "cultivars.difficulty",

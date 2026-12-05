@@ -352,7 +352,8 @@ export default function Plants() {
     return ids;
   }, [photoFallbackRows]);
   const diaryPhotoPending = diaryQuery.isLoading || diaryQuery.isPending;
-  const diaryPhotoFailed = diaryQuery.isError;
+  const diaryPhotoFailed =
+    diaryQuery.isError && selectCurrentPlantsQueryData(diaryQuery) == null;
   const fallbackSigningPending =
     photoFallbackDisplay.isResolvingPrivatePhotos || photoFallbackDisplay.isPrivatePhotoReadPaused;
   const fallbackBatchFailed = photoFallbackDisplay.hasPrivatePhotoBatchError;

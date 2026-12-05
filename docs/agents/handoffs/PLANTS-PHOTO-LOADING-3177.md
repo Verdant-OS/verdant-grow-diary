@@ -4,13 +4,13 @@ why: Issue #3177, re-observed on production build 4f576bfdf486. Signing and an u
 branch: cursor/plants-photo-loading-state-e30d
 base: verdant-grow-diary
 pr: #3212
-head_sha: 5196c33b44255b2d473782c16e4fde9478705c17
+head_sha: the tip of cursor/plants-photo-loading-state-e30d that contains this handoff revision
 state: implemented
-current_step: awaiting re-review of the #3212 follow-ups
+current_step: awaiting re-review after the fallbackKnown pin
 next_action: independent review at the pushed head of #3212
 post_merge_check: signed-in /plants on the live SHA no longer shows "No plant photo yet" while "Loading daily check evidence…" is visible
 active_writer: Grok
-decisions: PlantCardPhotoPresentation classifies loading, ready, empty, and error. A resolved fallback URL is shown while the profile URL is still signing. A whole createSignedUrls failure is hasPrivatePhotoBatchError and shows Photo unavailable. A single missing signed path stays the empty caption. A paused profile read stays loading. The error caption keeps Add photo. The deleted-profile pin expects the loading placeholder; Cheek unlocked that file at 0dd68e6dcb17fdf77377519bad81688a93c2e2e1.
+decisions: PlantCardPhotoPresentation classifies loading, ready, empty, and error. A profile sign failure stays loading until the caller records it (fallbackKnown). A resolved fallback URL is shown while the profile URL is still signing. A whole createSignedUrls failure is hasPrivatePhotoBatchError and shows Photo unavailable. A single missing signed path stays the empty caption. A diary refetch that still has cached rows does not mark photo-less cards unavailable. A paused profile read stays loading. The error caption keeps Add photo. The deleted-profile re-pin remains. The locked-file unlock is pending Cheek's exact-SHA approval at the new head.
 files_touched: src/lib/plantCardPhotoPresentationRules.ts, src/components/PlantPhoto.tsx, src/components/PlantPhotoView.tsx, src/pages/Plants.tsx, src/hooks/useDiaryPhotoDisplayRows.ts, src/hooks/usePlantProfilePhotoSource.ts, src/test/plants-card-photo-loading-state.test.tsx, src/test/plants-card-photo-review-followups.test.tsx, src/test/plants-card-deleted-profile-fallback.test.tsx
 files_remaining: none
 blockers: none

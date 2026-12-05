@@ -46,6 +46,7 @@ const settled = <T,>(data: T) => ({
 let plants: Plant[] = [];
 let diary: Record<string, unknown>[] = [];
 let diaryFailed = false;
+let diaryRefetchFailedWithRows = false;
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
@@ -94,8 +95,22 @@ vi.mock("@/hooks/useGrowData", async (importOriginal) => ({
   useGrowTents: () => settled([]),
 }));
 vi.mock("@/hooks/use-diary-entries", () => ({
-  useDiaryEntries: () =>
-    diaryFailed
+  useDiaryEntries: () => {
+    if (diaryRefetchFailedWithRows) {
+      return {
+        data: diary,
+        status: "success" as const,
+        fetchStatus: "idle" as const,
+        isLoading: false,
+        isPending: false,
+        isError: true,
+        isFetching: false,
+        isPlaceholderData: false,
+        error: new Error("diary refetch failed"),
+        refetch: vi.fn(),
+      };
+    }
+    return diaryFailed
       ? {
           data: undefined,
           status: "error" as const,
@@ -108,7 +123,8 @@ vi.mock("@/hooks/use-diary-entries", () => ({
           error: new Error("diary refetch failed"),
           refetch: vi.fn(),
         }
-      : settled(diary),
+      : settled(diary);
+  },
 }));
 vi.mock("@/hooks/use-sensor-readings", () => ({
   useSensorReadings: () => settled([]),
@@ -207,11 +223,26 @@ afterEach(() => {
   signer.batchCalls = 0;
   signer.releaseBatch = null;
   diaryFailed = false;
+  diaryRefetchFailedWithRows = false;
   plants = [];
   diary = [];
 });
 
 describe("photo review follow-ups (#3212)", () => {
+  it("stays loading when the profile sign failed and the fallback is not known yet", () => {
+    expect(
+      PlantCardPhotoPresentation.resolve({
+        profileDisplayUrl: null,
+        profileLoading: false,
+        profileError: true,
+        fallbackDisplayUrl: null,
+        fallbackPending: false,
+        fallbackError: false,
+        fallbackKnown: false,
+      }).phase,
+    ).toBe("loading");
+  });
+
   it("prefers a resolved fallback over a profile URL that is still signing", () => {
     const decision = PlantCardPhotoPresentation.resolve({
       profileDisplayUrl: null,
@@ -304,6 +335,21 @@ describe("photo review follow-ups (#3212)", () => {
     expect(screen.getByText(/add photo/i)).toBeInTheDocument();
   });
 
+  it("keeps the empty caption when a diary refetch fails over cached rows", () => {
+    diaryRefetchFailedWithRows = true;
+    plants = [plant(null)];
+    diary = [];
+    render(
+      wrap(
+        <MemoryRouter initialEntries={["/plants"]}>
+          <Plants />
+        </MemoryRouter>,
+      ),
+    );
+    expect(screen.getByText(/no plant photo yet/i)).toBeInTheDocument();
+    expect(screen.queryByText(/photo unavailable/i)).toBeNull();
+  });
+
   it("shows Photo unavailable and Add photo when the diary query failed for a photo-less plant", () => {
     diaryFailed = true;
     plants = [plant(null)];
@@ -318,6 +364,39 @@ describe("photo review follow-ups (#3212)", () => {
     expect(screen.getByText(/photo unavailable/i)).toBeInTheDocument();
     expect(screen.getByText(/add photo/i)).toBeInTheDocument();
     expect(screen.queryByText(/no plant photo yet/i)).toBeNull();
+  });
+
+  it("never shows Photo unavailable before the diary fallback is known", async () => {
+    signer.profileError = true;
+    signer.holdBatch = true;
+    plants = [plant(STORAGE_PHOTO)];
+    diary = [
+      {
+        id: "entry-1",
+        user_id: USER_ID,
+        plant_id: "plant-1",
+        entry_at: "2026-10-10T00:00:00Z",
+        entry_type: "photo",
+        photo_url: `${USER_ID}/diary/entry-1.jpg`,
+      },
+    ];
+    const seen: string[] = [];
+    const observer = new MutationObserver(() => {
+      seen.push(document.body.textContent ?? "");
+    });
+    observer.observe(document.body, { subtree: true, characterData: true, childList: true });
+    render(
+      wrap(
+        <MemoryRouter initialEntries={["/plants"]}>
+          <Plants />
+        </MemoryRouter>,
+      ),
+    );
+    await waitFor(() => expect(signer.batchCalls).toBeGreaterThan(0), { timeout: 4000 });
+    observer.disconnect();
+    expect(seen.some((text) => /photo unavailable/i.test(text))).toBe(false);
+    expect(screen.queryByText(/photo unavailable/i)).toBeNull();
+    expect(screen.getByTestId("plant-photo-loading")).toBeInTheDocument();
   });
 
   it("does not flash Photo unavailable while a deleted profile's diary fallback is still signing", async () => {

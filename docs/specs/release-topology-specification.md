@@ -179,8 +179,9 @@ code is written in this slice.
   (2026-10-08), the SSR entry applies the same redirects and headers itself, on any host. A `308`
   or a served header alone no longer shows which layer answered, so M7 now attributes each
   response to its layer (§2.10).
-- **GitHub Actions publishes no frontend or edge code.** It gates (35 required contexts in the
-  2026-08-10 ruleset snapshot; the live ruleset is `NOT_MEASURED`), tags each deploy-branch push
+- **GitHub Actions publishes no frontend or edge code.** It gates (the 2026-08-10 ruleset
+  snapshot listed 35 required contexts; a later live read, on 2026-12-04, found 39 across two
+  rulesets, see the merge path in `CLAUDE.md`), tags each deploy-branch push
   that carries no tag yet (`auto-tag-release`, with a `Tree-Hash:` annotation; §5.1), and probes
   the live host (§5.5). No workflow deploys the frontend or the edge functions (re-grepped at the
   tip: zero deploy steps). It **does** hold a production write path for the database: ten
@@ -831,12 +832,14 @@ side needs no platform access, which is why M5 now starts there.
   production-branch setting names it is `NOT_MEASURED` (§4). Whether `main` pushes are in fact
   suppressed was not observed (the deployment list was filtered to `target=production`):
   `NOT_MEASURED`.
-- `config/required-status-checks.json`, the pinned mirror of ruleset `20421416`
-  (`capturedAt: 2026-08-10`), lists 35 required contexts, all produced by `ci.yml` (`#1221` added
-  `mustBeGreen` entries and `#1708` a seventh, leaving `required` at 35 — parsed at `c9bc1df3`).
-  That is the snapshot, not the live ruleset: a live read needs an admin token (`:6-10`), so
-  whether the ruleset still requires those 35 is `NOT_MEASURED` here, as contract AC-9.1 records.
-  Merges are squash through the merge queue (`CLAUDE.md`, a `source claim`).
+- On 2026-08-10, `config/required-status-checks.json` was the pinned mirror of ruleset `20421416`
+  (`capturedAt: 2026-08-10`) and listed 35 required contexts, all produced by `ci.yml` (`#1221`
+  added `mustBeGreen` entries and `#1708` a seventh, leaving `required` at 35 — parsed at
+  `c9bc1df3`). That was the snapshot, not the live ruleset: a live read then needed an admin token
+  (`:6-10`), so whether the ruleset still required those 35 was `NOT_MEASURED` here, as contract
+  AC-9.1 recorded. `CLAUDE.md` then said merges were squash through the merge queue (a
+  `source claim`). Both are history: the 2026-12-04 live read in `CLAUDE.md`'s merge path found
+  39 required contexts across rulesets `24445196` and `26731444`, and merge method MERGE.
 - **A merge produces a production build, not a promotion.** Everything in this subsection sits
   upstream of axis (F). Whether a merged tip is served is answered only by M10 (§5.7).
 - `auto-tag-release.yml` runs on every push to `main` or `verdant-grow-diary` (`:15-17`) and tags

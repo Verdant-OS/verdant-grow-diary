@@ -637,7 +637,7 @@ function isSoilHeader(normalized: string): boolean {
  * matching, so they can never be saved as a reading, whatever their position
  * in the file. Aggregates (min, max, avg) may be real readings and still import.
  */
-function isTargetHeader(normalized: string): boolean {
+export function isTargetHeader(normalized: string): boolean {
   // Standalone "sp"/"set" also match before a digit ("SP1"): ambiguous, so the
   // column is set aside (listed as not imported) rather than risk a setpoint.
   return (

@@ -12,7 +12,7 @@
  * sensor export before any future import.
  */
 
-import { soilTempUnitFromHeader } from "@/lib/csvParser";
+import { isTargetHeader, soilTempUnitFromHeader } from "@/lib/csvParser";
 import {
   SaturatedReadingRunRules,
   type SaturatedReadingMetric,
@@ -218,10 +218,12 @@ export class CsvPreviewMoistureHeader {
   static isMoistureIdentity(normHeader: string): boolean {
     if (CsvPreviewMoistureHeader.isWaterPotential(normHeader)) return false;
     if (CsvPreviewMoistureHeader.isAmbiguousTemperatureMix(normHeader)) return false;
+    if (/\b(vwc|soil moisture|substrate moisture|soil wc|moisture)\b/.test(normHeader)) {
+      return true;
+    }
     if (
-      /\b(vwc|soil moisture|substrate moisture|soil wc|water content|moisture)\b/.test(
-        normHeader,
-      )
+      /\bwater content\b/.test(normHeader) &&
+      CsvPreviewMoistureHeader.isRootZone(normHeader)
     ) {
       return true;
     }
@@ -235,6 +237,7 @@ export class CsvPreviewMoistureHeader {
       CsvPreviewMoistureHeader.isRootZone(normHeader) &&
       CsvPreviewMoistureHeader.hasTemperatureToken(normHeader) &&
       soilTempUnitFromHeader(rawHeader.toLowerCase().trim()) === "C" &&
+      !isTargetHeader(rawHeader.toLowerCase().trim()) &&
       !CsvPreviewMoistureHeader.isCompetingMeasurement(normHeader) &&
       !CsvPreviewMoistureHeader.isFahrenheitLabel(normHeader) &&
       !CsvPreviewMoistureHeader.isAmbiguousTemperatureMix(normHeader) &&

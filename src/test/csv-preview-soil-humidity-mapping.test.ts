@@ -61,6 +61,16 @@ describe("csv preview soil humidity mapping", () => {
     expect(suggestMapping("Soil Humidity Temp Compensated").field).toBe("vwc");
   });
 
+  it("leaves configured soil temperature headers unmapped", () => {
+    expect(suggestMapping("soil_temp_target_c").field).toBeNull();
+    expect(suggestMapping("soil_temp_alarm_c").field).toBeNull();
+  });
+
+  it("maps water content to vwc only for soil and substrate headers", () => {
+    expect(suggestMapping("Leaf Water Content (%)").field).toBeNull();
+    expect(suggestMapping("Reservoir Water Content (L)").field).toBeNull();
+  });
+
   it("leaves water potential, tension, and suction unmapped", () => {
     expect(suggestMapping("Substrate Water Potential").field).toBeNull();
     expect(suggestMapping("Soil Water Potential").field).toBeNull();

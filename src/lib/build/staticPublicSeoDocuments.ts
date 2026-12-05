@@ -36,6 +36,7 @@ import {
   type GrowStage,
 } from "../../constants/growStageCareGuide";
 import { PUBLIC_QUICK_LOG_STARTER_COPY } from "../../constants/publicQuickLogStarterCopy";
+import { HOW_AI_DOCTOR_WORKS_SEO } from "../../constants/howAiDoctorWorksCopy";
 import {
   NEXT_DOOR_CUSTOMER_COMPARISON_PATH,
   NEXT_DOOR_CUSTOMER_BRAND,
@@ -858,10 +859,9 @@ const CORE_ACQUISITION_DOCUMENTS: ReadonlyArray<StaticPublicSeoDocument> = [
     imageAlt: "Verdant sensor and hardware integrations",
   }),
   publicDocument("/how-ai-doctor-works", {
-    title: "How AI Doctor Works | Verdant Grow Diary",
-    description:
-      "See how Verdant AI Doctor uses logs, photos, source-labeled sensor context, evidence, confidence, and missing information to support grower-approved decisions.",
-    imageAlt: "How Verdant AI Doctor works",
+    title: HOW_AI_DOCTOR_WORKS_SEO.title,
+    description: HOW_AI_DOCTOR_WORKS_SEO.description,
+    imageAlt: HOW_AI_DOCTOR_WORKS_SEO.imageAlt,
   }),
   publicDocument("/ai-doctor-readiness-check", {
     title: "Free AI Doctor Context Check | Verdant Grow Diary",

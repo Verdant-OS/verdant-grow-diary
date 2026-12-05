@@ -39,15 +39,15 @@ describe("Automated Source Verification V0", () => {
     expect(classifySourceUrl("https://leafly.com.evil.example/strain")).toBe("generic_https");
   });
 
-  it("passes the current 14-source / 10-cultivar structural contract without mutation", () => {
+  it("passes the current 37-source / 10-cultivar structural contract without mutation", () => {
     const sourceSnapshot = JSON.stringify(CULTIVAR_SOURCES);
     const cultivarSnapshot = JSON.stringify(VERDANT_CULTIVARS);
 
     const result = validateCultivarSourcesStructural(CULTIVAR_SOURCES, VERDANT_CULTIVARS);
 
     expect(result.ok).toBe(true);
-    expect(result.sourceCount).toBe(14);
-    expect(result.uniqueSourceKeys).toBe(14);
+    expect(result.sourceCount).toBe(37);
+    expect(result.uniqueSourceKeys).toBe(37);
     expect(result.unresolvedSourceKeys).toEqual([]);
     expect(result.issues).toEqual([]);
     expect(result.claimLinkCount).toBeGreaterThan(0);
@@ -55,17 +55,20 @@ describe("Automated Source Verification V0", () => {
       pubmed: 2,
       scholarly: 2,
       breeder: 1,
-      community_profile: 9,
-      generic_https: 0,
+      community_profile: 10,
+      generic_https: 22,
       invalid: 0,
     });
     expect(Number.isFinite(Date.parse(result.checkedAt))).toBe(true);
 
     expect(JSON.stringify(CULTIVAR_SOURCES)).toBe(sourceSnapshot);
     expect(JSON.stringify(VERDANT_CULTIVARS)).toBe(cultivarSnapshot);
-    expect(VERDANT_CULTIVARS.every((cultivar) => cultivar.verificationStatus === "sample")).toBe(
-      true,
+    const samples = VERDANT_CULTIVARS.filter((cultivar) => cultivar.slug !== "sour-diesel");
+    expect(VERDANT_CULTIVARS.find((cultivar) => cultivar.slug === "sour-diesel")?.verificationStatus).toBe(
+      "verified",
     );
+    expect(samples).toHaveLength(9);
+    expect(samples.every((cultivar) => cultivar.verificationStatus === "sample")).toBe(true);
   });
 
   it("fails closed when a profile references a missing source key", () => {

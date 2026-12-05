@@ -286,7 +286,6 @@ export const CULTIVAR_SOURCES: readonly CultivarSource[] = [
     "horticultural_reference",
     "Citation and high-level genetic context only; no publication text is reproduced.",
   ),
-  ...SourDieselVerifiedProfile.sources(),
   source(
     "og-kush-public-profile",
     "OG Kush cultivar information",
@@ -359,6 +358,7 @@ export const CULTIVAR_SOURCES: readonly CultivarSource[] = [
     "breeder",
     "Used for breeder-reported identity and timing context; copy is not reproduced.",
   ),
+  ...SourDieselVerifiedProfile.sources(),
 ];
 
 const SECTION_TITLES: Readonly<Record<CultivarGuideSectionKey, string>> = {
@@ -1071,13 +1071,13 @@ function buildProfile(seed: ProfileSeed): VerdantCultivarProfile {
     editorialFaq: seed.editorialFaq ?? null,
     dek: seed.dek ?? null,
     metaDescription: seed.metaDescription ?? null,
-    seoTitle: seed.seoTitle ?? null,
-    articleHeadline: seed.articleHeadline ?? null,
-    datePublished: seed.datePublished ?? null,
-    dateModified: seed.dateModified ?? null,
-    seedExpressionSummary: seed.seedExpressionSummary ?? null,
-    thcSummary: seed.thcSummary ?? null,
-    cbdSummary: seed.cbdSummary ?? null,
+    ...(seed.seoTitle ? { seoTitle: seed.seoTitle } : {}),
+    ...(seed.articleHeadline ? { articleHeadline: seed.articleHeadline } : {}),
+    ...(seed.datePublished ? { datePublished: seed.datePublished } : {}),
+    ...(seed.dateModified ? { dateModified: seed.dateModified } : {}),
+    ...(seed.seedExpressionSummary ? { seedExpressionSummary: seed.seedExpressionSummary } : {}),
+    ...(seed.thcSummary ? { thcSummary: seed.thcSummary } : {}),
+    ...(seed.cbdSummary ? { cbdSummary: seed.cbdSummary } : {}),
   };
 }
 

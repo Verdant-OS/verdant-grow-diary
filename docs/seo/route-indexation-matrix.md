@@ -10,7 +10,7 @@
 - **Build artifacts** from `scripts/generate-seo-artifacts.ts` are `dist/seo-manifest.json` and per-route Open Graph PNGs. That script does not write per-route `index.html` files. There is no root `index.html` in this repository. `fileName` on each document is retained metadata.
 - **Client head** means `usePageSeo` (`src/hooks/usePageSeo.ts`). The default is `index, follow` and a self-canonical. `noindex: true` emits `noindex, follow`. It runs after hydration.
 - **Root shell** is `src/routes/__root.tsx`: `robots` `index, follow`, no canonical link, and sitewide Organization, WebSite, and SoftwareApplication JSON-LD. A route with no `head()` keeps that shell until a client head replaces it.
-- **Sitemap** means a concrete `<loc>` in `public/sitemap.xml` (71 URLs, all on `https://verdantgrowdiary.com`). Pattern routes are not sitemap URLs.
+- **Sitemap** means a concrete `<loc>` in `public/sitemap.xml` (72 URLs, all on `https://verdantgrowdiary.com`). Pattern routes are not sitemap URLs.
 - **robots.txt** crawl rules are separate from meta robots. `src/test/robots-private-route-coverage.test.ts` treats a rule as matching when the path equals it or starts with it. Whether a live crawler fetches a URL is **NOT_MEASURED**.
 - Production runs on Cloudflare Workers at https://verdantgrowdiary.com (Matthew Cheek, 2026-10-10). `vercel.json` redirects and the `/unsubscribe` `X-Robots-Tag` header are historical repository configuration from an earlier host. They are not the live host's configuration. Whether the Cloudflare host serves the same redirects and headers is **NOT_MEASURED** in this file.
 
@@ -80,6 +80,7 @@ One line per `STATIC_PUBLIC_OUTPUT_DOCUMENTS` entry. `sitemap yes` means that ex
 - `/guides/grow-log-without-spreadsheets` — robots `index, follow`; sitemap yes; canonical `/guides/grow-log-without-spreadsheets`
 - `/guides/ac-infinity-app-vs-grow-diary` — robots `index, follow`; sitemap yes; canonical `/guides/ac-infinity-app-vs-grow-diary`
 - `/cultivars` — robots `index, follow`; sitemap yes; canonical `/cultivars`
+- `/cultivars/sour-diesel` — robots `index, follow`; sitemap yes; canonical `/cultivars/sour-diesel`
 - `/help` — robots `index, follow`; sitemap yes; canonical `/help`
 - `/help/getting-started` — robots `index, follow`; sitemap yes; canonical `/help/getting-started`
 - `/help/grows-tents-plants` — robots `index, follow`; sitemap yes; canonical `/help/grows-tents-plants`
@@ -93,7 +94,6 @@ One line per `STATIC_PUBLIC_OUTPUT_DOCUMENTS` entry. `sitemap yes` means that ex
 - `/help/faq` — robots `index, follow`; sitemap yes; canonical `/help/faq`
 - `/help/log-watering` — robots `index, follow`; sitemap yes; canonical `/help/log-watering`
 - `/customer/guide/oreoz-vs-gelonade-comparison` — robots `noindex, follow`; sitemap no; canonical `/customer/guide/oreoz-vs-gelonade-comparison`
-- `/cultivars/sour-diesel` — robots `index, follow`; sitemap yes; canonical `/cultivars/sour-diesel`
 - `/cultivars/og-kush` — robots `noindex, follow`; sitemap no; canonical `/cultivars/og-kush`
 - `/cultivars/blue-dream` — robots `noindex, follow`; sitemap no; canonical `/cultivars/blue-dream`
 - `/cultivars/gg4` — robots `noindex, follow`; sitemap no; canonical `/cultivars/gg4`

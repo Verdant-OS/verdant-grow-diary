@@ -13,18 +13,13 @@ Rework the existing `/cultivars/sour-diesel` profile in place from the Dec 4, 20
 - CTA uses `CultivarVerifiedProfileRules.diaryCta` (live guide UTM pattern, `utm_content=cultivar-sour-diesel`).
 - datePublished stays `2026-07-22`. lastVerifiedAt and dateModified are `2026-12-04`.
 
-## Not done (locks)
-Scorer hook refused edits to existing checks. Do not unlock them from this task: the user said to stop and report instead of unlocking.
-- `src/test/strain-reference-library-v1.test.ts:23` and `:69`
-- `src/test/strain-reference-library-source-verification.test.ts:49`
-- `src/test/route-indexation-matrix.test.ts:403`
-- `src/test/cultivar-detail-seo.test.ts:6` and `:33`
-- `src/test/cultivar-sample-verification-noindex.test.tsx:78` (`VERDANT_CULTIVARS[0]` is now verified)
-- `src/test/cultivar-database-parity-rules.test.ts:88` counts and `:105` payload equality
-- `src/test/cultivar-qa-server-context-parity.test.ts:19`
-- `scripts/run-cultivar-reference-rls-harness.ts:230` still looks up `sour-diesel-public-profile`
+## Gated widening (Cheek scope go, 9:34 PM CT Dec 4)
+Local scorer unlocks only, file `.claude/scorer-unlock.json` (gitignored, not committed). Formal [UNLOCK] is still the exact SHA of the push.
 
-Did not edit `supabase/migrations/20261001160000_strain_reference_library_v1_1_parity.sql:89` or `supabase/functions/_shared/cultivarQaGrounding.ts:30`. A new additive migration and a regenerated server QA context are still required before those two checks can pass. `CULTIVAR_PARITY_MIGRATION_PATH` remains `src/lib/cultivarDatabaseSeedPayloadRules.ts:38`.
+- Pins updated to expect sour-diesel verified and indexed. Sample examples that used sour-diesel moved to og-kush or gg4.
+- New migration `supabase/migrations/20261205040000_sour_diesel_verified_profile_parity.sql`. Published V1.1 migration not edited. `CULTIVAR_PARITY_MIGRATION_PATH` points at the new file.
+- `supabase/functions/_shared/cultivarQaGrounding.ts` sour-diesel context matches `buildCultivarQaContext`. No second mirror file.
+- Null public difficulty stores as SQL `unknown` and reads back as null without demoting verification. Editorial fields (lineage claims, same-name lines, FAQ, SEO summaries, source link_policy) round-trip on the new payload. V1 source ordinals stay pinned; new sources start at 111.
 
 ## Resume
 New regression: `src/test/cultivar-sour-diesel-verified-index.test.tsx` (2 passing).

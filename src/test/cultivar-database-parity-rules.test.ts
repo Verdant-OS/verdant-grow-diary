@@ -87,12 +87,12 @@ describe("cultivar database parity — approved content", () => {
     expect(report.matchedSlugs).toEqual(report.expectedSlugs);
     expect(report.counts).toEqual({
       profiles: { expected: 10, database: 10 },
-      aliases: { expected: 16, database: 16 },
+      aliases: { expected: 19, database: 19 },
       terpeneClaims: { expected: 30, database: 30 },
-      cannabinoidClaims: { expected: 9, database: 9 },
-      profileSources: { expected: 50, database: 50 },
+      cannabinoidClaims: { expected: 8, database: 8 },
+      profileSources: { expected: 69, database: 69 },
       guideSections: { expected: 140, database: 140 },
-      sources: { expected: 14, database: 14 },
+      sources: { expected: 37, database: 37 },
     });
   });
 
@@ -133,9 +133,9 @@ describe("cultivar database parity — blocked content", () => {
       (row) => !(row.cultivar_id === ogId && row.alias === "Original Gangster Kush"),
     );
     sectionRow(snapshot, "blue-dream", "vegetative").content.reported_tendencies = [];
-    const sdId = cultivarRow(snapshot, "sour-diesel").id;
+    const gg4Id = cultivarRow(snapshot, "gg4").id;
     snapshot.cultivar_profile_sources = snapshot.cultivar_profile_sources.filter(
-      (row) => !(row.cultivar_id === sdId && row.sort_order === 4),
+      (row) => !(row.cultivar_id === gg4Id && row.sort_order === 4),
     );
 
     const report = audit(snapshot);
@@ -146,8 +146,8 @@ describe("cultivar database parity — blocked content", () => {
         "missing og-kush profile.aliases[1]",
         "missing og-kush aliasNormalization[1]",
         "missing blue-dream guideSections[3].reportedTendencies[0]",
-        "missing sour-diesel profile.sourceKeys[4]",
-        "missing sour-diesel profileSources[4]",
+        "missing gg4 profile.sourceKeys[4]",
+        "missing gg4 profileSources[4]",
       ]),
     );
     expect(report.matchedSlugs).not.toContain("sour-stomper");
@@ -435,7 +435,7 @@ describe("cultivar database parity — blocked content", () => {
     });
     const report = audit(snapshot);
     expect(report.status).toBe("blocked");
-    expect(report.counts.sources).toEqual({ expected: 14, database: 15 });
+    expect(report.counts.sources).toEqual({ expected: 37, database: 38 });
     expect(paths(report)).toContain("unexpected * sources.unapproved-extra-source");
   });
 

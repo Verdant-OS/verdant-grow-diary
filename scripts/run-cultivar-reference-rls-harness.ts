@@ -227,7 +227,7 @@ async function main() {
     };
     const sourceIds = new Map<string, string>();
     for (const key of [
-      "sour-diesel-public-profile",
+      "gg4-public-profile",
       "og-kush-public-profile",
       "blue-dream-public-profile",
     ]) {
@@ -462,7 +462,7 @@ async function main() {
       throw new Error("harness setup did not produce every id the insert probes need");
     }
     const probeSource: Record<string, string | undefined> = {
-      anon: sourceIds.get("sour-diesel-public-profile"),
+      anon: sourceIds.get("gg4-public-profile"),
       authenticated: sourceIds.get("og-kush-public-profile"),
       control: sourceIds.get("blue-dream-public-profile"),
     };

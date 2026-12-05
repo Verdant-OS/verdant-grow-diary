@@ -947,7 +947,9 @@ export function mapCultivarDatabaseSnapshot(
     const seedExpression = read.oneOf("seed_expression", SEED_EXPRESSIONS);
     const marketClassification = read.oneOf("market_classification", MARKET_CLASSIFICATIONS);
     const difficultyRaw =
-      row.difficulty == null ? null : read.oneOf("difficulty", Object.keys(DIFFICULTY_LABELS));
+      row.difficulty == null || row.difficulty === "unknown"
+        ? null
+        : read.oneOf("difficulty", Object.keys(DIFFICULTY_LABELS));
     const heightCategory = read.oneOf("height_category", HEIGHT_CATEGORIES);
     const chemotype = read.oneOf("chemotype", CHEMOTYPES);
     const bundledStatus =
@@ -1311,9 +1313,11 @@ export function mapCultivarDatabaseSnapshot(
       cannabinoidClaims: claims.cannabinoidClaims,
       publicationStatus,
       verificationStatus:
-        difficultyRaw == null || bundledStatus === undefined ? "sample" : verificationStatus,
+        (row.difficulty == null && difficultyRaw == null) || bundledStatus === undefined
+          ? "sample"
+          : verificationStatus,
       dataOrigin:
-        difficultyRaw == null || bundledStatus === undefined
+        (row.difficulty == null && difficultyRaw == null) || bundledStatus === undefined
           ? "sample"
           : DATA_ORIGINS[dataOriginRaw],
       lastVerifiedAt,
@@ -1330,8 +1334,17 @@ export function mapCultivarDatabaseSnapshot(
       editorialFaq: readFaqList(row.editorial_faq),
       dek: typeof row.dek === "string" ? row.dek : null,
       metaDescription: typeof row.meta_description === "string" ? row.meta_description : null,
+      ...(typeof row.seo_title === "string" ? { seoTitle: row.seo_title } : {}),
+      ...(typeof row.article_headline === "string" ? { articleHeadline: row.article_headline } : {}),
+      ...(typeof row.date_published === "string" ? { datePublished: row.date_published } : {}),
+      ...(typeof row.date_modified === "string" ? { dateModified: row.date_modified } : {}),
+      ...(typeof row.seed_expression_summary === "string"
+        ? { seedExpressionSummary: row.seed_expression_summary }
+        : {}),
+      ...(typeof row.thc_summary === "string" ? { thcSummary: row.thc_summary } : {}),
+      ...(typeof row.cbd_summary === "string" ? { cbdSummary: row.cbd_summary } : {}),
     });
-    if (difficultyRaw == null) {
+    if (row.difficulty == null) {
       issues.push({
         slug,
         path: "cultivars.difficulty",

@@ -62,6 +62,16 @@ export const START_YOUR_ROOM_COPY = {
 /** Plant stages the setup form offers; a restored draft must hold one of them. */
 export const START_YOUR_ROOM_PLANT_STAGES = ["seedling", "veg", "flower"] as const;
 
+/**
+ * Stage written on the grow, tent, and plant created together.
+ * A blank choice stays the historical seedling default.
+ */
+export class StartRoomCreatedStage {
+  static resolve(plantStage: string | null | undefined): string {
+    return trimName(plantStage) || "seedling";
+  }
+}
+
 export const DEFAULT_START_YOUR_ROOM_FORM: StartYourRoomForm = {
   growName: "",
   tentName: "",
@@ -114,7 +124,7 @@ export function buildStartRoomGrowPayload(form: StartYourRoomForm): {
   return {
     name: trimName(form.growName),
     grow_type: "tent",
-    stage: "seedling",
+    stage: StartRoomCreatedStage.resolve(form.plantStage),
   };
 }
 
@@ -127,7 +137,7 @@ export function buildStartRoomTentPayload(
   return {
     name: trimName(form.tentName),
     grow_id: ids.growId,
-    stage: "seedling",
+    stage: StartRoomCreatedStage.resolve(form.plantStage),
   };
 }
 
@@ -137,7 +147,7 @@ export function buildStartRoomPlantPayload(
   ids: StartYourRoomIds,
 ): { name: string; grow_id: string; tent_id: string; stage: string } | null {
   if (!canProceedPlant(form, ids) || !ids.growId || !ids.tentId) return null;
-  const stage = trimName(form.plantStage) || "seedling";
+  const stage = StartRoomCreatedStage.resolve(form.plantStage);
   return {
     name: trimName(form.plantName),
     grow_id: ids.growId,

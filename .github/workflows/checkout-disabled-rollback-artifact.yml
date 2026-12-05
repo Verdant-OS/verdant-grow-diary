@@ -2,7 +2,7 @@ name: Checkout-disabled rollback artifact
 
 # Builds with the checkout kill switch and uploads a verification receipt.
 # Does not deploy, does not set secrets, and does not register webhooks.
-# This job is not one of the 35 required merge checks.
+# This job is not one of the 39 required merge checks.
 
 on:
   pull_request:

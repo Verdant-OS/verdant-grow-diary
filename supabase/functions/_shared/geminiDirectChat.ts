@@ -1,4 +1,7 @@
-// Server-only Gemini chat helper for AI Doctor and AI Coach.
+// Server-only chat helper for AI Doctor and AI Coach. Since 2026-12-04 it calls
+// Lovable AI Gateway with the managed LOVABLE_API_KEY (owner decision); the
+// gateway retired gemini-2.5-flash, so AI Coach uses its replacement gemini-3.8-flash.
+// Historical notes below describe the earlier direct-Gemini setup.
 //
 // The Lovable AI gateway is not the provider. This module calls Google's
 // OpenAI-compatible Gemini endpoint and keeps the same two models that those
@@ -15,12 +18,12 @@
 // or an unpinned feature/tier fails closed before any network call. There is
 // no model escalation: only the standard tier of the two features below.
 
-export const GEMINI_API_KEY_ENV = "GEMINI_API_KEY";
+export const GEMINI_API_KEY_ENV = "LOVABLE_API_KEY";
 
 export const GEMINI_OPENAI_CHAT_COMPLETIONS_URL =
-  "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+  "https://ai.gateway.lovable.dev/v1/chat/completions";
 
-export const GEMINI_DIRECT_PROVIDER = "google-gemini" as const;
+export const GEMINI_DIRECT_PROVIDER = "lovable-ai-gateway" as const;
 
 export type GeminiDirectFeature = "ai_doctor_review" | "ai_coach";
 
@@ -46,7 +49,7 @@ const STANDARD_ROUTES: Record<GeminiDirectFeature, GeminiDirectRoute> = {
     url: GEMINI_OPENAI_CHAT_COMPLETIONS_URL,
     feature: "ai_doctor_review",
     tier: "standard",
-    geminiModelId: "gemini-3-flash-preview",
+    geminiModelId: "google/gemini-3-flash-preview",
     recordedModelId: "google/gemini-3-flash-preview",
   },
   ai_coach: {
@@ -54,8 +57,8 @@ const STANDARD_ROUTES: Record<GeminiDirectFeature, GeminiDirectRoute> = {
     url: GEMINI_OPENAI_CHAT_COMPLETIONS_URL,
     feature: "ai_coach",
     tier: "standard",
-    geminiModelId: "gemini-2.5-flash",
-    recordedModelId: "google/gemini-2.5-flash",
+    geminiModelId: "google/gemini-3.8-flash",
+    recordedModelId: "google/gemini-3.8-flash",
   },
 };
 
@@ -152,3 +155,4 @@ export async function postGeminiDirectChat(input: {
   );
   return { response, ...resolution };
 }
+

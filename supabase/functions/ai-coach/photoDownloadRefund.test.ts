@@ -8,7 +8,7 @@ const USER_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const SPEND_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const IDEMPOTENCY_KEY = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const PHOTO_URL = `${SUPABASE_URL}/storage/v1/object/sign/diary-photos/leaf.jpg?token=t`;
-const GEMINI_CHAT_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+const GEMINI_CHAT_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
 const SIGNED_PHOTO_PATH = "/storage/v1/object/sign/diary-photos/leaf.jpg";
 
 function parseFetchUrl(input: string): URL | null {
@@ -46,7 +46,7 @@ function installEnv(): void {
   Deno.env.set("SUPABASE_ANON_KEY", "test-anon-key");
   Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "test-service-role-key");
   Deno.env.set("PAYMENTS_ENVIRONMENT", "live");
-  Deno.env.set("GEMINI_API_KEY", "test-gemini-key-not-a-secret");
+  Deno.env.set("LOVABLE_API_KEY", "test-gemini-key-not-a-secret");
 }
 
 function createFakeClient(calls: RpcCall[]) {

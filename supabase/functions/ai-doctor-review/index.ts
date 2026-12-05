@@ -631,7 +631,7 @@ export async function handleAiDoctorReviewRequest(
         traceId: idempotencyKey,
         spanName: FEATURE,
         model: WIRE_MODEL,
-        provider: "gemini",
+        provider: "lovable-ai-gateway",
         consentGranted: requestGrantsAnalyticsCapture(req),
         providerResponse: details.response,
         httpStatus: details.httpStatus,

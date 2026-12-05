@@ -153,7 +153,7 @@ describe("ai-coach — output safety contract", () => {
       "utf8",
     );
     expect(helper).toContain(
-      "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+      "https://ai.gateway.lovable.dev/v1/chat/completions",
     );
     expect(helper).not.toMatch(/mqtt|actuator|device_command|pi-bridge/i);
   });

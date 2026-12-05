@@ -29,7 +29,7 @@ Deno.test("standard routes resolve provider, native model, and recorded gateway 
   assert(doctor.ok);
   assertEquals(doctor.provider, GEMINI_DIRECT_PROVIDER);
   assertEquals(doctor.url, GEMINI_OPENAI_CHAT_COMPLETIONS_URL);
-  assertEquals(doctor.geminiModelId, "gemini-3-flash-preview");
+  assertEquals(doctor.geminiModelId, "google/gemini-3-flash-preview");
   assertEquals(doctor.recordedModelId, "google/gemini-3-flash-preview");
   assertEquals(doctor.feature, "ai_doctor_review");
   assertEquals(doctor.tier, "standard");
@@ -38,8 +38,8 @@ Deno.test("standard routes resolve provider, native model, and recorded gateway 
   assert(coach.ok);
   assertEquals(coach.provider, GEMINI_DIRECT_PROVIDER);
   assertEquals(coach.url, GEMINI_OPENAI_CHAT_COMPLETIONS_URL);
-  assertEquals(coach.geminiModelId, "gemini-2.5-flash");
-  assertEquals(coach.recordedModelId, "google/gemini-2.5-flash");
+  assertEquals(coach.geminiModelId, "google/gemini-3.8-flash");
+  assertEquals(coach.recordedModelId, "google/gemini-3.8-flash");
   assertEquals(coach.feature, "ai_coach");
   assertEquals(coach.tier, "standard");
 });
@@ -117,7 +117,7 @@ Deno.test("request posts to the Gemini OpenAI endpoint with the native model", a
   });
 
   assert(posted.ok);
-  assertEquals(posted.geminiModelId, "gemini-3-flash-preview");
+  assertEquals(posted.geminiModelId, "google/gemini-3-flash-preview");
   assertEquals(posted.recordedModelId, "google/gemini-3-flash-preview");
   assertEquals(seen.length, 1);
   assertEquals(seen[0].url, GEMINI_OPENAI_CHAT_COMPLETIONS_URL);
@@ -126,7 +126,7 @@ Deno.test("request posts to the Gemini OpenAI endpoint with the native model", a
   assertEquals(headers["Content-Type"], "application/json");
   assertEquals(seen[0].init.method, "POST");
   const payload = JSON.parse(String(seen[0].init.body));
-  assertEquals(payload.model, "gemini-3-flash-preview");
+  assertEquals(payload.model, "google/gemini-3-flash-preview");
   assertEquals(payload.messages, [{ role: "user", content: "plant" }]);
   assertEquals(payload.tools[0].function.name, "submit_ai_doctor_review");
   assert(
@@ -140,7 +140,7 @@ Deno.test("request posts to the Gemini OpenAI endpoint with the native model", a
 
   const coachInit = buildGeminiDirectChatRequest({
     apiKey: COACH_KEY,
-    geminiModelId: "gemini-2.5-flash",
+    geminiModelId: "google/gemini-3.8-flash",
     body: {
       model: "gemini-3.8-flash",
       response_format: { type: "json_object" },
@@ -148,7 +148,7 @@ Deno.test("request posts to the Gemini OpenAI endpoint with the native model", a
     },
   });
   const coachPayload = JSON.parse(String(coachInit.body));
-  assertEquals(coachPayload.model, "gemini-2.5-flash");
+  assertEquals(coachPayload.model, "google/gemini-3.8-flash");
   assertEquals(coachPayload.response_format, { type: "json_object" });
   const coachHeaders = coachInit.headers as Record<string, string>;
   assertEquals(coachHeaders.Authorization, `Bearer ${COACH_KEY}`);
@@ -186,7 +186,7 @@ Deno.test("both functions call the helper and keep the key check before credit s
     assert(src.includes("resolveGeminiDirectChat"));
     assert(!src.includes("ai.gateway.lovable.dev"));
     assert(!src.includes("LOVABLE_API_KEY"));
-    assert(!src.includes('Deno.env.get("GEMINI_API_KEY")'));
+    assert(!src.includes('Deno.env.get("LOVABLE_API_KEY")'));
   }
 
   assert(keyCheckPrecedesSpend(doctor, SPEND_RPC));

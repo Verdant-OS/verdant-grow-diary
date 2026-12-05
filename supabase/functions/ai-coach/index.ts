@@ -715,7 +715,7 @@ Rules for diagnosis (structured view, approval-first):
         traceId: idempotencyKey,
         spanName: FEATURE,
         model: COACH_MODEL,
-        provider: "gemini",
+        provider: "lovable-ai-gateway",
         consentGranted: requestGrantsAnalyticsCapture(req),
         providerResponse: details.response,
         httpStatus: details.httpStatus,

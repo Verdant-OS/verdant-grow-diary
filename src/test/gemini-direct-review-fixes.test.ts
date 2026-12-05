@@ -137,7 +137,7 @@ describe("AI Doctor HMAC frame version", () => {
     const parsed = JSON.parse(frame) as { version: string; model: string };
     expect(parsed.version).toBe("ai-doctor-review-prompt-v2");
     expect(parsed.model).toBe(route.geminiModelId);
-    expect(parsed.model).not.toBe(route.recordedModelId);
+    expect(parsed.model).toBe(route.recordedModelId);
     const signed = await signAiDoctorPrompt(prompt, HMAC_SECRET);
     const encoder = new TextEncoder();
     const key = await crypto.subtle.importKey(
@@ -168,7 +168,7 @@ describe("AI Doctor HMAC frame version", () => {
       SUPABASE_ANON_KEY: "test-anon-key",
       SUPABASE_SERVICE_ROLE_KEY: "test-service-role-key",
       PAYMENTS_ENVIRONMENT: "live",
-      GEMINI_API_KEY: "test-gemini-key-not-a-secret",
+      LOVABLE_API_KEY: "test-gemini-key-not-a-secret",
       AI_DOCTOR_RECEIPT_HMAC_KEY: HMAC_SECRET,
       AI_DOCTOR_RECEIPT_HMAC_KEY_ID: "test-key",
     });
@@ -194,7 +194,7 @@ describe("AI Doctor HMAC frame version", () => {
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       if (
-        url === "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions" &&
+        url === "https://ai.gateway.lovable.dev/v1/chat/completions" &&
         typeof init?.body === "string"
       ) {
         capturedBodies.push(init.body);
@@ -276,7 +276,7 @@ describe("Gemini 429 quota outcome", () => {
       SUPABASE_ANON_KEY: "test-anon-key",
       SUPABASE_SERVICE_ROLE_KEY: "test-service-role-key",
       PAYMENTS_ENVIRONMENT: "live",
-      GEMINI_API_KEY: "test-gemini-key-not-a-secret",
+      LOVABLE_API_KEY: "test-gemini-key-not-a-secret",
       AI_DOCTOR_RECEIPT_HMAC_KEY: HMAC_SECRET,
       AI_DOCTOR_RECEIPT_HMAC_KEY_ID: "test-key",
     });
@@ -326,7 +326,7 @@ describe("Gemini 429 quota outcome", () => {
       SUPABASE_ANON_KEY: "test-anon-key",
       SUPABASE_SERVICE_ROLE_KEY: "test-service-role-key",
       PAYMENTS_ENVIRONMENT: "live",
-      GEMINI_API_KEY: "test-gemini-key-not-a-secret",
+      LOVABLE_API_KEY: "test-gemini-key-not-a-secret",
     });
     const previous = globalThis.fetch;
     const storageUrls: string[] = [];
@@ -335,8 +335,8 @@ describe("Gemini 429 quota outcome", () => {
       const url = String(input);
       const parsed = new URL(url);
       if (
-        parsed.origin === "https://generativelanguage.googleapis.com" &&
-        parsed.pathname === "/v1beta/openai/chat/completions"
+        parsed.origin === "https://ai.gateway.lovable.dev" &&
+        parsed.pathname === "/v1/chat/completions"
       ) {
         geminiBodies.push(typeof init?.body === "string" ? init.body : "");
         return new Response("quota", { status: 429 });

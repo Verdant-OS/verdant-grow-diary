@@ -45,7 +45,7 @@ import {
   requestGrantsAnalyticsCapture,
 } from "../_shared/posthogAiObservability.ts";
 
-const CULTIVAR_QA_MODEL = "google/gemini-2.5-flash";
+const CULTIVAR_QA_MODEL = "google/gemini-3.8-flash";
 
 const sharedAllowHeaders = supabaseCorsHeaders["Access-Control-Allow-Headers"] ?? "";
 const corsHeaders = {
@@ -145,7 +145,7 @@ Deno.serve(async (req) => {
         traceId,
         spanName: "ai_cultivar_qa",
         model: CULTIVAR_QA_MODEL,
-        provider: "gemini",
+        provider: "lovable-ai-gateway",
         consentGranted: requestGrantsAnalyticsCapture(req),
         providerResponse: details.response,
         httpStatus: details.httpStatus,

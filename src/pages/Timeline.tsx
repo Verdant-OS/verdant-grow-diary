@@ -617,28 +617,28 @@ export default function Timeline() {
   const urlGrowId = rawUrlGrowId?.trim() || null;
   // The stored id is restored from local storage verbatim; trim it like the
   // URL id so the query and the read key always name the same grow.
-  const storeGrowId = rawStoreGrowId?.trim() || null;
-  const { hasInvalidScope } = resolveTimelineFetchScope({
-    urlGrowId,
-    storeGrowId,
-    growsLoading,
-    growsError,
-    isValidScopedGrow,
-  });
+  const persistedGrowId = rawStoreGrowId?.trim() || null;
   const openedGrow = TimelineOpenedGrow.resolve({
-    urlGrowId,
+    urlGrowId: null,
     visits: TimelineOpenedGrow.read(
       typeof window === "undefined" ? null : window.sessionStorage,
       ownerId,
     ),
-    storeGrowId,
+    storeGrowId: persistedGrowId,
     grows: grows.map((grow) => ({ id: grow.id, createdAt: grow.created_at ?? null })),
     growsSettled: !growsLoading && !growsError,
   });
-  // URL scope wins. With no URL grow, the grow the user was viewing or just
-  // logged to wins over the stored active grow. A settled list with neither
-  // falls back to the newest created grow.
-  const activeGrowId = hasInvalidScope ? null : openedGrow.growId;
+  // A visit or confirmed log replaces the stored id before the URL check.
+  // The URL still wins: `urlGrowId ?? storeGrowId`.
+  const storeGrowId = openedGrow.growId ?? persistedGrowId;
+  const { hasInvalidScope } = resolveTimelineFetchScope({
+    urlGrowId,
+    storeGrowId: persistedGrowId,
+    growsLoading,
+    growsError,
+    isValidScopedGrow,
+  });
+  const activeGrowId = hasInvalidScope ? null : urlGrowId ?? storeGrowId;
   const activeGrow =
     urlGrowId && urlGrowId === activeGrowId
       ? isValidScopedGrow
@@ -653,10 +653,16 @@ export default function Timeline() {
   // Only sync when the URL growId is a valid, RLS-authorized grow for this user.
   // Edit flows are unaffected (EntryEditDialog operates on the entry's own grow_id).
   useEffect(() => {
+    if (!urlGrowId) return;
+    if (!grows.some((g) => g.id === urlGrowId)) return;
+    if (urlGrowId !== persistedGrowId) setActiveGrowId(urlGrowId);
+  }, [urlGrowId, grows, persistedGrowId, setActiveGrowId]);
+  useEffect(() => {
+    if (urlGrowId) return;
     if (!activeGrowId) return;
     if (!grows.some((g) => g.id === activeGrowId)) return;
-    if (activeGrowId !== storeGrowId) setActiveGrowId(activeGrowId);
-  }, [activeGrowId, grows, storeGrowId, setActiveGrowId]);
+    if (activeGrowId !== persistedGrowId) setActiveGrowId(activeGrowId);
+  }, [urlGrowId, activeGrowId, grows, persistedGrowId, setActiveGrowId]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [diaryPhotoIds, setDiaryPhotoIds] = useState<ReadonlySet<string>>(
     () => EMPTY_TIMELINE_DIARY_PHOTO_IDS,

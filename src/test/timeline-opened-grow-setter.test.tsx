@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TimelineOpenedGrow } from "@/lib/timelineOpenedGrow";
+import { clearLocalStorageForTest } from "./helpers/localStorageTestHelper";
 
 const providerState = vi.hoisted(() => ({
   ownerId: "owner-a" as string | null,
@@ -52,7 +53,7 @@ describe("active-grow setter records the explicit choice", () => {
       { id: "grow-a", name: "A", created_at: "2024-01-01T00:00:00.000Z", archived_at: null },
       { id: "grow-b", name: "B", created_at: "2025-06-01T00:00:00.000Z", archived_at: null },
     ];
-    window.localStorage.clear();
+    clearLocalStorageForTest();
     window.sessionStorage.clear();
   });
 

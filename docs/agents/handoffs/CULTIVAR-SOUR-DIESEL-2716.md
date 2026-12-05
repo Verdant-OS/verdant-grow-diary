@@ -24,6 +24,6 @@ Local scorer unlocks only, file `.claude/scorer-unlock.json` (gitignored, not co
 
 ## Resume
 PR: https://github.com/Verdant-OS/verdant-grow-diary/pull/3206
-Head: recorded in the pull request body at the pushed SHA. This file is not a scorer path.
+Review-fix commit: 92e9849a6cc30cc590bf439d0399127998b34fcd. This file is not a scorer path. The branch head is the commit that records this line.
 Regression: `src/test/cultivar-sour-diesel-verified-index.test.tsx`.
 Scorers were modified on this branch. `node scripts/scorer-lock.mjs --report --strict --base ff464222` is the report in the pull request body. The earlier line that said no tracked scorer was modified was wrong.

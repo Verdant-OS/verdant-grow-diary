@@ -27,7 +27,7 @@ const PAGE_FLAT = PAGE.replace(/\s+/g, " ");
 
 const aiAnswer = (): string => {
   const entry = VERDANT_PRICING_FAQ_ADDITIONS.find(
-    (e) => e.question === "Does Verdant charge extra for AI Doctor?",
+    (e) => e.question === "Does Verdant charge extra for AI Plant Check?",
   );
   expect(entry).toBeDefined();
   return entry!.answer;
@@ -48,8 +48,8 @@ describe("Pricing FAQ: AI charges answer", () => {
 
   it("keeps the included-credit facts", () => {
     const answer = aiAnswer();
-    expect(answer).toContain("3 AI Doctor credits per grow");
-    expect(answer).toContain("100 AI Doctor credits per UTC calendar month");
+    expect(answer).toContain("3 AI Plant Check credits per grow");
+    expect(answer).toContain("100 AI Plant Check credits per UTC calendar month");
     expect(answer).toContain("Craft includes 300");
   });
 });

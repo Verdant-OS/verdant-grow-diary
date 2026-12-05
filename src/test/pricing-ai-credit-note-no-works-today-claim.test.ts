@@ -17,7 +17,7 @@ describe("Pricing AI Doctor credit note", () => {
   });
 
   it("opens with the plan allowance sentence", () => {
-    expect(AI_CREDIT_EXPLAINER.note.startsWith("Every plan includes AI Doctor credits: ")).toBe(
+    expect(AI_CREDIT_EXPLAINER.note.startsWith("Every plan includes AI Plant Check credits: ")).toBe(
       true,
     );
   });

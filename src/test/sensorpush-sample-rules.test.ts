@@ -13,6 +13,7 @@ import {
   parseSensorPushBridgeConfig,
   parseSensorPushSamplesResponse,
   sensorPushDeviceId,
+  piIngestSigningPath,
   signSensorPushEnvelope,
   type SensorPushSample,
 } from "@/lib/sensorPushSampleRules";
@@ -227,14 +228,19 @@ describe("signSensorPushEnvelope", () => {
     isActive: true,
   };
 
-  async function verify(body: string, headers: Readonly<Record<string, string>>) {
+  async function verify(
+    body: string,
+    headers: Readonly<Record<string, string>>,
+    path = "/pi-ingest-readings",
+  ) {
     return verifyBridgeRequest(
       {
         bridgeId: headers["x-bridge-id"],
         signature: headers["x-bridge-signature"],
         timestamp: headers["x-bridge-timestamp"],
         method: "POST",
-        path: "/functions/v1/pi-ingest-readings",
+        // The path the deployed function sees: the gateway strips /functions/v1.
+        path,
         rawBody: body,
         tentId: BRAVO,
         now: NOW.getTime(),
@@ -256,6 +262,25 @@ describe("signSensorPushEnvelope", () => {
     expect(signed.headers["x-bridge-timestamp"]).toBe(NOW.toISOString());
     expect((await verify(signed.body, signed.headers)).ok).toBe(true);
     expect((await verify(signed.body.replace(":77", ":78"), signed.headers)).ok).toBe(false);
+  });
+
+  it("signs the path the deployed function verifies, for both Supabase URL forms", async () => {
+    expect(piIngestSigningPath(url)).toBe("/pi-ingest-readings");
+    expect(piIngestSigningPath("https://example.functions.supabase.co/pi-ingest-readings")).toBe(
+      "/pi-ingest-readings",
+    );
+    const env = buildSensorPushEnvelopes({ samples: [sample()], tentId: BRAVO, now: NOW })
+      .envelopes[0];
+    for (const ingestUrl of [url, "https://example.functions.supabase.co/pi-ingest-readings"]) {
+      const signed = await signSensorPushEnvelope({
+        envelope: env,
+        ingestUrl,
+        bridgeId: credential.bridgeId,
+        bridgeSecret: FIXTURE_HMAC_KEY,
+        now: NOW,
+      });
+      expect((await verify(signed.body, signed.headers, "/pi-ingest-readings")).ok).toBe(true);
+    }
   });
 });
 

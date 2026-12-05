@@ -45,17 +45,24 @@ Replays are safe. The server keys each row on bridge, tent, device, metric and
 3. On the machine that will run the bridge, set these environment variables.
    Never commit them, paste them into chat, or put them in a prompt.
 
-   | Variable                      | Meaning                                             |
-   | ----------------------------- | --------------------------------------------------- |
-   | `SENSORPUSH_EMAIL`            | SensorPush account email                            |
-   | `SENSORPUSH_PASSWORD`         | SensorPush account password                         |
-   | `SENSORPUSH_SENSOR_ID`        | sensor id from `--list-sensors`                     |
-   | `VERDANT_TENT_ID`             | target tent UUID                                    |
-   | `VERDANT_PI_INGEST_URL`       | `https://<project>/functions/v1/pi-ingest-readings` |
-   | `VERDANT_BRIDGE_ID`           | bridge credential id                                |
-   | `VERDANT_BRIDGE_SECRET`       | bridge credential secret                            |
-   | `SENSORPUSH_POLL_INTERVAL_MS` | optional, default 300000 (5 min), minimum 120000    |
-   | `SENSORPUSH_BACKFILL_MINUTES` | optional, default 30, maximum 1440                  |
+   | Variable                      | Meaning                                                                |
+   | ----------------------------- | ---------------------------------------------------------------------- |
+   | `SENSORPUSH_EMAIL`            | SensorPush account email                                               |
+   | `SENSORPUSH_PASSWORD`         | SensorPush account password                                            |
+   | `SENSORPUSH_SENSOR_ID`        | sensor id from `--list-sensors`                                        |
+   | `VERDANT_TENT_ID`             | target tent UUID                                                       |
+   | `VERDANT_PI_INGEST_URL`       | `https://<ref>.supabase.co/functions/v1/pi-ingest-readings` (see note) |
+   | `VERDANT_BRIDGE_ID`           | bridge credential id                                                   |
+   | `VERDANT_BRIDGE_SECRET`       | bridge credential secret                                               |
+   | `SENSORPUSH_POLL_INTERVAL_MS` | optional, default 300000 (5 min), minimum 120000                       |
+   | `SENSORPUSH_BACKFILL_MINUTES` | optional, default 30, maximum 1440                                     |
+
+   Either Supabase URL form works:
+   `https://<ref>.supabase.co/functions/v1/pi-ingest-readings` or
+   `https://<ref>.functions.supabase.co/pi-ingest-readings`. Supabase removes
+   `/functions/v1` before the function sees the request, so the bridge signs
+   `/pi-ingest-readings` for both. A signature over the wrong path is refused
+   with HTTP 401, and the bridge then keeps its place and sends nothing.
 
 4. Run, in this order:
 

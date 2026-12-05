@@ -361,6 +361,19 @@ export function buildSensorPushEnvelopes(input: {
 }
 
 /**
+ * The path `pi-ingest-readings` verifies the signature against. Supabase's
+ * gateway removes `/functions/v1` before the function sees the request, so
+ * the function's own `new URL(req.url).pathname` is `/pi-ingest-readings`
+ * whether the bridge posts to `https://<ref>.supabase.co/functions/v1/...`
+ * or `https://<ref>.functions.supabase.co/...`. Signing the URL's own path
+ * would make every live post fail with HTTP 401.
+ */
+export function piIngestSigningPath(ingestUrl: string): string {
+  const path = new URL(ingestUrl).pathname;
+  return path.startsWith("/functions/v1/") ? path.slice("/functions/v1".length) : path;
+}
+
+/**
  * Sign one envelope for `pi-ingest-readings`. The signature covers the exact
  * body string returned here, so callers must send `body` unchanged. The
  * timestamp is ISO 8601 because the server parses it with `Date.parse`.
@@ -374,7 +387,7 @@ export async function signSensorPushEnvelope(input: {
 }): Promise<{ readonly body: string; readonly headers: Readonly<Record<string, string>> }> {
   const body = JSON.stringify(input.envelope);
   const timestamp = input.now.toISOString();
-  const path = new URL(input.ingestUrl).pathname;
+  const path = piIngestSigningPath(input.ingestUrl);
   const signature = await computeHmacSha256Hex(
     input.bridgeSecret,
     buildSigningString("POST", path, timestamp, body),

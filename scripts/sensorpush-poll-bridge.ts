@@ -22,7 +22,8 @@
  *   SENSORPUSH_EMAIL, SENSORPUSH_PASSWORD   SensorPush account sign-in
  *   SENSORPUSH_SENSOR_ID                    sensor to read (see --list-sensors)
  *   VERDANT_TENT_ID                         target tent UUID
- *   VERDANT_PI_INGEST_URL                   https://.../functions/v1/pi-ingest-readings
+ *   VERDANT_PI_INGEST_URL                   https://<ref>.supabase.co/functions/v1/pi-ingest-readings
+ *                                           (signed as /pi-ingest-readings, the path the function sees)
  *   VERDANT_BRIDGE_ID, VERDANT_BRIDGE_SECRET  pi-ingest bridge credential
  *   SENSORPUSH_POLL_INTERVAL_MS             optional, default 300000, min 120000
  *   SENSORPUSH_BACKFILL_MINUTES             optional, default 30, max 1440

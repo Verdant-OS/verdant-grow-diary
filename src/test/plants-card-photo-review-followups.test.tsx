@@ -25,6 +25,9 @@ const signer = vi.hoisted(() => ({
   profileError: false,
   holdProfile: false,
   holdBatch: false,
+  profileCalls: 0,
+  batchCalls: 0,
+  releaseBatch: null as null | (() => void),
 }));
 
 const settled = <T,>(data: T) => ({
@@ -49,6 +52,7 @@ vi.mock("@/integrations/supabase/client", () => ({
     storage: {
       from: () => ({
         createSignedUrl: () => {
+          signer.profileCalls += 1;
           if (signer.holdProfile) return new Promise(() => undefined);
           if (signer.profileError) {
             return Promise.resolve({ data: null, error: { message: "Object not found" } });
@@ -59,20 +63,25 @@ vi.mock("@/integrations/supabase/client", () => ({
           });
         },
         createSignedUrls: () => {
-          if (signer.holdBatch) return new Promise(() => undefined);
-          if (signer.batchError) {
-            return Promise.resolve({ data: null, error: { message: "batch failed" } });
-          }
-          return Promise.resolve({
-            data: [
-              {
-                path: `${USER_ID}/diary/entry-1.jpg`,
-                signedUrl: "https://signed.example/diary.jpg",
+          signer.batchCalls += 1;
+          const signed = signer.batchError
+            ? { data: null, error: { message: "batch failed" } }
+            : {
+                data: [
+                  {
+                    path: `${USER_ID}/diary/entry-1.jpg`,
+                    signedUrl: "https://signed.example/diary.jpg",
+                    error: null,
+                  },
+                ],
                 error: null,
-              },
-            ],
-            error: null,
-          });
+              };
+          if (signer.holdBatch) {
+            return new Promise((resolve) => {
+              signer.releaseBatch = () => resolve(signed);
+            });
+          }
+          return Promise.resolve(signed);
         },
       }),
     },
@@ -194,6 +203,9 @@ afterEach(() => {
   signer.profileError = false;
   signer.holdProfile = false;
   signer.holdBatch = false;
+  signer.profileCalls = 0;
+  signer.batchCalls = 0;
+  signer.releaseBatch = null;
   diaryFailed = false;
   plants = [];
   diary = [];
@@ -329,7 +341,22 @@ describe("photo review follow-ups (#3212)", () => {
         </MemoryRouter>,
       ),
     );
-    await waitFor(() => expect(screen.getByTestId("plant-photo-loading")).toBeInTheDocument());
+    await waitFor(
+      () => {
+        expect(signer.profileCalls).toBeGreaterThan(0);
+        expect(signer.batchCalls).toBeGreaterThan(0);
+      },
+      { timeout: 4000 },
+    );
+    expect(screen.getByTestId("plant-photo-loading")).toBeInTheDocument();
+    expect(screen.queryByText(/photo unavailable/i)).toBeNull();
+    expect(screen.queryByText(/no plant photo yet/i)).toBeNull();
+
+    signer.releaseBatch?.();
+    expect(await screen.findByTestId("plant-photo")).toHaveAttribute(
+      "src",
+      "https://signed.example/diary.jpg",
+    );
     expect(screen.queryByText(/photo unavailable/i)).toBeNull();
     expect(screen.queryByText(/no plant photo yet/i)).toBeNull();
   });

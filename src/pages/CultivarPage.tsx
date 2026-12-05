@@ -33,6 +33,7 @@ import {
   buildCultivarFaqItems,
   cultivarVerificationIsSearchIndexable,
 } from "@/lib/cultivarDetailSeo";
+import { CultivarPageSeoRules } from "@/lib/cultivarPageSeoRules";
 import { CultivarVerifiedProfileRules } from "@/lib/cultivarVerifiedProfileRules";
 
 function sectionId(key: CultivarGuideSectionKey): string {
@@ -83,12 +84,9 @@ export default function CultivarPage({
   const faqItems = cultivar ? buildCultivarFaqItems(cultivar) : [];
 
   usePageSeo({
-    title: cultivar
-      ? `${cultivar.name} Cultivar Grow Guide | Verdant`
-      : "Cultivar not found | Verdant",
+    title: cultivar ? CultivarPageSeoRules.title(cultivar) : "Cultivar not found | Verdant",
     description: cultivar
-      ? (cultivar.metaDescription ??
-        `${cultivar.name} grow guide: lineage (${cultivar.lineage}), ${cultivar.flowerWeeks} flower, environment ranges by stage, and common issues home growers report.`)
+      ? CultivarPageSeoRules.description(cultivar)
       : "This cultivar reference is not in the library.",
     path: cultivar ? `/cultivars/${cultivar.slug}` : "/cultivars",
     noindex: cultivar ? !cultivarVerificationIsSearchIndexable(cultivar.verificationStatus) : true,
@@ -115,18 +113,19 @@ export default function CultivarPage({
     // built from the SAME faqItems rendered visibly below (single source of
     // truth). No Product/Offer schema: these are reference profiles, not
     // products, and carry no fixed chemistry or guaranteed outcome.
-    const verifiedDate = cultivar.lastVerifiedAt.slice(0, 10);
     const faq = buildFaqPageJsonLd({ pageUrl: url, questions: faqItems });
     const crumbs = buildBreadcrumbListJsonLd({
       items: buildCultivarBreadcrumbItems(cultivar, VERDANT_SITE_ORIGIN),
     });
     const article = buildArticleJsonLd({
-      headline: `${cultivar.name} Cultivar Grow Guide`,
-      description: `${cultivar.name} source-backed grow reference: reported lineage (${cultivar.lineage}), ${cultivar.flowerWeeks}, environment context by stage, and common issues home growers report.`,
+      headline: CultivarPageSeoRules.articleHeadline(cultivar),
+      description: CultivarPageSeoRules.articleDescription(cultivar),
       url,
-      datePublished: verifiedDate,
-      dateModified: verifiedDate,
-      image: "https://verdantgrowdiary.com/brand/verdant-logo-512.png",
+      datePublished: CultivarPageSeoRules.datePublished(cultivar),
+      dateModified: CultivarPageSeoRules.dateModified(cultivar),
+      image: CultivarPageSeoRules.articleImage(),
+      publisherLogo: CultivarPageSeoRules.publisherLogo(),
+      citation: CultivarPageSeoRules.citations(cultivar),
       siteUrl: VERDANT_SITE_ORIGIN,
     });
 

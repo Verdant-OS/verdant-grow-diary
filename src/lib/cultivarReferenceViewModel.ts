@@ -39,7 +39,7 @@ export function buildCultivarSummaryRows(
     },
     {
       label: "Seed expression",
-      value: formatCultivarSeedExpression(cultivar.seedExpression),
+      value: cultivar.seedExpressionSummary ?? formatCultivarSeedExpression(cultivar.seedExpression),
     },
     {
       label: "Reported flower window",
@@ -47,11 +47,13 @@ export function buildCultivarSummaryRows(
     },
     {
       label: "Reported THC",
-      value: formatReportedPercentRange(cultivar.thcPctMin, cultivar.thcPctMax),
+      value:
+        cultivar.thcSummary ?? formatReportedPercentRange(cultivar.thcPctMin, cultivar.thcPctMax),
     },
     {
       label: "Reported CBD",
-      value: formatReportedPercentRange(cultivar.cbdPctMin, cultivar.cbdPctMax),
+      value:
+        cultivar.cbdSummary ?? formatReportedPercentRange(cultivar.cbdPctMin, cultivar.cbdPctMax),
     },
     {
       label: "Guide version",

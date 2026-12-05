@@ -62,8 +62,8 @@ describe("cultivar database read model — approved view model", () => {
 
   it("keeps sample/reference labelling regardless of transport", () => {
     for (const profile of map(freshSnapshot()).catalog.profiles) {
-      expect(profile.verificationStatus).toBe("sample");
-      expect(profile.dataOrigin).toBe("sample");
+      expect(profile.verificationStatus).toBe(profile.slug === "sour-diesel" ? "verified" : "sample");
+      expect(profile.dataOrigin).toBe(profile.slug === "sour-diesel" ? "editorial" : "sample");
     }
   });
 

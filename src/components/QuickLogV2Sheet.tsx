@@ -278,6 +278,7 @@ import {
   parseRecentTargetRecord,
   resolveRecentTargetSuggestion,
 } from "@/lib/quickLogRecentTargetSuggestion";
+import { TimelineOpenedGrow } from "@/lib/timelineOpenedGrow";
 import { useTemperatureUnitPreference } from "@/hooks/useTemperatureUnitPreference";
 import GuidedGrowWalkPanel from "@/components/GuidedGrowWalkPanel";
 import { type GrowWalkVisitMode } from "@/lib/growWalkContracts";
@@ -373,7 +374,15 @@ function rememberConfirmedPlantTarget(
   resolved: ResolvedQuickLogV2Target,
   userId: string | null | undefined,
 ): void {
-  if (!resolved.ok || !resolved.plantId) return;
+  if (!resolved.ok) return;
+  TimelineOpenedGrow.record({
+    storage: TimelineOpenedGrow.browserSessionStorage(),
+    ownerId: userId ?? null,
+    growId: resolved.growId,
+    reason: "log",
+    atMs: Date.now(),
+  });
+  if (!resolved.plantId) return;
   rememberRecentQuickLogTarget(
     {
       plantId: resolved.plantId,

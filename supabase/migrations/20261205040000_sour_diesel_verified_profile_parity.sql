@@ -7691,7 +7691,8 @@ declare
 }
 $verdant_cultivar_payload$::jsonb;
 begin
-  -- Replace only sour-diesel child rows. Shared cultivar_sources rows stay.
+  -- Replace sour-diesel child rows, then drop the V1 public-profile source
+  -- those rows cited. Other shared cultivar_sources rows stay.
   delete from public.cultivar_profile_sources ps
   using public.cultivars cv
   where ps.cultivar_id = cv.id and cv.slug = 'sour-diesel';
@@ -7707,6 +7708,9 @@ begin
   delete from public.cultivar_guides g
   using public.cultivars cv
   where g.cultivar_id = cv.id and cv.slug = 'sour-diesel';
+
+  delete from public.cultivar_sources
+  where source_key = 'sour-diesel-public-profile';
 
   -- 2a. Sour Diesel sources only. Existing literature rows are not rewritten.
   insert into public.cultivar_sources (

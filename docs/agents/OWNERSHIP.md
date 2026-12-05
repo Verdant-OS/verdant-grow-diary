@@ -33,7 +33,7 @@ Ultra Builder 1, Ultra Builder 2, and Ultra Fixer write. They never approve, mar
 
 Reviewer C, Reviewer D, and QA are active. Holders are named only in the roster.
 
-**Review-ready.** The Builder posts `READY FOR REVIEW <full-sha>`. The Coordinator then marks the PR ready if it touches no gated path, or after Matthew's yes if it does. That starts the full 35 checks. Review-ready is not merge approval. Skipped, missing, or neutral checks are `NOT_MEASURED`, never a pass. Full CI on drafts was not chosen.
+**Review-ready.** The Builder posts `READY FOR REVIEW <full-sha>`. The Coordinator then marks the PR ready if it touches no gated path, or after Matthew's yes if it does. That starts the full 35 `ci.yml` checks. Review-ready is not merge approval. Skipped, missing, or neutral checks are `NOT_MEASURED`, never a pass. Full CI on drafts was not chosen.
 
 **Four-state review record.** All of these are PR comments:
 
@@ -52,9 +52,9 @@ Fallback is run by hand by the Coordinator. No automation is claimed. 60 minutes
 - Only the Merge Steward may dismiss a `REQUEST_CHANGES`, and only with Matthew's written exception naming the PR, SHA, and finding, linked in the dismissal message.
 - Open findings stay open until each is fixed at a sha or waived by Matthew in writing.
 
-**Merge Steward.** Queues only with `gh pr merge <N> --auto --match-head-commit <full-sha>`, and only with: the 39 required checks at that sha (see the merge path in `CLAUDE.md` for the one expected skip); a clean `APPROVE` from a non-contributing Reviewer seat at the current head (an approval from a session holding an Ultra seat never counts, and on a pull request labeled `built-by:ultra` the approval must come from a GitHub account other than the pull request author); a hard head re-check (`|| exit 1`) right before queueing; no conflicts; any gated `[BLOCKED-ON-MATTHEW]` cleared by Matthew; holds respected (#2532 and #2535 are never re-enqueued; #2539, #2526, #2231, #2536, and #2640 are held; #2593 and #2594 only after #2592). The Steward session never queues a PR it wrote, fixed, or base-merged. Builder and Fixer seats never approve, mark ready, enqueue, or merge. The Merge Steward has no authority over the PR #1971 hold, which stays with the Coordinator.
+**Merge Steward.** Queues only with `gh pr merge <N> --auto --match-head-commit <full-sha>`, and only with: the 39 required checks at that sha; a clean `APPROVE` from a non-contributing Reviewer seat at the current head (an approval from a session holding an Ultra seat never counts, and on a pull request labeled `built-by:ultra` the approval must come from a GitHub account other than the pull request author); a hard head re-check (`|| exit 1`) right before queueing; no conflicts; any gated `[BLOCKED-ON-MATTHEW]` cleared by Matthew; holds respected (#2532 and #2535 are never re-enqueued; #2539, #2526, #2231, #2536, and #2640 are held; #2593 and #2594 only after #2592). The Steward session never queues a PR it wrote, fixed, or base-merged. Builder and Fixer seats never approve, mark ready, enqueue, or merge. The Merge Steward has no authority over the PR #1971 hold, which stays with the Coordinator.
 
-**Enforced by GitHub vs by agents.** Live ruleset `24445196`, the 35-check union, and the queue settings were not re-read for this change (`NOT_MEASURED`).
+**Enforced by GitHub vs by agents.** Live rulesets `24445196` and `26731444`, the 39-check union, and the queue settings were last read on 2026-12-04 (for #3201) and were not re-read for this change (`NOT_MEASURED` here).
 
 - GitHub, as recorded for agents to follow until a live read replaces it: required checks are the union of classic protection and rulesets 24445196 (35) and 26731444 (4), 39 in all (live read 2026-12-04); merge queue (`MERGE`, `ALLGREEN`, 360-minute timeout); 1 approving review; stale approvals dismissed on push; last-push approval; enforce admins. The own-PR rule applies to the PR author, not commit authors.
 - Agents: reviewer independence, Matthew's per-item yes, protected paths, scorer lock, holds, mark-ready, and the Steward's preconditions.

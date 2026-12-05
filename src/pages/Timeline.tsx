@@ -324,6 +324,7 @@ import {
   type TimelineCoreReadState,
   type TimelineSupplementalReadSource,
 } from "@/lib/timelinePageReadStateRules";
+import { TimelineOpenedGrow } from "@/lib/timelineOpenedGrow";
 import { formatStatusTransition } from "@/lib/statusTransitionLabelRules";
 
 // URL query params mirroring the Pro date-range filter, matching the
@@ -590,7 +591,6 @@ export default function Timeline() {
   // render; depending on that object would retrigger the Timeline loader.
   const user = authUser?.id ?? null;
   const {
-    activeGrow: storeActiveGrow,
     activeGrowId: rawStoreGrowId,
     grows,
     loading: growsLoading,
@@ -625,10 +625,26 @@ export default function Timeline() {
     growsError,
     isValidScopedGrow,
   });
-  // URL scope wins over the store's active grow. Same precedence as
-  // resolveTimelineFetchScope; kept here so the page states it directly.
-  const activeGrowId = hasInvalidScope ? null : (urlGrowId ?? storeGrowId);
-  const activeGrow = urlGrowId ? (isValidScopedGrow ? scopedGrow : null) : storeActiveGrow;
+  const openedGrow = TimelineOpenedGrow.resolve({
+    urlGrowId,
+    visits: TimelineOpenedGrow.read(
+      typeof window === "undefined" ? null : window.sessionStorage,
+      ownerId,
+    ),
+    storeGrowId,
+    grows: grows.map((grow) => ({ id: grow.id, createdAt: grow.created_at ?? null })),
+    growsSettled: !growsLoading && !growsError,
+  });
+  // URL scope wins. With no URL grow, the grow the user was viewing or just
+  // logged to wins over the stored active grow. A settled list with neither
+  // falls back to the newest created grow.
+  const activeGrowId = hasInvalidScope ? null : openedGrow.growId;
+  const activeGrow =
+    urlGrowId && urlGrowId === activeGrowId
+      ? isValidScopedGrow
+        ? scopedGrow
+        : null
+      : (grows.find((grow) => grow.id === activeGrowId) ?? null);
   const isLogsRoute = pathname.startsWith("/logs");
   const scopeLabel = isLogsRoute ? "logs" : "timeline";
   const clearTo = isLogsRoute ? logsPath() : timelinePath();
@@ -637,10 +653,10 @@ export default function Timeline() {
   // Only sync when the URL growId is a valid, RLS-authorized grow for this user.
   // Edit flows are unaffected (EntryEditDialog operates on the entry's own grow_id).
   useEffect(() => {
-    if (!urlGrowId) return;
-    if (!grows.some((g) => g.id === urlGrowId)) return;
-    if (urlGrowId !== storeGrowId) setActiveGrowId(urlGrowId);
-  }, [urlGrowId, grows, storeGrowId, setActiveGrowId]);
+    if (!activeGrowId) return;
+    if (!grows.some((g) => g.id === activeGrowId)) return;
+    if (activeGrowId !== storeGrowId) setActiveGrowId(activeGrowId);
+  }, [activeGrowId, grows, storeGrowId, setActiveGrowId]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [diaryPhotoIds, setDiaryPhotoIds] = useState<ReadonlySet<string>>(
     () => EMPTY_TIMELINE_DIARY_PHOTO_IDS,

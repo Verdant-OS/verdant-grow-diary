@@ -1,4 +1,5 @@
 import VpdStageMissingBadge from "@/components/VpdStageMissingBadge";
+import TimelineGrowVisitRecorder from "@/components/TimelineGrowVisitRecorder";
 import EcowittTentSnapshotV0Card from "@/components/EcowittTentSnapshotV0Card";
 import EnvironmentStabilityCard from "@/components/EnvironmentStabilityCard";
 import WateringCadenceHistoryStrip from "@/components/WateringCadenceHistoryStrip";
@@ -558,6 +559,7 @@ export default function TentDetail() {
 
   return (
     <div>
+      <TimelineGrowVisitRecorder growId={tent.growId} reason="route" />
       {/* A tent with exactly one active plant can prove its plant target, so
           the sheet opens plant-scoped and the grower reaches Better/Same/Worse
           without reselecting. Several plants keep the tent scope and one

@@ -22,6 +22,7 @@ import { Link } from "@/lib/react-router-compat";
 import { AlertTriangle, Box, Sprout, Sparkles, ArrowRight } from "lucide-react";
 import type { Stage, SensorReading } from "@/mock";
 import PageHeader from "@/components/PageHeader";
+import TimelineGrowVisitRecorder from "@/components/TimelineGrowVisitRecorder";
 import { FieldNotebookScope } from "@/components/FieldNotebookMount";
 import {
   buildFieldNotebookReadingsByTent,
@@ -678,6 +679,9 @@ export default function Dashboard() {
   // the route Outlet, so the page root must not nest another.
   return (
     <div className="min-w-0 max-w-full space-y-4 md:space-y-6" data-testid="dashboard-root">
+      {isValidScopedGrow ? (
+        <TimelineGrowVisitRecorder growId={urlGrowId} reason="route" />
+      ) : null}
       <GrowBreadcrumbs
         growId={urlGrowId}
         growName={scopedGrowName}

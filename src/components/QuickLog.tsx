@@ -176,6 +176,7 @@ import {
   parseRecentTargetRecord,
   resolveRecentTargetSuggestion,
 } from "@/lib/quickLogRecentTargetSuggestion";
+import { TimelineOpenedGrow } from "@/lib/timelineOpenedGrow";
 import { rememberRecentQuickLogTarget } from "@/lib/quickLogRecentTargetStore";
 import { resolveQuickLogTargetPlan } from "@/lib/quickLogTargetResolutionRules";
 import { buildSensorSnapshotSavePayload } from "@/lib/latestSensorSnapshotRules";
@@ -420,6 +421,13 @@ function rememberLastTarget(target: LastQuickLogTarget, userId?: string | null) 
   // account's plant because the key carries the user id, and with no user
   // there is no key and nothing is written at all.
   rememberRecentQuickLogTarget(target, userId ?? null);
+  TimelineOpenedGrow.record({
+    storage: typeof window === "undefined" ? null : window.sessionStorage,
+    ownerId: userId ?? null,
+    growId: target.growId,
+    reason: "log",
+    atMs: Date.now(),
+  });
 }
 
 /** Read the account-scoped recent target. Never throws; never falls back. */

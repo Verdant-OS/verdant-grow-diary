@@ -130,14 +130,31 @@ describe("resolveAlertContextStage — precedence", () => {
     });
   });
 
-  it("mixed-stage tents abstain — the grow row's declared stage governs", () => {
+  it("mixed-stage tents resolve no stage — the grow row does not govern them", () => {
     // A grow deliberately running tents at different stages has no single
-    // tent truth; behavior matches the pre-resolver code (grow row wins).
+    // tent truth, so no stage is guessed (rule 9). The grow row used to win
+    // here; with its "seedling" creation default that judged Veg readings
+    // by seedling bands (Vegetation Alpha, 2026-12-07).
     expect(
       resolveAlertContextStage({
         growStage: "veg",
         tentStages: ["seedling", "flower", "veg"],
       }),
+    ).toEqual({ stage: null, normalizedStage: "unknown", source: null });
+    expect(
+      resolveAlertContextStage({
+        growStage: "seedling",
+        tentStages: ["Veg", "Seedling"],
+        plantStages: ["veg"],
+      }),
+    ).toEqual({ stage: null, normalizedStage: "unknown", source: null });
+    // A leftover harvest/cure tent is not a disagreement (HARVEST CAP): the
+    // active grow keeps its stage, as before rule 9.
+    expect(
+      resolveAlertContextStage({ growStage: "veg", tentStages: ["cure", "veg"] }),
+    ).toEqual({ stage: "veg", normalizedStage: "veg", source: "grow" });
+    expect(
+      resolveAlertContextStage({ growStage: "veg", tentStages: ["harvest", "flower"] }),
     ).toEqual({ stage: "veg", normalizedStage: "veg", source: "grow" });
     // Disagreeing tents with an unknown grow resolve to null, same as before.
     expect(resolveAlertContextStage({ growStage: null, tentStages: ["veg", "flower"] })).toEqual({

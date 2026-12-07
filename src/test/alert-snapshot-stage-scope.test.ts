@@ -217,3 +217,41 @@ describe("resolveSnapshotAlertStage: one path for the Alerts header and saved al
     ).toBe("flower");
   });
 });
+
+describe("Vegetation Alpha: a reading with no single tent in a mixed-stage grow (2026-12-07)", () => {
+  // A live Veg tent, a Seedling isolation tent, and a grow row still holding
+  // the "seedling" creation default. A snapshot that names no tent (two
+  // tents' rows, or a Quick Log reading from another tent) used to resolve to
+  // the grow row, so 55% RH saved as "Humidity below stage range ... seedling
+  // range 65%–75%".
+  const tents = [
+    { id: "alpha", stage: "Veg" },
+    { id: "iso", stage: "Seedling" },
+    { id: "bravo", stage: null },
+  ];
+  const plants = [
+    { grow_id: "g1", tent_id: "alpha", stage: "veg" },
+    { grow_id: "g1", tent_id: "iso", stage: "seedling" },
+  ];
+  const base = { growId: "g1", growStage: "seedling", tents, plants };
+
+  it("a reading from Alpha is still judged by Veg", () => {
+    expect(resolveSnapshotAlertStage({ ...base, snapshotTentId: "alpha" })).toBe("Veg");
+  });
+
+  it("a reading that names no tent resolves no stage instead of the grow's seedling default", () => {
+    for (const snapshotTentId of [null, undefined, "", "tent-outside-grow"]) {
+      expect(resolveSnapshotAlertStage({ ...base, snapshotTentId })).toBeNull();
+    }
+  });
+
+  it("tents that agree still resolve, so a one-stage grow keeps its alerts", () => {
+    const agreeing = [
+      { id: "alpha", stage: "Veg" },
+      { id: "bravo", stage: "vegetative" },
+    ];
+    expect(
+      resolveSnapshotAlertStage({ ...base, tents: agreeing, snapshotTentId: null }),
+    ).toBe("Veg");
+  });
+});

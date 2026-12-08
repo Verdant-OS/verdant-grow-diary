@@ -122,4 +122,41 @@ describe("useRequireAuth", () => {
     await pendingExit;
     operation.clearFailedCleanup();
   });
+
+  it("keeps protected pages mounted when an in-app navigation changes the return path", async () => {
+    // AppShell passes the current page as the return path, so every in-app
+    // navigation changes it. Re-running getUser on each change put the whole
+    // shell back behind "Loading…", unmounting the page and aborting its reads.
+    navMock.mockClear();
+    getUserMock.mockReset();
+    getUserMock.mockResolvedValue({ data: { user: { id: "u-1" } }, error: null });
+    const { result, rerender } = renderHook(({ to }) => useRequireAuth(to), {
+      wrapper,
+      initialProps: { to: "/auth?redirectTo=%2Fplants%2Fp-1" },
+    });
+    await waitFor(() => expect(result.current.status).toBe("authenticated"));
+
+    rerender({ to: "/auth?redirectTo=%2Fdaily-check" });
+
+    expect(result.current.status).toBe("authenticated");
+    expect(getUserMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("redirects to the newest return path when the session check fails after a navigation", async () => {
+    navMock.mockClear();
+    getUserMock.mockReset();
+    const answer = deferred<{ data: { user: null }; error: null }>();
+    getUserMock.mockReturnValue(answer.promise);
+    const { result, rerender } = renderHook(({ to }) => useRequireAuth(to), {
+      wrapper,
+      initialProps: { to: "/auth?redirectTo=%2Fplants%2Fp-1" },
+    });
+
+    rerender({ to: "/auth?redirectTo=%2Fdaily-check" });
+    answer.resolve({ data: { user: null }, error: null });
+
+    await waitFor(() => expect(result.current.status).toBe("unauthenticated"));
+    expect(navMock).toHaveBeenCalledTimes(1);
+    expect(navMock).toHaveBeenCalledWith("/auth?redirectTo=%2Fdaily-check", { replace: true });
+  });
 });

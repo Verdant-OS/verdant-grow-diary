@@ -147,12 +147,14 @@ describe("resolveAlertContextStage — precedence", () => {
         tentStages: ["Veg", "Seedling"],
         plantStages: ["veg"],
       }),
-    ).toEqual({ stage: null, normalizedStage: "unknown", source: null });
+    ).toEqual({ stage: "Veg", normalizedStage: "veg", source: "tent" });
     // A leftover harvest/cure tent is not a disagreement (HARVEST CAP): the
     // active grow keeps its stage, as before rule 9.
-    expect(
-      resolveAlertContextStage({ growStage: "veg", tentStages: ["cure", "veg"] }),
-    ).toEqual({ stage: "veg", normalizedStage: "veg", source: "grow" });
+    expect(resolveAlertContextStage({ growStage: "veg", tentStages: ["cure", "veg"] })).toEqual({
+      stage: "veg",
+      normalizedStage: "veg",
+      source: "grow",
+    });
     expect(
       resolveAlertContextStage({ growStage: "veg", tentStages: ["harvest", "flower"] }),
     ).toEqual({ stage: "veg", normalizedStage: "veg", source: "grow" });
@@ -169,6 +171,30 @@ describe("resolveAlertContextStage — precedence", () => {
         tentStages: ["veg", "Vegetative"],
       }),
     ).toEqual({ stage: "veg", normalizedStage: "veg", source: "tent" });
+  });
+
+  it("a creation-default seedling tent does not override the grow stage", () => {
+    // Create Tent and the tent migration start every tent at seedling.
+    // That default must not pull a flower grow off flower, alone or beside
+    // another tent that has actually moved.
+    expect(
+      resolveAlertContextStage({ growStage: "flower", tentStages: ["seedling", "flower"] }),
+    ).toEqual({ stage: "flower", normalizedStage: "flower", source: "grow" });
+    expect(
+      resolveAlertContextStage({ growStage: "flower", tentStages: ["seedling", "veg"] }),
+    ).toEqual({ stage: "flower", normalizedStage: "flower", source: "grow" });
+  });
+
+  it("flower vs flush and veg vs transition stay distinct, and a harvest grow with cure and veg tents resolves no single tent stage", () => {
+    expect(
+      resolveAlertContextStage({ growStage: "flower", tentStages: ["flower", "flush"] }),
+    ).toEqual({ stage: null, normalizedStage: "unknown", source: null });
+    expect(
+      resolveAlertContextStage({ growStage: "veg", tentStages: ["veg", "transition"] }),
+    ).toEqual({ stage: null, normalizedStage: "unknown", source: null });
+    expect(resolveAlertContextStage({ growStage: "harvest", tentStages: ["cure", "veg"] })).toEqual(
+      { stage: null, normalizedStage: "unknown", source: null },
+    );
   });
 
   it("harvest cap: a leftover harvest/cure tent cannot switch off an active grow's banding", () => {

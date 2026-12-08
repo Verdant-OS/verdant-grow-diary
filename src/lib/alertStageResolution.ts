@@ -61,14 +61,16 @@
  *     although Flower targets are 40–55%. Rank ties go grow > tent > plant,
  *     and omitting `plantStages` behaves exactly as before.
  *
- *  9. MIXED TENTS (Vegetation Alpha, 2026-12-07): when recognized tent stages
- *     disagree, the result is null and nothing is graded. Before, the tents
- *     abstained and the grow row governed, so a reading with no single tent
- *     (two tents' rows, or a Quick Log reading from another tent) in a grow
- *     whose row still held the "seedling" creation default was judged by
- *     seedling bands: 55% RH from a Veg tent saved as "Humidity below stage
- *     range ... seedling range 65%–75%". Callers that know the reading's
- *     tent pass that tent alone, so they never reach this rule.
+ *  9. MIXED TENTS (Vegetation Alpha, 2026-12-07; Cheek, 2026-12-08): a tent
+ *     still at the creation-default seedling (Create Tent and the tent
+ *     migration) does not vote when another tent has a recognized
+ *     non-seedling stage, so it cannot override the grow's stage or turn a
+ *     flower grow with a seedling tent and a flower or veg tent into "no
+ *     stage". When the remaining recognized tent stages still disagree, the
+ *     result is null. Callers then use the stage-agnostic default band for
+ *     extremes. They do not apply the grow's seedling band to flower plants.
+ *     Callers that know the reading's tent pass that tent alone, so they
+ *     never reach this rule.
  *
  * Net contract: tent stages can RESCUE a stale-trailing grow row (the
  * audited bug), but can never silently regress an actively-staged grow to
@@ -143,6 +145,30 @@ function consensusCandidate(stages: ReadonlyArray<unknown> | null | undefined): 
   return { raw, normalized, disagreed: false };
 }
 
+/**
+ * Tent stages that are still the creation default. A seedling tent beside a
+ * tent the grower has actually staged does not vote.
+ */
+export class AlertTentStageVotes {
+  static withoutCreationDefaultSeedlings(
+    stages: ReadonlyArray<unknown> | null | undefined,
+  ): ReadonlyArray<unknown> {
+    const list = stages ?? [];
+    let hasSeedling = false;
+    let hasOther = false;
+    for (const candidate of list) {
+      const value = asRawStage(candidate);
+      if (!value) continue;
+      const stage = normalizeVpdStage(value);
+      if (stage === "unknown") continue;
+      if (stage === "seedling") hasSeedling = true;
+      else hasOther = true;
+    }
+    if (!hasSeedling || !hasOther) return list;
+    return list.filter((candidate) => normalizeVpdStage(asRawStage(candidate)) !== "seedling");
+  }
+}
+
 const NO_STAGE: ResolvedAlertContextStage = {
   stage: null,
   normalizedStage: "unknown",
@@ -168,11 +194,17 @@ export function resolveAlertContextStage(
   // disagreement, so it cannot switch an active grow's alerting off here
   // either.
   const harvestCapped = growKnown && growNormalized !== "harvest";
-  const comparableTentStages = (input.tentStages ?? []).filter(
-    (s) => !(harvestCapped && normalizeVpdStage(asRawStage(s)) === "harvest"),
+  const comparableTentStages = AlertTentStageVotes.withoutCreationDefaultSeedlings(
+    (input.tentStages ?? []).filter(
+      (s) => !(harvestCapped && normalizeVpdStage(asRawStage(s)) === "harvest"),
+    ),
   );
   if (consensusCandidate(comparableTentStages).disagreed) return NO_STAGE;
-  const tent = capHarvest(consensusCandidate(input.tentStages));
+  // The tent candidate still sees a harvest tent the cap will drop, so a
+  // leftover harvest tent beside a live stage abstains instead of winning.
+  const tent = capHarvest(
+    consensusCandidate(AlertTentStageVotes.withoutCreationDefaultSeedlings(input.tentStages)),
+  );
   const plant = capHarvest(consensusCandidate(input.plantStages));
 
   // Most advanced wins; ties go grow > tent > plant (rules 5 and 8). An

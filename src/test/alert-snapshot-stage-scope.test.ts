@@ -4,6 +4,10 @@
  * tent of the same grow. Pure; resolves through the real precedence helper.
  */
 import { describe, expect, it } from "vitest";
+import { buildEnvironmentAlerts } from "@/lib/environmentAlerts";
+import { compareSnapshotToTargets } from "@/lib/environmentTargetComparison";
+import { evaluateSensorQuality } from "@/lib/sensorQuality";
+import { EMPTY_SNAPSHOT, type SensorSnapshot } from "@/lib/sensorSnapshot";
 import {
   resolveSnapshotAlertStage,
   resolveSnapshotStageScope,
@@ -223,7 +227,8 @@ describe("Vegetation Alpha: a reading with no single tent in a mixed-stage grow 
   // the "seedling" creation default. A snapshot that names no tent (two
   // tents' rows, or a Quick Log reading from another tent) used to resolve to
   // the grow row, so 55% RH saved as "Humidity below stage range ... seedling
-  // range 65%–75%".
+  // range 65%–75%". The seedling tent is the creation default and does not
+  // vote, so the Veg tent is the stage.
   const tents = [
     { id: "alpha", stage: "Veg" },
     { id: "iso", stage: "Seedling" },
@@ -239,10 +244,46 @@ describe("Vegetation Alpha: a reading with no single tent in a mixed-stage grow 
     expect(resolveSnapshotAlertStage({ ...base, snapshotTentId: "alpha" })).toBe("Veg");
   });
 
-  it("a reading that names no tent resolves no stage instead of the grow's seedling default", () => {
+  it("a reading that names no tent follows the Veg tent, not the grow's seedling default", () => {
     for (const snapshotTentId of [null, undefined, "", "tent-outside-grow"]) {
-      expect(resolveSnapshotAlertStage({ ...base, snapshotTentId })).toBeNull();
+      expect(resolveSnapshotAlertStage({ ...base, snapshotTentId })).toBe("Veg");
     }
+  });
+
+  it("a mixed-stage grow with no targets still alerts on extremes, and not on a seedling band", () => {
+    const stage = resolveAlertContextStage({
+      growStage: "seedling",
+      tentStages: ["veg", "flower"],
+    }).stage;
+    expect(stage).toBeNull();
+    const now = new Date("2026-12-08T12:00:00Z").getTime();
+    const alertsFor = (partial: Partial<SensorSnapshot>) => {
+      const snapshot: SensorSnapshot = {
+        ...EMPTY_SNAPSHOT,
+        source: "live",
+        ts: new Date(now).toISOString(),
+        ...partial,
+      };
+      return buildEnvironmentAlerts({
+        snapshot,
+        quality: evaluateSensorQuality(snapshot, now),
+        targets: compareSnapshotToTargets(snapshot, null),
+        now,
+        stage,
+      }).filter((alert) => alert.source === "default_thresholds");
+    };
+    for (const reading of [
+      { temp: 40, rh: 5, vpd: 3.5 },
+      { temp: 2, rh: 99, vpd: 0.05 },
+    ]) {
+      const alerts = alertsFor(reading);
+      expect(alerts.map((alert) => alert.metric).sort()).toEqual(["rh", "temp", "vpd"]);
+      for (const alert of alerts) {
+        expect(alert.reason.toLowerCase()).not.toContain("seedling");
+      }
+    }
+    const calm = alertsFor({ temp: 24, rh: 55, vpd: 1.0 });
+    expect(calm).toEqual([]);
   });
 
   it("tents that agree still resolve, so a one-stage grow keeps its alerts", () => {
@@ -250,8 +291,8 @@ describe("Vegetation Alpha: a reading with no single tent in a mixed-stage grow 
       { id: "alpha", stage: "Veg" },
       { id: "bravo", stage: "vegetative" },
     ];
-    expect(
-      resolveSnapshotAlertStage({ ...base, tents: agreeing, snapshotTentId: null }),
-    ).toBe("Veg");
+    expect(resolveSnapshotAlertStage({ ...base, tents: agreeing, snapshotTentId: null })).toBe(
+      "Veg",
+    );
   });
 });

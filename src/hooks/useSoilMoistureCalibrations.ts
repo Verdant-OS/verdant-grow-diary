@@ -39,8 +39,10 @@ export function isMissingSoilMoistureCalibrationsTableError(error: unknown): boo
 
 /**
  * Confirmed missing calibration table. The QueryClient copy stops a later
- * tent in the same page from repeating the 404. sessionStorage keeps that
- * fact across a hard load until {@link SoilCalibrationTableAvailability.ttlMs}.
+ * tent in the same page from repeating the 404, until
+ * {@link SoilCalibrationTableAvailability.ttlMs}. sessionStorage keeps that
+ * fact across a hard reload in the same tab for the same TTL. A new tab
+ * does not inherit it.
  */
 const SOIL_MOISTURE_CALIBRATION_SCHEMA_UNAVAILABLE_KEY = [
   "soil_moisture_calibrations",

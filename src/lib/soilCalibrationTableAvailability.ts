@@ -1,8 +1,9 @@
 /**
- * Session copy of the missing `soil_moisture_calibrations` marker (#2009).
+ * Same-tab session copy of the missing `soil_moisture_calibrations` marker (#2009).
  *
- * The QueryClient copy dies on a hard load, a new tab, or sign-in. This one
- * lives in sessionStorage so those loads skip the PGRST205 request.
+ * The QueryClient copy dies on a hard reload. sessionStorage survives that
+ * reload in the same tab, so the reload skips the PGRST205 request.
+ * A new tab has its own sessionStorage and does not see this marker.
  *
  * `ttlMs` is 30 minutes: long enough to cover a reload in the same sitting,
  * short enough that the request returns on its own once the table exists.

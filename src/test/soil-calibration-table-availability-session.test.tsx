@@ -57,6 +57,7 @@ describe("soil calibration missing-table marker across page loads", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     sessionStorage.clear();
   });
@@ -73,6 +74,24 @@ describe("soil calibration missing-table marker across page loads", () => {
     await waitFor(() => expect(reloaded.result.current.availability).toBe("schema_unavailable"));
     expect(reloaded.result.current.isError).toBe(false);
     expect(queryState.requests).toBe(1);
+  });
+
+  it("expires the in-memory QueryClient marker after 30 minutes", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const start = new Date("2026-12-08T12:00:00.000Z");
+    vi.setSystemTime(start);
+    queryState.error = MISSING_TABLE;
+    const queryClient = freshClient();
+
+    const first = renderCalibrationHook(queryClient, TENT_ID);
+    await waitFor(() => expect(first.result.current.availability).toBe("schema_unavailable"));
+    expect(queryState.requests).toBe(1);
+    first.unmount();
+
+    vi.setSystemTime(new Date(start.getTime() + TTL_MS));
+    const second = renderCalibrationHook(queryClient, TENT_B);
+    await waitFor(() => expect(second.result.current.availability).toBe("schema_unavailable"));
+    expect(queryState.requests).toBe(2);
   });
 
   it("requests again after the marker TTL expires", async () => {

@@ -27,8 +27,9 @@
 --
 -- Fail-closed on unexpected partial state: if the table already exists with
 -- a different column set, constraint definition, index definition (unique,
--- columns, and predicate — not the index name alone), policy set, table
--- grant, or column grant, this migration raises. The whole file runs in one
+-- valid, ready, live, columns, and predicate — not the index name alone),
+-- relation owner, policy set, table grant (any non-owner role, not only
+-- anon/authenticated/PUBLIC), or column grant, this migration raises. The whole file runs in one
 -- explicit transaction, so a raise rolls back every CREATE, DROP POLICY, and
 -- GRANT from this file. It does not rewrite rows, drop data, or touch
 -- sensor_readings, alerts, action_queue, or device control. It does not
@@ -230,13 +231,17 @@ DECLARE
   v_index_defs text[];
 BEGIN
   -- Name alone is not enough: a non-unique index can reuse
-  -- soil_moisture_calibrations_active_probe_uidx. Compare uniqueness,
-  -- predicate, and pg_get_indexdef (columns and expressions).
+  -- soil_moisture_calibrations_active_probe_uidx, and an interrupted
+  -- CREATE INDEX CONCURRENTLY can leave indisunique and pg_get_indexdef
+  -- looking right while indisvalid, indisready, or indislive is false.
   SELECT array_agg(
     format(
-      '%s|%s|%s|%s',
+      '%s|%s|%s|%s|%s|%s|%s',
       ci.relname,
       CASE WHEN i.indisunique THEN 'unique' ELSE 'nonunique' END,
+      CASE WHEN i.indisvalid THEN 'valid' ELSE 'invalid' END,
+      CASE WHEN i.indisready THEN 'ready' ELSE 'not_ready' END,
+      CASE WHEN i.indislive THEN 'live' ELSE 'not_live' END,
       COALESCE(pg_catalog.pg_get_expr(i.indpred, i.indrelid), ''),
       pg_catalog.pg_get_indexdef(i.indexrelid)
     )
@@ -248,13 +253,13 @@ BEGIN
   WHERE i.indrelid = 'public.soil_moisture_calibrations'::regclass;
 
   IF v_index_defs IS DISTINCT FROM ARRAY[
-    'soil_moisture_calibrations_active_probe_uidx|unique|is_active|CREATE UNIQUE INDEX soil_moisture_calibrations_active_probe_uidx ON public.soil_moisture_calibrations USING btree (user_id, grow_id, tent_id, COALESCE(plant_id, ''00000000-0000-0000-0000-000000000000''::uuid), COALESCE(device_id, ''''::text)) WHERE is_active',
-    'soil_moisture_calibrations_grow_id_idx|nonunique||CREATE INDEX soil_moisture_calibrations_grow_id_idx ON public.soil_moisture_calibrations USING btree (grow_id)',
-    'soil_moisture_calibrations_pkey|unique||CREATE UNIQUE INDEX soil_moisture_calibrations_pkey ON public.soil_moisture_calibrations USING btree (id)',
-    'soil_moisture_calibrations_plant_id_idx|nonunique||CREATE INDEX soil_moisture_calibrations_plant_id_idx ON public.soil_moisture_calibrations USING btree (plant_id)',
-    'soil_moisture_calibrations_plant_idx|nonunique|(plant_id IS NOT NULL)|CREATE INDEX soil_moisture_calibrations_plant_idx ON public.soil_moisture_calibrations USING btree (user_id, plant_id) WHERE (plant_id IS NOT NULL)',
-    'soil_moisture_calibrations_tent_id_idx|nonunique||CREATE INDEX soil_moisture_calibrations_tent_id_idx ON public.soil_moisture_calibrations USING btree (tent_id)',
-    'soil_moisture_calibrations_user_grow_tent_idx|nonunique||CREATE INDEX soil_moisture_calibrations_user_grow_tent_idx ON public.soil_moisture_calibrations USING btree (user_id, grow_id, tent_id, is_active, created_at DESC)'
+    'soil_moisture_calibrations_active_probe_uidx|unique|valid|ready|live|is_active|CREATE UNIQUE INDEX soil_moisture_calibrations_active_probe_uidx ON public.soil_moisture_calibrations USING btree (user_id, grow_id, tent_id, COALESCE(plant_id, ''00000000-0000-0000-0000-000000000000''::uuid), COALESCE(device_id, ''''::text)) WHERE is_active',
+    'soil_moisture_calibrations_grow_id_idx|nonunique|valid|ready|live||CREATE INDEX soil_moisture_calibrations_grow_id_idx ON public.soil_moisture_calibrations USING btree (grow_id)',
+    'soil_moisture_calibrations_pkey|unique|valid|ready|live||CREATE UNIQUE INDEX soil_moisture_calibrations_pkey ON public.soil_moisture_calibrations USING btree (id)',
+    'soil_moisture_calibrations_plant_id_idx|nonunique|valid|ready|live||CREATE INDEX soil_moisture_calibrations_plant_id_idx ON public.soil_moisture_calibrations USING btree (plant_id)',
+    'soil_moisture_calibrations_plant_idx|nonunique|valid|ready|live|(plant_id IS NOT NULL)|CREATE INDEX soil_moisture_calibrations_plant_idx ON public.soil_moisture_calibrations USING btree (user_id, plant_id) WHERE (plant_id IS NOT NULL)',
+    'soil_moisture_calibrations_tent_id_idx|nonunique|valid|ready|live||CREATE INDEX soil_moisture_calibrations_tent_id_idx ON public.soil_moisture_calibrations USING btree (tent_id)',
+    'soil_moisture_calibrations_user_grow_tent_idx|nonunique|valid|ready|live||CREATE INDEX soil_moisture_calibrations_user_grow_tent_idx ON public.soil_moisture_calibrations USING btree (user_id, grow_id, tent_id, is_active, created_at DESC)'
   ]::text[] THEN
     RAISE EXCEPTION USING
       ERRCODE = '55000',
@@ -269,6 +274,26 @@ DROP TRIGGER IF EXISTS soil_moisture_calibrations_set_updated_at
 CREATE TRIGGER soil_moisture_calibrations_set_updated_at
   BEFORE UPDATE ON public.soil_moisture_calibrations
   FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+-- ENABLE ROW LEVEL SECURITY does not apply policies to the table owner.
+-- A pre-existing table owned by authenticated would keep letting that role
+-- read and update every row. Same owner check as
+-- 20260728090000_production_schema_reconciliation.sql.
+DO $repair$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_class c
+    LEFT JOIN pg_catalog.pg_roles owner_role ON owner_role.oid = c.relowner
+    WHERE c.oid = 'public.soil_moisture_calibrations'::regclass
+      AND owner_role.rolname IS DISTINCT FROM 'postgres'
+  ) THEN
+    RAISE EXCEPTION USING
+      ERRCODE = '55000',
+      MESSAGE = 'soil moisture calibration forward repair refused unexpected relation owner';
+  END IF;
+END
+$repair$;
 
 ALTER TABLE public.soil_moisture_calibrations ENABLE ROW LEVEL SECURITY;
 
@@ -398,6 +423,10 @@ DO $repair$
 DECLARE
   v_browser_grants text[];
 BEGIN
+  -- Whole table ACL, not only anon/authenticated/PUBLIC. A TRUNCATE grant
+  -- to any other non-owner role survives the REVOKE above. Owner and
+  -- service_role keep GRANT ALL; every other grantee must be exactly
+  -- authenticated CRUD, not grantable, granted by the relation owner.
   SELECT array_agg(format('%s|%s', role.rolname, acl.privilege_type) ORDER BY role.rolname, acl.privilege_type)
   INTO v_browser_grants
   FROM pg_catalog.pg_class c
@@ -405,11 +434,13 @@ BEGIN
     COALESCE(c.relacl, pg_catalog.acldefault('r', c.relowner))
   ) acl
   LEFT JOIN pg_catalog.pg_roles role ON role.oid = acl.grantee
+  LEFT JOIN pg_catalog.pg_roles owner_role ON owner_role.oid = c.relowner
   WHERE c.oid = 'public.soil_moisture_calibrations'::regclass
     AND (
       acl.grantee = 0
-      OR role.rolname IN ('anon', 'authenticated', 'PUBLIC')
-    );
+      OR role.rolname IS DISTINCT FROM owner_role.rolname
+    )
+    AND role.rolname IS DISTINCT FROM 'service_role';
 
   IF v_browser_grants IS DISTINCT FROM ARRAY[
     'authenticated|DELETE',
@@ -421,6 +452,23 @@ BEGIN
       ERRCODE = '55000',
       MESSAGE = 'soil moisture calibration forward repair refused unexpected browser grants',
       DETAIL = format('grants=%s', v_browser_grants);
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_class c
+    CROSS JOIN LATERAL pg_catalog.aclexplode(
+      COALESCE(c.relacl, pg_catalog.acldefault('r', c.relowner))
+    ) acl
+    WHERE c.oid = 'public.soil_moisture_calibrations'::regclass
+      AND (
+        acl.grantor IS DISTINCT FROM c.relowner
+        OR acl.is_grantable
+      )
+  ) THEN
+    RAISE EXCEPTION USING
+      ERRCODE = '55000',
+      MESSAGE = 'soil moisture calibration forward repair refused unexpected grantor or grant option';
   END IF;
 
   IF NOT EXISTS (

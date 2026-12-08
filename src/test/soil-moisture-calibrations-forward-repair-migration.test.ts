@@ -98,11 +98,20 @@ describe("soil moisture calibrations forward repair migration", () => {
       "CHECK ((source = ANY (ARRAY[''manual''::text, ''csv''::text, ''demo''::text])))",
       "IF v_index_defs IS DISTINCT FROM ARRAY[",
       "CASE WHEN i.indisunique THEN 'unique' ELSE 'nonunique' END",
+      "CASE WHEN i.indisvalid THEN 'valid' ELSE 'invalid' END",
+      "CASE WHEN i.indisready THEN 'ready' ELSE 'not_ready' END",
+      "CASE WHEN i.indislive THEN 'live' ELSE 'not_live' END",
       "pg_catalog.pg_get_expr(i.indpred, i.indrelid)",
       "pg_catalog.pg_get_indexdef(i.indexrelid)",
-      "soil_moisture_calibrations_active_probe_uidx|unique|is_active|CREATE UNIQUE INDEX soil_moisture_calibrations_active_probe_uidx",
+      "soil_moisture_calibrations_active_probe_uidx|unique|valid|ready|live|is_active|CREATE UNIQUE INDEX soil_moisture_calibrations_active_probe_uidx",
+      "owner_role.rolname IS DISTINCT FROM 'postgres'",
+      "refused unexpected relation owner",
       "IF v_policy_names IS DISTINCT FROM ARRAY[",
       "IF v_browser_grants IS DISTINCT FROM ARRAY[",
+      "role.rolname IS DISTINCT FROM 'service_role'",
+      "acl.grantor IS DISTINCT FROM c.relowner",
+      "acl.is_grantable",
+      "refused unexpected grantor or grant option",
       "AND a.attacl IS NOT NULL",
       "refused unexpected column grants",
     ];
@@ -120,6 +129,8 @@ describe("soil moisture calibrations forward repair migration", () => {
     expect(sql).toMatch(/refused unexpected indexes/);
     expect(sql).toMatch(/refused unexpected policies/);
     expect(sql).toMatch(/refused unexpected browser grants/);
+    expect(sql).toMatch(/refused unexpected relation owner/);
+    expect(sql).toMatch(/refused unexpected grantor or grant option/);
     expect(sql).not.toMatch(/INSERT INTO supabase_migrations\.schema_migrations/);
     expect(sql).not.toMatch(
       /\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM|ALTER\s+TABLE)\s+public\.(sensor_readings|alerts|action_queue|pheno_crosses|pheno_reversals)\b/i,

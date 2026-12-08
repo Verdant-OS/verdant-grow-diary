@@ -7733,11 +7733,19 @@ begin
     license_or_usage_notes = excluded.license_or_usage_notes,
     link_policy = excluded.link_policy;
 
-  -- 2b. Breeders: create only when missing; keep any reviewed slug/website.
+  -- 2b. Breeders. Sour Diesel's breeder_normalized_name is null, so both
+  -- statements match no rows. Payload breeders for other cultivars are not written.
   insert into public.breeders (name, normalized_name, slug, verification_status)
   select b->>'name', b->>'normalized_name', b->>'slug', 'reviewed'
   from jsonb_array_elements(payload->'breeders') as b
   where coalesce(b->>'insertable', 'true') <> 'false'
+    and exists (
+      select 1
+      from jsonb_array_elements(payload->'cultivars') as c
+      where c->>'slug' = 'sour-diesel'
+        and c->>'breeder_normalized_name' is not null
+        and c->>'breeder_normalized_name' = b->>'normalized_name'
+    )
   on conflict do nothing;
 
   update public.breeders br
@@ -7745,7 +7753,14 @@ begin
   from jsonb_array_elements(payload->'breeders') as b
   where br.normalized_name = b->>'normalized_name'
     and coalesce(b->>'insertable', 'true') <> 'false'
-    and br.name is distinct from b->>'name';
+    and br.name is distinct from b->>'name'
+    and exists (
+      select 1
+      from jsonb_array_elements(payload->'cultivars') as c
+      where c->>'slug' = 'sour-diesel'
+        and c->>'breeder_normalized_name' is not null
+        and c->>'breeder_normalized_name' = b->>'normalized_name'
+    );
 
   -- 2c. Cultivars: every public field, upserted on slug.
   insert into public.cultivars (
@@ -7858,29 +7873,8 @@ begin
   on conflict (cultivar_id, source_id) do update set
     sort_order = excluded.sort_order;
 
-  -- 2f. Claims. Natural key: (cultivar, trait), plus the terpene name for
-  -- per-terpene claims. Existing V1 rows are updated in place; missing rows
-  -- are inserted with the payload's stable id.
-  update public.cultivar_claims cc
-  set
-    value_min = (cl->>'value_min')::numeric,
-    value_max = (cl->>'value_max')::numeric,
-    value_text = cl->>'value_text',
-    value_jsonb = nullif(cl->'value_jsonb', 'null'::jsonb),
-    unit = cl->>'unit',
-    context_jsonb = cl->'context',
-    source_id = src.id,
-    confidence = cl->>'confidence',
-    verified_at = (cl->>'verified_at')::timestamptz
-  from jsonb_array_elements(payload->'cultivars') as c
-  cross join lateral jsonb_array_elements(c->'claims') as cl
-  join public.cultivars cv on cv.slug = c->>'slug'
-  join public.cultivar_sources src on src.source_key = cl->>'source_key'
-  where c->>'slug' = 'sour-diesel'
-    and cc.cultivar_id = cv.id
-    and cc.trait_key = cl->>'trait_key'
-    and (cl->>'trait_key' <> 'terpene' or cc.value_text = cl->>'value_text');
-
+  -- 2f. Claims. Sour Diesel's claims were deleted above, so this insert is
+  -- the write. There is no preceding update: it would match zero rows.
   insert into public.cultivar_claims (
     id, cultivar_id, trait_key, value_min, value_max, value_text, value_jsonb,
     unit, context_jsonb, source_id, confidence, verified_at

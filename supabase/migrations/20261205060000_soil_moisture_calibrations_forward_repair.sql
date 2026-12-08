@@ -26,15 +26,23 @@
 -- on production where the relation is wholly absent.
 --
 -- Fail-closed on unexpected partial state: if the table already exists with
--- a different column set, constraint set, or unexpected extra policies, this
--- migration aborts before changing grants or policies. It does not rewrite
--- rows, drop data, or touch sensor_readings, alerts, action_queue, or device
--- control. It does not insert historical schema_migrations rows.
+-- a different column set, constraint definition, index definition (unique,
+-- columns, and predicate — not the index name alone), policy set, table
+-- grant, or column grant, this migration raises. The whole file runs in one
+-- explicit transaction, so a raise rolls back every CREATE, DROP POLICY, and
+-- GRANT from this file. It does not rewrite rows, drop data, or touch
+-- sensor_readings, alerts, action_queue, or device control. It does not
+-- insert historical schema_migrations rows.
 --
 -- Apply only this file. Do not also apply 20260728090000 afterwards: that
 -- reconciliation requires the original four-index set and will refuse the
 -- covering indexes this file adds. After apply, PostgREST must see the new
 -- table (NOTIFY pgrst is at the end of this file).
+
+BEGIN;
+
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '30s';
 
 DO $repair$
 BEGIN
@@ -86,7 +94,7 @@ DO $repair$
 DECLARE
   v_shape text[];
   v_names text[];
-  v_definitions text;
+  v_constraint_defs text[];
 BEGIN
   -- Fail closed if a same-named relation exists with the wrong shape.
   -- CREATE TABLE IF NOT EXISTS above is a no-op in that case.
@@ -159,34 +167,33 @@ BEGIN
       DETAIL = format('constraints=%s', v_names);
   END IF;
 
-  SELECT lower(regexp_replace(
-    string_agg(pg_catalog.pg_get_constraintdef(con.oid, true), ' ' ORDER BY con.conname),
-    '\s+',
-    '',
-    'g'
-  ))
-  INTO v_definitions
+  -- Exact pg_get_constraintdef text, not a substring. A depth bound of
+  -- 10000 and a source list that also allows 'live' both matched the old
+  -- regexes and must raise here. public. is stripped so search_path does
+  -- not change the foreign-key spelling.
+  SELECT array_agg(
+    con.conname || '|' || replace(pg_catalog.pg_get_constraintdef(con.oid, false), 'public.', '')
+    ORDER BY con.conname
+  )
+  INTO v_constraint_defs
   FROM pg_catalog.pg_constraint con
   WHERE con.conrelid = 'public.soil_moisture_calibrations'::regclass
     AND con.contype <> 'n';
 
-  IF v_definitions !~ 'primarykey\(id\)'
-     OR v_definitions !~ 'dry_raw<>wet_raw'
-     OR v_definitions !~ 'dry_raw<>''nan''::numeric'
-     OR v_definitions !~ 'wet_raw<>''nan''::numeric'
-     OR v_definitions !~ '''manual''::text'
-     OR v_definitions !~ '''csv''::text'
-     OR v_definitions !~ '''demo''::text'
-     OR v_definitions !~ 'sensor_depth_cmisnull'
-     OR v_definitions !~ 'sensor_depth_cm>=\(?0'
-     OR v_definitions !~ 'sensor_depth_cm<=\(?1000'
-     OR replace(v_definitions, 'public.', '') !~ 'referencesgrows\(id\)ondeletecascade'
-     OR replace(v_definitions, 'public.', '') !~ 'referencestents\(id\)ondeletecascade'
-     OR replace(v_definitions, 'public.', '') !~ 'referencesplants\(id\)ondeletesetnull' THEN
+  IF v_constraint_defs IS DISTINCT FROM ARRAY[
+    'soil_moisture_calibrations_depth_check|CHECK (((sensor_depth_cm IS NULL) OR ((sensor_depth_cm >= (0)::numeric) AND (sensor_depth_cm <= (1000)::numeric))))',
+    'soil_moisture_calibrations_distinct_points_check|CHECK ((dry_raw <> wet_raw))',
+    'soil_moisture_calibrations_finite_points_check|CHECK (((dry_raw <> ''NaN''::numeric) AND (wet_raw <> ''NaN''::numeric)))',
+    'soil_moisture_calibrations_grow_id_fkey|FOREIGN KEY (grow_id) REFERENCES grows(id) ON DELETE CASCADE',
+    'soil_moisture_calibrations_pkey|PRIMARY KEY (id)',
+    'soil_moisture_calibrations_plant_id_fkey|FOREIGN KEY (plant_id) REFERENCES plants(id) ON DELETE SET NULL',
+    'soil_moisture_calibrations_source_check|CHECK ((source = ANY (ARRAY[''manual''::text, ''csv''::text, ''demo''::text])))',
+    'soil_moisture_calibrations_tent_id_fkey|FOREIGN KEY (tent_id) REFERENCES tents(id) ON DELETE CASCADE'
+  ]::text[] THEN
     RAISE EXCEPTION USING
       ERRCODE = '55000',
       MESSAGE = 'soil moisture calibration forward repair refused noncanonical constraints',
-      DETAIL = format('definitions=%s', v_definitions);
+      DETAIL = format('definitions=%s', v_constraint_defs);
   END IF;
 END
 $repair$;
@@ -220,27 +227,39 @@ CREATE INDEX IF NOT EXISTS soil_moisture_calibrations_tent_id_idx
 
 DO $repair$
 DECLARE
-  v_names text[];
+  v_index_defs text[];
 BEGIN
-  SELECT array_agg(ci.relname ORDER BY ci.relname)
-  INTO v_names
+  -- Name alone is not enough: a non-unique index can reuse
+  -- soil_moisture_calibrations_active_probe_uidx. Compare uniqueness,
+  -- predicate, and pg_get_indexdef (columns and expressions).
+  SELECT array_agg(
+    format(
+      '%s|%s|%s|%s',
+      ci.relname,
+      CASE WHEN i.indisunique THEN 'unique' ELSE 'nonunique' END,
+      COALESCE(pg_catalog.pg_get_expr(i.indpred, i.indrelid), ''),
+      pg_catalog.pg_get_indexdef(i.indexrelid)
+    )
+    ORDER BY ci.relname
+  )
+  INTO v_index_defs
   FROM pg_catalog.pg_index i
   JOIN pg_catalog.pg_class ci ON ci.oid = i.indexrelid
   WHERE i.indrelid = 'public.soil_moisture_calibrations'::regclass;
 
-  IF v_names IS DISTINCT FROM ARRAY[
-    'soil_moisture_calibrations_active_probe_uidx',
-    'soil_moisture_calibrations_grow_id_idx',
-    'soil_moisture_calibrations_pkey',
-    'soil_moisture_calibrations_plant_id_idx',
-    'soil_moisture_calibrations_plant_idx',
-    'soil_moisture_calibrations_tent_id_idx',
-    'soil_moisture_calibrations_user_grow_tent_idx'
+  IF v_index_defs IS DISTINCT FROM ARRAY[
+    'soil_moisture_calibrations_active_probe_uidx|unique|is_active|CREATE UNIQUE INDEX soil_moisture_calibrations_active_probe_uidx ON public.soil_moisture_calibrations USING btree (user_id, grow_id, tent_id, COALESCE(plant_id, ''00000000-0000-0000-0000-000000000000''::uuid), COALESCE(device_id, ''''::text)) WHERE is_active',
+    'soil_moisture_calibrations_grow_id_idx|nonunique||CREATE INDEX soil_moisture_calibrations_grow_id_idx ON public.soil_moisture_calibrations USING btree (grow_id)',
+    'soil_moisture_calibrations_pkey|unique||CREATE UNIQUE INDEX soil_moisture_calibrations_pkey ON public.soil_moisture_calibrations USING btree (id)',
+    'soil_moisture_calibrations_plant_id_idx|nonunique||CREATE INDEX soil_moisture_calibrations_plant_id_idx ON public.soil_moisture_calibrations USING btree (plant_id)',
+    'soil_moisture_calibrations_plant_idx|nonunique|(plant_id IS NOT NULL)|CREATE INDEX soil_moisture_calibrations_plant_idx ON public.soil_moisture_calibrations USING btree (user_id, plant_id) WHERE (plant_id IS NOT NULL)',
+    'soil_moisture_calibrations_tent_id_idx|nonunique||CREATE INDEX soil_moisture_calibrations_tent_id_idx ON public.soil_moisture_calibrations USING btree (tent_id)',
+    'soil_moisture_calibrations_user_grow_tent_idx|nonunique||CREATE INDEX soil_moisture_calibrations_user_grow_tent_idx ON public.soil_moisture_calibrations USING btree (user_id, grow_id, tent_id, is_active, created_at DESC)'
   ]::text[] THEN
     RAISE EXCEPTION USING
       ERRCODE = '55000',
       MESSAGE = 'soil moisture calibration forward repair refused unexpected indexes',
-      DETAIL = format('indexes=%s', v_names);
+      DETAIL = format('indexes=%s', v_index_defs);
   END IF;
 END
 $repair$;
@@ -347,14 +366,14 @@ CREATE POLICY "Users delete own soil moisture calibrations"
 
 DO $repair$
 DECLARE
-  v_names text[];
+  v_policy_names text[];
 BEGIN
   SELECT array_agg(p.polname ORDER BY p.polname)
-  INTO v_names
+  INTO v_policy_names
   FROM pg_catalog.pg_policy p
   WHERE p.polrelid = 'public.soil_moisture_calibrations'::regclass;
 
-  IF v_names IS DISTINCT FROM ARRAY[
+  IF v_policy_names IS DISTINCT FROM ARRAY[
     'Users delete own soil moisture calibrations',
     'Users insert own soil moisture calibrations',
     'Users update own soil moisture calibrations',
@@ -363,7 +382,7 @@ BEGIN
     RAISE EXCEPTION USING
       ERRCODE = '55000',
       MESSAGE = 'soil moisture calibration forward repair refused unexpected policies',
-      DETAIL = format('policies=%s', v_names);
+      DETAIL = format('policies=%s', v_policy_names);
   END IF;
 END
 $repair$;
@@ -421,7 +440,24 @@ BEGIN
       ERRCODE = '55000',
       MESSAGE = 'soil moisture calibration forward repair refused missing service_role CRUD grants';
   END IF;
+
+  -- Table ACL does not show column grants. Any attacl entry is extra access
+  -- this repair did not intend.
+  IF EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_attribute a
+    WHERE a.attrelid = 'public.soil_moisture_calibrations'::regclass
+      AND a.attnum > 0
+      AND NOT a.attisdropped
+      AND a.attacl IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION USING
+      ERRCODE = '55000',
+      MESSAGE = 'soil moisture calibration forward repair refused unexpected column grants';
+  END IF;
 END
 $repair$;
 
 NOTIFY pgrst, 'reload schema';
+
+COMMIT;

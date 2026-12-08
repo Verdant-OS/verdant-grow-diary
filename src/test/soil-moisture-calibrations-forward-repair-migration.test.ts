@@ -72,14 +72,54 @@ describe("soil moisture calibrations forward repair migration", () => {
       /GRANT ALL PRIVILEGES\s+ON TABLE public\.soil_moisture_calibrations TO service_role/,
     );
     expect(sql).toMatch(/REVOKE ALL PRIVILEGES ON TABLE public\.soil_moisture_calibrations\s+FROM PUBLIC, anon, authenticated/);
-    expect(sql.trimEnd()).toMatch(/NOTIFY pgrst, 'reload schema';$/);
+    expect(sql).toMatch(/NOTIFY pgrst, 'reload schema';\s+COMMIT;\s*$/);
+  });
+
+  it("runs the repair in one explicit transaction", () => {
+    expect(sql).toMatch(/^BEGIN;\s*$/m);
+    expect(sql.trimEnd()).toMatch(/COMMIT;\s*$/);
+    const beginAt = sql.indexOf("\nBEGIN;\n");
+    const commitAt = sql.lastIndexOf("\nCOMMIT;");
+    const ddlAt = sql.indexOf("CREATE TABLE IF NOT EXISTS public.soil_moisture_calibrations");
+    expect(beginAt).toBeGreaterThan(-1);
+    expect(commitAt).toBeGreaterThan(ddlAt);
+    expect(beginAt).toBeLessThan(ddlAt);
+  });
+
+  it("compares constraint, index, and column-grant definitions instead of names or substrings", () => {
+    // Each predicate is the comparison the guard executes. Deleting a guard
+    // body removes its predicate, so a message-only leftover cannot pass.
+    const predicates = [
+      "IF v_shape IS DISTINCT FROM ARRAY[",
+      "IF v_names IS DISTINCT FROM ARRAY[",
+      "IF v_constraint_defs IS DISTINCT FROM ARRAY[",
+      "pg_catalog.pg_get_constraintdef(con.oid, false)",
+      "CHECK (((sensor_depth_cm IS NULL) OR ((sensor_depth_cm >= (0)::numeric) AND (sensor_depth_cm <= (1000)::numeric))))",
+      "CHECK ((source = ANY (ARRAY[''manual''::text, ''csv''::text, ''demo''::text])))",
+      "IF v_index_defs IS DISTINCT FROM ARRAY[",
+      "CASE WHEN i.indisunique THEN 'unique' ELSE 'nonunique' END",
+      "pg_catalog.pg_get_expr(i.indpred, i.indrelid)",
+      "pg_catalog.pg_get_indexdef(i.indexrelid)",
+      "soil_moisture_calibrations_active_probe_uidx|unique|is_active|CREATE UNIQUE INDEX soil_moisture_calibrations_active_probe_uidx",
+      "IF v_policy_names IS DISTINCT FROM ARRAY[",
+      "IF v_browser_grants IS DISTINCT FROM ARRAY[",
+      "AND a.attacl IS NOT NULL",
+      "refused unexpected column grants",
+    ];
+    for (const predicate of predicates) {
+      expect(sql.includes(predicate), predicate).toBe(true);
+    }
+    expect(sql).not.toContain("v_definitions !~");
+    expect(sql).not.toContain("array_agg(ci.relname ORDER BY ci.relname)");
   });
 
   it("fails closed on unexpected shape and does not rewrite history or mutate sensor paths", () => {
     expect(sql).toMatch(/refused unexpected column shape/);
     expect(sql).toMatch(/refused unexpected constraints/);
+    expect(sql).toMatch(/refused noncanonical constraints/);
     expect(sql).toMatch(/refused unexpected indexes/);
     expect(sql).toMatch(/refused unexpected policies/);
+    expect(sql).toMatch(/refused unexpected browser grants/);
     expect(sql).not.toMatch(/INSERT INTO supabase_migrations\.schema_migrations/);
     expect(sql).not.toMatch(
       /\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM|ALTER\s+TABLE)\s+public\.(sensor_readings|alerts|action_queue|pheno_crosses|pheno_reversals)\b/i,

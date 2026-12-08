@@ -95,7 +95,7 @@ const COMPARISON_ROWS: Row[] = [
     craft: "See toggle above",
   },
   {
-    label: "AI Doctor credits",
+    label: "AI Plant Check credits",
     free: "3 / grow",
     pro: "100 / month",
     craft: "300 / month",
@@ -605,7 +605,7 @@ export default function Pricing() {
           "@type": "Product",
           name: "Verdant Pro",
           description:
-            "Multi-tent grow memory, 100 AI Doctor credits/month, advanced exports, and full sensor snapshot history.",
+            "Multi-tent grow memory, 100 AI Plant Check credits/month, advanced exports, and full sensor snapshot history.",
           brand: { "@type": "Brand", name: "Verdant Grow Diary" },
           offers: [
             {
@@ -1047,7 +1047,7 @@ export default function Pricing() {
         </div>
       </section>
 
-      {/* Top up AI Doctor credits — one-time packs (the canonical checkout
+      {/* Top up AI Plant Check credits — one-time packs (the canonical checkout
           surface for the out-of-credits buy-CTA elsewhere in the app). */}
       <section
         ref={creditPacksRef}
@@ -1061,12 +1061,12 @@ export default function Pricing() {
           id="pricing-credit-packs-heading"
           className="font-display text-2xl md:text-3xl font-semibold text-center"
         >
-          Top up AI Doctor credits
+          Top up AI Plant Check credits
         </h2>
         {creditPackGate.kind === "allowed" && (
           <p className="mt-3 text-sm text-muted-foreground text-center max-w-2xl mx-auto">
-            Out of monthly credits? Buy a one-time pack. Packs never expire and are spent only after
-            your included monthly allowance.
+            Out of monthly credits? Buy a one-time pack. Pack credits are used only inside Verdant,
+            after your included monthly allowance runs out.
           </p>
         )}
         <p
@@ -1094,7 +1094,7 @@ export default function Pricing() {
               }`}
             >
               <p className="text-3xl md:text-4xl font-display font-bold">{pack.credits}</p>
-              <p className="text-sm text-muted-foreground">AI Doctor credits</p>
+              <p className="text-sm text-muted-foreground">AI Plant Check credits</p>
               <p className="mt-3 text-2xl font-display font-semibold">${pack.priceUsd}</p>
               <Button
                 size="lg"

@@ -885,7 +885,7 @@ export default function Plants() {
                     }
                     fallbackKnown={
                       unavailableProfilePhotoPlantIds.has(p.id) ||
-                      !(typeof p.photo === "string" && p.photo.startsWith("storage://"))
+                      !(typeof p.photo === "string" && p.photo.trim().startsWith("storage://"))
                     }
                     fallbackFailed={
                       diaryPhotoFailed ||

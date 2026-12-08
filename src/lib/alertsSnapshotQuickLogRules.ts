@@ -60,11 +60,33 @@ import {
   type QuickLogMergedSnapshot,
 } from "@/lib/latestSnapshotQuickLogMerge";
 import { EMPTY_SNAPSHOT, type SensorSnapshot } from "@/lib/sensorSnapshot";
+import { buildDiaryEntryEvidenceRefs } from "@/lib/diaryEntryEvidenceRefRules";
+import {
+  normalizeOriginatingTimelineEvents,
+  type OriginatingTimelineEventRef,
+} from "@/lib/originatingTimelineEventRules";
+
+/** The one Quick Log row behind a snapshot whose every manual value came from it. */
+export interface QuickLogAlertEvidenceRef {
+  id: string;
+  type: "grow_event" | "diary_entry";
+  occurred_at: string;
+}
+
+/**
+ * A snapshot that may carry the Quick Log row behind it
+ * (`withQuickLogAlertEligibility`, #3144). Alerts saved from it link that row
+ * in `originating_timeline_events`. Kept off the shared `SensorSnapshot`,
+ * which the Edge `_shared` mirror copies byte for byte.
+ */
+export type QuickLogAlertSnapshot = SensorSnapshot & {
+  quick_log_evidence_ref?: QuickLogAlertEvidenceRef;
+};
 
 /** The read-state shape `useLatestSensorSnapshot` returns. */
 export type AlertsSnapshotReadState = {
   status: "idle" | "loading" | "ok" | "unavailable";
-  snapshot: SensorSnapshot;
+  snapshot: QuickLogAlertSnapshot;
   isFetching?: boolean;
   isPaused?: boolean;
 };
@@ -92,12 +114,17 @@ export function mergeAlertsSnapshotWithQuickLogManuals<S extends AlertsSnapshotR
     const eligible = withQuickLogAlertEligibility(merged, candidates, tentIds);
     if (eligible !== merged) return { ...state, snapshot: eligible };
   }
-  const baseTent = state.snapshot.tent_id ?? null;
-  if (baseTent !== null && state.snapshot.source !== "unavailable") {
-    const winners = winningQuickLogTents(merged, candidates, tentIds);
-    const otherTent = [...winners].some((tentId) => tentId !== baseTent);
-    if (otherTent) return { ...state, snapshot: { ...merged, tent_id: null } };
-  }
+  // A snapshot holds one tent. Readings from two tents, or from a tent other
+  // than the base snapshot's, leave it with none, so the header never grades
+  // one tent's temperature against another tent's stage. That holds on an
+  // empty base too: temperature from tent A and RH from tent B used to keep
+  // tent B (Seat C on #3144 at a03cf000, P2-3).
+  const winners = winningQuickLogTents(merged, candidates, tentIds);
+  const baseTent =
+    state.snapshot.source !== "unavailable" ? (state.snapshot.tent_id ?? null) : null;
+  const spansTents = winners.size > 1;
+  const otherTent = baseTent !== null && [...winners].some((tentId) => tentId !== baseTent);
+  if (spansTents || otherTent) return { ...state, snapshot: { ...merged, tent_id: null } };
   return { ...state, snapshot: merged };
 }
 
@@ -115,7 +142,7 @@ export function withQuickLogAlertEligibility<T extends QuickLogMergedSnapshot>(
   snapshot: T,
   manuals: readonly SensorReading[] | null | undefined,
   tentIds: readonly string[],
-): T {
+): T & Pick<QuickLogAlertSnapshot, "quick_log_evidence_ref"> {
   if (!singleQuickLogCapture(snapshot)) return snapshot;
   const winners = winningQuickLogReadings(snapshot, manuals, tentIds);
   const keys = Object.keys(snapshot.manual_metric_refs ?? {});
@@ -123,13 +150,63 @@ export function withQuickLogAlertEligibility<T extends QuickLogMergedSnapshot>(
   const readings = new Set(winners.values());
   if (readings.size !== 1) return snapshot;
   const [reading] = readings;
+  // A saved alert links the exact Quick Log row (Seat C on #3144 at bed53c90),
+  // so a reading without an explicit row id never backs one.
+  const evidenceId = reading.evidenceRef?.id?.trim() ?? "";
+  const capturedAt = reading.capturedAt || reading.ts;
+  if (!evidenceId || !reading.evidenceRef || !capturedAt) return snapshot;
   const { diary_evidence_ref: _droppedDiaryRef, ...rest } = snapshot;
   return {
     ...rest,
     alert_persistence_eligible: true,
     tent_id: reading.tentId.trim(),
     device_id: null,
-  } as T;
+    quick_log_evidence_ref: {
+      id: evidenceId,
+      type: reading.evidenceRef.type,
+      occurred_at: capturedAt,
+    },
+  } as T & Pick<QuickLogAlertSnapshot, "quick_log_evidence_ref">;
+}
+
+/**
+ * The `originating_timeline_events` of an alert saved from a snapshot that one
+ * Quick Log reading backs: that reading's row, labelled manual. A diary-backed
+ * Quick Log reading links its `diary_entries` row as an Environment Check
+ * does; a structured one links its `grow_events` row. `[]` for any other
+ * snapshot: never inferred. Pure.
+ */
+export function quickLogAlertEvidenceRefs(
+  snapshot: QuickLogAlertSnapshot | null | undefined,
+): OriginatingTimelineEventRef[] {
+  const ref = snapshot?.quick_log_evidence_ref;
+  if (!ref) return [];
+  if (ref.type === "diary_entry") {
+    return buildDiaryEntryEvidenceRefs({ id: ref.id, entry_at: ref.occurred_at, source: "manual" });
+  }
+  return normalizeOriginatingTimelineEvents([
+    { id: ref.id, type: "grow_event", occurred_at: ref.occurred_at, source: "manual" },
+  ]);
+}
+
+/** Appended to the reason of an alert graded on a Quick Log reading. */
+export const QUICK_LOG_ALERT_SOURCE_NOTE = "Source: Quick Log manual reading.";
+
+/**
+ * Alerts graded on a snapshot that one Quick Log reading backs, with the
+ * reading's provenance in their reason, as the stored range is. Any other
+ * snapshot's alerts are returned unchanged. Pure.
+ */
+export function withQuickLogAlertSourceNote<A extends { reason: string }>(
+  alerts: readonly A[],
+  snapshot: QuickLogAlertSnapshot | null | undefined,
+): A[] {
+  if (!snapshot?.quick_log_evidence_ref) return [...alerts];
+  return alerts.map((alert) =>
+    alert.reason.includes(QUICK_LOG_ALERT_SOURCE_NOTE)
+      ? alert
+      : { ...alert, reason: `${alert.reason} ${QUICK_LOG_ALERT_SOURCE_NOTE}`.trim() },
+  );
 }
 
 /** Every value metric a snapshot can carry, manual-mergeable or not. */

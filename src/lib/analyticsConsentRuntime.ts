@@ -7,6 +7,7 @@ import {
   loadAhrefsAnalytics,
   removeAhrefsAnalyticsScript,
 } from "@/lib/ahrefsAnalyticsLoader";
+import { cloudflareBeaconCameFromAnotherPage } from "@/lib/cloudflareWebAnalyticsBeacon";
 import { loadGoogleAnalytics, setGoogleAnalyticsOptOut } from "@/lib/googleAnalyticsLoader";
 import { isExcludedAnalyticsPath } from "@/lib/posthogAnalyticsRules";
 import { syncPostHogWithConsent } from "@/lib/posthogClient";
@@ -22,7 +23,8 @@ export function applyAnalyticsConsentDecision(
   if (isExcludedAnalyticsPath(location.pathname)) {
     syncPostHogWithConsent("denied", location);
     setGoogleAnalyticsOptOut(true);
-    const tagWasPresent = isAhrefsAnalyticsLoaded();
+    const tagWasPresent =
+      isAhrefsAnalyticsLoaded() || cloudflareBeaconCameFromAnotherPage(location.pathname);
     removeAhrefsAnalyticsScript();
     if (persistedGrantWouldSurviveReload()) return false;
     return tagWasPresent;

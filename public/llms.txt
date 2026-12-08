@@ -12,4 +12,5 @@ Verdant Grow Diary helps cultivators keep a structured plant memory across grows
 - [30-second Quick Log starter](/quick-log): Try a first grow-diary note without an account - the draft stays on your device until you sign up.
 - [Best grow diary app for cannabis](/guides/grow-diary-app): An honest comparison of Verdant, Grow with Jane, GrowDiaries, and spreadsheets for home cannabis growers.
 - [How to log your grow without spreadsheets](/guides/grow-log-without-spreadsheets): What to log per plant, what to do with an existing Google Sheets or Excel grow log, and offline grow journal options.
+- [AC Infinity app vs a grow diary app](/guides/ac-infinity-app-vs-grow-diary): The AC Infinity app runs your gear. A grow diary remembers your plants. When to use each, how they work together, and what to look for in a diary.
 - [Cronk Nutrients grow diary guide](/guides/cronk-nutrients-grow-diary): Track the official chart step, actual feed, pH/EC, runoff trends, environment, photos, and plant response without copying or replacing the manufacturer's chart.

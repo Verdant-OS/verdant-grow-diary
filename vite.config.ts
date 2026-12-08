@@ -23,7 +23,9 @@ const forwardInfo = optimizerLogger.info.bind(optimizerLogger);
 optimizerLogger.info = (msg, options) => {
   forwardInfo(msg, options);
   if (process.env.CI && /optimiz|reload|dependencies/i.test(msg)) {
-    process.stderr.write(`[vite-optimizer ${new Date().toISOString()}] ${msg}\n`);
+    // Vite tags each environment's lines (client vs ssr) in options.environment.
+    const env = String(options?.environment ?? "top-level").replace(/\u001b\[[0-9;]*m/g, "");
+    process.stderr.write(`[vite-optimizer ${new Date().toISOString()} ${env}] ${msg}\n`);
   }
 };
 

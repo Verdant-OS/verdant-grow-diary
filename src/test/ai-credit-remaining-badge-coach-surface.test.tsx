@@ -42,13 +42,13 @@ describe("AI credit remaining badge — Coach surface (S3.1)", () => {
     expect(vm.helper).toBe("Resets on the 1st of the month (UTC).");
   });
 
-  it("view model: doctor default copy unchanged (no regression)", () => {
+  it("view model: doctor default copy uses AI Plant Check credits", () => {
     const vm = buildAiCreditRemainingBadgeViewModel({
       remaining: 2,
       scope: "per_grow",
       scope_limit: 3,
     });
-    expect(vm.label).toBe("2 of 3 AI Doctor credits left for this grow");
+    expect(vm.label).toBe("2 of 3 AI Plant Check credits left for this grow");
   });
 
   it("view model: missing remaining → hidden (both surfaces)", () => {

@@ -86,7 +86,7 @@ describe("MobileNav More sheet — Slice 4 grouping", () => {
       Insight: [
         ["Alerts", "/alerts"],
         ["Sensors", "/sensors"],
-        ["AI Doctor", "/doctor"],
+        ["AI Plant Check", "/doctor"],
         ["Reports", "/reports"],
       ],
       Cultivation: [
@@ -159,7 +159,7 @@ describe("MobileNav More sheet — Slice 4 grouping", () => {
     for (const banned of [
       "Release Readiness",
       "Demo Preview",
-      "AI Doctor Results",
+      "AI Plant Check Results",
       "Diagnostics",
     ]) {
       // operator-mode link is role-gated and renders nothing here; these labels must not leak.

@@ -6,8 +6,8 @@
  * Dashboard skipped that row and called Vegetation Alpha's readings 10 days
  * stale. The plant page's Current Environment card and status strip now use
  * the Dashboard's evidence filter, so both surfaces name the same latest
- * reading and agree on its staleness. Simulated rows stay in the recent
- * history list, labeled Simulated.
+ * reading and agree on its staleness. Simulated rows also leave the recent
+ * history list (Cheek, 2026-12-08: "Hide them").
  */
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -291,7 +291,7 @@ describe("plant page presenters with a simulated row on the tent", () => {
     state.rows = [];
   });
 
-  it("shows the CSV capture as Stale and lists the simulated row as Simulated history", () => {
+  it("shows the CSV capture as Stale and leaves the simulated row out of history", () => {
     state.rows = [...SIM_14H, ...CSV_10D];
     mount();
     expect(screen.getByTestId("plant-tent-environment-source")).toHaveTextContent("CSV import");
@@ -305,7 +305,7 @@ describe("plant page presenters with a simulated row on the tent", () => {
     const sources = within(history)
       .getAllByTestId("plant-tent-environment-recent-source")
       .map((el) => el.textContent);
-    expect(sources[0]).toBe("Simulated");
+    expect(sources).toEqual(["CSV history"]);
 
     const strip = screen.getByTestId("plant-status-environment");
     expect(strip).toHaveAttribute("data-stale", "true");
@@ -320,11 +320,8 @@ describe("plant page presenters with a simulated row on the tent", () => {
       screen.getByTestId("plant-tent-environment-empty-no-verified-reading"),
     ).toHaveTextContent(PLANT_ENVIRONMENT_NO_VERIFIED_READING_COPY);
     expect(screen.queryByTestId("plant-tent-environment-source")).toBeNull();
-    expect(
-      within(screen.getByTestId("plant-tent-environment-recent-history")).getAllByTestId(
-        "plant-tent-environment-recent-source",
-      )[0],
-    ).toHaveTextContent("Simulated");
+    expect(screen.getByTestId("plant-tent-environment-recent-empty")).toBeVisible();
+    expect(screen.queryByTestId("plant-tent-environment-recent-source")).toBeNull();
     expect(screen.getByTestId("plant-status-environment")).toHaveAttribute("data-known", "false");
   });
 });

@@ -49,6 +49,15 @@ if (typeof window !== "undefined" && !window.__censusFetchProbe) {
       }));
     } catch {}
   };
+  let lastAbort = null;
+  const originalAbort = AbortController.prototype.abort;
+  AbortController.prototype.abort = function () {
+    Error.stackTraceLimit = 120;
+    lastAbort = { at: Math.round(performance.now()), stack: (new Error().stack || "").split("\\n").slice(2, 120)
+      .map((l) => l.trim()).filter((l) => /\\/src\\/|tanstack/.test(l))
+      .map((l) => l.replace(/https?:\\/\\/[^/]+\\//, "").replace(/\\?[^:)]*/, "")).slice(0, 14).join(" | ") };
+    return originalAbort.apply(this, arguments);
+  };
   const originalFetch = window.fetch;
   window.fetch = function (input, init) {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -62,7 +71,7 @@ if (typeof window !== "undefined" && !window.__censusFetchProbe) {
       (error) => {
         const entry = inflight.get(id);
         inflight.delete(id);
-        send("rejected", { ...entry, name: error && error.name, message: String(error && error.message).slice(0, 160) });
+        send("rejected", { ...entry, name: error && error.name, message: String(error && error.message).slice(0, 160), abortedBy: error && error.name === "AbortError" ? lastAbort : null });
       },
     );
     return pending;

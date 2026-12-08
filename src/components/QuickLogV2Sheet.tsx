@@ -26,6 +26,11 @@ import {
   readBrowserSessionFormDraft,
   writeBrowserSessionFormDraft,
 } from "@/lib/sessionFormDraftStore";
+import { shouldClearPublicStarterDraftAfterWaterSave } from "@/lib/publicQuickLogHandoffRules";
+import {
+  clearPublicQuickLogStarterDraft,
+  readPublicQuickLogStarterDraft,
+} from "@/lib/publicQuickLogStarterDraftStore";
 import {
   readPendingQuickLogNote,
   claimPendingQuickLogNote,
@@ -85,6 +90,11 @@ import {
 import { buildFeedingRecoveryForm } from "@/lib/quickLogFeedingRecoveryViewModel";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useDialogOpenerRestore } from "@/hooks/useDialogOpenerRestore";
+import { useKeepAnalyticsConsentBannerReachable } from "@/hooks/useAnalyticsConsentBannerReachable";
+import {
+  ANALYTICS_CONSENT_BANNER_SPACER_CLASS,
+  isInsideAnalyticsConsentBanner,
+} from "@/lib/analyticsConsentBannerLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -110,12 +120,18 @@ import {
   QuickLogReadingTime,
 } from "@/lib/quickLogReadingTime";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useOptionalDiaryEntries } from "@/hooks/useOptionalDiaryEntries";
+import {
+  QUICK_LOG_NOTE_ALREADY_SAVED_COPY,
+  QuickLogNoteRepeatSaveRules,
+} from "@/lib/quickLogNoteSaveRules";
 import { useInRouterContext, useNavigate } from "@/lib/react-router-compat";
 import {
   buildQuickLogTimelineNavTarget,
   QUICK_LOG_TIMELINE_CTA_LABEL,
 } from "@/lib/quickLogTimelineNavigationTarget";
 import { resolveQuickLogConfirmedScope } from "@/lib/quickLogConfirmedScopeRules";
+import { buildQuickLogNoteSavedToast } from "@/lib/quickLogNoteSaveRules";
 import { navigateToTimelineAnchor } from "@/lib/timelineAnchorNavigation";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -141,6 +157,7 @@ import {
   QUICK_LOG_V2_TARGET_FILTER_THRESHOLD,
   QUICK_LOG_V2_EMPTY_CONTENT_HELPER,
   QuickLogLaunchTarget,
+  seededQuickLogV2Note,
   isQuickLogV2CriticalContentMissing,
   type QuickLogV2FormState,
   type QuickLogV2Action,
@@ -301,6 +318,19 @@ interface Props {
   defaultAction?: QuickLogV2Action;
   /** Grow carried by the current route; orders targets only, never selects one. */
   growContextId?: string | null;
+  /**
+   * Note text from a one-shot open (guide prompt or route prefill). Used only
+   * when this open has no restored draft.
+   */
+  seedNote?: string | null;
+  /**
+   * Starter watering amount. Applied only when this open is Water and neither
+   * a restored draft nor the grower has a volume yet.
+   */
+  seedWaterVolumeMl?: number | null;
+  /** Opaque public-starter draft id. Cleared only after a confirmed water save of this revision. */
+  starterDraftId?: string | null;
+  starterDraftUpdatedAt?: string | null;
 }
 
 interface QuickLogVideoMeta {
@@ -429,8 +459,20 @@ function QuickLogV2SheetForOwner({
   defaultTargetKey,
   defaultAction = "note",
   growContextId = null,
+  seedNote = null,
+  seedWaterVolumeMl = null,
+  starterDraftId = null,
+  starterDraftUpdatedAt = null,
 }: Props) {
+  const starterDraftIdRef = useRef(starterDraftId);
+  const starterDraftUpdatedAtRef = useRef(starterDraftUpdatedAt);
+  starterDraftIdRef.current = starterDraftId;
+  starterDraftUpdatedAtRef.current = starterDraftUpdatedAt;
   const restoreOpenerFocus = useDialogOpenerRestore(open);
+  // VER-543: the consent banner stays answerable while this sheet is open
+  // and is the topmost modal layer.
+  const [sheetContentNode, setSheetContentNode] = useState<HTMLDivElement | null>(null);
+  useKeepAnalyticsConsentBannerReachable(open, sheetContentNode);
   const { user } = useAuth();
   const [initialRecovery] = useState(() => readPendingQuickLogNote(user?.id ?? null));
   const initialNote = initialRecovery.status === "pending" ? initialRecovery.record : null;
@@ -514,6 +556,13 @@ function QuickLogV2SheetForOwner({
     [tentsQ.data],
   );
   const queryClient = useQueryClient();
+  // Saved diary rows, read while the sheet is open, so a note saved on
+  // another device or before a reload still blocks its repeat.
+  const diaryEntries = useOptionalDiaryEntries();
+  const recentDiaryRef = diaryEntries.rowsRef;
+  const sessionNotesRef = useRef<
+    Array<{ plantId: string; note: string; eventType: string; savedAt: string }>
+  >([]);
   const temperatureUnit = useTemperatureUnitPreference();
   const inRouter = useInRouterContext();
   // `useNavigate` throws when called outside a Router. The sheet is
@@ -544,6 +593,7 @@ function QuickLogV2SheetForOwner({
       plantId?: string | null;
       growEventId?: string | null;
     },
+    description: string | null = null,
   ) {
     const nav = buildQuickLogTimelineNavTarget({
       growId: scope.growId,
@@ -554,7 +604,8 @@ function QuickLogV2SheetForOwner({
       growEventId: scope.growEventId ?? null,
     });
     if (!nav) {
-      toast.success(message);
+      if (description) toast.success(message, { description });
+      else toast.success(message);
       onOpenChange(false);
       return;
     }
@@ -575,6 +626,7 @@ function QuickLogV2SheetForOwner({
           )
         : "the selected target";
     toast.success(`${message} · ${targetLabel}`, {
+      ...(description ? { description } : {}),
       action: {
         label: QUICK_LOG_TIMELINE_CTA_LABEL,
         onClick: () => navigateToTimeline(nav.href, nav.hash, nav.path),
@@ -598,6 +650,7 @@ function QuickLogV2SheetForOwner({
                 ...EMPTY_QUICKLOG_V2_FORM,
                 selectedKey: defaultTargetKey ?? null,
                 action: defaultAction,
+                note: seededQuickLogV2Note(null, seedNote),
               }
             : EMPTY_QUICKLOG_V2_FORM,
   );
@@ -799,6 +852,14 @@ function QuickLogV2SheetForOwner({
   const wateringRetrySubmissionRef = useRef<LockedWateringSubmission | null>(
     initialWatering ? restoredWateringSubmission(initialWatering) : null,
   );
+  // The public starter revision the locked watering was minted against in
+  // this mount. Its retry is still that starter's own watering, so a success
+  // may consume exactly this revision. A submission restored from storage or
+  // another tab was minted against none and never clears a starter draft.
+  const wateringStarterRevisionRef = useRef<{
+    id: string | null;
+    updatedAt: string | null;
+  } | null>(null);
   const manualRetrySubmissionRef = useRef<LockedManualSubmission | null>(
     initialNote ? restoredNoteSubmission(initialNote) : null,
   );
@@ -1365,6 +1426,7 @@ function QuickLogV2SheetForOwner({
         ...(restoredDraft ?? EMPTY_QUICKLOG_V2_FORM),
         selectedKey: restoredDraft?.selectedKey ?? defaultTargetKey ?? null,
         action: restoredDraft?.action ?? defaultAction,
+        note: seededQuickLogV2Note(restoredDraft?.note, seedNote),
       });
       manualTempEntryUnitRef.current = null;
       // A new draft has no chip-authored marker, so the provenance record must
@@ -1393,7 +1455,16 @@ function QuickLogV2SheetForOwner({
       appliedFeedingDefaultsRef.current = restoredPrefill
         ? { ...EMPTY_QUICKLOG_FEEDING_FORM, ...restoredPrefill }
         : null;
-      setWateringForm(restorable?.watering ?? EMPTY_QUICKLOG_WATERING_FORM);
+      const restoredWatering = restorable?.watering ?? EMPTY_QUICKLOG_WATERING_FORM;
+      const seededVolume =
+        !restorable &&
+        defaultAction === "water" &&
+        typeof seedWaterVolumeMl === "number" &&
+        Number.isFinite(seedWaterVolumeMl) &&
+        seedWaterVolumeMl > 0
+          ? String(seedWaterVolumeMl)
+          : restoredWatering.volumeMl;
+      setWateringForm({ ...restoredWatering, volumeMl: seededVolume });
       wateringTempEntryUnitRef.current = restorable?.wateringTempEntryUnit ?? null;
       clearLargeWaterConfirmation();
       setMaturityEvidenceForm(EMPTY_QUICK_LOG_MATURITY_EVIDENCE_FORM);
@@ -1440,7 +1511,7 @@ function QuickLogV2SheetForOwner({
       setTargetFilterQuery("");
       setTentPlantAutoApplied(false);
     }
-  }, [open, defaultTargetKey, defaultAction, user?.id]);
+  }, [open, defaultTargetKey, defaultAction, seedNote, seedWaterVolumeMl, user?.id]);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -2001,6 +2072,7 @@ function QuickLogV2SheetForOwner({
   function restorePendingWatering(record: PendingQuickLogWatering) {
     const restored = buildWateringRecoveryForm(record);
     wateringRetrySubmissionRef.current = restoredWateringSubmission(record);
+    wateringStarterRevisionRef.current = null;
     setForm(restored.form);
     setWateringForm(restored.wateringForm);
     manualTempEntryUnitRef.current = "celsius";
@@ -2236,6 +2308,32 @@ function QuickLogV2SheetForOwner({
     });
     if (archivedSaveBlock) {
       setLocalError(archivedSaveBlock);
+      return;
+    }
+
+    // Only a plain note can repeat: typed readings or a photo make a new entry.
+    const plainNoteForm =
+      !photoFile &&
+      [form.temperatureC, form.humidityPct, form.vpdKpa].every(
+        (value) => String(value ?? "").trim().length === 0,
+      );
+    const repeatNote =
+      !pendingManualSubmission &&
+      form.action === "note" &&
+      plainNoteForm &&
+      QuickLogNoteRepeatSaveRules.isRepeatOfRecentSavedNote({
+        note: form.note,
+        plantId: resolved.plantId,
+        eventType: "note",
+        recentEntries: [
+          ...sessionNotesRef.current,
+          ...QuickLogNoteRepeatSaveRules.candidatesFromDiaryRows(recentDiaryRef.current),
+        ],
+        now: new Date(),
+      });
+    if (repeatNote) {
+      setLocalError(QUICK_LOG_NOTE_ALREADY_SAVED_COPY);
+      setSaveStatus("");
       return;
     }
 
@@ -2552,6 +2650,10 @@ function QuickLogV2SheetForOwner({
       // upload. The same target, payload, and attachments are then reused even
       // if a transport result is ambiguous.
       wateringRetrySubmissionRef.current = exactWateringSubmission;
+      wateringStarterRevisionRef.current = {
+        id: starterDraftIdRef.current,
+        updatedAt: starterDraftUpdatedAtRef.current,
+      };
     }
     if (exactWateringSubmission) {
       if (!canContinueNote() || exactWateringSubmission.recovery.ownerId !== user?.id) return;
@@ -2849,6 +2951,20 @@ function QuickLogV2SheetForOwner({
         return;
       }
       setWateringRetryPending(false);
+      // Decide from the revision this submission was minted against, not from
+      // whether a submission was pending when Save was pressed: a failed first
+      // attempt leaves this open's own submission pending for its retry.
+      const mintedAgainst = wateringStarterRevisionRef.current;
+      if (
+        shouldClearPublicStarterDraftAfterWaterSave({
+          priorWateringSubmission: mintedAgainst === null,
+          storedDraft: readPublicQuickLogStarterDraft(),
+          reviewedDraftId: mintedAgainst?.id,
+          reviewedUpdatedAt: mintedAgainst?.updatedAt,
+        })
+      ) {
+        clearPublicQuickLogStarterDraft();
+      }
       trackQuickLogSuccess("water", { reused: wateringResult.reused });
       res = {
         ok: true,
@@ -2967,6 +3083,19 @@ function QuickLogV2SheetForOwner({
       );
       setSaveStatus("");
       return;
+    }
+
+    if (submissionAction === "note" && resolved.plantId && submissionNote.trim()) {
+      const savedAt = new Date().toISOString();
+      sessionNotesRef.current = [
+        {
+          plantId: resolved.plantId,
+          note: submissionNote,
+          eventType: "note",
+          savedAt,
+        },
+        ...sessionNotesRef.current,
+      ];
     }
 
     setExactRetryPending(false);
@@ -3150,14 +3279,19 @@ function QuickLogV2SheetForOwner({
         "Watering saved. This tab did not attach the photo. Check Timeline before adding it separately.",
       );
     }
-    showTimelineConfirmation(successMessage, {
-      growId: confirmedScope.growId,
-      targetType: confirmedScope.targetType,
-      targetId: confirmedScope.targetId,
-      tentId: confirmedScope.tentId,
-      plantId: confirmedScope.plantId,
-      growEventId: (res as { growEventId?: string | null }).growEventId ?? null,
-    });
+    showTimelineConfirmation(
+      successMessage,
+      {
+        growId: confirmedScope.growId,
+        targetType: confirmedScope.targetType,
+        targetId: confirmedScope.targetId,
+        tentId: confirmedScope.tentId,
+        plantId: confirmedScope.plantId,
+        growEventId: (res as { growEventId?: string | null }).growEventId ?? null,
+      },
+      // Only a confirmed note save carries persistedNote; Water keeps its fixed message.
+      buildQuickLogNoteSavedToast(res.persistedNote).description,
+    );
     applyQuickLogV2Refresh(queryClient, {
       targetType: resolved.targetType as "plant" | "tent",
       targetId: resolved.targetId as string,
@@ -3463,15 +3597,30 @@ function QuickLogV2SheetForOwner({
     onOpenChange(next);
   }
 
+  /**
+   * The consent banner sits outside this sheet. Answering it is not a
+   * dismissal: the sheet and the typed note stay (VER-543). A backdrop tap
+   * still closes the sheet as before.
+   */
+  function keepOpenOnConsentBannerTap(event: {
+    target: EventTarget | null;
+    preventDefault(): void;
+  }) {
+    if (isInsideAnalyticsConsentBanner(event.target)) event.preventDefault();
+  }
+
   return (
     <Sheet open={open} onOpenChange={handleSheetOpenChange}>
       <SheetContent
+        ref={setSheetContentNode}
         side="bottom"
         className="max-h-[92vh] overflow-y-auto text-base"
         aria-describedby="qlv2-sheet-description"
         onCloseAutoFocus={restoreOpenerFocus}
         onOpenAutoFocus={handleSheetOpenAutoFocus}
+        onInteractOutside={keepOpenOnConsentBannerTap}
       >
+        {diaryEntries.source}
         <SheetHeader>
           <SheetTitle>Quick Log</SheetTitle>
           <p id="qlv2-sheet-description" className="text-sm text-muted-foreground">
@@ -4612,6 +4761,13 @@ function QuickLogV2SheetForOwner({
             )}
           </div>
         </div>
+        {/* The consent banner (z-[100]) covers the sheet's bottom edge until it
+            is answered; this strip lets Save scroll above it. */}
+        <div
+          aria-hidden="true"
+          data-testid="qlv2-consent-banner-spacer"
+          className={ANALYTICS_CONSENT_BANNER_SPACER_CLASS}
+        />
       </SheetContent>
     </Sheet>
   );

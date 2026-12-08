@@ -183,7 +183,10 @@ async function fulfillSupabaseRequest(route: Route, request: Request, state: Moc
     return;
   }
 
-  if (pathname === "/rest/v1/rpc/quicklog_save_event") {
+  if (
+    pathname === "/rest/v1/rpc/quicklog_save_event" ||
+    pathname === "/rest/v1/rpc/quicklog_save_manual"
+  ) {
     const payload = parseJsonBody(request);
     state.quickLogEventPayloads.push(payload);
     state.savedDiaryEntry = {
@@ -328,11 +331,8 @@ test.describe("Plant Detail Symptom Check — local mocked branch proof", () => 
     await seedClearlyFakeSession(page);
     await installFailClosedNetworkMock(page, state);
 
-    // Header/+ now opens QuickLogV2Sheet. Symptom Check still lives in legacy
-    // QuickLog under All activity types — open that sheet via the start-screen
-    // intent so Plant Detail identity is prefilled and Field Edition first paint
-    // remains available for the guided symptom path.
-    // Assert Plant Detail identity before opening the modal: once Quick Log is
+    // ?open=quick-log opens Quick Log V2 with the plant on the route as the target.
+    // Assert Plant Detail identity before opening the sheet: once Quick Log is
     // open, dialog aria-hide can make the page heading unreachable via getByRole.
     await page.goto(`/plants/${FAKE_PLANT_ID}`);
     await acceptReconsentGateIfShown(page);
@@ -341,68 +341,44 @@ test.describe("Plant Detail Symptom Check — local mocked branch proof", () => 
     await page.goto(`/plants/${FAKE_PLANT_ID}?open=quick-log`);
     const dialog = page.getByRole("dialog", { name: /quick log/i });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByTestId("ql-guided-grow-walk")).toBeVisible();
-    await expect(dialog.getByTestId("quick-log-target-plant")).toContainText(FAKE_PLANT.name);
+    await expect(dialog.getByTestId("qlv2-note")).toBeVisible();
+    await expect(dialog.getByText(FAKE_PLANT.name).first()).toBeVisible();
 
-    const symptomPrefix = "quick-log-dialog-all-activities";
-    await dialog.getByTestId(`${symptomPrefix}-start-symptom-check`).click();
-    await expect(dialog.getByTestId(`${symptomPrefix}-symptom-fields`)).toBeVisible();
-
-    // Selection is draft-only. Stage, symptom, location, and confirmation
-    // cannot write until the explicit Save click.
-    await dialog.getByTestId(`${symptomPrefix}-symptom-stage`).selectOption("flower");
-    await dialog.getByTestId(`${symptomPrefix}-symptom-yellowing`).click();
-    await dialog.locator(`#${symptomPrefix}-symptom-location`).selectOption("lower_leaves");
-    await dialog.getByTestId(`${symptomPrefix}-note`).fill(SYMPTOM_NOTE);
+    // The note stays local until the explicit Save click.
+    await dialog.getByTestId("qlv2-note").fill(SYMPTOM_NOTE);
     expect(state.quickLogEventPayloads).toHaveLength(0);
     expect(state.directMutationPaths).toHaveLength(0);
     expect(state.functionMutationPaths).toHaveLength(0);
 
-    const saveButton = dialog.getByTestId(`${symptomPrefix}-save`);
-    await expect(saveButton).toBeDisabled();
-    await dialog.getByTestId(`${symptomPrefix}-symptom-stage-confirmed`).check();
+    const saveButton = dialog.getByTestId("qlv2-save");
     await expect(saveButton).toBeEnabled();
 
     const quickLogResponse = page.waitForResponse(
       (response) =>
-        new URL(response.url()).pathname === "/rest/v1/rpc/quicklog_save_event" &&
+        new URL(response.url()).pathname === "/rest/v1/rpc/quicklog_save_manual" &&
         response.request().method() === "POST",
     );
     await saveButton.click();
     expect((await quickLogResponse).ok()).toBe(true);
 
     expect(state.quickLogEventPayloads).toHaveLength(1);
-    expect(state.quickLogEventPayloads[0]).toEqual({
-      p_idempotency_key: expect.stringMatching(
-        /^qla-issue_observation-\d+-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-      ),
-      p_grow_id: FAKE_GROW_ID,
-      p_event_type: "observation",
-      p_tent_id: FAKE_TENT_ID,
-      p_plant_id: FAKE_PLANT_ID,
+    expect(state.quickLogEventPayloads[0]).toMatchObject({
+      p_action: "note",
+      p_target_type: "plant",
+      p_target_id: FAKE_PLANT_ID,
       p_note: SYMPTOM_NOTE,
-      p_photo_url: null,
-      p_sensor_snapshot: null,
-      p_occurred_at: null,
-      p_details: {
-        subtype: "issue",
-        event_type: "observation",
-        observedSign: "discoloration",
-        observationLocation: "lower_leaves",
-        observation_stage: "flower",
-      },
     });
     expect(state.directMutationPaths).toHaveLength(0);
     expect(state.functionMutationPaths).toHaveLength(0);
 
-    const reviewLink = dialog.getByTestId(`${symptomPrefix}-review-symptom-evidence`);
-    await expect(reviewLink).toHaveAttribute(
-      "href",
-      `/timeline?growId=${FAKE_GROW_ID}#timeline-entry-${FAKE_GROW_EVENT_ID}`,
-    );
+    const reviewLink = page
+      .locator("[data-sonner-toast]")
+      .getByRole("button", { name: "View diary" });
     await reviewLink.click();
     await expect(page).toHaveURL(
-      new RegExp(`/timeline\\?growId=${FAKE_GROW_ID}#timeline-entry-${FAKE_GROW_EVENT_ID}$`),
+      new RegExp(
+        `/timeline\\?growId=${FAKE_GROW_ID}&plantId=${FAKE_PLANT_ID}&tentId=${FAKE_TENT_ID}#timeline-entry-${FAKE_GROW_EVENT_ID}$`,
+      ),
     );
     await page.keyboard.press("Escape");
 
@@ -412,18 +388,7 @@ test.describe("Plant Detail Symptom Check — local mocked branch proof", () => 
       `timeline-entry-${FAKE_DIARY_ENTRY_ID}`,
     );
 
-    const evidenceCard = page.getByTestId("symptom-evidence-checklist");
-    await expect(evidenceCard).toBeVisible();
-    await expect(evidenceCard).toContainText(
-      "Yellowing / discoloration: verify the record before changing anything",
-    );
-    await expect(
-      evidenceCard.getByRole("link", { name: "Review the symptom guide" }),
-    ).toHaveAttribute("href", "/guides/cannabis-leaves-turning-yellow");
-    await expect(evidenceCard.getByRole("link", { name: "Open the symptom hub" })).toHaveAttribute(
-      "href",
-      "/guides/cannabis-leaf-symptoms",
-    );
+    await expect(linkedAnchor.locator("xpath=ancestor-or-self::li[1]")).toContainText(SYMPTOM_NOTE);
 
     expect(state.quickLogEventPayloads).toHaveLength(1);
     expect(state.directMutationPaths).toHaveLength(0);

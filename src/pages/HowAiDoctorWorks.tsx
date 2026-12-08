@@ -206,9 +206,11 @@ export default function HowAiDoctorWorks() {
               Plant memory. Sensor truth. Grower-approved decisions.
             </p>
             <p className="text-sm text-muted-foreground">
-              <Link to="/creator-beta" className="font-medium text-primary hover:underline">
+              {/* A full page load: a client navigation would carry this page's Cloudflare
+                  beacon onto a page that promises "No analytics." (#3157). */}
+              <a href="/creator-beta" className="font-medium text-primary hover:underline">
                 Read the Creator & Breeder Beta walkthrough
-              </Link>
+              </a>
               . A written walkthrough of the controlled beta; access is granted after a short
               walkthrough.
             </p>

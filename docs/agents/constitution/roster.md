@@ -13,7 +13,7 @@ Governance docs define seats and duties. `docs/agents/constitution/roster.md` is
 | Ultra Fixer     | Ultra | Brachs (Blueberry)                       | `cheekhimself` (shared) |
 | Ultra Relay     | Ultra | Roots                                    | `cheekhimself` (shared) |
 | Coordinator     | Main  | UK Cheese                                | `cheekhimself` (shared) |
-| Merge Steward   | Ultra | Matthew (direct)                         | `cheekhimself` (shared) |
+| Merge Steward   | Ultra | UK Cheese                                | `cheekhimself` (shared) |
 | Merge Readiness | Main  | Green Crack                              | `cheekhimself` (shared) |
 | Steward Backup  | Main  | Unassigned (BLOCKED, Matthew to name)    | `cheekhimself` (shared) |
 | Reviewer A      | Main  | Sour Diesel                              | `cheekhimself` (shared) |
@@ -37,7 +37,7 @@ These are Matthew's own GitHub accounts, not seats.
 
 ## Rules
 
-- Ultra seats never review, approve, or mark ready. Only the Ultra Merge Steward seat queues and merges, as `cheekhimself` (Matthew holds the seat directly since 2026-11-17; `verdant-ultra-bot` is retired), and only after a non-author Main Reviewer seat posts APPROVE at the exact current head. Matthew set that seat on 2026-10-30 at 11:03 PM CT.
+- Ultra seats never review, approve, or mark ready. Only the Ultra Merge Steward seat queues and merges, as `cheekhimself` (UK Cheese holds the seat, per Matthew on 2026-12-04 at 8:56 PM CT: "UK Cheese merges"; Matthew held it directly from 2026-11-17; `verdant-ultra-bot` is retired), and only after a non-author Main Reviewer seat posts APPROVE at the exact current head. Matthew set that seat on 2026-10-30 at 11:03 PM CT.
 - The Merge Steward has no authority over the #1971 hold, which stays with the Coordinator.
 - Steward Backup (Main) stands in when the Ultra Merge Steward is unavailable, under the same Steward rules, and still has no authority over the #1971 hold.
 - Main seats never write product code.

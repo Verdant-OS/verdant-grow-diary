@@ -1,6 +1,6 @@
 # Verdant Sentinel Code
 
-**Sentinel-Version: 2026-11-20.3**
+**Sentinel-Version: 2026-12-04.1**
 
 Sentinel block (read, do not restate): docs/agents/SENTINEL_BLOCK.md
 Start page (do not restate): docs/agents/START_HERE.md
@@ -11,7 +11,7 @@ can reject content drift as well as version drift.
 <!-- SENTINEL-CORE:BEGIN — full mirror of AGENTS.md; keep byte-equivalent except line endings -->
 # Verdant Agent Constitution
 
-**Sentinel-Version: 2026-11-20.3**
+**Sentinel-Version: 2026-12-04.1**
 
 Sentinel block (read, do not restate): docs/agents/SENTINEL_BLOCK.md
 Start page (do not restate): docs/agents/START_HERE.md
@@ -580,6 +580,8 @@ snapshots can differ.
 
 ## 17. Changelog
 
+- **2026-12-04.1** — `CLAUDE.md`'s merge-path section now lists the 39 contexts the two live rulesets require on `verdant-grow-diary` (35 from `ci.yml` in ruleset 24445196, 4 more in ruleset 26731444), says `Claude locked paths` is skipped outside `claude-slice/` branches, names the third active ruleset (27609146, the review and force-push rules), and says the queue's merge method is MERGE, not squash, as GitHub reports it. No rule changes.
+- **2026-12-03.1** — `CLAUDE.md` drops its directory map and `src/` layout tables, which `ls` reproduces, and a repeated lockfile sentence; the tables move to `docs/codebase-map.md` §0. No rule changes.
 - **2026-11-20.3** — The start page states that publish-gate, P1, then P2 outrank the milestone list, and that the stop-anywhere note is extra to the existing push, handoff entry, and `resume here` steps.
 - **2026-11-20.2** — The parity check requires the full moved copies in operative prose, and a change to `docs/agents/SENTINEL_BLOCK.md` or `docs/agents/START_HERE.md` requires the same version bump as the eighteen files. `sync-sentinel-mirror.mjs` stamps the block's version. The pre-acknowledgment read list includes those two files. The start page follows `docs/agents/constitution/handoff-procedure.md` for claims.
 - **2026-11-20.1** — The repeated routing and smoke paragraphs now live once in

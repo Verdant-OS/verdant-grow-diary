@@ -36,7 +36,8 @@ import {
   resolveMobileQuickLogTarget,
   resolvePlantQuickLogRouteTarget,
 } from "@/lib/quickLogRouteTargetRules";
-import { QuickLogLaunchTarget } from "@/lib/quickLogV2Rules";
+import { QuickLogLaunchTarget, type QuickLogV2Action } from "@/lib/quickLogV2Rules";
+import { AppShellQuickLogV2Entry } from "@/lib/appShellQuickLogV2Entry";
 import {
   buildRecentTargetStorageKey,
   parseRecentTargetRecord,
@@ -68,6 +69,7 @@ import { useCheckoutReturnCompletionTracking } from "@/hooks/useCheckoutReturnCo
 import { useMyEntitlements } from "@/hooks/useMyEntitlements";
 import { TentQuickLogTargetScope } from "@/components/TentQuickLogTargetScope";
 import type { TentQuickLogTargetRegistration } from "@/context/TentQuickLogTargetContext";
+import { ANALYTICS_CONSENT_BANNER_LIFT_CLASS } from "@/lib/analyticsConsentBannerLayout";
 import { APP_SHELL_HEADER_ROW_PX } from "@/lib/appShellHeaderMetrics";
 import type { TentQuickLogTargetEvidence } from "@/lib/quickLogRouteTargetRules";
 import {
@@ -94,6 +96,9 @@ export default function AppShell({ children }: { children?: ReactNode }) {
     protectedLocationRef.current = observedLocation;
   const location = protectedLocationRef.current;
   const previousNavigationKeyRef = useRef(location.key);
+  // Stripping ?open=quick-log navigates once. Only that replace may keep the
+  // sheet open. The value is the location identity the replace lands on.
+  const markerStripLocationRef = useRef<string | null>(null);
   // Protected-route boundary: re-validate session against the auth server.
   // Keep both session checks on the same signed-out destination. Sending the
   // server revalidation and cached-session misses to /auth preserves the
@@ -138,6 +143,7 @@ export default function AppShell({ children }: { children?: ReactNode }) {
   const [structuredOpenIntent, setStructuredOpenIntent] = useState<
     QuickLogV2OpenIntent | QuickLogV2FeedOpenIntent | null
   >(null);
+  const [v2DefaultAction, setV2DefaultAction] = useState<QuickLogV2Action>("note");
   const [legacyQuickLogSession, setLegacyQuickLogSession] = useState(0);
   const [prefill, setPrefill] = useState<QuickLogPrefill | null>(null);
   // Set only by Start your room's one-shot hand-off: when this legacy Quick
@@ -181,6 +187,7 @@ export default function AppShell({ children }: { children?: ReactNode }) {
     setDashboardAfterLegacyLog(false);
     setLegacyQuickLogSession((session) => session + 1);
     setStructuredOpenIntent(null);
+    setV2DefaultAction("note");
     setMobileLaunchTargetKey(launchTargetKey);
     setOpenScopedLog(true);
   }, [location.pathname, mobileQuickLogTarget, user?.id]);
@@ -238,16 +245,60 @@ export default function AppShell({ children }: { children?: ReactNode }) {
   useEffect(() => {
     function onOpen(e: Event) {
       const detail = (e as CustomEvent<QuickLogPrefill>).detail ?? null;
-      setOpenScopedLog(false);
-      setMobileLaunchTargetKey(null);
-      setStructuredOpenIntent(null);
+      const legacyActivity = AppShellQuickLogV2Entry.legacyHandoffActivity({
+        activityId: detail?.activityId,
+        eventType: AppShellQuickLogV2Entry.eventTypeFromDetail(detail),
+      });
       setDashboardAfterLegacyLog(false);
+      setLegacyQuickLogSession((session) => session + 1);
+      setStructuredOpenIntent(null);
+      // This open is not a navigation. Leave the strip exemption unset so the
+      // next real navigation still closes the sheet.
+      markerStripLocationRef.current = null;
+      if (legacyActivity) {
+        setOpenScopedLog(false);
+        setMobileLaunchTargetKey(null);
+        setV2DefaultAction("note");
+        setPrefill({ ...(detail ?? {}), activityId: legacyActivity });
+        setOpenLog(true);
+        return;
+      }
+      setOpenLog(false);
       setPrefill(detail);
-      setOpenLog(true);
+      setV2DefaultAction(
+        AppShellQuickLogV2Entry.actionForEventType(
+          AppShellQuickLogV2Entry.eventTypeFromDetail(detail),
+        ),
+      );
+      setMobileLaunchTargetKey(AppShellQuickLogV2Entry.targetKeyFromDetail(detail));
+      setOpenScopedLog(true);
     }
     window.addEventListener(PLANT_QUICKLOG_PREFILL_EVENT, onOpen as EventListener);
     return () => window.removeEventListener(PLANT_QUICKLOG_PREFILL_EVENT, onOpen as EventListener);
   }, []);
+
+  // Never carry an open structured sheet across navigations, including
+  // same-path scope changes. Declared before the marker effect so an arrival
+  // that still has ?open=quick-log closes a sheet carried from the previous
+  // page, and only the later marker-stripping replace is exempt.
+  useEffect(() => {
+    if (previousNavigationKeyRef.current === location.key) return;
+
+    previousNavigationKeyRef.current = location.key;
+    const here = AppShellQuickLogV2Entry.markerStripLocation(
+      location.pathname,
+      location.search,
+      location.hash,
+    );
+    if (markerStripLocationRef.current !== null && markerStripLocationRef.current === here) {
+      markerStripLocationRef.current = null;
+      return;
+    }
+    markerStripLocationRef.current = null;
+    setOpenScopedLog(false);
+    setMobileLaunchTargetKey(null);
+    setStructuredOpenIntent(null);
+  }, [location.hash, location.key, location.pathname, location.search]);
 
   // The saved "Quick Log" start-screen choice carries a transparent one-shot
   // query intent. Consume it only after AppShell is mounted, open the existing
@@ -267,21 +318,41 @@ export default function AppShell({ children }: { children?: ReactNode }) {
     const startPrefill: QuickLogPrefill | null = startEventType
       ? { ...(routePrefill ?? {}), eventType: startEventType }
       : routePrefill;
-    setOpenScopedLog(false);
-    setMobileLaunchTargetKey(null);
+    setLegacyQuickLogSession((session) => session + 1);
     setStructuredOpenIntent(null);
-    // An explicit open=quick-log marker reached this effect. Keep the guide
-    // prompt or activity, open Quick Log once, then drop the marker so a
-    // refresh does not open it again. A saved preference with no marker
-    // returned above and does not open Quick Log.
-    setPrefill(guidePrefill ?? startPrefill);
+    const seededPrefill = guidePrefill ?? startPrefill;
+    const legacyActivity = AppShellQuickLogV2Entry.legacyHandoffActivity({
+      activityId: guidePrefill == null ? startPrefill?.activityId : undefined,
+      eventType: seededPrefill?.eventType ?? startEventType,
+    });
+    // An explicit open=quick-log marker reached this effect. Harvest, Photo,
+    // and training stay on the legacy dialog so the activity is kept. Water,
+    // note, and feed open Quick Log V2. Drop the marker so a refresh does
+    // not open it again.
+    if (legacyActivity) {
+      setOpenScopedLog(false);
+      setMobileLaunchTargetKey(null);
+      setV2DefaultAction("note");
+      setPrefill({ ...(seededPrefill ?? {}), activityId: legacyActivity });
+      setOpenLog(true);
+    } else {
+      setOpenLog(false);
+      setPrefill(guidePrefill ?? startPrefill);
+      setV2DefaultAction(AppShellQuickLogV2Entry.actionForEventType(startEventType));
+      setMobileLaunchTargetKey(AppShellQuickLogV2Entry.plantTargetKey(routePlantId));
+      setOpenScopedLog(true);
+    }
     // Start your room's hand-off names this plant: the first close of this
     // Quick Log lands on the dashboard. Set only, never cleared here, so a
     // repeated effect run cannot drop a hand-off it already took.
     if (takeStartRoomDashboardHandoff(startRoomHandoffMemory, routePlantId)) {
       setDashboardAfterLegacyLog(true);
     }
-    setOpenLog(true);
+    markerStripLocationRef.current = AppShellQuickLogV2Entry.markerStripLocation(
+      location.pathname,
+      nextSearch,
+      location.hash,
+    );
     nav(
       {
         pathname: location.pathname,
@@ -299,18 +370,6 @@ export default function AppShell({ children }: { children?: ReactNode }) {
     if (!loading && !user && !isSignOutNavigationPending?.())
       nav(signedOutRedirect, { replace: true });
   }, [loading, user, nav, signedOutRedirect, isSignOutNavigationPending]);
-
-  // Never carry an open structured sheet or typed intent across navigations,
-  // including same-path scope changes. Seeding the ref from the initial key
-  // prevents the first effect from immediately closing an opening intent.
-  useEffect(() => {
-    if (previousNavigationKeyRef.current === location.key) return;
-
-    previousNavigationKeyRef.current = location.key;
-    setOpenScopedLog(false);
-    setMobileLaunchTargetKey(null);
-    setStructuredOpenIntent(null);
-  }, [location.key]);
 
   // SSR/hydration contract (same rule as /auth): the server always renders
   // this loading state (no session exists server-side), so the client's
@@ -453,7 +512,9 @@ export default function AppShell({ children }: { children?: ReactNode }) {
                   className="md:hidden h-auto w-auto min-h-11 min-w-10 flex-col gap-0.5 px-0.5 py-1"
                 >
                   <Search className="h-4 w-4" aria-hidden="true" />
-                  <span className="whitespace-nowrap text-[10px] font-medium leading-none tracking-tight">Search</span>
+                  <span className="whitespace-nowrap text-[10px] font-medium leading-none tracking-tight">
+                    Search
+                  </span>
                 </Button>
                 {/* Quick Log is the single grower-facing logging entry
                     point on desktop. Opens QuickLogV2Sheet (Field Edition
@@ -477,7 +538,9 @@ export default function AppShell({ children }: { children?: ReactNode }) {
                   className="relative h-auto w-auto min-h-11 min-w-10 flex-col gap-0.5 px-0.5 py-1"
                 >
                   <Bell className="h-4 w-4" aria-hidden="true" />
-                  <span className="whitespace-nowrap text-[10px] font-medium leading-none tracking-tight">Alerts</span>
+                  <span className="whitespace-nowrap text-[10px] font-medium leading-none tracking-tight">
+                    Alerts
+                  </span>
                   {unread > 0 && (
                     <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-destructive ring-2 ring-background" />
                   )}
@@ -492,7 +555,9 @@ export default function AppShell({ children }: { children?: ReactNode }) {
                       className="h-auto w-auto min-h-11 min-w-10 flex-col gap-0.5 px-0.5 py-1"
                     >
                       <LogOut className="h-4 w-4" aria-hidden="true" />
-                      <span className="whitespace-nowrap text-[10px] font-medium leading-none tracking-tight">Sign out</span>
+                      <span className="whitespace-nowrap text-[10px] font-medium leading-none tracking-tight">
+                        Sign out
+                      </span>
                     </Button>
                   }
                 />
@@ -541,7 +606,7 @@ export default function AppShell({ children }: { children?: ReactNode }) {
           onClick={openGrowerQuickLog}
           aria-label="Open Quick Log"
           data-testid="mobile-quick-log-fab"
-          className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full gradient-leaf text-primary-foreground shadow-elevated transition hover:scale-105 active:scale-95 glow-accent md:hidden"
+          className={`fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full gradient-leaf text-primary-foreground shadow-elevated transition hover:scale-105 active:scale-95 glow-accent md:hidden ${ANALYTICS_CONSENT_BANNER_LIFT_CLASS}`}
         >
           <Plus className="h-6 w-6" />
         </button>
@@ -573,10 +638,19 @@ export default function AppShell({ children }: { children?: ReactNode }) {
             if (!nextOpen) {
               setMobileLaunchTargetKey(null);
               setStructuredOpenIntent(null);
+              setV2DefaultAction("note");
+              if (dashboardAfterLegacyLog) {
+                setDashboardAfterLegacyLog(false);
+                nav(START_ROOM_DASHBOARD_HREF);
+              }
             }
           }}
           defaultTargetKey={structuredOpenIntent?.targetKey ?? mobileLaunchTargetKey}
-          defaultAction={structuredOpenIntent?.action ?? "note"}
+          defaultAction={structuredOpenIntent?.action ?? v2DefaultAction}
+          seedNote={prefill?.note ?? null}
+          seedWaterVolumeMl={prefill?.wateringVolumeMl ?? null}
+          starterDraftId={prefill?.publicStarterDraftId ?? null}
+          starterDraftUpdatedAt={prefill?.publicStarterDraftUpdatedAt ?? null}
           growContextId={readQuickLogRouteGrowContextId(location.search)}
         />
 

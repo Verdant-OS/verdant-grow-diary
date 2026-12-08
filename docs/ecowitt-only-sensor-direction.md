@@ -58,7 +58,39 @@ This direction does not change any safety contract:
 - Approval-required Action Queue is unchanged.
 - No new schema, RLS, edge function, or auth changes.
 - No device control. No automation. No `service_role` in client code.
-- No new sensor integrations are added by this direction.
+- No new sensor integrations are added by this direction, except the
+  SensorPush exception below.
+
+## Exception: SensorPush cloud bridge (Matthew, 2026-12-04)
+
+Matthew approved one exception on 2026-12-04: a receive-only bridge that
+reads a SensorPush sensor from SensorPush's official Gateway Cloud API and
+sends the readings into Verdant. The first target is the Vegetation Bravo
+tent, which has no live EcoWitt feed, so the two vendors never write air
+readings into the same tent.
+
+The exception is narrow:
+
+- **Receive-only.** The bridge calls SensorPush's read-only endpoints only:
+  sign-in, sensor discovery (`/devices/sensors`, for `--list-sensors`) and
+  samples. It never calls a SensorPush write endpoint (such as
+  `/tags`) and never controls a device.
+- **Existing ingest path.** Readings go through the signed `pi-ingest-readings`
+  Edge Function with `source = pi_bridge`. No new schema, RLS, edge function,
+  or auth change comes with it.
+- **Truthful readings.** Each row keeps the time the sensor observed it and
+  a `sensorpush:<sensor id>` device id. Temperature is sent in °F and stored
+  as °C; the raw payload keeps SensorPush's original °F and %RH values and
+  its other vendor fields. VPD is derived by Verdant, the
+  same way as for other air readings.
+- **Credentials stay with the grower.** The SensorPush login and the bridge
+  credential live only in environment variables where the bridge runs.
+  Never in the repository, a prompt, or chat.
+- **Copy stays EcoWitt-first.** EcoWitt remains the only hardware example in
+  active marketing copy. This exception does not add SensorPush to landing
+  pages, guides, or onboarding.
+
+Any other vendor integration still needs its own approval.
 
 ## Enforcement
 

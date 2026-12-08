@@ -3,7 +3,7 @@
 
 # Claude startup rule
 
-**Sentinel-Version: 2026-11-20.3**
+**Sentinel-Version: 2026-12-04.1**
 
 Sentinel block (read, do not restate): docs/agents/SENTINEL_BLOCK.md
 Start page (do not restate): docs/agents/START_HERE.md
@@ -162,33 +162,9 @@ apex and are inert under any other host (`docs/seo/lighting-launch-verification.
 before asserting either (`docs/architecture-contract.md` §14). A merge, or a built production
 deployment, does not mean the apex serves it.
 
-## Repository map
-
-| Path                                                       | Contents                                                                          |
-| ---------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `src/`                                                     | The application (see below)                                                       |
-| `supabase/migrations/`                                     | Append-only migration history — **immutable once merged**                         |
-| `supabase/functions/`                                      | Deno edge functions, plus the `_shared` mirror                                    |
-| `scripts/`                                                 | Gates, harnesses, probes, release tooling (`.mjs` and `.ts`)                      |
-| `.github/workflows/`                                       | CI; `ci.yml` supplies every ruleset-required check                                |
-| `e2e/`                                                     | Playwright specs                                                                  |
-| `docs/`                                                    | Governance, specs, runbooks, knowledge library, SEO                               |
-| `config/`                                                  | Pinned JSON contracts (required checks, replay compat, allowlists)                |
-| `fixtures/`, `spikes/`, `plugins/`, `tools/`, `templates/` | Sample payloads, sandboxed spikes, the Grow OS agent plugin, hardware testbenches |
-
-## `src/` layout
-
-| Directory                    | Role                                                                                                                                         |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/lib/`                   | Business logic. Mostly flat at root, plus domain subdirs (`ai/`, `genetics/`, `mcp/`, `cost/`, `entitlements/`, `quick-log/`, `sensors/`, …) |
-| `src/test/`                  | **Nearly all tests live here**, not beside their source                                                                                      |
-| `src/components/`            | Feature components, flat PascalCase; `ui/` holds the shadcn primitives                                                                       |
-| `src/routes/`                | TanStack file-route tree                                                                                                                     |
-| `src/pages/`                 | Page components that route files render                                                                                                      |
-| `src/hooks/`                 | React Query + Supabase access hooks                                                                                                          |
-| `src/constants/`             | Frozen domain tables **and pinned user-facing copy**                                                                                         |
-| `src/integrations/`          | Supabase browser/server clients, auth middleware, generated `types.ts`                                                                       |
-| `src/store/`, `src/context/` | React context providers: `auth`, `grows`, pheno sampling, and `TentQuickLogTargetContext` (Tent → AppShell Quick Log target wiring)          |
+The top-level directory map and the `src/` layout table moved to `docs/codebase-map.md` §0:
+`ls` shows the same thing. Two facts from them still bite: nearly all tests live in
+`src/test/`, and `src/constants/` holds pinned user-facing copy (both covered below).
 
 ## Layering, as actually practised
 
@@ -263,9 +239,7 @@ component is the most common way to produce code that looks correct and fails in
 
 ## Daily commands
 
-Bun is canonical (`bun.lock`, `bunfig.toml`); `bun.lock` is the only lockfile and
-`package-lock.json` is forbidden since `#1873`. `package.json` carries hundreds of scripts — these are the ones
-you actually run:
+`package.json` carries hundreds of scripts; these are the ones you actually run:
 
 ```bash
 bun run dev -- --host 127.0.0.1 --port 8080   # IPv4 and 8080 explicitly; see traps below
@@ -352,12 +326,35 @@ Environment and install gotchas are owned by
 
 ## Merge path
 
-Thirty-five contexts are required by the `verdant-grow-diary` ruleset, all produced by
-`ci.yml`: `Full test suite (shard 1/32)` … `(shard 32/32)`, `Lint, typecheck, test, build`,
-`Preflight — edge shared-lib mirror in sync`, and `test:legal-seo`. The pinned mirror is
-`config/required-status-checks.json`.
+Thirty-nine contexts are required on `verdant-grow-diary`, from two active rulesets
+(read live 2026-12-04; re-read before citing):
 
-Cheek approves; merges go through the merge queue as squash. Green checks from a
+- Ruleset `24445196` ("verdant-grow-diary deploy branch"), 35 contexts, all from `ci.yml`:
+  `Full test suite (shard 1/32)` … `(shard 32/32)`, `Lint, typecheck, test, build`,
+  `Preflight — edge shared-lib mirror in sync`, and `test:legal-seo`. It also holds the
+  merge queue rule.
+- Ruleset `26731444` ("copilot-advisory-review"), 4 contexts: `Claude locked paths`
+  (`claude-slices.yml`), `EcoWitt custom-upload claims pgTAP (disposable local Postgres)`
+  (`ecowitt-custom-upload-claims-pgtap.yml`), and `Analyze (actions)` and
+  `Analyze (python)` (`codeql.yml`).
+
+`Claude locked paths` runs only on pull requests from `claude-slice/` branches. Everywhere
+else, the merge queue included, it reports skipped, and GitHub counts a skipped required
+check as passing. So a ready-for-review PR, and the merge queue, show 38 green and 1
+skipped. That skip is expected; a skip on any other required context is not. A draft PR is
+different: `ci.yml` skips `Lint, typecheck, test, build` and the 32 shards on drafts, so those
+skips are not merge evidence. Dispatch `ci.yml` on the branch, or mark the PR ready, to run them.
+
+The pinned mirror `config/required-status-checks.json` covers only ruleset `24445196`'s 35
+`ci.yml` contexts. The other 4 stay out of its `required` list on purpose: the post-merge
+audit reads one ruleset, and it fails a required context that was skipped.
+
+A third active ruleset, `27609146` ("verdant-grow-diary"), requires one approving review
+(stale approvals dismissed, the last push approved by someone else) and blocks deletion and
+force-push.
+
+Cheek approves; merges go through the merge queue, whose merge method is MERGE (ruleset
+`24445196`). Green checks from a
 pre-resolution SHA do not count. See `docs/agents/merge-queue.md` and
 `docs/agents/cheek-approval-workflow.md`.
 

@@ -56,6 +56,18 @@ import {
   type AgreementAcceptanceRpcClient,
 } from "@/lib/agreementAcceptanceService";
 import { resolveSignupCompletionDisposition } from "@/lib/signupCompletionRules";
+import { SignupCheckEmailPanel } from "@/components/SignupCheckEmailPanel";
+import { AuthLinkErrorNotice } from "@/components/AuthLinkErrorNotice";
+import { AUTH_LINK_ERROR_AUTH_HINT } from "@/constants/authLinkErrorCopy";
+import type { AuthLinkErrorKind } from "@/lib/authLinkErrorRules";
+import {
+  acknowledgeAuthLinkError,
+  readPendingAuthLinkError,
+} from "@/lib/authLinkErrorNoticeService";
+import {
+  buildSignupAgreementsMetadata,
+  SIGNUP_AGREEMENTS_METADATA_KEY,
+} from "@/lib/signupAgreementCarryOverRules";
 import {
   DEFAULT_VERIFICATION_COOLDOWN_MS,
   VERIFICATION_COOLDOWN_HINT,
@@ -136,6 +148,19 @@ export default function Auth() {
   const [resendNowTick, setResendNowTick] = useState<number>(() => Date.now());
   const [signUpError, setSignUpError] = useState<string | null>(null);
   const [signUpSuccess, setSignUpSuccess] = useState<string | null>(null);
+  // Address an email signup is waiting to confirm; swaps the form for the
+  // check-your-email panel. Cleared by "Use a different email".
+  const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null);
+  // An emailed link that came back with an auth error (expired, already used).
+  // Read after mount: the server render has no access to the return hash.
+  const [linkError, setLinkError] = useState<AuthLinkErrorKind | null>(null);
+  useEffect(() => {
+    setLinkError(readPendingAuthLinkError());
+  }, []);
+  function dismissLinkError() {
+    acknowledgeAuthLinkError();
+    setLinkError(null);
+  }
   const [magicBusy, setMagicBusy] = useState(false);
   const [magicNotice, setMagicNotice] = useState<string | null>(null);
   const [consentAccepted, setConsentAccepted] = useState(false);
@@ -470,7 +495,13 @@ export default function Auth() {
         // must never be used for roles, billing, credits, or entitlements.
         // The explicit boolean opt-in is copied by the auth trigger so it also
         // survives confirmation-required signups that have no session yet.
-        data: { ...referralMetadata, marketing_opt_in: marketingOptIn },
+        // signup_agreements: the agreement versions ticked on this form, so a
+        // confirmation-required signup is not asked again after confirming.
+        data: {
+          ...referralMetadata,
+          marketing_opt_in: marketingOptIn,
+          [SIGNUP_AGREEMENTS_METADATA_KEY]: buildSignupAgreementsMetadata(),
+        },
       },
     });
     if (error) {
@@ -533,6 +564,7 @@ export default function Auth() {
       setSignUpSuccess(
         "Account created. Check your inbox and open the verification link to continue.",
       );
+      setPendingVerificationEmail(email.trim());
       return;
     }
     if (explicitRedirect) {
@@ -571,6 +603,7 @@ export default function Auth() {
       setMagicNotice(
         "If an account exists for that email, we've sent a sign-in link. Check your inbox.",
       );
+      if (linkError) dismissLinkError();
     }
   }
 
@@ -686,19 +719,13 @@ export default function Auth() {
             </TabsList>
 
             <TabsContent value="signin">
-              <p className="text-xs text-muted-foreground mb-3">
-                Sign-in is kept separately in each tab. If you opened a new tab, sign in here or
-                return to your signed-in tab.
-              </p>
-              <p
-                className="text-xs text-muted-foreground mb-3"
-                data-testid={AUTH_CRASHED_TAB_RELOAD_TESTID}
-              >
-                {AUTH_CRASHED_TAB_RELOAD_COPY}
-              </p>
-              <p className="text-xs text-muted-foreground mb-3">
-                Use the email and password you used to create your Verdant account.
-              </p>
+              {linkError ? (
+                <AuthLinkErrorNotice
+                  kind={linkError}
+                  hint={AUTH_LINK_ERROR_AUTH_HINT}
+                  onDismiss={dismissLinkError}
+                />
+              ) : null}
               <form onSubmit={signIn} noValidate className="grid gap-3" aria-label="Sign in">
                 <AuthTextField
                   id="signin-email"
@@ -829,6 +856,23 @@ export default function Auth() {
                   ) : null}
                 </div>
               </form>
+              {/* Sign-in help sits below the form so the email field comes first
+                  (field-notebook walk, 2026-11-19, friction item 12). */}
+              <div className="mt-3" data-testid="auth-signin-help">
+                <p className="text-xs text-muted-foreground mb-3">
+                  Sign-in is kept separately in each tab. If you opened a new tab, sign in here or
+                  return to your signed-in tab.
+                </p>
+                <p
+                  className="text-xs text-muted-foreground mb-3"
+                  data-testid={AUTH_CRASHED_TAB_RELOAD_TESTID}
+                >
+                  {AUTH_CRASHED_TAB_RELOAD_COPY}
+                </p>
+                <p className="text-xs text-muted-foreground mb-3">
+                  Use the email and password you used to create your Verdant account.
+                </p>
+              </div>
               <div className="relative my-4" aria-hidden="true">
                 <div className="absolute inset-0 flex items-center">
                   <span className="w-full border-t border-border/50" />
@@ -861,132 +905,153 @@ export default function Auth() {
               <p className="text-xs text-muted-foreground mb-3">
                 New here? Create an account to start your grow diary.
               </p>
-              <form onSubmit={signUp} noValidate className="grid gap-3" aria-label="Create account">
-                <AuthTextField
-                  id="signup-email"
-                  label="Email"
-                  inputRef={signUpEmailRef}
-                  value={email}
-                  onChange={setEmail}
-                  ariaInvalid={!!signUpError}
-                  ariaDescribedBy={signUpError ? "signup-error" : undefined}
-                  required
+              {pendingVerificationEmail ? (
+                <SignupCheckEmailPanel
+                  email={pendingVerificationEmail}
+                  resendLabel={resendLabel}
+                  resendDisabled={resendDisabled}
+                  resendBusy={resendBusy}
+                  onResend={resendVerification}
+                  cooldownHint={
+                    resendCooldownActive && !resendBusy ? VERIFICATION_COOLDOWN_HINT : null
+                  }
+                  resendNotice={resendNotice}
+                  onUseDifferentEmail={() => {
+                    setPendingVerificationEmail(null);
+                    setSignUpSuccess(null);
+                    setResendNotice(null);
+                    requestAnimationFrame(() => signUpEmailRef.current?.focus());
+                  }}
+                  onSignIn={() => setMode("signin")}
                 />
-                <AuthPasswordField
-                  id="signup-password"
-                  label="Password"
-                  value={password}
-                  onChange={setPassword}
-                  showPassword={showPassword}
-                  autoComplete="new-password"
-                  minLength={MIN_PASSWORD_LENGTH}
-                  hintId="signup-password-hint"
-                  hint={`Minimum ${MIN_PASSWORD_LENGTH} characters.`}
-                  required
-                />
-                {signUpError ? (
-                  <AuthInlineMessage id="signup-error" role="alert" tone="error">
-                    {signUpError}
-                  </AuthInlineMessage>
-                ) : null}
-                {signUpSuccess ? (
-                  <div className="grid gap-2 rounded-md border border-border/50 p-3 bg-secondary/30">
-                    <AuthInlineMessage>{signUpSuccess}</AuthInlineMessage>
-                    <p className="text-[11px] text-muted-foreground">
-                      Didn't get the email? Check your spam folder, or resend it.
-                    </p>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={resendDisabled || email.trim().length === 0}
-                      aria-busy={resendBusy}
-                      onClick={resendVerification}
-                    >
-                      {resendLabel}
-                    </Button>
-                    {resendCooldownActive && !resendBusy ? (
-                      <p
-                        role="status"
-                        aria-live="polite"
-                        className="text-[11px] text-muted-foreground"
-                      >
-                        {VERIFICATION_COOLDOWN_HINT}
+              ) : (
+                <form onSubmit={signUp} noValidate className="grid gap-3" aria-label="Create account">
+                  <AuthTextField
+                    id="signup-email"
+                    label="Email"
+                    inputRef={signUpEmailRef}
+                    value={email}
+                    onChange={setEmail}
+                    ariaInvalid={!!signUpError}
+                    ariaDescribedBy={signUpError ? "signup-error" : undefined}
+                    required
+                  />
+                  <AuthPasswordField
+                    id="signup-password"
+                    label="Password"
+                    value={password}
+                    onChange={setPassword}
+                    showPassword={showPassword}
+                    autoComplete="new-password"
+                    minLength={MIN_PASSWORD_LENGTH}
+                    hintId="signup-password-hint"
+                    hint={`Minimum ${MIN_PASSWORD_LENGTH} characters.`}
+                    required
+                  />
+                  {signUpError ? (
+                    <AuthInlineMessage id="signup-error" role="alert" tone="error">
+                      {signUpError}
+                    </AuthInlineMessage>
+                  ) : null}
+                  {signUpSuccess ? (
+                    <div className="grid gap-2 rounded-md border border-border/50 p-3 bg-secondary/30">
+                      <AuthInlineMessage>{signUpSuccess}</AuthInlineMessage>
+                      <p className="text-[11px] text-muted-foreground">
+                        Didn't get the email? Check your spam folder, or resend it.
                       </p>
-                    ) : null}
-                    {resendNotice ? <AuthInlineMessage>{resendNotice}</AuthInlineMessage> : null}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={resendDisabled || email.trim().length === 0}
+                        aria-busy={resendBusy}
+                        onClick={resendVerification}
+                      >
+                        {resendLabel}
+                      </Button>
+                      {resendCooldownActive && !resendBusy ? (
+                        <p
+                          role="status"
+                          aria-live="polite"
+                          className="text-[11px] text-muted-foreground"
+                        >
+                          {VERIFICATION_COOLDOWN_HINT}
+                        </p>
+                      ) : null}
+                      {resendNotice ? <AuthInlineMessage>{resendNotice}</AuthInlineMessage> : null}
+                    </div>
+                  ) : null}
+                  <div className="flex items-start gap-2 pt-1">
+                    <Checkbox
+                      id="signup-consent"
+                      checked={consentAccepted}
+                      onCheckedChange={(v) => {
+                        setConsentAccepted(v === true);
+                        if (v === true) setConsentError(null);
+                      }}
+                      aria-invalid={!!consentError}
+                      aria-describedby={consentError ? "signup-consent-error" : undefined}
+                      className="mt-0.5"
+                    />
+                    <label
+                      htmlFor="signup-consent"
+                      className="text-xs text-muted-foreground leading-snug"
+                    >
+                      I agree to the{" "}
+                      <Link
+                        to="/terms"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline underline-offset-2 hover:text-foreground"
+                      >
+                        Terms of Service
+                      </Link>{" "}
+                      and{" "}
+                      <Link
+                        to="/privacy"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline underline-offset-2 hover:text-foreground"
+                      >
+                        Privacy Policy
+                      </Link>
+                      .
+                    </label>
                   </div>
-                ) : null}
-                <div className="flex items-start gap-2 pt-1">
-                  <Checkbox
-                    id="signup-consent"
-                    checked={consentAccepted}
-                    onCheckedChange={(v) => {
-                      setConsentAccepted(v === true);
-                      if (v === true) setConsentError(null);
-                    }}
-                    aria-invalid={!!consentError}
-                    aria-describedby={consentError ? "signup-consent-error" : undefined}
-                    className="mt-0.5"
-                  />
-                  <label
-                    htmlFor="signup-consent"
-                    className="text-xs text-muted-foreground leading-snug"
-                  >
-                    I agree to the{" "}
-                    <Link
-                      to="/terms"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline underline-offset-2 hover:text-foreground"
+                  <div className="flex items-start gap-2">
+                    <Checkbox
+                      id="signup-marketing"
+                      checked={marketingOptIn}
+                      onCheckedChange={(v) => setMarketingOptIn(v === true)}
+                      className="mt-0.5"
+                    />
+                    <label
+                      htmlFor="signup-marketing"
+                      className="text-xs text-muted-foreground leading-snug"
                     >
-                      Terms of Service
-                    </Link>{" "}
-                    and{" "}
-                    <Link
-                      to="/privacy"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline underline-offset-2 hover:text-foreground"
-                    >
-                      Privacy Policy
-                    </Link>
-                    .
-                  </label>
-                </div>
-                <div className="flex items-start gap-2">
-                  <Checkbox
-                    id="signup-marketing"
-                    checked={marketingOptIn}
-                    onCheckedChange={(v) => setMarketingOptIn(v === true)}
-                    className="mt-0.5"
-                  />
-                  <label
-                    htmlFor="signup-marketing"
-                    className="text-xs text-muted-foreground leading-snug"
+                      Send me occasional product updates and grow tips from Verdant. Optional — you
+                      can change this any time in settings.
+                    </label>
+                  </div>
+                  {consentError ? (
+                    <AuthInlineMessage id="signup-consent-error" role="alert" tone="error">
+                      {consentError}
+                    </AuthInlineMessage>
+                  ) : null}
+                  <Button
+                    type="submit"
+                    disabled={busy || !!signUpSuccess}
+                    aria-busy={busy}
+                    className="gradient-leaf text-primary-foreground"
                   >
-                    Send me occasional product updates and grow tips from Verdant. Optional — you
-                    can change this any time in settings.
-                  </label>
-                </div>
-                {consentError ? (
-                  <AuthInlineMessage id="signup-consent-error" role="alert" tone="error">
-                    {consentError}
-                  </AuthInlineMessage>
-                ) : null}
-                <Button
-                  type="submit"
-                  disabled={busy || !!signUpSuccess}
-                  aria-busy={busy}
-                  className="gradient-leaf text-primary-foreground"
-                >
-                  {busy
-                    ? "Creating account…"
-                    : signUpSuccess
-                      ? "Account created"
-                      : "Create account"}
-                </Button>
-              </form>
+                    {busy
+                      ? "Creating account…"
+                      : signUpSuccess
+                        ? "Account created"
+                        : "Create account"}
+                  </Button>
+                </form>
+              )}
               <div className="relative my-4" aria-hidden="true">
                 <div className="absolute inset-0 flex items-center">
                   <span className="w-full border-t border-border/50" />

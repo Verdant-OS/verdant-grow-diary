@@ -15,6 +15,8 @@ import { useNowTick } from "@/hooks/useNowTick";
 import {
   buildPlantEnvironmentReadView,
   buildPlantTentEnvironmentView,
+  PLANT_ENVIRONMENT_NO_VERIFIED_READING_COPY,
+  selectPlantCurrentEnvironmentRows,
 } from "@/lib/plantTentEnvironmentRules";
 import { buildRecentSensorSnapshotHistory } from "@/lib/recentSensorSnapshotHistoryRules";
 import { SOURCE_LABEL, formatValue, snapshotFromReadings } from "@/lib/sensorSnapshot";
@@ -59,8 +61,14 @@ export default function PlantTentEnvironmentPanel({
   const temperatureUnitSymbol = getTemperatureUnitSymbol(temperatureUnit);
   const readingsQuery = usePlantTentLatestReadings(tentId ?? null);
   const manualQuery = usePlantManualEnvironmentReadings(tentId ?? null, plantId ?? null);
+  // Every row, each labeled with its own source, for Recent Sensor Readings.
   const rows = enabled
     ? mergePlantTentReadingsWithManualEvents(readingsQuery.data ?? [], manualQuery.data ?? [])
+    : [];
+  // Only rows the Dashboard would also accept may stand as the current reading:
+  // a simulated or unverified row never shows as this tent's environment.
+  const currentRows = enabled
+    ? selectPlantCurrentEnvironmentRows(readingsQuery.data, manualQuery.data)
     : [];
   // Both reads gate the panel: a pending, paused or failed manual read must
   // not let older sensor rows present as current; Retry refetches both.
@@ -74,10 +82,10 @@ export default function PlantTentEnvironmentPanel({
     enabled,
     hasCachedReadings: rows.length > 0,
   });
-  const view = buildPlantTentEnvironmentView(rows, nowMs, temperatureUnit);
+  const view = buildPlantTentEnvironmentView(currentRows, nowMs, temperatureUnit);
   const recent = buildRecentSensorSnapshotHistory(rows, { limit: 5 });
   const prefill = buildPlantQuickLogPrefill({ plantId, plantName, growId, tentId, tentName });
-  const snap = enabled ? snapshotFromReadings(rows) : null;
+  const snap = enabled ? snapshotFromReadings(currentRows) : null;
   const vpdClassification = classifyVpdAgainstStage({
     value: snap?.vpd ?? null,
     stage: plantStage ?? null,
@@ -133,12 +141,21 @@ export default function PlantTentEnvironmentPanel({
           </p>
         ) : !view.hasReadings ? (
           readView.kind === "ready" ? (
-            <p
-              className="text-muted-foreground"
-              data-testid="plant-tent-environment-empty-no-readings"
-            >
-              No sensor readings found for this tent yet.
-            </p>
+            rows.length > 0 ? (
+              <p
+                className="text-muted-foreground"
+                data-testid="plant-tent-environment-empty-no-verified-reading"
+              >
+                {PLANT_ENVIRONMENT_NO_VERIFIED_READING_COPY}
+              </p>
+            ) : (
+              <p
+                className="text-muted-foreground"
+                data-testid="plant-tent-environment-empty-no-readings"
+              >
+                No sensor readings found for this tent yet.
+              </p>
+            )
           ) : null
         ) : (
           <div className="space-y-3">
@@ -173,6 +190,14 @@ export default function PlantTentEnvironmentPanel({
                     {m.label}
                   </div>
                   <div className={m.hasValue ? "" : "text-muted-foreground"}>{m.display}</div>
+                  {m.originLabel ? (
+                    <div
+                      className="text-[11px] text-muted-foreground"
+                      data-testid={`plant-tent-environment-metric-${m.key}-origin`}
+                    >
+                      {m.originLabel}
+                    </div>
+                  ) : null}
                 </div>
               ))}
             </div>

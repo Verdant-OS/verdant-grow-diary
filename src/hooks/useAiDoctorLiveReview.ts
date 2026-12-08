@@ -53,6 +53,12 @@ import {
   AI_DOCTOR_REVIEW_CONFIDENCE_SCORE,
 } from "@/lib/aiDoctorReviewHistoryRules";
 import { shouldReuseAiDoctorReviewIdempotencyKeyAfterResponse } from "@/lib/aiDoctorLiveReviewRecoveryRules";
+import {
+  buildAiDoctorLiveReviewPreSendStop,
+  classifyAiDoctorLiveReviewInvokeError,
+  classifyAiDoctorLiveReviewThrown,
+  type AiDoctorLiveReviewStop,
+} from "@/lib/aiDoctorLiveReviewStopRules";
 
 export type AiDoctorLiveReviewStatus = "idle" | "loading" | "result" | "error";
 
@@ -71,6 +77,11 @@ export interface AiDoctorLiveReviewState {
   credit?: AiCreditDenial;
   /** Only populated on successful runs when the server returned a credit payload. */
   creditRemaining?: AiCreditRemainingInput;
+  /**
+   * Where the request stopped when the page got no usable server answer.
+   * Absent for server-shaped failures and for errors it cannot classify.
+   */
+  stop?: AiDoctorLiveReviewStop;
   /** Independent history-save lifecycle; never hides a validated result. */
   persistence: AiDoctorLiveReviewPersistenceState;
 }
@@ -276,6 +287,7 @@ export function useAiDoctorLiveReview(
             status: "error",
             result: null,
             reason: "invalid",
+            stop: buildAiDoctorLiveReviewPreSendStop("request_identity", created.reason),
             persistence: { status: "idle" },
           });
           inflight.current = false;
@@ -338,6 +350,7 @@ export function useAiDoctorLiveReview(
           status: "error",
           result: null,
           reason: "invalid",
+          stop: buildAiDoctorLiveReviewPreSendStop("request_envelope", builtRequest.reason),
           persistence: { status: "idle" },
         });
         inflight.current = false;
@@ -364,10 +377,12 @@ export function useAiDoctorLiveReview(
         if (error) {
           // The request may have reached the Edge Function. Preserve the UUID so
           // a grower retry asks the server for the same spend/result.
+          const stop = classifyAiDoctorLiveReviewInvokeError(error);
           setState({
             status: "error",
             result: null,
             reason: "http",
+            ...(stop ? { stop } : {}),
             persistence: { status: "idle" },
           });
           return;
@@ -452,13 +467,14 @@ export function useAiDoctorLiveReview(
             );
           }
         }
-      } catch {
+      } catch (error) {
         // A thrown invoke is transport-ambiguous for the same reason as an
         // invoke `{ error }`: replay must retain the current UUID.
         setState({
           status: "error",
           result: null,
           reason: "http",
+          stop: classifyAiDoctorLiveReviewThrown(error),
           persistence: { status: "idle" },
         });
       } finally {

@@ -46,6 +46,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/store/auth";
 import { useCsvHistoryWindow } from "@/hooks/useCsvHistoryWindow";
 import { GgsCsvPriorRoomLookup } from "@/lib/ggsCsvPriorRoomLookup";
+import { GgsCsvPriorDeviceLookup } from "@/lib/ggsCsvPriorDeviceLookup";
 
 export interface EnvironmentCsvImportLauncherProps {
   growId: string | null | undefined;
@@ -272,6 +273,12 @@ export function EnvironmentCsvImportLauncher(props: EnvironmentCsvImportLauncher
     [importScope?.tent_id],
   );
 
+  const lookupDifferentGgsDeviceIds = useCallback(
+    (fileDeviceIds: { serials: readonly string[]; sensors: readonly string[] }) =>
+      GgsCsvPriorDeviceLookup.storedDeviceIds(importScope?.tent_id ?? "", fileDeviceIds),
+    [importScope?.tent_id],
+  );
+
   const handleUndoImport = useCallback(async () => {
     if (!importSession) return { error: "Import session unavailable." };
     const importBatchId = (importSession.scope.import_batch_id ?? "").trim();
@@ -337,6 +344,7 @@ export function EnvironmentCsvImportLauncher(props: EnvironmentCsvImportLauncher
             void historyAccess.refetch();
           }}
           lookupDifferentGgsRoomIds={lookupDifferentGgsRoomIds}
+          lookupDifferentGgsDeviceIds={lookupDifferentGgsDeviceIds}
         />
       </>
     );
@@ -352,7 +360,7 @@ export function EnvironmentCsvImportLauncher(props: EnvironmentCsvImportLauncher
         <h3 className="font-display text-sm font-semibold">{label}</h3>
       </header>
       <p className="text-xs text-muted-foreground">
-        Bring in an AC Infinity CSV or other environment export.
+        Bring in a Spider Farmer CSV or other environment export.
       </p>
       <p className="mt-1 text-xs text-muted-foreground">
         Data is read-only and source-tagged as CSV.
@@ -375,6 +383,7 @@ export function EnvironmentCsvImportLauncher(props: EnvironmentCsvImportLauncher
           void historyAccess.refetch();
         }}
         lookupDifferentGgsRoomIds={lookupDifferentGgsRoomIds}
+        lookupDifferentGgsDeviceIds={lookupDifferentGgsDeviceIds}
       />
     </section>
   );

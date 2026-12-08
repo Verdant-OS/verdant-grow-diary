@@ -195,7 +195,7 @@ export const VERDANT_GROWER_GUIDE_FAQ: ReadonlyArray<FaqEntry> = [
   {
     question: "Can I use Verdant without live sensors?",
     answer:
-      "Yes. You can log everything manually, upload CSV history from AC Infinity, Spider Farmer, or any gear whose export includes timestamp, temperature, and humidity columns, or start with photos and diary entries alone. Live integrations are always read-only and always optional.",
+      "Yes. You can log everything manually, upload CSV history from Spider Farmer (tested on real GGS exports) or other gear whose export includes timestamp, temperature, and humidity columns (AC Infinity app exports are not confirmed yet), or start with photos and diary entries alone. Live integrations are always read-only and always optional.",
   },
   {
     question: "What does source-labeled sensor data mean?",
@@ -287,7 +287,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
           rows: [
             [
               "Verdant Grow Diary",
-              "Growers with controllers or sensors who want logs and conditions on one timeline. Runs in the browser; no native iOS or Android app yet. AC Infinity and Spider Farmer CSV import on Free. EcoWitt read-only readings are built but not confirmed live (you run a bridge on your own computer). No reminder notifications or public diaries yet. Free; Pro $99/year or $12/month; Craft $249/year or $29/month.",
+              "Growers with controllers or sensors who want logs and conditions on one timeline. Runs in the browser; no native iOS or Android app yet. Spider Farmer CSV import on Free, tested on real GGS exports; AC Infinity app exports are not confirmed yet. EcoWitt read-only readings are built but not confirmed live (you run a bridge on your own computer). No reminder notifications or public diaries yet. Free; Pro $99/year or $12/month; Craft $249/year or $29/month.",
             ],
             [
               "Grow with Jane",
@@ -319,7 +319,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
             },
           },
           {
-            text: "Controller data, imported honestly: export a CSV from the AC Infinity or Spider Farmer app and import it from Sensors with Import historical data. Each reading stays labeled as CSV, so it's never passed off as live. This is included on Free. See the AC Infinity data logging guide.",
+            text: "Controller data, imported honestly: export a CSV from the Spider Farmer app and import it from Sensors with Import historical data. That path is tested on real Spider Farmer GGS exports. AC Infinity app exports are not confirmed yet on a real file, so if you have one, send it through Contact and we'll check it. Each reading stays labeled as CSV, so it's never passed off as live. This is included on Free. See the AC Infinity data logging guide.",
             link: {
               label: "AC Infinity data logging guide",
               href: "/guides/ac-infinity-data-logging",
@@ -426,7 +426,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       {
         question: "Does Verdant work with AC Infinity and Spider Farmer?",
         answer:
-          "Yes, through CSV. Export from the AC Infinity or Spider Farmer app and import it into Verdant from Sensors, using Import historical data. CSV import is included on Free. Readings stay labeled as CSV, not live.",
+          "For Spider Farmer, yes, through CSV: export from the Spider Farmer app and import it into Verdant from Sensors, using Import historical data. That's tested on real Spider Farmer GGS exports. AC Infinity app exports are not confirmed yet on a real file; if you have one, send it through Contact and we'll check it. CSV import is included on Free. Readings stay labeled as CSV, not live.",
       },
       {
         question: "Does Verdant work with TrolMaster or EcoWitt?",
@@ -759,12 +759,12 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
     title: "Best app to track a grow tent with AC Infinity or Spider Farmer | Verdant",
     h1: "Best app to track grow tent with AC Infinity or Spider Farmer: Verdant, GrowLore, or the official apps?",
     description:
-      "Honest comparison of Verdant, GrowLore, and the AC Infinity and Spider Farmer apps for tracking a grow tent: CSV import vs live tracking, and what each does.",
+      "Honest comparison of Verdant, GrowLore, and the AC Infinity and Spider Farmer apps for tracking a grow tent: CSV history vs live tracking, and what each does.",
     targetKeyword: "track grow tent with AC Infinity or Spider Farmer",
     introHeading:
       "What's the best app to track my grow tent with AC Infinity or Spider Farmer controllers?",
     intro:
-      "If you want to track grow tent with AC Infinity or Spider Farmer controllers and keep those readings on the same timeline as your plant notes, Verdant Grow Diary is built for that: export a CSV from the controller app and import it on the Free plan, with every reading kept at its original time and labeled as CSV, never as live data. If you want a phone or web app that live-tracks both brands in one view, GrowLore lists AC Infinity and Spider Farmer as verified live today. Keep the official AC Infinity or Spider Farmer app for controlling fans, lights, and automations — Verdant does not replace your controller, and it does not live-sync with either brand. There's no single best app for every grower, so here is an honest comparison, including where Verdant is not the right pick. To be upfront: Verdant is new and still in early build.",
+      "If you want to track grow tent with AC Infinity or Spider Farmer controllers and keep those readings on the same timeline as your plant notes, Verdant Grow Diary is built for that: export a CSV from the controller app and import it on the Free plan (tested on real Spider Farmer GGS exports; AC Infinity app exports are not confirmed yet), with every reading kept at its original time and labeled as CSV, never as live data. If you want a phone or web app that live-tracks both brands in one view, GrowLore lists AC Infinity and Spider Farmer as verified live today. Keep the official AC Infinity or Spider Farmer app for controlling fans, lights, and automations — Verdant does not replace your controller, and it does not live-sync with either brand. There's no single best app for every grower, so here is an honest comparison, including where Verdant is not the right pick. To be upfront: Verdant is new and still in early build.",
     introCta: { label: CSV_IMPORT_CTA_LABEL, href: AC_INFINITY_CSV_IMPORT_CTA_HREF },
     sections: [
       {
@@ -776,7 +776,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
           rows: [
             [
               "Verdant Grow Diary",
-              "Growers who want plant notes, photos, and controller history on one timeline. Runs in the browser; no native iOS or Android app yet. AC Infinity and Spider Farmer CSV import on Free, not live sync. EcoWitt read-only readings are built but not confirmed live (you run a bridge on your own computer). No equipment control and no diary sharing; Pro reports print or save as PDF. Free; Pro $99/year or $12/month; Craft $249/year or $29/month.",
+              "Growers who want plant notes, photos, and controller history on one timeline. Runs in the browser; no native iOS or Android app yet. Spider Farmer CSV import on Free, tested on real GGS exports; AC Infinity app exports are not confirmed yet. Not live sync. EcoWitt read-only readings are built but not confirmed live (you run a bridge on your own computer). No equipment control and no diary sharing; Pro reports print or save as PDF. Free; Pro $99/year or $12/month; Craft $249/year or $29/month.",
             ],
             [
               "GrowLore",
@@ -795,18 +795,18 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       },
       {
         heading: "When to pick which",
-        body: "Pick Verdant if you already own the controller and want a grow diary that puts AC Infinity or Spider Farmer history next to notes, photos, and later runs. Import is CSV, on Free, and Verdant never sends a command to your gear. Pick GrowLore if you want one phone or web view that live-tracks AC Infinity and Spider Farmer in the same place, or you care about local weather context around the tent. Pick the official AC Infinity or Spider Farmer app if you need to change fan speeds, light schedules, or automations, watch live readings from that brand's own hardware, or export the CSV in the first place. Spider Farmer history in the app only goes back as far as four months, so export if you want to keep it longer. You will still want the official app even if you use Verdant or GrowLore. You can use more than one. A common setup is the official app for control and export, and Verdant for the plant timeline.",
+        body: "Pick Verdant if you already own the controller and want a grow diary that puts controller history next to notes, photos, and later runs. Import is CSV, on Free, tested on real Spider Farmer GGS exports (AC Infinity app exports are not confirmed yet), and Verdant never sends a command to your gear. Pick GrowLore if you want one phone or web view that live-tracks AC Infinity and Spider Farmer in the same place, or you care about local weather context around the tent. Pick the official AC Infinity or Spider Farmer app if you need to change fan speeds, light schedules, or automations, watch live readings from that brand's own hardware, or export the CSV in the first place. Spider Farmer history in the app only goes back as far as four months, so export if you want to keep it longer. You will still want the official app even if you use Verdant or GrowLore. You can use more than one. A common setup is the official app for control and export, and Verdant for the plant timeline.",
       },
       {
         heading: "Import your CSV into Verdant",
         body: "",
         steps: [
-          "Export a CSV from your AC Infinity or Spider Farmer app.",
+          "Export a CSV from your Spider Farmer app or other controller (AC Infinity app exports are not confirmed yet).",
           'In Verdant, open Sensors and choose "Import historical data".',
           "Pick your file, check the preview, and import it.",
         ],
         closing:
-          "This works on the Free plan with no upgrade step. AC Infinity and Spider Farmer files both import into the same account, one CSV per controller, and each import maps to one tent. Free includes 1 tent; Pro adds multi-tent memory.",
+          "This works on the Free plan with no upgrade step. It's tested on real Spider Farmer GGS exports; AC Infinity app exports are not confirmed yet on a real file, so if you have one, send it through Contact and we'll check it. Import one CSV per controller; each import maps to one tent. Free includes 1 tent; Pro adds multi-tent memory.",
         continuations: [
           {
             heading: "Running several tents",
@@ -842,17 +842,17 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       {
         question: "What's the best app to track a grow tent with AC Infinity or Spider Farmer?",
         answer:
-          'It depends what "track" means. If you want a plant diary that imports both brands\' CSV history onto one timeline, Verdant is built for that and does it on the Free plan. If you want one phone or web app that live-tracks both brands in a single view, GrowLore lists AC Infinity and Spider Farmer as verified live today. If you need to control the equipment, use the official AC Infinity or Spider Farmer app.',
+          'It depends what "track" means. If you want a plant diary that imports controller CSV history onto one timeline, Verdant is built for that and does it on the Free plan; it\'s tested on real Spider Farmer GGS exports, and AC Infinity app exports are not confirmed yet. If you want one phone or web app that live-tracks both brands in a single view, GrowLore lists AC Infinity and Spider Farmer as verified live today. If you need to control the equipment, use the official AC Infinity or Spider Farmer app.',
       },
       {
         question: "Does Verdant live-sync my AC Infinity or Spider Farmer controller?",
         answer:
-          "No. Support for those brands is CSV import, included on Free. Each reading stays labeled as CSV, not live.",
+          "No. Verdant takes controller data as CSV import, included on Free. It's tested on real Spider Farmer GGS exports; AC Infinity app exports are not confirmed yet. Each reading stays labeled as CSV, not live.",
       },
       {
         question: "Can I mix AC Infinity and Spider Farmer data in one Verdant account?",
         answer:
-          "Yes. Both import into the same account, one CSV per controller. Each import maps to one tent. Free includes 1 tent; Pro adds multi-tent memory.",
+          "Not confirmed yet. Spider Farmer GGS exports import and are tested on real files, but AC Infinity app exports are not confirmed yet on a real file. Import one CSV per controller; each import maps to one tent. Free includes 1 tent; Pro adds multi-tent memory.",
       },
       {
         question: "Will imported readings look like live data?",
@@ -881,7 +881,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       {
         question: "How is Verdant different from GrowLore?",
         answer:
-          "GrowLore's homepage leads with a multi-brand live sensor hub and says AC Infinity and Spider Farmer are verified live today. Verdant is a browser-based grow diary: AC Infinity and Spider Farmer come in as CSV history, not live sync, and Verdant reads and logs that data without operating the controller. If live multi-brand tracking is what you want, GrowLore is the closer fit.",
+          "GrowLore's homepage leads with a multi-brand live sensor hub and says AC Infinity and Spider Farmer are verified live today. Verdant is a browser-based grow diary: controller data comes in as CSV history, not live sync (tested on real Spider Farmer GGS exports; AC Infinity app exports are not confirmed yet), and Verdant reads and logs that data without operating the controller. If live multi-brand tracking is what you want, GrowLore is the closer fit.",
       },
       {
         question: "What should I still use the official controller app for?",
@@ -905,6 +905,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       "spider-farmer-data-logging",
       "grow-diary-app",
       "sensor-truth-grow-room",
+      "ac-infinity-app-vs-grow-diary",
     ],
     sources: [
       {
@@ -968,9 +969,10 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
               'In Verdant, open Sensors and choose "Import historical data". It\'s included on Free.',
               "Find the readings in your tent's sensor history, source-labeled as CSV with their original times.",
             ],
-            closing: "Full guide for both brands: AC Infinity and Spider Farmer CSV import",
+            closing:
+              "Full guide, including where AC Infinity stands: tracking a grow tent with AC Infinity or Spider Farmer",
             closingLink: {
-              label: "AC Infinity and Spider Farmer CSV import",
+              label: "tracking a grow tent with AC Infinity or Spider Farmer",
               href: "/guides/ac-infinity-data-logging",
             },
             cta: { label: CSV_IMPORT_CTA_LABEL, href: SPIDER_FARMER_CSV_IMPORT_CTA_HREF },
@@ -1003,19 +1005,19 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
   },
   {
     slug: "import-grow-sensor-csv",
-    title: "Import AC Infinity & Spider Farmer CSV Logs Free | Verdant",
+    title: "Import Spider Farmer & Controller CSV Logs Free | Verdant",
     h1: "Is there an app that imports AC Infinity or Spider Farmer CSV sensor logs?",
     description:
       "Import your grow controller's CSV sensor history into a free grow diary. Which columns map, °F handling, VPD, file limits and fixes for skipped rows.",
     targetKeyword: "import grow controller csv",
     introHeading: "Quick answer",
     intro:
-      "Yes. Verdant imports the CSV you export from your AC Infinity or Spider Farmer app, free. Open Sensors → Import historical data, pick the file, check the preview and import. Verdant reads the time, temperature, humidity, VPD, CO₂, and PPFD/PAR columns. The temperature unit comes from the column header. If the header doesn't name it, Verdant asks This is °F or This is °C only when every sampled temperature is from 0 to 45. A sample above 45 is treated as °F with no question. Any other range is treated as °C with no question. Every reading stays at its original time, labeled as CSV, never as live data.",
+      "For Spider Farmer, yes. Verdant imports the CSV you export from the Spider Farmer app, free, and that's tested on real GGS exports. AC Infinity app exports are not confirmed yet on a real file, so they may not import cleanly yet; if you have one, send it through Contact and we'll check it. Open Sensors → Import historical data, pick the file, check the preview and import. Verdant reads the time, temperature, humidity, VPD, CO₂, and PPFD/PAR columns. The temperature unit comes from the column header. If the header doesn't name it, Verdant asks This is °F or This is °C only when every sampled temperature is from 0 to 45. A sample above 45 is treated as °F with no question. Any other range is treated as °C with no question. Every reading stays at its original time, labeled as CSV, never as live data.",
     modifiedOn: "2026-11-02",
     howTo: {
       name: "How to import a grow controller CSV",
       steps: [
-        "Export a CSV from your AC Infinity or Spider Farmer app.",
+        "Export a CSV from your Spider Farmer app or other controller (AC Infinity app exports are not confirmed yet).",
         "In Verdant, open Sensors and choose Import historical data (it's on mobile too).",
         "Choose your CSV, confirm the temperature unit if asked, check the preview, then import.",
       ],
@@ -1047,7 +1049,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
         heading: "How to import it",
         body: "",
         steps: [
-          "Export a CSV from your AC Infinity or Spider Farmer app.",
+          "Export a CSV from your Spider Farmer app or other controller (AC Infinity app exports are not confirmed yet).",
           "In Verdant, open Sensors and choose Import historical data (it's on mobile too).",
           "Choose your CSV, confirm the temperature unit if asked, check the preview, then import.",
         ],
@@ -1140,7 +1142,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       {
         question: "Which CSV files can Verdant import?",
         answer:
-          "CSV exports from AC Infinity and Spider Farmer apps, and other environment CSVs with time plus temperature, humidity, VPD, CO₂, or PPFD/PAR columns. A PPFD, PAR, or photosynthetic header is read as PPFD. Files can be up to 25 MB.",
+          "CSV exports from the Spider Farmer app (tested on real GGS exports) and other environment CSVs with time plus temperature, humidity, VPD, CO₂, or PPFD/PAR columns. A PPFD, PAR, or photosynthetic header is read as PPFD. Files can be up to 25 MB. AC Infinity app exports are not confirmed yet on a real file.",
       },
       {
         question: "Where is CSV import in Verdant?",
@@ -1158,7 +1160,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       {
         question: "Can I import data from more than one controller?",
         answer:
-          "Yes. Import one CSV per controller; each import maps to one tent, and AC Infinity and Spider Farmer files can live in the same account.",
+          "Yes. Import one CSV per controller; each import maps to one tent. Spider Farmer GGS files are tested on real exports; AC Infinity app exports are not confirmed yet.",
       },
     ],
     faqFooter: {
@@ -1590,7 +1592,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       },
       {
         heading: "Growing past the template",
-        body: "When a template stops being enough — you want photos on entries, source-labeled sensor snapshots, CSV imports from AC Infinity or Spider Farmer gear, or a cautious AI review of a problem — Verdant's full Quick Log picks up where the starter leaves off. Nothing transfers on its own: your draft stays on your device until you review and save it yourself, with every extra strictly optional.",
+        body: "When a template stops being enough — you want photos on entries, source-labeled sensor snapshots, CSV imports from Spider Farmer and other controllers, or a cautious AI review of a problem — Verdant's full Quick Log picks up where the starter leaves off. Nothing transfers on its own: your draft stays on your device until you review and save it yourself, with every extra strictly optional.",
       },
     ],
     faq: [
@@ -2101,7 +2103,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       },
       {
         heading: "Use humidity and VPD history to identify high-risk periods",
-        body: "Open the plant timeline and scan the days before the first symptom. Look for humidity readings that stayed high for hours, temperature drops after lights-off that pushed humidity even higher, and VPD values that spent long stretches below your late-flower target. Every reading in Verdant carries a source label — live, manual, csv, demo, stale, or invalid — so a week-old or invalid number is flagged, not treated as current truth. CSV history imported from AC Infinity or Spider Farmer exports works the same way: read-only, source-labeled, and reviewable next to the photo you took.",
+        body: "Open the plant timeline and scan the days before the first symptom. Look for humidity readings that stayed high for hours, temperature drops after lights-off that pushed humidity even higher, and VPD values that spent long stretches below your late-flower target. Every reading in Verdant carries a source label — live, manual, csv, demo, stale, or invalid — so a week-old or invalid number is flagged, not treated as current truth. CSV history imported from Spider Farmer or other controller exports works the same way: read-only, source-labeled, and reviewable next to the photo you took.",
         links: [
           { label: "Sensor truth in the grow room", to: "/guides/sensor-truth-grow-room" },
           { label: "Review humidity & VPD history (Environment Check)", to: "/quick-log" },
@@ -2843,7 +2845,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
                 text: "Photos attach to the entry, so they land on the plant's timeline at the right date.",
               },
               {
-                text: "Sensor snapshots come from the gear you already own. AC Infinity and Spider Farmer exports import as CSV history on Free. EcoWitt read-only readings are built but not confirmed live (you run a bridge on your own computer). Any reading, including from a TrolMaster, can be typed in by hand. Every reading is labeled live, manual, csv, demo, stale, or invalid, so old numbers never pass as current.",
+                text: "Sensor snapshots come from the gear you already own. Spider Farmer exports import as CSV history on Free, tested on real GGS exports; AC Infinity app exports are not confirmed yet. EcoWitt read-only readings are built but not confirmed live (you run a bridge on your own computer). Any reading, including from a TrolMaster, can be typed in by hand. Every reading is labeled live, manual, csv, demo, stale, or invalid, so old numbers never pass as current.",
               },
               {
                 text: "Reminder entries let you put a date and time on the plant's timeline for the next feed or check. Verdant doesn't send reminder notifications yet.",
@@ -2862,7 +2864,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
           "Make a copy of your sheet and keep it. It stays the record of your past runs.",
           "Set up the current run. Create a free account, then add the grow, tent, and plants you're running now.",
           "Carry over what you'll actually look back at. Add one note per plant with the strain, start date, and the last feed, EC, and pH you used. A link to the old sheet in that note keeps the history one tap away.",
-          "Bring in your controller history. Sensor readings from AC Infinity or Spider Farmer go in from Sensors with Import historical data, free on every plan. EcoWitt read-only readings are built but not confirmed live yet.",
+          "Bring in your controller history. Spider Farmer readings go in from Sensors with Import historical data, free on every plan; AC Infinity app exports are not confirmed yet. EcoWitt read-only readings are built but not confirmed live yet.",
           "Log new entries in Verdant from today. Stop adding rows to the sheet so there's one place to look.",
         ],
         closing:
@@ -2924,12 +2926,12 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       {
         question: "Can I import my Google Sheets or Excel grow diary into Verdant?",
         answer:
-          "Not yet. Verdant doesn't import spreadsheet grow diaries today. Keep your sheet as the archive for past runs and start your current run in Verdant. Controller sensor CSVs from AC Infinity and Spider Farmer can be imported.",
+          "Not yet. Verdant doesn't import spreadsheet grow diaries today. Keep your sheet as the archive for past runs and start your current run in Verdant. Controller sensor CSVs from Spider Farmer can be imported; AC Infinity app exports are not confirmed yet.",
       },
       {
         question: "Is importing AC Infinity or Spider Farmer CSVs the same thing?",
         answer:
-          "No. Controller CSV import brings in the room's sensor readings, such as temperature, humidity, and VPD, and labels them as CSV history. It's included on Free, from Sensors, using Import historical data. It doesn't bring in your own diary entries.",
+          "No. Controller CSV import brings in the room's sensor readings, such as temperature, humidity, and VPD, and labels them as CSV history. It's included on Free, from Sensors, using Import historical data, and tested on real Spider Farmer GGS exports; AC Infinity app exports are not confirmed yet. It doesn't bring in your own diary entries.",
       },
       {
         question: "Do I need an account?",
@@ -2944,7 +2946,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       {
         question: "Does Verdant work with my sensors?",
         answer:
-          "AC Infinity and Spider Farmer come in as CSV imports on Free. EcoWitt read-only readings are built but not confirmed live (you run a bridge on your own computer). Verdant reads data and never sends commands to your equipment. You can also type readings in by hand, including from a TrolMaster.",
+          "Spider Farmer comes in as CSV imports on Free, tested on real GGS exports; AC Infinity app exports are not confirmed yet. EcoWitt read-only readings are built but not confirmed live (you run a bridge on your own computer). Verdant reads data and never sends commands to your equipment. You can also type readings in by hand, including from a TrolMaster.",
       },
       {
         question: "Is Verdant free?",
@@ -2992,6 +2994,220 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
     ],
     author: { name: "Matthew Cheek" },
     modifiedOn: "2026-11-18",
+  },
+  {
+    slug: "ac-infinity-app-vs-grow-diary",
+    title: "AC Infinity app vs a grow diary app: which do you need? | Verdant",
+    h1: "AC Infinity app vs a dedicated grow diary app: which do you need?",
+    description:
+      "The AC Infinity app runs your gear. A grow diary remembers your plants. When to use each, how they work together, and what to look for in a diary.",
+    targetKeyword: "AC Infinity app vs a dedicated grow diary app",
+    introHeading: "Short answer",
+    intro:
+      "Use both, for different jobs. The AC Infinity app runs your equipment: it controls fans and lights, shows live climate readings, and charts temperature and humidity by hour, day, week, month or year. A grow diary records what happened to each plant: waterings, feedings, training, problems, photos and harvests. The AC Infinity app can export its climate data as a CSV file, so a diary that reads that file can show the conditions next to your notes. Verdant Grow Diary keeps imported readings at their original times, labels them as CSV history rather than live data, and never sends a command to your controller. Its import is confirmed on Spider Farmer GGS app exports; it is not yet confirmed on the AC Infinity app's own export. To be upfront, Verdant is new and still in early build.",
+    sections: [
+      {
+        heading: "What each one is for",
+        body: "AC Infinity details come from its own app help pages (Controls Tab, Advance Automations, Alerts and Notifications, and Data Graphs & Charts), checked 3 December 2026.",
+        columnTable: {
+          ariaLabel: "The AC Infinity app and a dedicated grow diary, compared",
+          headers: ["What it covers", "AC Infinity app, then a dedicated grow diary"],
+          rows: [
+            [
+              "Main job",
+              "AC Infinity app: run and automate AC Infinity gear. Dedicated grow diary: remember what you did to each plant and what happened.",
+            ],
+            [
+              "Climate data",
+              "AC Infinity app: live readings, charts by hour, day, week, month or year. Dedicated grow diary: only what you log or import.",
+            ],
+            [
+              "Plant notes, photos, harvests",
+              "AC Infinity app: not described on AC Infinity's charts page. Dedicated grow diary: yes, that is the point of a diary.",
+            ],
+            [
+              "Controls your gear",
+              "AC Infinity app: yes. Dedicated grow diary: a diary like Verdant does not.",
+            ],
+            [
+              "Gets data out",
+              "AC Infinity app: CSV export of climate data. Dedicated grow diary: depends on the app.",
+            ],
+          ],
+        },
+        continuations: [
+          {
+            heading: "When the AC Infinity app is enough",
+            bullets: [
+              { text: "You only want to keep the tent in range and see recent conditions." },
+              {
+                text: "You don't need to remember what you did to which plant, or compare one run with the next.",
+              },
+            ],
+          },
+          {
+            heading: "When you want a grow diary too",
+            bullets: [
+              {
+                text: "You want to know why a plant looked bad on day 40, and what the tent did in the days before.",
+              },
+              {
+                text: "You run more than one strain or more than one run and want to compare them later.",
+              },
+              { text: "You want a record that outlasts the controller, the phone or the grow." },
+            ],
+          },
+        ],
+      },
+      {
+        heading: "How they work together",
+        body: "",
+        steps: [
+          "Keep the AC Infinity app for control, live readings and alarms.",
+          "Export a CSV of climate data from the AC Infinity app.",
+          "Import it into your diary so the conditions sit next to your plant notes. Verdant's import of AC Infinity app exports is not confirmed yet.",
+        ],
+      },
+      {
+        heading: "What Verdant does with exported climate data",
+        body: "",
+        bullets: [
+          {
+            text: "Import: open Sensors, choose Import historical data, pick the file, check the preview, import. Included on Free.",
+          },
+          {
+            text: "Confirmed gear: Spider Farmer GGS app exports, air and soil readings. AC Infinity app exports aren't confirmed yet, so don't count on them today.",
+          },
+          {
+            text: "Time: every reading keeps its own timestamp, and Verdant asks which time zone the file is in instead of guessing. Readings are not averaged into one value per day.",
+          },
+          { text: "Missing vs zero: an empty cell stays missing; a real 0 stays 0." },
+          { text: "Labels: imported readings are marked as CSV history, never as live data." },
+          {
+            text: "Checks before you import: the preview warns when humidity or soil moisture sits stuck at 0 or 100, which usually means a faulty or saturated sensor.",
+          },
+          { text: "Re-imports: importing the same file twice doesn't add duplicate readings." },
+          {
+            text: "AI Doctor: it can use your imported history as context, labeled as historical and not as a live reading. It suggests; you decide.",
+          },
+        ],
+      },
+      {
+        heading: "What Verdant doesn't do",
+        body: "",
+        bullets: [
+          {
+            text: "It doesn't control AC Infinity gear or change fan speeds, light schedules or programs.",
+          },
+          {
+            text: "It doesn't live-sync with AC Infinity or any controller. Data comes in as CSV, when you import it.",
+          },
+          { text: "It runs in your browser; there's no native iOS or Android app yet." },
+          { text: "EcoWitt read-only readings are built but not confirmed live yet." },
+          {
+            text: "Free includes 1 active grow and 1 tent. Pro ($12/month or $99/year) adds unlimited grows and multi-tent tracking.",
+          },
+        ],
+      },
+      {
+        heading: "Grow diaries and what they say about AC Infinity data",
+        body: "Checked on each product's own site: Growbert, Isley and Grow with Jane on 3 December 2026.",
+        bullets: [
+          {
+            text: "Growbert: a grow diary for Apple devices that works without an account and has no server of its own; it syncs through your private iCloud. Its site says it reads AC Infinity CSV files, stores the hourly readings per day, and works out each day's average, minimum and maximum temperature and humidity and average VPD. You choose which plants get the data: a whole grow, a room, or plants one by one. A good fit if you're all-Apple and want everything on the device.",
+          },
+          {
+            text: "Isley: a self-hosted cannabis grow journal you run yourself in Docker, described as having sensor tracking for AC Infinity controllers and EcoWitt soil sensors. A good fit if you're comfortable running your own server.",
+          },
+          {
+            text: "Grow with Jane: describes itself as a cannabis grow journal app with growing guides and a community. A good fit if community and guides matter most.",
+          },
+          {
+            text: "Verdant: a fit if you want to work in a browser on any device and see each imported reading at its own time next to your notes, photos and AI Doctor suggestions. Today that means Spider Farmer GGS exports or manual readings; AC Infinity app exports are not confirmed yet.",
+          },
+        ],
+      },
+    ],
+    faq: [
+      {
+        question: "Do I still need the AC Infinity app if I use a grow diary?",
+        answer:
+          "Yes. The diary doesn't run your fans, lights or programs. Keep the AC Infinity app for control, live readings and exporting the CSV.",
+      },
+      {
+        question: "Can Verdant import my AC Infinity export?",
+        answer:
+          "Not confirmed yet. Verdant reads CSV files with a time column and temperature, humidity or VPD columns, but it hasn't been confirmed on a real AC Infinity app export. Spider Farmer GGS exports are tested on real files. If you have an AC Infinity export, send it through Contact and we'll check it. Verdant doesn't connect to AC Infinity directly.",
+      },
+      {
+        question: "Will imported readings look like live data in Verdant?",
+        answer: "No. They keep their original times and are labeled as CSV history.",
+      },
+      {
+        question: "Is CSV import free in Verdant?",
+        answer: "Yes, CSV sensor import is on the Free plan.",
+      },
+      {
+        question: "Does Verdant average my readings by day?",
+        answer: "No. Each reading is stored at its own timestamp.",
+      },
+      {
+        question: "Can Verdant change my AC Infinity settings?",
+        answer: "No. Verdant reads data and sends no commands to any device.",
+      },
+    ],
+    faqFooter: {
+      lead: "Related:",
+      links: [
+        { label: "AC Infinity data logging guide", href: "/guides/ac-infinity-data-logging" },
+        { label: "Import grow sensor CSV", href: "/guides/import-grow-sensor-csv" },
+        { label: "Grow diary app", href: "/guides/grow-diary-app" },
+        { label: "Plans", href: "/pricing" },
+      ],
+    },
+    related: ["ac-infinity-data-logging", "import-grow-sensor-csv", "grow-diary-app"],
+    sources: [
+      {
+        label: "AC Infinity Controls Tab",
+        href: "https://acinfinity.com/pages/app-programming/controls-tab.html",
+        note: "Official help for manual control in the app: fan speed, temperature and humidity triggers, and the OFF, ON, AUTO, timer, CYCLE and SCHEDULE modes. Read 2026-12-03.",
+      },
+      {
+        label: "AC Infinity Advance Automations",
+        href: "https://acinfinity.com/pages/app-programming/advance-automations.html",
+        note: "Official help for the ADVANCE tab: automated controls, alarms and notifications, and daily automation programs. Read 2026-12-03.",
+      },
+      {
+        label: "AC Infinity Alerts and Notifications",
+        href: "https://acinfinity.com/pages/app-programming/alerts-and-notifications.html",
+        note: "Official help for alarms when a temperature or humidity point is crossed, and push notifications logged in the activity log. Read 2026-12-03.",
+      },
+      {
+        label: "AC Infinity Data Graphs & Charts",
+        href: "https://acinfinity.com/pages/app-programming/data-graphs-and-charts.html",
+        note: "Official help for live readings, temperature and humidity charts by hour, day, week, month or year, and CSV export of climate data. Read 2026-12-03.",
+      },
+      {
+        label: "Growbert",
+        href: "https://growbert.com/en/",
+        note: "Source of iPhone, iPad, Mac and Apple Watch, no account, no server of its own, and data kept on your devices and in your private iCloud. Read 2026-12-03.",
+      },
+      {
+        label: "Growbert feature wiki",
+        href: "https://growbert.com/en/wiki.html",
+        note: "Source of how it reads AC Infinity climate data: readings grouped by calendar day, hourly readings stored per day, daily average, minimum and maximum temperature and humidity, average VPD, and assignment to a grow, a room or plants one by one. Read 2026-12-03.",
+      },
+      {
+        label: "Isley on GitHub",
+        href: "https://github.com/dwot/isley",
+        note: "The project describes itself as a self-hosted cannabis grow journal with sensor tracking for AC Infinity controllers and Ecowitt soil sensors, run with Docker. Read 2026-12-03.",
+      },
+      {
+        label: "Grow with Jane",
+        href: "https://growithjane.com/",
+        note: "Its own site describes a cannabis grow journal app with growing guides and a community. Read 2026-12-03.",
+      },
+    ],
   },
 ];
 

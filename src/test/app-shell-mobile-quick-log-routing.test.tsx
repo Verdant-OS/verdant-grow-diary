@@ -81,12 +81,14 @@ vi.mock("@/components/QuickLogV2Sheet", () => ({
     open,
     defaultTargetKey,
     defaultAction,
+    seedNote,
     onOpenChange,
     growContextId,
   }: {
     open: boolean;
     defaultTargetKey: string | null;
     defaultAction?: string;
+    seedNote?: string | null;
     growContextId?: string | null;
     onOpenChange: (open: boolean) => void;
   }) {
@@ -109,6 +111,7 @@ vi.mock("@/components/QuickLogV2Sheet", () => ({
             data-action={defaultAction ?? "note"}
           >
             Scoped Quick Log
+            {seedNote ? <span data-testid="scoped-quick-log-note">{seedNote}</span> : null}
             <input
               aria-label="Scoped Quick Log note"
               value={draft}
@@ -232,7 +235,10 @@ describe("AppShell mobile Quick Log routing", () => {
         detail: { plantId: "legacy-plant", eventType: "observation" },
       }),
     );
-    expect(await screen.findByTestId("legacy-quick-log")).toBeInTheDocument();
+    const opened = await screen.findByTestId("scoped-quick-log");
+    expect(opened).toHaveAttribute("data-target-key", "plant:legacy-plant");
+    expect(opened).toHaveAttribute("data-action", "note");
+    expect(screen.queryByTestId("legacy-quick-log")).not.toBeInTheDocument();
 
     dispatchRuntimeEvent(
       new CustomEvent(QUICK_LOG_V2_OPEN_EVENT, {
@@ -263,9 +269,14 @@ describe("AppShell mobile Quick Log routing", () => {
       }),
     );
 
-    await waitFor(() => expect(screen.queryByTestId("scoped-quick-log")).not.toBeInTheDocument());
-    expect(screen.getAllByTestId("legacy-quick-log")).toHaveLength(1);
-    expect(screen.getByTestId("legacy-quick-log")).toHaveAttribute("data-plant-id", "legacy-plant");
+    await waitFor(() =>
+      expect(screen.getByTestId("scoped-quick-log")).toHaveAttribute(
+        "data-target-key",
+        "plant:legacy-plant",
+      ),
+    );
+    expect(screen.getByTestId("scoped-quick-log")).toHaveAttribute("data-action", "note");
+    expect(screen.queryByTestId("legacy-quick-log")).not.toBeInTheDocument();
   });
 
   it("replaces a typed Water intent with the unscoped grower V2 entry from the mobile FAB", async () => {
@@ -546,42 +557,43 @@ describe("AppShell mobile Quick Log routing", () => {
   it("honors and consumes the saved Quick Log start-screen intent", async () => {
     renderAt("/dashboard?open=quick-log");
 
-    await waitFor(() => expect(screen.getByTestId("legacy-quick-log")).toBeInTheDocument());
+    const opened = await screen.findByTestId("scoped-quick-log");
+    expect(opened).toHaveAttribute("data-action", "note");
     await waitFor(() => expect(screen.getByTestId("current-search").textContent).toBe(""));
-    expect(screen.queryByTestId("scoped-quick-log")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("legacy-quick-log")).not.toBeInTheDocument();
   });
 
   it("binds a consumed Plant Detail Quick Log intent to the plant in the route", async () => {
     renderAt(`/plants/${PLANT_ID}?open=quick-log`);
 
-    const dialog = await screen.findByTestId("legacy-quick-log");
-    expect(dialog).toHaveAttribute("data-plant-id", PLANT_ID);
+    const dialog = await screen.findByTestId("scoped-quick-log");
+    expect(dialog).toHaveAttribute("data-target-key", `plant:${PLANT_ID}`);
     await waitFor(() => expect(screen.getByTestId("current-search").textContent).toBe(""));
-    expect(screen.queryByTestId("scoped-quick-log")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("legacy-quick-log")).not.toBeInTheDocument();
   });
 
   it("opens and consumes the comparison-guide phenotype prompt without selecting a plant", async () => {
     renderAt("/dashboard?open=quick-log&type=observation&prompt=oreoz-vs-gelonade&utm=guide");
 
-    const dialog = await screen.findByTestId("legacy-quick-log");
-    expect(dialog).toHaveAttribute("data-event-type", "observation");
-    expect(dialog).toHaveAttribute("data-source", "oreoz-vs-gelonade-guide");
-    expect(dialog).toHaveAttribute("data-suppress-plant-default", "true");
-    expect(screen.getByTestId("legacy-quick-log-note")).toHaveTextContent(
+    const dialog = await screen.findByTestId("scoped-quick-log");
+    expect(dialog).toHaveAttribute("data-target-key", "");
+    expect(dialog).toHaveAttribute("data-action", "note");
+    expect(screen.getByTestId("scoped-quick-log-note")).toHaveTextContent(
       /phenotypic observation/i,
     );
     await waitFor(() =>
       expect(screen.getByTestId("current-search")).toHaveTextContent("?utm=guide"),
     );
+    expect(screen.queryByTestId("legacy-quick-log")).not.toBeInTheDocument();
   });
 
   it("opens Quick Log for an explicit watering intent and keeps that activity", async () => {
     renderAt("/dashboard?open=quick-log&type=watering");
 
-    const dialog = await screen.findByTestId("legacy-quick-log");
-    expect(dialog).toHaveAttribute("data-event-type", "watering");
+    const dialog = await screen.findByTestId("scoped-quick-log");
+    expect(dialog).toHaveAttribute("data-action", "water");
     await waitFor(() => expect(screen.getByTestId("current-search").textContent).toBe(""));
-    expect(screen.queryByTestId("scoped-quick-log")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("legacy-quick-log")).not.toBeInTheDocument();
   });
 
   it("does not open Quick Log for an unrecognized query value", () => {

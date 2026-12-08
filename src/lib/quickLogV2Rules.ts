@@ -419,3 +419,15 @@ export class QuickLogLaunchTarget {
     return activePlantIds.has(plantId) ? lastUsedKey : null;
   }
 }
+
+/**
+ * Note text for a fresh V2 open. A restored draft keeps the grower's words.
+ * Otherwise the one-shot prefill note (guide prompt) is the draft.
+ */
+export function seededQuickLogV2Note(
+  restoredNote: string | null | undefined,
+  seedNote: string | null | undefined,
+): string {
+  if (typeof restoredNote === "string") return restoredNote;
+  return typeof seedNote === "string" ? seedNote : "";
+}

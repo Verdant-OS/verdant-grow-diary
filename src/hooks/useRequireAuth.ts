@@ -21,7 +21,7 @@
 //   that never settles becomes revalidation_failed instead of a permanent
 //   loading shell; a late answer still applies
 // See docs/auth-security.md.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "@/lib/react-router-compat";
 import { supabase } from "@/integrations/supabase/client";
 import { getAuthSignOutOperation } from "@/lib/authSignOutOperationService";
@@ -77,6 +77,11 @@ export function useRequireAuth(
   const nav = useNavigate();
   const timeoutMs = options?.timeoutMs ?? AUTH_REVALIDATION_TIMEOUT_MS;
   const [status, setStatus] = useState<RequireAuthStatus>("loading");
+  // The return path follows the page, so it changes on every in-app navigation.
+  // Read it when a redirect happens instead of re-running the session check:
+  // a re-run sets "loading", which takes the whole shell and its page down.
+  const redirectToRef = useRef(redirectTo);
+  redirectToRef.current = redirectTo;
   const [retryToken, setRetryToken] = useState(0);
 
   const retry = useCallback(() => {
@@ -120,7 +125,7 @@ export function useRequireAuth(
       // Consult the actual client's operation at action time. Every hook
       // caller must respect an explicit exit's pending navigation.
       if (getAuthSignOutOperation(supabase.auth).getSnapshot() === "idle")
-        nav(redirectTo, { replace: true });
+        nav(redirectToRef.current, { replace: true });
     };
     const revalidationFailed = () => setStatus("revalidation_failed");
 
@@ -181,7 +186,7 @@ export function useRequireAuth(
       cancelled = true;
       clearTimeout(bound);
     };
-  }, [nav, redirectTo, retryToken, timeoutMs]);
+  }, [nav, retryToken, timeoutMs]);
 
   return { status, retry };
 }

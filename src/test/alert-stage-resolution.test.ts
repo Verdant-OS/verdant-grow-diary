@@ -147,7 +147,7 @@ describe("resolveAlertContextStage — precedence", () => {
         tentStages: ["Veg", "Seedling"],
         plantStages: ["veg"],
       }),
-    ).toEqual({ stage: "Veg", normalizedStage: "veg", source: "tent" });
+    ).toEqual({ stage: null, normalizedStage: "unknown", source: null });
     // A leftover harvest/cure tent is not a disagreement (HARVEST CAP): the
     // active grow keeps its stage, as before rule 9.
     expect(resolveAlertContextStage({ growStage: "veg", tentStages: ["cure", "veg"] })).toEqual({
@@ -173,16 +173,22 @@ describe("resolveAlertContextStage — precedence", () => {
     ).toEqual({ stage: "veg", normalizedStage: "veg", source: "tent" });
   });
 
-  it("a creation-default seedling tent does not override the grow stage", () => {
-    // Create Tent and the tent migration start every tent at seedling.
-    // That default must not pull a flower grow off flower, alone or beside
-    // another tent that has actually moved.
+  it("a seedling tent keeps its vote, so a mixed grow resolves no stage", () => {
+    // tents.stage is NOT NULL DEFAULT 'seedling', and Edit Tent lets a
+    // grower choose Seedling. That value votes. A flower grow with a
+    // seedling tent and a flower tent has no single stage.
     expect(
       resolveAlertContextStage({ growStage: "flower", tentStages: ["seedling", "flower"] }),
-    ).toEqual({ stage: "flower", normalizedStage: "flower", source: "grow" });
+    ).toEqual({ stage: null, normalizedStage: "unknown", source: null });
     expect(
-      resolveAlertContextStage({ growStage: "flower", tentStages: ["seedling", "veg"] }),
-    ).toEqual({ stage: "flower", normalizedStage: "flower", source: "grow" });
+      resolveAlertContextStage({ growStage: "seedling", tentStages: ["seedling", "veg"] }),
+    ).toEqual({ stage: null, normalizedStage: "unknown", source: null });
+  });
+
+  it("tents that are all seedling keep the seedling stage", () => {
+    expect(
+      resolveAlertContextStage({ growStage: "seedling", tentStages: ["seedling", "Seedling"] }),
+    ).toEqual({ stage: "seedling", normalizedStage: "seedling", source: "grow" });
   });
 
   it("flower vs flush and veg vs transition stay distinct, and a harvest grow with cure and veg tents resolves no single tent stage", () => {

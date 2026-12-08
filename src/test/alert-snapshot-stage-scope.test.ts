@@ -227,8 +227,8 @@ describe("Vegetation Alpha: a reading with no single tent in a mixed-stage grow 
   // the "seedling" creation default. A snapshot that names no tent (two
   // tents' rows, or a Quick Log reading from another tent) used to resolve to
   // the grow row, so 55% RH saved as "Humidity below stage range ... seedling
-  // range 65%–75%". The seedling tent is the creation default and does not
-  // vote, so the Veg tent is the stage.
+  // range 65%–75%". The Seedling tent keeps its vote, so a tent-less reading
+  // has no single stage and uses the default band, not Veg.
   const tents = [
     { id: "alpha", stage: "Veg" },
     { id: "iso", stage: "Seedling" },
@@ -244,9 +244,9 @@ describe("Vegetation Alpha: a reading with no single tent in a mixed-stage grow 
     expect(resolveSnapshotAlertStage({ ...base, snapshotTentId: "alpha" })).toBe("Veg");
   });
 
-  it("a reading that names no tent follows the Veg tent, not the grow's seedling default", () => {
+  it("a deliberate Seedling tent beside Veg resolves no stage, not Veg", () => {
     for (const snapshotTentId of [null, undefined, "", "tent-outside-grow"]) {
-      expect(resolveSnapshotAlertStage({ ...base, snapshotTentId })).toBe("Veg");
+      expect(resolveSnapshotAlertStage({ ...base, snapshotTentId })).toBeNull();
     }
   });
 
@@ -284,6 +284,60 @@ describe("Vegetation Alpha: a reading with no single tent in a mixed-stage grow 
     }
     const calm = alertsFor({ temp: 24, rh: 55, vpd: 1.0 });
     expect(calm).toEqual([]);
+    // Default VPD min is 0.6. 0.5 is below it. A mutant that lowers the min
+    // to 0.4 puts 0.5 inside the band and this alert disappears.
+    const lowVpd = alertsFor({ temp: 24, rh: 50, vpd: 0.5 });
+    expect(lowVpd.map((alert) => alert.metric)).toEqual(["vpd"]);
+    expect(lowVpd[0]?.reason).toContain("0.6");
+  });
+
+  it("a flower grow with a seedling tent and a flower tent uses the default band", () => {
+    const stage = resolveAlertContextStage({
+      growStage: "flower",
+      tentStages: ["seedling", "flower"],
+    }).stage;
+    expect(stage).toBeNull();
+    const now = new Date("2026-12-08T12:00:00Z").getTime();
+    const snapshot: SensorSnapshot = {
+      ...EMPTY_SNAPSHOT,
+      source: "live",
+      ts: new Date(now).toISOString(),
+      temp: 40,
+      rh: 5,
+      vpd: 3.5,
+    };
+    const alerts = buildEnvironmentAlerts({
+      snapshot,
+      quality: evaluateSensorQuality(snapshot, now),
+      targets: compareSnapshotToTargets(snapshot, null),
+      now,
+      stage,
+    }).filter((alert) => alert.source === "default_thresholds");
+    expect(alerts.map((alert) => alert.metric).sort()).toEqual(["rh", "temp", "vpd"]);
+    for (const alert of alerts) {
+      expect(alert.reason.toLowerCase()).not.toContain("seedling");
+      expect(alert.reason.toLowerCase()).not.toContain("flower");
+    }
+  });
+
+  it("a blank stage is not an explicit stage, so the default band still applies", () => {
+    const now = new Date("2026-12-08T12:00:00Z").getTime();
+    const snapshot: SensorSnapshot = {
+      ...EMPTY_SNAPSHOT,
+      source: "live",
+      ts: new Date(now).toISOString(),
+      temp: 40,
+      rh: 5,
+      vpd: 3.5,
+    };
+    const alerts = buildEnvironmentAlerts({
+      snapshot,
+      quality: evaluateSensorQuality(snapshot, now),
+      targets: compareSnapshotToTargets(snapshot, null),
+      now,
+      stage: "   ",
+    }).filter((alert) => alert.source === "default_thresholds");
+    expect(alerts.map((alert) => alert.metric).sort()).toEqual(["rh", "temp", "vpd"]);
   });
 
   it("tents that agree still resolve, so a one-stage grow keeps its alerts", () => {

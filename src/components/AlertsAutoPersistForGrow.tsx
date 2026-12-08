@@ -63,9 +63,9 @@ export default function AlertsAutoPersistForGrow({ growId, stage, plants }: Prop
     buildSensorSnapshotReadState(sensorState).confirmedSnapshot,
   );
   const targetsState = useGrowTargets(safeGrowId, { retryOnUnavailable: true });
-  // Stage precedence lives in resolveAlertContextStage. A creation-default
-  // seedling tent does not override the grow. Tents that still disagree
-  // leave no single stage; the default band then catches extremes. The inputs are
+  // Stage precedence lives in resolveAlertContextStage. Every tent stage
+  // votes, including seedling. Tents that disagree leave no single stage;
+  // the default band then catches extremes. The inputs are
   // scoped to the snapshot's tent when it names one (friction item 1): only
   // that tent and its plants vote, never plants elsewhere in the grow.
   // The Alerts header resolves through the same helper, so the stage it

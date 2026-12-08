@@ -45,7 +45,7 @@ export function useLogAiDoctorReadinessToDiary() {
         plant_id: draft.plant_id,
         tent_id: draft.tent_id,
         note: draft.note,
-        details: draft.details as unknown as Json,
+        details: draft.details as unknown as NonNullable<Json>,
       });
       setLogging(false);
       if (error) {

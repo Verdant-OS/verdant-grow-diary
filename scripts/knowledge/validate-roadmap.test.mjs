@@ -30,6 +30,7 @@ const v1LivePaths = new Set(
   baseline.pages.filter((target) => target.routeStatus === "live").map((target) => target.path),
 );
 const symptomGuidePaths = [
+  "/guides/ac-infinity-app-vs-grow-diary",
   "/guides/cannabis-burnt-crispy-leaf-tips",
   "/guides/cannabis-leaf-spots-lesions",
   "/guides/cannabis-leaf-symptoms",

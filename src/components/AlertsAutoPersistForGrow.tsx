@@ -18,7 +18,7 @@
  *   - Renders nothing. Side-effect only.
  */
 import { useGrowTents } from "@/hooks/useGrowData";
-import { useLatestSensorSnapshot } from "@/hooks/useLatestSensorSnapshot";
+import { useAlertsLatestSensorSnapshot } from "@/hooks/useAlertsLatestSensorSnapshot";
 import { useGrowTargets } from "@/hooks/useGrowTargets";
 import { usePersistEnvironmentAlerts } from "@/hooks/usePersistEnvironmentAlerts";
 import { evaluateSensorQuality } from "@/lib/sensorQuality";
@@ -56,7 +56,7 @@ export default function AlertsAutoPersistForGrow({ growId, stage, plants }: Prop
   // stages arrive (Codex review on #1683).
   const tentsCurrent = isCurrentReadForAlertWrite(tentsQuery);
   const tentIds = tents.map((t) => t.id);
-  const sensorState = useLatestSensorSnapshot(safeGrowId, tentIds);
+  const sensorState = useAlertsLatestSensorSnapshot(safeGrowId, tentIds);
   // A temperature and RH capture with no stored VPD is graded on its
   // calculated VPD, as the tent page grades it (#3124).
   const snapshot = withCaptureDerivedVpd(

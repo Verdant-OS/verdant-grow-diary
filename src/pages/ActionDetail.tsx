@@ -442,7 +442,7 @@ export default function ActionDetail() {
       tent_id: draft.tent_id,
       plant_id: draft.plant_id,
       note: draft.note,
-      details: draft.details as unknown as Json,
+      details: draft.details as unknown as NonNullable<Json>,
     });
     if (error) {
       toast.error("Failed to record outcome", {
@@ -563,7 +563,7 @@ export default function ActionDetail() {
       tent_id: draft.tent_id,
       plant_id: draft.plant_id,
       note: draft.note,
-      details: draft.details as unknown as Json,
+      details: draft.details as unknown as NonNullable<Json>,
     });
     if (insErr) {
       toast.warning("Action completed, but follow-up note could not be created.", {

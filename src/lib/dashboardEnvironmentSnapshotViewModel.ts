@@ -22,7 +22,9 @@ import {
 } from "@/lib/sensorCaptureRefRules";
 import { format } from "date-fns";
 import { calculateVPD } from "@/lib/sensors/calculateVPD";
+import { CaptureFreshness, type SameCaptureClimate } from "@/lib/captureFreshnessRules";
 import { isStale, snapshotFromReadings, type SensorReadingLike } from "@/lib/sensorSnapshot";
+import { isCapturedBeyondFutureSkew } from "@/lib/captureFutureSkewRules";
 import { evaluateSensorQuality } from "@/lib/sensorQuality";
 import { classifyManualMetric } from "@/lib/sensorTruthRules";
 import { resolveSensorSourceLabel } from "@/lib/sensorSourceLabelRules";
@@ -38,6 +40,7 @@ import type { TemperatureUnitPreference } from "@/lib/temperatureUnitPreference"
 import type { SensorReadingSource } from "@/mock";
 import { isDiagnosticSensorProvenanceRow } from "@/lib/sensorProvenanceFenceRules";
 import { resolveSensorObservationTime } from "@/lib/sensorObservationTimeRules";
+import { isClimateMetric } from "@/lib/tonightTentHomeViewModel";
 
 export type MetricStatus = "ok" | "stale" | "invalid" | "degraded" | "unknown";
 
@@ -120,6 +123,14 @@ export interface TentSnapshotView {
    * otherwise.
    */
   cohortVpdProvenance?: TentSnapshotProvenance;
+  /**
+   * Set when the shown stored VPD belongs to the latest cohort's own capture,
+   * whichever label describes it: the cohort's stored reading, or Tonight's
+   * value for that same capture shown with its own source (a live capture
+   * that aged into "stale"). Capture identity only, never a caption: the
+   * Tents list's calculated companion keys on it (Copilot on #3135).
+   */
+  cohortVpdCapture?: true;
 }
 
 export interface BuildTentSnapshotInput extends SensorReadingLike {
@@ -245,6 +256,14 @@ export interface BuildTentSnapshotViewOptions {
    */
   temperatureUnit?: TemperatureUnitPreference;
   /**
+   * Grade a capture dated beyond the shared clock-skew allowance
+   * (`CAPTURE_FUTURE_SKEW_MS`) as Stale, as the plant page's Current
+   * Environment does (#3171). The Dashboard tent card passes true. Omitted,
+   * future captures keep the caller's own handling: the Tents list grades a
+   * manual card by its own boundary (tentEnvironmentSnapshotFallbackRules).
+   */
+  staleBeyondFutureSkew?: boolean;
+  /**
    * The tent's canonical VPD, as the Dashboard's Tonight card derives it
    * (VER-189, docs/specs/dashboard-canonical-tent-vpd.md; #2268). It replaces
    * the latest-cohort stored vpd_kpa. From the cohort's own capture it is
@@ -253,6 +272,8 @@ export interface BuildTentSnapshotViewOptions {
    * (Codex P1 on #2303). Omitted, the stored value is used.
    */
   canonicalVpd?: CanonicalTentVpd | null;
+  /** Set when rows were replaced by this canonical VPD's newer climate. */
+  adoptedNewestClimate?: boolean;
 }
 
 /** The Dashboard Tonight VPD for a tent, with its own provenance. */
@@ -297,6 +318,12 @@ export interface CanonicalTentVpd {
   captureRefs?: readonly (string | null)[];
   /** True when Tonight calculated this VPD from temperature and RH (no stored vpd_kpa). */
   calculated?: boolean;
+  /**
+   * Temperature and RH of this VPD's own capture, when that capture is newer
+   * than the stored sensor cohort. The list card adopts it so T/RH/VPD and
+   * freshness describe one reading (#3166).
+   */
+  sameCaptureClimate?: SameCaptureClimate | null;
 }
 
 /**
@@ -382,6 +409,21 @@ export function buildTentSnapshotView(
   now: number = Date.now(),
   options: BuildTentSnapshotViewOptions = {},
 ): TentSnapshotView {
+  const adopted = CaptureFreshness.rowsForNewerClimate(
+    rows ?? [],
+    options.canonicalVpd?.sameCaptureClimate,
+    rows?.[0]?.tent_id ?? null,
+    options.canonicalVpd?.rejected,
+  );
+  if (adopted) {
+    return buildTentSnapshotView(adopted as unknown as BuildTentSnapshotInput[], stage, now, {
+      ...options,
+      adoptedNewestClimate: true,
+      canonicalVpd: options.canonicalVpd
+        ? { ...options.canonicalVpd, sameCaptureClimate: null }
+        : options.canonicalVpd,
+    });
+  }
   if (!rows || rows.length === 0) return EMPTY;
   const snap = snapshotFromReadings(rows);
   if (!snap) return EMPTY;
@@ -415,9 +457,10 @@ export function buildTentSnapshotView(
   const sameCapture =
     canonical !== null &&
     sameInstant(canonical.capturedAt, snap.ts) &&
-    (captureRefsKnown(canonical.captureRefs) && captureRefsKnown(cohortRefs)
-      ? canonical.captureRefs.some((ref) => captureRefIn(ref, cohortRefs))
-      : canonical.source !== null && canonical.source === provenance);
+    (options.adoptedNewestClimate === true ||
+      (captureRefsKnown(canonical.captureRefs) && captureRefsKnown(cohortRefs)
+        ? canonical.captureRefs.some((ref) => captureRefIn(ref, cohortRefs))
+        : canonical.source !== null && canonical.source === provenance));
   // Cohort grading describes the VPD only when the cohort's provenance is the
   // VPD's own: a live VPD beside a stale-flagged manual temperature, or a CSV
   // VPD beside manual readings, keeps its own source and age instead (Codex
@@ -428,7 +471,8 @@ export function buildTentSnapshotView(
   // must not grade this device's VPD (Copilot on #2451 at 6d0fa53c).
   const cohortIsVpdCapture =
     canonical !== null &&
-    (!captureRefsKnown(canonical.captureRefs) ||
+    (options.adoptedNewestClimate === true ||
+      !captureRefsKnown(canonical.captureRefs) ||
       !captureRefsKnown(cohortRefs) ||
       cohortRefs.every((ref) => captureRefIn(ref, canonical.captureRefs ?? [])));
   const useCanonicalVpd =
@@ -497,7 +541,11 @@ export function buildTentSnapshotView(
   const flaggedDegraded = latestRows.some((r) => explicitRowFlag(r) === "degraded");
   const stale =
     flaggedStale ||
-    (!!capturedAt && isStale(capturedAt, now, undefined, canonicalSource ?? provenance));
+    (!!capturedAt &&
+      // On the Dashboard, a capture dated beyond the shared clock-skew
+      // allowance is never current, matching the plant page (#3171).
+      ((options.staleBeyondFutureSkew === true && isCapturedBeyondFutureSkew(capturedAt, now)) ||
+        isStale(capturedAt, now, undefined, canonicalSource ?? provenance)));
   // Beyond explicit flags, "Invalid" is reserved for present-but-implausible
   // values. evaluateSensorQuality also marks an absent VPD as suspicious
   // (review hint for the quality card), but a missing metric is
@@ -638,7 +686,24 @@ export function buildTentSnapshotView(
   // A canonical VPD from another capture, or from a mixed-source one, keeps
   // its own source and age.
   let vpdReplaced = false;
+  // Replaced only for its label: Tonight's value is the cohort's own capture
+  // (for example a live capture now read as stale), not another capture.
+  let replacedBySameCapture = false;
   if (canonical !== null && !canonicalRejected && !useCanonicalVpd && canonical.kpa !== null) {
+    // Companion identity reads only the displayed climate rows: a CO2 or soil
+    // row from another device at the same instant does not make the stored
+    // VPD another capture (Seat C on #3135 at 7d2acec1, P2-2).
+    const climateRefs = ["temperature_c", "humidity_pct", "vpd_kpa"]
+      .map((metric) => latestRows.find((row) => row.metric === metric))
+      .filter(
+        (row): row is BuildTentSnapshotInput => row !== undefined && isClimateMetric(row.metric),
+      )
+      .map(rowCaptureRef);
+    replacedBySameCapture =
+      sameCapture &&
+      (!captureRefsKnown(canonical.captureRefs) ||
+        !captureRefsKnown(climateRefs) ||
+        climateRefs.every((ref) => captureRefIn(ref, canonical.captureRefs ?? [])));
     const cohortInstant =
       sameInstant(canonical.capturedAt, snap.ts) &&
       canonical.source === provenance &&
@@ -691,6 +756,12 @@ export function buildTentSnapshotView(
     canAssessStage:
       canAssessStage && !cohortVpdRejected && (!vpdReplaced || metrics[2].status === "ok"),
     metrics,
-    ...(!vpdReplaced && metrics[2].origin === "stored" ? { cohortVpdProvenance: provenance } : {}),
+    ...(!vpdReplaced &&
+    (metrics[2].origin === "stored" || options.adoptedNewestClimate === true)
+      ? { cohortVpdProvenance: provenance }
+      : {}),
+    ...(metrics[2].origin === "stored" && (!vpdReplaced || replacedBySameCapture)
+      ? { cohortVpdCapture: true as const }
+      : {}),
   };
 }

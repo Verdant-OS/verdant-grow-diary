@@ -24,8 +24,9 @@ describe("Auth signup marketing opt-in default", () => {
     // Referral and explicit consent still need the pre-session metadata path.
     // Acquisition is queued separately and covered behaviorally by
     // auth-signup-acquisition-handoff.test.tsx.
+    // Signup fix 2: the ticked agreement versions ride beside the opt-in.
     expect(AUTH).toMatch(
-      /data:\s*\{\s*\.\.\.referralMetadata,\s*marketing_opt_in:\s*marketingOptIn\s*\}/,
+      /data:\s*\{\s*\.\.\.referralMetadata,\s*marketing_opt_in:\s*marketingOptIn,\s*\[SIGNUP_AGREEMENTS_METADATA_KEY\]:\s*buildSignupAgreementsMetadata\(\),?\s*\}/,
     );
     expect(AUTH).not.toMatch(/data:\s*\{[^}]*signupUserMetadata/);
   });

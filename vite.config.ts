@@ -70,10 +70,10 @@ if (typeof window !== "undefined" && !window.__censusFetchProbe) {
   window.addEventListener("pagehide", () => {
     for (const entry of inflight.values()) send("inflight-at-pagehide", entry);
   });
-  const srcFrames = (skip) => (new Error().stack || "").split("\\n").slice(skip, 40)
+  const srcFrames = (skip) => ((Error.stackTraceLimit = 120), new Error().stack || "").split("\\n").slice(skip, 120)
     .map((l) => l.trim()).filter((l) => /\\/src\\//.test(l))
     .map((l) => l.replace(/https?:\\/\\/[^/]+\\/src\\//, "").replace(/\\?[^:)]*/, ""))
-    .slice(0, 7).join(" | ");
+    .filter((l) => !/router\\.tsx/.test(l)).slice(0, 8).join(" | ");
   const domSummary = () => {
     const main = document.querySelector("#main-content");
     const ids = main ? Array.from(main.querySelectorAll("[data-testid]")).slice(0, 12).map((n) => n.getAttribute("data-testid")) : [];

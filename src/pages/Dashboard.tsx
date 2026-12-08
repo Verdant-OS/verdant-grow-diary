@@ -82,6 +82,7 @@ import { useScopedGrow } from "@/hooks/useScopedGrow";
 import { useDashboardScopedData } from "@/hooks/useDashboardScopedData";
 import { useLatestSensorSnapshot } from "@/hooks/useLatestSensorSnapshot";
 import { LatestSnapshotQuickLogMerge } from "@/lib/latestSnapshotQuickLogMerge";
+import { withQuickLogAlertEligibility } from "@/lib/alertsSnapshotQuickLogRules";
 import { useEnvironmentTrends } from "@/hooks/useEnvironmentTrends";
 import { isDashboardSupplementalLoading } from "@/lib/dashboardSupplementalLoadingRules";
 import { useGrowTargets } from "@/hooks/useGrowTargets";
@@ -90,6 +91,11 @@ import {
   STATUS_HEADLINE as TARGET_STATUS_HEADLINE,
 } from "@/lib/environmentTargetComparison";
 import { withCaptureDerivedVpd } from "@/lib/alertSnapshotDerivedVpdRules";
+import {
+  dashboardStageCardVpd,
+  dashboardStageVpdInvalidText,
+  dashboardStageVpdTone,
+} from "@/lib/dashboardStageVpdCardRules";
 import {
   classifyVpdAgainstStage,
   normalizeVpdStage,
@@ -157,6 +163,7 @@ import {
   buildTentSnapshotView,
   type BuildTentSnapshotInput,
 } from "@/lib/dashboardEnvironmentSnapshotViewModel";
+import { CaptureFreshness } from "@/lib/captureFreshnessRules";
 import { tentsListCanonicalVpd } from "@/lib/tentsListVpdRules";
 import { formatDistanceToNow } from "date-fns";
 import {
@@ -242,6 +249,10 @@ export default function Dashboard() {
     (dashboardReadingsQuery as { fetchStatus?: string }).fetchStatus === "fetching";
   const exportIncomplete = quickLogManualsIncomplete || sensorReadingsIncomplete;
   const quickLogManualReadings = chartQuickLogManualQuery.data ?? [];
+  // A pending, refreshing, paused or failed manual read never backs a saved
+  // alert: its readings may be superseded (Copilot on #3144, same rule here).
+  const quickLogManualsSettled =
+    !quickLogManualsIncomplete && chartQuickLogManualQuery.fetchStatus !== "paused";
   const dashboardExportReadings = mergeDashboardChartReadingsWithQuickLogManuals(
     readings as unknown as SensorReading[],
     quickLogManualReadings,
@@ -254,6 +265,10 @@ export default function Dashboard() {
   const chartReadings = chartTent
     ? dashboardExportReadings.filter((r) => r.tentId === chartTent.id)
     : [];
+  const sharedLatest = CaptureFreshness.newestReading(
+    chartReadings,
+    readings as unknown as SensorReading[],
+  );
   const tentNamesById = Object.fromEntries(tents.map((t) => [t.id, t.name]));
   const { byTent: readingsByTent, statusByTent: sensorStatusByTent } =
     useSensorReadingsByTents(tentIds);
@@ -270,21 +285,32 @@ export default function Dashboard() {
   const selectedTentIds = resolveSelectedTentIds(selectableTents, tentSelection);
   const baseSensorState = useLatestSensorSnapshot(scopedGrowId ?? null, selectedTentIds);
   // Quick Log snapshots are not in the sensor or diary read; the manuals this
-  // page already loads join it, newest capture wins (#2821).
+  // page already loads join it, newest capture wins (#2821). A snapshot made
+  // entirely of one Quick Log capture can back a saved alert, judged as the
+  // Alerts page judges it (Cheek, 2026-12-02).
   const sensorState = useMemo(
     () =>
       baseSensorState.status === "ok"
         ? {
             ...baseSensorState,
-            snapshot: LatestSnapshotQuickLogMerge.merge(
-              baseSensorState.snapshot,
-              quickLogManualReadings,
+            snapshot: withQuickLogAlertEligibility(
+              LatestSnapshotQuickLogMerge.merge(
+                baseSensorState.snapshot,
+                quickLogManualReadings,
+                selectedTentIds,
+              ),
+              quickLogManualsSettled ? quickLogManualReadings : [],
               selectedTentIds,
             ),
           }
         : baseSensorState,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [baseSensorState, chartQuickLogManualQuery.data, selectedTentIds.join("|")],
+    [
+      baseSensorState,
+      chartQuickLogManualQuery.data,
+      selectedTentIds.join("|"),
+      quickLogManualsSettled,
+    ],
   );
   // Stage for alert/threshold evaluation on the scoped Dashboard (live
   // audit #14). Resolved from the grow row PLUS the tents in the SAME
@@ -529,7 +555,6 @@ export default function Dashboard() {
       envStage,
       last: chartRows[chartRows.length - 1],
       stability,
-      tentRows,
       snapRows,
     };
   });
@@ -541,7 +566,6 @@ export default function Dashboard() {
     tentId: string,
     envStage: (typeof latestPerTent)[number]["envStage"],
     snapRows: (typeof latestPerTent)[number]["snapRows"],
-    tentRows: (typeof latestPerTent)[number]["tentRows"],
   ) => {
     // Pending/failed reads must not masquerade as established
     // absence or as data. Non-UUID ids (mock-fallback tents)
@@ -550,12 +574,18 @@ export default function Dashboard() {
     const sensorReadStatus = isUuid(tentId) ? (sensorStatusByTent[tentId] ?? "loading") : "success";
     return buildTentSnapshotView(snapRows as BuildTentSnapshotInput[], envStage, nowTick, {
       temperatureUnit,
+      // A capture dated beyond the shared clock-skew allowance is Stale here,
+      // as on the plant page (#3171).
+      staleBeyondFutureSkew: true,
       // Same Tonight derivation the tent page and /tents list use,
       // so a newer manual temperature/RH pair replaces an older CSV VPD.
-      // The home tent reuses Tonight's diary snapshot. Other tents stay
-      // idle here: Dashboard loads that diary snapshot for one tent.
+      // It reads the rows the card shows, Quick Log manuals included, so a
+      // fresh manual pair is not graded by an older sensor VPD (#3134).
+      // The home tent reuses Tonight's diary snapshot for that VPD. The last
+      // argument keeps that snapshot from replacing the card's rows: those
+      // already pick the newest sensor or Quick Log observation (#3049).
       canonicalVpd: tentsListCanonicalVpd(
-        tentRows as BuildTentSnapshotInput[],
+        snapRows as BuildTentSnapshotInput[],
         tentId,
         nowTick,
         tentId === homeTent?.id
@@ -569,14 +599,15 @@ export default function Dashboard() {
           sensorReadStatus === "refresh_error"
           ? sensorReadStatus
           : "success",
+        false,
       ),
     });
   };
   const fieldNotebookTentSnapshots: FieldNotebookTentSnapshot[] = [];
-  for (const { tent, envStage, snapRows, tentRows } of latestPerTent) {
+  for (const { tent, envStage, snapRows } of latestPerTent) {
     fieldNotebookTentSnapshots.push({
       tentId: tent.id,
-      view: tentPanelSnapshotView(tent.id, envStage, snapRows, tentRows),
+      view: tentPanelSnapshotView(tent.id, envStage, snapRows),
     });
   }
   const fieldNotebookReadingsByTent = buildFieldNotebookReadingsByTent(
@@ -966,7 +997,6 @@ export default function Dashboard() {
                   )}
                   <div className="grid lg:grid-cols-3 gap-4">
                     {(() => {
-                      const latest = chartReadings.slice(-1)[0];
                       return (
                         <div className="lg:col-span-2 glass rounded-2xl p-4">
                           <div className="flex items-center justify-between mb-3 gap-2 flex-wrap">
@@ -979,10 +1009,10 @@ export default function Dashboard() {
                                   Temperature, humidity, VPD
                                 </p>
                               </div>
-                              {latest && (
+                              {sharedLatest && (
                                 <SensorSourceBadge
-                                  source={latest.source}
-                                  status={resolveDashboardSensorBadgeStatus(latest, nowTick)}
+                                  source={sharedLatest.source}
+                                  status={resolveDashboardSensorBadgeStatus(sharedLatest, nowTick)}
                                   testId="dashboard-tent-chart-source-badge"
                                 />
                               )}
@@ -1046,12 +1076,11 @@ export default function Dashboard() {
                         <div className="flex items-center gap-2 flex-wrap">
                           <h2 className="font-display font-semibold">Environment strip</h2>
                           {(() => {
-                            const latest = (readings as unknown as SensorReading[]).slice(-1)[0];
-                            if (!latest) return null;
+                            if (!sharedLatest) return null;
                             return (
                               <SensorSourceBadge
-                                source={latest.source}
-                                status={resolveDashboardSensorBadgeStatus(latest, nowTick)}
+                                source={sharedLatest.source}
+                                status={resolveDashboardSensorBadgeStatus(sharedLatest, nowTick)}
                                 testId="dashboard-env-strip-source-badge"
                               />
                             );
@@ -1081,7 +1110,7 @@ export default function Dashboard() {
                         className="mb-2"
                       />
                       <div className="space-y-2.5">
-                        {latestPerTent.map(({ tent, envStage, stability, tentRows, snapRows }) => {
+                        {latestPerTent.map(({ tent, envStage, stability, snapRows }) => {
                           const stabilityView = formatStabilityChipView(stability);
                           // Pending/failed reads must not masquerade as established
                           // absence or as data. Non-UUID ids (mock-fallback tents)
@@ -1090,12 +1119,7 @@ export default function Dashboard() {
                           const sensorReadStatus = isUuid(tent.id)
                             ? (sensorStatusByTent[tent.id] ?? "loading")
                             : "success";
-                          const snapView = tentPanelSnapshotView(
-                            tent.id,
-                            envStage,
-                            snapRows,
-                            tentRows,
-                          );
+                          const snapView = tentPanelSnapshotView(tent.id, envStage, snapRows);
                           const sensorReadStatusLabel =
                             sensorReadStatus === "loading"
                               ? "sensor data loading"
@@ -1775,18 +1799,27 @@ export default function Dashboard() {
                     </ul>
                   )}
                   {(() => {
-                    const vpdValue = snap?.vpd ?? null;
-                    const stale = snap ? isSnapshotStale(snap) : false;
+                    // The capture-derived VPD the alerts grade, so a manual
+                    // temperature and RH with no stored VPD is not "—" here (#3134),
+                    // behind Tonight's fences and dated by its own capture (#3135).
+                    const stageVpd = dashboardStageCardVpd(
+                      snap,
+                      dashboardAlertSnapshot,
+                      Date.now(),
+                    );
+                    const vpdValue = stageVpd.value;
+                    const stale = stageVpd.stale;
                     const vpd = classifyVpdAgainstStage({
                       value: vpdValue,
                       stage: alertContextStage,
                       stale,
                     });
+                    // Stale is never green: the shared chip rule decides (#3135 follow-up).
+                    const tone = dashboardStageVpdTone(vpd);
                     const toneCls =
-                      vpd.classification === "in_target"
+                      tone === "ok"
                         ? "border-emerald-500 text-emerald-600"
-                        : vpd.classification === "below_target" ||
-                            vpd.classification === "above_target"
+                        : tone === "warn"
                           ? "border-amber-500 text-amber-600"
                           : "border-muted-foreground text-muted-foreground";
                     const rangeText =
@@ -1804,12 +1837,23 @@ export default function Dashboard() {
                             Stage VPD · {vpd.band.stage.replace("_", " ")}
                           </Badge>
                           <span className="text-xs">
-                            {vpd.value === null ? "—" : `${vpd.value.toFixed(2)} kPa`}{" "}
-                            <span className="text-muted-foreground">(target {rangeText})</span>
+                            {stageVpd.invalid
+                              ? "Invalid"
+                              : vpd.value === null
+                                ? "—"
+                                : `${vpd.value.toFixed(2)} kPa`}
+                            {stageVpd.invalid ? null : (
+                              <>
+                                {" "}
+                                <span className="text-muted-foreground">(target {rangeText})</span>
+                              </>
+                            )}
                           </span>
                         </div>
                         <p className="text-[11px] text-muted-foreground mt-1">
-                          {vpd.label}. {vpd.band.helper}
+                          {stageVpd.invalid
+                            ? dashboardStageVpdInvalidText(stageVpd.invalidReason ?? "inputs")
+                            : `${vpd.label}. ${vpd.band.helper}`}
                         </p>
                         {vpd.classification === "stage_unknown" && (
                           <p className="text-[11px] text-muted-foreground mt-0.5">

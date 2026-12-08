@@ -49,6 +49,13 @@ export interface TentScopedSensorReadingsResult {
   refetch: () => Promise<void>;
 }
 
+/**
+ * Rows per tent in the Dashboard's tent window. The plant page reads the same
+ * window so both surfaces see the same latest verified capture even when newer
+ * simulated or flagged rows crowd the top of the tent's history.
+ */
+export const TENT_SENSOR_READ_WINDOW = 200;
+
 const NO_TENT_SCOPE: string[] = [];
 
 function tentWindowQueryKey(
@@ -231,7 +238,7 @@ export type TentSensorReadStatus = "loading" | "error" | "refresh_error" | "succ
  */
 export function useSensorReadingsByTents(
   tentIds: string[],
-  perTentLimit = 200,
+  perTentLimit = TENT_SENSOR_READ_WINDOW,
   sourceFilter?: readonly string[] | null,
 ): {
   byTent: Record<string, SensorReadingRow[]>;

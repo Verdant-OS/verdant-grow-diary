@@ -20,6 +20,7 @@ import { useTemperatureUnitPreference } from "@/hooks/useTemperatureUnitPreferen
 import { cn } from "@/lib/utils";
 import { EcowittCustomUploadStationMount } from "@/components/EcowittCustomUploadStationMount";
 import { ecowittStationFenceFromListRow } from "@/lib/ecowittCustomUploadStationCardViewModel";
+import { selectCurrentStateSourceRows } from "@/lib/dashboardSensorEvidenceRules";
 
 export interface EcowittTentSnapshotV0CardProps {
   tentId: string | null | undefined;
@@ -166,7 +167,10 @@ export function EcowittTentSnapshotV0Card(props: EcowittTentSnapshotV0CardProps)
     () =>
       buildEcowittTentSnapshotV0ViewModel(
         [
-          ...(readingsQuery.data ?? []),
+          // Simulated, demo and unknown-source rows are diagnostic only: they
+          // never become a metric's latest value here (#3196, as on the plant
+          // page and Dashboard since #3171). Flagged rows keep their badges.
+          ...selectCurrentStateSourceRows(readingsQuery.data),
           ...manualClimateAsSnapshotRows(manualReadings, tentId ?? null),
         ],
         {

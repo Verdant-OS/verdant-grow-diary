@@ -30,6 +30,10 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import {
+  ANALYTICS_CONSENT_BANNER_LIFT_CLASS,
+  ANALYTICS_CONSENT_BANNER_SPACER_CLASS,
+} from "@/lib/analyticsConsentBannerLayout";
 import { useState } from "react";
 import OperatorModeLink from "@/components/OperatorModeLink";
 import { isNavigationItemActive, type NavigationActiveRule } from "@/lib/navigationActiveRules";
@@ -157,7 +161,10 @@ export default function MobileNav() {
   return (
     <nav
       aria-label="Primary navigation"
-      className="fixed inset-x-2 bottom-2 z-30 rounded-2xl border border-border/60 bg-card/90 shadow-elevated backdrop-blur-2xl pb-[env(safe-area-inset-bottom)] md:hidden"
+      className={cn(
+        "fixed inset-x-2 bottom-2 z-30 rounded-2xl border border-border/60 bg-card/90 shadow-elevated backdrop-blur-2xl pb-[env(safe-area-inset-bottom)] md:hidden",
+        ANALYTICS_CONSENT_BANNER_LIFT_CLASS,
+      )}
     >
       <div className="grid grid-cols-4 h-16">
         {primary.map((n) => {
@@ -244,6 +251,13 @@ export default function MobileNav() {
               <div className="grid grid-cols-3 gap-2">
                 <OperatorModeLink variant="mobile" onNavigate={() => setOpen(false)} />
               </div>
+              {/* The consent banner (z-[100]) covers the sheet's bottom edge until it
+                  is answered; this strip lets the last row scroll above it. */}
+              <div
+                aria-hidden="true"
+                data-testid="mobile-more-consent-banner-spacer"
+                className={ANALYTICS_CONSENT_BANNER_SPACER_CLASS}
+              />
             </div>
           </SheetContent>
         </Sheet>

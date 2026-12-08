@@ -50,6 +50,12 @@ import {
   GgsCsvRoomMismatchRules,
 } from "@/lib/ggsCsvRoomMismatchRules";
 import {
+  GGS_CSV_DEVICE_MISMATCH_TEST_ID,
+  GgsCsvDeviceMismatchRules,
+  type GgsCsvDeviceIdSets,
+} from "@/lib/ggsCsvDeviceMismatchRules";
+import { GgsCsvPriorDeviceLookup } from "@/lib/ggsCsvPriorDeviceLookup";
+import {
   ENVIRONMENT_CSV_SATURATED_RUN_TEST_ID,
   EnvironmentCsvSaturatedRunRules,
 } from "@/lib/environmentCsvSaturatedRunRules";
@@ -126,6 +132,12 @@ export interface EnvironmentCsvImportModalProps {
    * warning and does not block confirm.
    */
   lookupDifferentGgsRoomIds?: (fileRoomIds: readonly string[]) => Promise<readonly string[]>;
+  /**
+   * Optional tent lookup for Spider Farmer device serials and sensor ids
+   * already stored as CSV provenance. Omitted lookups show no device
+   * warning. A failure shows no warning and does not block confirm.
+   */
+  lookupDifferentGgsDeviceIds?: (fileDeviceIds: GgsCsvDeviceIdSets) => Promise<GgsCsvDeviceIdSets>;
 }
 
 const ERROR_COPY: Record<string, string> = {
@@ -166,6 +178,7 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
     historyWindow = UNKNOWN_CSV_HISTORY_WINDOW,
     onRetryHistoryWindow,
     lookupDifferentGgsRoomIds,
+    lookupDifferentGgsDeviceIds,
   } = props;
   // The handoff CTA is a router Link; render it only when a Router is
   // actually mounted so bare mounts (tests, storybook-style harnesses)
@@ -179,6 +192,9 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
   const [zoneChoice, setZoneChoice] = useState("");
   const [undoing, setUndoing] = useState(false);
   const [roomMismatchWarning, setRoomMismatchWarning] = useState<string | null>(null);
+  const [deviceMismatchWarning, setDeviceMismatchWarning] = useState<string | null>(null);
+  const [deviceLookupPending, setDeviceLookupPending] = useState(false);
+  const [deviceLookupNote, setDeviceLookupNote] = useState<string | null>(null);
   const zoneSelectId = useId();
   const { deviceZone, zones } = useMemo(listTimeZones, []);
 
@@ -228,7 +244,7 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
   }, []);
 
   const handleConfirm = useCallback(async () => {
-    if (inFlightRef.current) return;
+    if (inFlightRef.current || deviceLookupPending) return;
     if (!canConfirmImport(state)) return;
     const rows = rowsToPersist(state.parsed, state.timeExclusion);
     if (rows.length === 0) return;
@@ -275,7 +291,7 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
     } finally {
       inFlightRef.current = false;
     }
-  }, [state, onConfirm]);
+  }, [state, onConfirm, deviceLookupPending]);
 
   const handleUndo = useCallback(async () => {
     if (!onUndoImport || undoing) return;
@@ -321,6 +337,55 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
       cancelled = true;
     };
   }, [fileRoomKey, fileRoomIds, lookupDifferentGgsRoomIds, state.phase]);
+
+  const fileDeviceIds = useMemo(
+    () => GgsCsvDeviceMismatchRules.fileDeviceIds(state.parsed?.validRows ?? []),
+    [state.parsed],
+  );
+  const fileDeviceKey = `${fileDeviceIds.serials.join("\u0000")}\u0001${fileDeviceIds.sensors.join("\u0000")}`;
+  useEffect(() => {
+    const hasDevice = fileDeviceIds.serials.length > 0 || fileDeviceIds.sensors.length > 0;
+    if (!lookupDifferentGgsDeviceIds || !hasDevice || state.phase !== "preview") {
+      setDeviceMismatchWarning(null);
+      setDeviceLookupPending(false);
+      setDeviceLookupNote(null);
+      return;
+    }
+    let cancelled = false;
+    setDeviceLookupPending(true);
+    setDeviceLookupNote(GgsCsvPriorDeviceLookup.pendingNote);
+    const timer = setTimeout(() => {
+      if (cancelled) return;
+      cancelled = true;
+      setDeviceMismatchWarning(null);
+      setDeviceLookupNote(GgsCsvPriorDeviceLookup.unknownNote);
+      setDeviceLookupPending(false);
+    }, GgsCsvPriorDeviceLookup.lookupTimeoutMs);
+    void lookupDifferentGgsDeviceIds(fileDeviceIds)
+      .then((stored) => {
+        if (cancelled) return;
+        if (stored.complete === false) {
+          setDeviceMismatchWarning(null);
+          setDeviceLookupNote(GgsCsvPriorDeviceLookup.unknownNote);
+          return;
+        }
+        setDeviceLookupNote(null);
+        setDeviceMismatchWarning(GgsCsvDeviceMismatchRules.warning(fileDeviceIds, stored));
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setDeviceMismatchWarning(null);
+        setDeviceLookupNote(GgsCsvPriorDeviceLookup.unknownNote);
+      })
+      .finally(() => {
+        clearTimeout(timer);
+        if (!cancelled) setDeviceLookupPending(false);
+      });
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [fileDeviceKey, fileDeviceIds, lookupDifferentGgsDeviceIds, state.phase]);
 
   const coverage = buildCoveragePreview(state.parsed);
   const timePreview = buildTimePreview(state.parsed);
@@ -607,6 +672,24 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
                 {roomMismatchWarning}
               </p>
             ) : null}
+            {deviceLookupNote ? (
+              <p
+                role="status"
+                data-testid={GgsCsvPriorDeviceLookup.lookupStatusTestId}
+                className="text-sm text-muted-foreground"
+              >
+                {deviceLookupNote}
+              </p>
+            ) : null}
+            {deviceMismatchWarning ? (
+              <p
+                role="status"
+                data-testid={GGS_CSV_DEVICE_MISMATCH_TEST_ID}
+                className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-950 dark:text-amber-100"
+              >
+                {deviceMismatchWarning}
+              </p>
+            ) : null}
             {saturatedRunWarnings.length > 0 ? (
               <div
                 role="status"
@@ -637,7 +720,7 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
               </Button>
               <Button
                 onClick={handleConfirm}
-                disabled={!canConfirmImport(state)}
+                disabled={!canConfirmImport(state) || deviceLookupPending}
                 data-testid="csv-import-confirm"
               >
                 {CSV_IMPORT_CONFIRM_LABEL}

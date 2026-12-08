@@ -3,10 +3,12 @@ import { Link, useLocation } from "@/lib/react-router-compat";
 import { useAuth } from "@/store/auth";
 import { supabase } from "@/integrations/supabase/client";
 import {
+  buildOwnAcceptancePayloads,
   computeAgreementGaps,
   type AcceptanceRow,
   type AgreementGap,
 } from "@/lib/agreementConsent";
+import { resolveSignupAgreementCarryOver } from "@/lib/signupAgreementCarryOverRules";
 import {
   acceptancePayloadsForCurrentAgreements,
   recordOwnAgreementAcceptances,
@@ -75,6 +77,11 @@ export function AgreementReconsentGate() {
   // context hands back a new object identity (a real risk that produces an
   // unbounded render/re-query loop — the same class of failure fixed in #188/#189).
   const userId = user?.id ?? null;
+  // Read through a ref so the effect stays keyed on the user id only.
+  const userMetadataRef = useRef<unknown>(null);
+  userMetadataRef.current = user?.user_metadata ?? null;
+  // One carry-over attempt per user id per mount; a failure falls back to the modal.
+  const carryOverAttemptedForRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (loading || !userId || suppressed) {
@@ -106,7 +113,30 @@ export function AgreementReconsentGate() {
       setVerifyError(false);
       setVerifyAttempts(0);
       setDismissed(false);
-      setGaps(computeAgreementGaps((data ?? []) as AcceptanceRow[]));
+      const computed = computeAgreementGaps((data ?? []) as AcceptanceRow[]);
+      // Email signups that confirmed their address had no session when they
+      // ticked the agreements, so record that signup choice once instead of
+      // asking again (see signupAgreementCarryOverRules).
+      const carried =
+        carryOverAttemptedForRef.current === userId
+          ? null
+          : resolveSignupAgreementCarryOver(computed, userMetadataRef.current);
+      if (carried) {
+        carryOverAttemptedForRef.current = userId;
+        // Server sets user_id from auth.uid() — never send a client-chosen user_id.
+        const { error: carryErr } = await recordOwnAgreementAcceptances(
+          supabase as unknown as AgreementAcceptanceRpcClient,
+          buildOwnAcceptancePayloads(
+            carried,
+            typeof navigator !== "undefined" ? navigator.userAgent : null,
+          ),
+        ).catch(() => ({ error: { message: "carry_over_failed" } }));
+        if (cancelled) return;
+        setGaps(carryErr ? computed : []);
+        setChecking(false);
+        return;
+      }
+      setGaps(computed);
       setChecking(false);
     })();
     return () => {

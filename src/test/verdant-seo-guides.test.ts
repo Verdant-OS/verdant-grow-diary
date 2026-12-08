@@ -84,6 +84,8 @@ const EXPECTED_SLUGS: ReadonlyArray<string> = [
   "cannabis-burnt-crispy-leaf-tips",
   // Spreadsheet-exit guide; pairs with grow-diary-app without competing with it.
   "grow-log-without-spreadsheets",
+  // App-vs-diary answer page; links to ac-infinity-data-logging without repeating it.
+  "ac-infinity-app-vs-grow-diary",
 ];
 
 describe("Verdant grower guide FAQ (/guides)", () => {

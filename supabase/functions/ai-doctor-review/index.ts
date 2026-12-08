@@ -67,11 +67,13 @@ import {
   resolveGeminiDirectChat,
 } from "../_shared/geminiDirectChat.ts";
 import {
+  formatAiDoctorUnexpectedLog,
+  type AiDoctorUnexpectedStage,
+} from "../_shared/aiDoctorUnexpectedFailureLogRules.ts";
+import {
   captureAiGeneration,
   requestGrantsAnalyticsCapture,
 } from "../_shared/posthogAiObservability.ts";
-
-const SUPABASE_JS_SPECIFIER = "npm:@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -96,9 +98,13 @@ export type AiDoctorHandlerDeps = {
   createClient?: AiDoctorCreateClient;
 };
 
+// The specifier must stay a string literal. Supabase bundles only the imports
+// it can see in the source; a computed specifier left supabase-js out of the
+// deployed function, which then threw TypeError at stage=auth (live log
+// 2026-12-04). Tests inject createClient and never load this module.
 async function loadSupabaseClientFactory(): Promise<AiDoctorCreateClient> {
-  const mod = await import(/* @vite-ignore */ SUPABASE_JS_SPECIFIER);
-  return mod.createClient as AiDoctorCreateClient;
+  const mod = await import("./supabaseClientFactory.ts");
+  return mod.createClient as unknown as AiDoctorCreateClient;
 }
 
 const TIMEOUT_MS = 25_000;
@@ -331,6 +337,9 @@ export async function handleAiDoctorReviewRequest(
   // may have committed even if this invocation did not receive the response.
   // Preserve the same logical request key so replay can resolve it safely.
   let creditSpendMayExist = false;
+  // Last stage reached, named in the outer catch's log line so an unexpected
+  // throw says where it happened (live failure 2026-12-03, `status=unexpected`).
+  let stage: AiDoctorUnexpectedStage = "auth";
   try {
     const auth = req.headers.get("Authorization");
     if (!auth) return calmFailure("http");
@@ -350,6 +359,7 @@ export async function handleAiDoctorReviewRequest(
     const { data: u } = await supabase.auth.getUser();
     if (!u?.user) return calmFailure("http");
     const userId = u.user.id;
+    stage = "config";
 
     const receiptHmacSecret = Deno.env.get(RECEIPT_HMAC_SECRET_ENV);
     const receiptHmacKeyId = Deno.env.get(RECEIPT_HMAC_KEY_ID_ENV);
@@ -402,6 +412,7 @@ export async function handleAiDoctorReviewRequest(
       return calmFailure("config");
     }
 
+    stage = "request";
     let requestBody: unknown;
     try {
       requestBody = await req.json();
@@ -415,6 +426,7 @@ export async function handleAiDoctorReviewRequest(
     // Validate the complete model-context schema before the first credit RPC.
     // Reconstruction drops unknown/prototype keys and bounds every promptable
     // string, array, and number; malformed packets fail without a spend.
+    stage = "packet";
     const normalizedPacket = validateAndNormalizeAiDoctorReviewRequestPacket(request.packet);
     if (!normalizedPacket) {
       return calmFailure("shape");
@@ -465,6 +477,7 @@ export async function handleAiDoctorReviewRequest(
       return calmFailure("shape");
     }
 
+    stage = "receipt";
     const evidenceReceipt = buildAiDoctorReviewEvidenceReceiptSnapshot({
       packet: validatedPacket,
       clientCollectionDecision: evidenceAcceptance,
@@ -473,6 +486,7 @@ export async function handleAiDoctorReviewRequest(
       return calmFailure("shape");
     }
 
+    stage = "prompt";
     const promptMessages = buildAiDoctorPromptMessages(validatedPacket);
     let promptHmac: string;
     try {
@@ -483,6 +497,7 @@ export async function handleAiDoctorReviewRequest(
     }
     // ---- ai_credit_spend (atomic check-and-spend) ---------------------------
     creditSpendMayExist = true;
+    stage = "credit_spend";
     const spendResponse = await creditSupabase.rpc("ai_credit_spend", {
       p_user_id: userId,
       p_billing_environment: billingEnvironment,
@@ -497,6 +512,7 @@ export async function handleAiDoctorReviewRequest(
       console.log(`ai-doctor-review status=credit_rpc_error`);
       return calmFailure("credit_rpc");
     }
+    stage = "credit_decision";
     const spendObj = spend as Record<string, unknown>;
 
     type RefundOutcome = "confirmed" | "unconfirmed";
@@ -589,6 +605,7 @@ export async function handleAiDoctorReviewRequest(
     }
 
     const spendId = spendDecision.spendId;
+    stage = "model_call";
 
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
@@ -702,6 +719,7 @@ export async function handleAiDoctorReviewRequest(
     // this boundary without changing the call site. No persistence here.
     void measurementWithProviderUsage;
 
+    stage = "result";
     const toolArgsStr = readToolArguments(payload);
     if (!toolArgsStr) {
       console.log("ai-doctor-review status=empty");
@@ -726,6 +744,7 @@ export async function handleAiDoctorReviewRequest(
       return failureAfterRefund(spendId, `grounding_${grounding.reason}`, "invalid");
     }
 
+    stage = "finalize";
     let finalization: ReturnType<typeof parseAiDoctorResultAttachment> = "ambiguous";
     try {
       const finalizationResponse = await settleResultPersistence(
@@ -767,8 +786,8 @@ export async function handleAiDoctorReviewRequest(
     }
     console.log("ai-doctor-review status=ok");
     return safeOk(v.result, buildAiCreditReceiptContext(spendObj));
-  } catch {
-    console.log("ai-doctor-review status=unexpected");
+  } catch (thrown) {
+    console.log(formatAiDoctorUnexpectedLog({ stage, thrown, creditSpendMayExist }));
     return calmFailure(creditSpendMayExist ? "result_pending" : "http");
   }
 }

@@ -195,7 +195,9 @@ describe("tentsListCalculatedVpd", () => {
   it("calculates nothing from RH pinned at 100%", () => {
     const rows = [row("temperature_c", F77_IN_C), row("humidity_pct", 100), row("vpd_kpa", 1.1)];
     const okMetrics: MetricView[] = viewFor(WALK_ROWS).metrics;
-    expect(tentsListCalculatedVpd({ metrics: okMetrics }, rows, "veg")).toBeNull();
+    expect(
+      tentsListCalculatedVpd({ metrics: okMetrics, cohortVpdProvenance: "manual" }, rows, "veg"),
+    ).toBeNull();
   });
 
   it("treats a zero temperature as a real value, not missing", () => {
@@ -203,7 +205,9 @@ describe("tentsListCalculatedVpd", () => {
     const okMetrics: MetricView[] = viewFor(WALK_ROWS).metrics.map((metric) =>
       metric.key === "vpd" ? { ...metric, origin: "stored" } : metric,
     );
-    expect(tentsListCalculatedVpd({ metrics: okMetrics }, rows, "veg")).toMatchObject({
+    expect(
+      tentsListCalculatedVpd({ metrics: okMetrics, cohortVpdProvenance: "manual" }, rows, "veg"),
+    ).toMatchObject({
       kpa: 0.31,
       display: "0.31",
     });

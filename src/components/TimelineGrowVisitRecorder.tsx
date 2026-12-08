@@ -9,11 +9,15 @@ import { TimelineOpenedGrow, type TimelineOpenedGrowReason } from "@/lib/timelin
 export default function TimelineGrowVisitRecorder({
   growId,
   reason,
+  plantId,
 }: {
   growId: string | null | undefined;
   reason: TimelineOpenedGrowReason;
+  /** Another plant in the same grow must record a newer route mark. */
+  plantId?: string | null;
 }) {
   const ownerId = useAuth().user?.id ?? null;
+  const visitPlantId = plantId ?? "";
   useEffect(() => {
     const storage = TimelineOpenedGrow.browserSessionStorage();
     TimelineOpenedGrow.record({
@@ -23,6 +27,6 @@ export default function TimelineGrowVisitRecorder({
       reason,
       atMs: Date.now(),
     });
-  }, [growId, ownerId, reason]);
+  }, [growId, ownerId, reason, visitPlantId]);
   return null;
 }

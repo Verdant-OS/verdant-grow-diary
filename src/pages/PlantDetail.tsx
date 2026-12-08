@@ -528,7 +528,7 @@ export default function PlantDetail() {
   });
   return (
     <div className="min-w-0 max-w-full">
-      <TimelineGrowVisitRecorder growId={visitedGrowId} reason="route" />
+      <TimelineGrowVisitRecorder growId={visitedGrowId} plantId={plant.id} reason="route" />
       <QuickLogV2Fab defaultTargetKey={`plant:${plant.id}`} />
       <Button asChild variant="ghost" size="sm" className="mb-3" data-testid={topBack.testId}>
         <Link to={topBack.path}>

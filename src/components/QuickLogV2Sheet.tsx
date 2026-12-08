@@ -375,6 +375,9 @@ function rememberConfirmedPlantTarget(
   userId: string | null | undefined,
 ): void {
   if (!resolved.ok) return;
+  // The mark is the draft target the sheet submitted (`resolved.growId`),
+  // including a retry. The saved receipt can name a different grow after a
+  // plant move; that receipt is not what this mark records.
   TimelineOpenedGrow.record({
     storage: TimelineOpenedGrow.browserSessionStorage(),
     ownerId: userId ?? null,

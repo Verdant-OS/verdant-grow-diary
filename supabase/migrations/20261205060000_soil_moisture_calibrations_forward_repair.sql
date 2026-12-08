@@ -28,12 +28,29 @@
 -- Fail-closed on unexpected partial state: if the table already exists with
 -- a different column set, constraint definition, index definition (unique,
 -- valid, ready, live, columns, and predicate — not the index name alone),
--- relation owner, policy set, table grant (any non-owner role, not only
--- anon/authenticated/PUBLIC), or column grant, this migration raises. The whole file runs in one
--- explicit transaction, so a raise rolls back every CREATE, DROP POLICY, and
--- GRANT from this file. It does not rewrite rows, drop data, or touch
--- sensor_readings, alerts, action_queue, or device control. It does not
--- insert historical schema_migrations rows.
+-- relation owner, or policy set, this migration raises.
+--
+-- Grants are normalized before they are checked. REVOKE ALL ON TABLE
+-- public.soil_moisture_calibrations FROM PUBLIC, anon, authenticated runs
+-- first. That revoke removes those grantees' table privileges, their grant
+-- options, and their column ACLs (a table-level REVOKE clears attacl for
+-- the named grantees). The guard does not see that pre-revoke state and
+-- does not raise because of it. After the revoke, the file grants
+-- authenticated SELECT, INSERT, UPDATE, DELETE and grants ALL to
+-- service_role. The guard then checks that remaining ACL: every privilege
+-- held by a role other than the owner and service_role must be exactly
+-- those four authenticated privileges, every grantor must be the table
+-- owner, and no remaining privilege may be grantable. A column ACL that is
+-- still set after the revoke raises.
+--
+-- Apply this file as postgres. The owner guard refuses any other owner.
+-- ENABLE ROW LEVEL SECURITY does not subject the table owner to policies,
+-- so applying as authenticated would leave that role able to read and
+-- update every row. The whole file runs in one explicit transaction, so a
+-- raise rolls back every CREATE, DROP POLICY, and GRANT from this file. It
+-- does not rewrite rows, drop data, or touch sensor_readings, alerts,
+-- action_queue, or device control. It does not insert historical
+-- schema_migrations rows.
 --
 -- Apply only this file. Do not also apply 20260728090000 afterwards: that
 -- reconciliation requires the original four-index set and will refuse the

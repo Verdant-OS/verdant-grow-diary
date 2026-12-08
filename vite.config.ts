@@ -70,7 +70,46 @@ if (typeof window !== "undefined" && !window.__censusFetchProbe) {
   window.addEventListener("pagehide", () => {
     for (const entry of inflight.values()) send("inflight-at-pagehide", entry);
   });
+  const srcFrames = (skip) => (new Error().stack || "").split("\\n").slice(skip, 40)
+    .map((l) => l.trim()).filter((l) => /\\/src\\//.test(l))
+    .map((l) => l.replace(/https?:\\/\\/[^/]+\\/src\\//, "").replace(/\\?[^:)]*/, ""))
+    .slice(0, 7).join(" | ");
+  const domSummary = () => {
+    const main = document.querySelector("#main-content");
+    const ids = main ? Array.from(main.querySelectorAll("[data-testid]")).slice(0, 12).map((n) => n.getAttribute("data-testid")) : [];
+    return { shell: Boolean(main), content: Boolean(document.querySelector("[data-testid=app-shell-page-content]")), loading: /Loading…/.test(document.body.innerText.slice(0, 200)), ids };
+  };
+  const proto = __CensusQueryObserver.prototype;
+  const originalSetOptions = proto.setOptions;
+  proto.setOptions = function () {
+    if (!this.__censusOrigin) { this.__censusOrigin = srcFrames(2); this.__censusBornAt = Math.round(performance.now()); }
+    return originalSetOptions.apply(this, arguments);
+  };
+  let lastZero = null;
+  const originalUnsubscribe = proto.onUnsubscribe;
+  proto.onUnsubscribe = function () {
+    const query = this.getCurrentQuery();
+    const wasFetching = query.state.fetchStatus === "fetching";
+    const result = originalUnsubscribe.apply(this, arguments);
+    if (wasFetching && query.getObserversCount() === 0) {
+      const key = JSON.stringify(query.queryKey).slice(0, 90);
+      lastZero = { key, at: performance.now() };
+      send("observer-zero", { key, origin: this.__censusOrigin, bornAt: this.__censusBornAt, after: query.state.fetchStatus, unmountStack: srcFrames(2), dom: domSummary() });
+    }
+    return result;
+  };
+  const originalSubscribe = proto.onSubscribe;
+  proto.onSubscribe = function () {
+    const result = originalSubscribe.apply(this, arguments);
+    const key = JSON.stringify(this.getCurrentQuery().queryKey).slice(0, 90);
+    if (lastZero && lastZero.key === key && performance.now() - lastZero.at < 500) {
+      send("observer-return", { key, origin: this.__censusOrigin, bornAt: this.__censusBornAt, delta: Math.round(performance.now() - lastZero.at), dom: domSummary() });
+      lastZero = null;
+    }
+    return result;
+  };
 }
+import { QueryObserver as __CensusQueryObserver } from "@tanstack/react-query";
 `;
 const censusFetchProbe = {
   name: "census-fetch-probe",
@@ -85,7 +124,7 @@ const censusFetchProbe = {
       let body = "";
       req.on("data", (chunk: Buffer) => (body += chunk.toString()));
       req.on("end", () => {
-        process.stderr.write(`[census-fetch-probe ${new Date().toISOString()}] ${body.slice(0, 1500)}\n`);
+        process.stderr.write(`[census-fetch-probe ${new Date().toISOString()}] ${body.slice(0, 2500)}\n`);
         res.statusCode = 204;
         res.end();
       });

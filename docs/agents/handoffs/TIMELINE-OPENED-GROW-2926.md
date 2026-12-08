@@ -6,7 +6,7 @@ branch: cursor/timeline-opened-grow-2926-8424
 base: verdant-grow-diary
 checkout: git fetch origin cursor/timeline-opened-grow-2926-8424 verdant-grow-diary && git switch cursor/timeline-opened-grow-2926-8424
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3213
-head_sha: 46d9524194e44457153da8fa671545ce63c9367a
+head_sha: 62c5b95fee42e2a59fae03b67714123982c1baae
 state: review fixes pushed
 current_step: visit marks are read on every Timeline render, and a panel save with no plant records a log mark
 next_action: wait for required CI on this tip. Do not push an empty commit if a check flakes or is cancelled. Report that check. Do not merge.

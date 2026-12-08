@@ -24,6 +24,6 @@ Local scorer unlocks only, file `.claude/scorer-unlock.json` (gitignored, not co
 
 ## Resume
 PR: https://github.com/Verdant-OS/verdant-grow-diary/pull/3206
-This file is not a scorer path. Seat A reviewed 895f74105a90a6ee94c0ebb14880cd63523cd529 at 2026-12-08 20:14 UTC (review 6248593383). The branch head is the later commit that guards migration step 2b and drops the dead step 2f update; the pull request body Head line is that full SHA. No resume comment exists.
+This file is not a scorer path. Seat A reviewed 895f74105a90a6ee94c0ebb14880cd63523cd529 at 2026-12-08 20:14 UTC (review 6248593383). The branch head is the commit that guards migration step 2b and drops the dead step 2f update, made 2026-12-08 20:16 UTC. The pull request body Head line is that full SHA. No resume comment exists.
 Regression: `src/test/cultivar-sour-diesel-verified-index.test.tsx`.
 Scorers were modified on this branch. `node scripts/scorer-lock.mjs --report --strict` (merge-base with origin/verdant-grow-diary, ff464222a) is the report in the pull request body. It lists 9 locked files before this accuracy commit, and the body lists every locked path from the re-run after the commit. The earlier line that said no tracked scorer was modified was wrong.

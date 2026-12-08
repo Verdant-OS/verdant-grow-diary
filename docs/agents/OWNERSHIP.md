@@ -134,7 +134,7 @@ deploy yet**. Only OG Kush may later ready/enqueue, after Matthew explicitly lif
 the hold and gives his per-item yes at the final reviewed full 40-character head
 SHA, with every gate below satisfied. Actor assignment is not that approval.
 
-At the same unchanged head require all 39 required contexts and applicable
+At the same unchanged head require all 35 required contexts and applicable
 supplemental checks successful; Jack Herer's complete-scope clean PASS with zero
 P1/P2; actual eligible outside session and role, verified contributor exclusions
 and a durable review receipt; no blocking finding/HOLD/scorer-lock issue/draft/

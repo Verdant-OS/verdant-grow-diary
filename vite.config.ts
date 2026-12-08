@@ -31,6 +31,68 @@ optimizerLogger.info = (msg, options) => {
   }
 };
 
+// TEMPORARY DIAGNOSTIC 2 (draft PR only; removed before review). On CI, report
+// every mocked Supabase read the browser abandons: reads that reject (an
+// AbortError names the code that started them) and reads still in flight when
+// the page is torn down by a full navigation. The browser sends each report as
+// a beacon to the dev server, which prints it to stderr for the census log.
+const CENSUS_FETCH_PROBE_PATH = "/__census-fetch-probe";
+const censusFetchProbeClient = `
+if (typeof window !== "undefined" && !window.__censusFetchProbe) {
+  window.__censusFetchProbe = true;
+  const inflight = new Map();
+  let seq = 0;
+  const send = (kind, payload) => {
+    try {
+      navigator.sendBeacon(${JSON.stringify(CENSUS_FETCH_PROBE_PATH)}, JSON.stringify({
+        kind, at: Math.round(performance.now()), page: location.pathname + location.search, ...payload,
+      }));
+    } catch {}
+  };
+  const originalFetch = window.fetch;
+  window.fetch = function (input, init) {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (!/\\/rest\\/v1\\//.test(url)) return originalFetch.call(this, input, init);
+    const id = ++seq;
+    const stack = (new Error().stack || "").split("\\n").slice(2, 16).map((l) => l.trim()).join(" | ");
+    inflight.set(id, { url: url.replace(/^https?:\\/\\/[^/]+/, ""), stack, startedAt: Math.round(performance.now()), startedOn: location.pathname });
+    const pending = originalFetch.call(this, input, init);
+    pending.then(
+      () => inflight.delete(id),
+      (error) => {
+        const entry = inflight.get(id);
+        inflight.delete(id);
+        send("rejected", { ...entry, name: error && error.name, message: String(error && error.message).slice(0, 160) });
+      },
+    );
+    return pending;
+  };
+  window.addEventListener("pagehide", () => {
+    for (const entry of inflight.values()) send("inflight-at-pagehide", entry);
+  });
+}
+`;
+const censusFetchProbe = {
+  name: "census-fetch-probe",
+  enforce: "pre" as const,
+  apply: () => Boolean(process.env.CI),
+  transform(code: string, id: string) {
+    if (!id.endsWith("/src/router.tsx")) return null;
+    return { code: `${code}\n${censusFetchProbeClient}`, map: null };
+  },
+  configureServer(server: { middlewares: { use: (path: string, fn: (req: any, res: any) => void) => void } }) {
+    server.middlewares.use(CENSUS_FETCH_PROBE_PATH, (req, res) => {
+      let body = "";
+      req.on("data", (chunk: Buffer) => (body += chunk.toString()));
+      req.on("end", () => {
+        process.stderr.write(`[census-fetch-probe ${new Date().toISOString()}] ${body.slice(0, 1500)}\n`);
+        res.statusCode = 204;
+        res.end();
+      });
+    });
+  },
+};
+
 // NOTE (TanStack migration): the legacy `staticSocialRouteDocuments` Vite
 // plugin (removed with the SPA shell) emitted 74 per-route HTML documents plus
 // dist/seo-manifest.json by patching Vite's single index.html. That shell no
@@ -51,6 +113,7 @@ optimizerLogger.info = (msg, options) => {
 export default defineConfig({
   vite: {
     customLogger: optimizerLogger,
+    plugins: [censusFetchProbe],
     // Pre-bundle the framework's own imports at startup so the dev server does
     // not re-bundle and force-reload every open page mid-session. See the module.
     optimizeDeps: { include: [...COLD_START_OPTIMIZE_DEPS] },

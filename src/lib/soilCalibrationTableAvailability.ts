@@ -17,7 +17,9 @@ export class SoilCalibrationTableAvailability {
   static isMissing(now: number = Date.now()): boolean {
     const markedAt = this.read();
     if (markedAt === null) return false;
-    if (now - markedAt >= this.ttlMs) {
+    const age = now - markedAt;
+    // A clock that moved backwards is not a fresh marker.
+    if (age < 0 || age >= this.ttlMs) {
       this.clear();
       return false;
     }

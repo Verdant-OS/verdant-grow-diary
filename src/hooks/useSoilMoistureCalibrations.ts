@@ -53,7 +53,8 @@ function soilMoistureCalibrationSchemaUnavailableCached(client: QueryClient): bo
   const now = Date.now();
   const marker = client.getQueryState<boolean>(SOIL_MOISTURE_CALIBRATION_SCHEMA_UNAVAILABLE_KEY);
   if (marker?.data === true) {
-    if (now - marker.dataUpdatedAt < SoilCalibrationTableAvailability.ttlMs) return true;
+    const age = now - marker.dataUpdatedAt;
+    if (age >= 0 && age < SoilCalibrationTableAvailability.ttlMs) return true;
     client.removeQueries({
       queryKey: SOIL_MOISTURE_CALIBRATION_SCHEMA_UNAVAILABLE_KEY,
       exact: true,

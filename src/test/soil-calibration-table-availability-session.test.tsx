@@ -94,6 +94,47 @@ describe("soil calibration missing-table marker across page loads", () => {
     expect(queryState.requests).toBe(2);
   });
 
+  it("reads the table once the marker has expired", async () => {
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ markedAt: Date.now() - TTL_MS - 1 }));
+    queryState.error = null;
+
+    const reloaded = renderCalibrationHook(freshClient());
+    await waitFor(() => expect(reloaded.result.current.availability).toBe("available"));
+    expect(queryState.requests).toBe(1);
+    expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it("stores the session marker for a Postgres 42P01 missing table", async () => {
+    queryState.error = {
+      code: "42P01",
+      message: 'relation "public.soil_moisture_calibrations" does not exist',
+    };
+
+    const first = renderCalibrationHook(freshClient());
+    await waitFor(() => expect(first.result.current.availability).toBe("schema_unavailable"));
+    expect(queryState.requests).toBe(1);
+    expect(sessionStorage.getItem(STORAGE_KEY)).not.toBeNull();
+  });
+
+  it("expires the marker when the clock moves backwards", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const start = new Date("2026-12-08T12:00:00.000Z");
+    vi.setSystemTime(start);
+    queryState.error = MISSING_TABLE;
+    const queryClient = freshClient();
+
+    const first = renderCalibrationHook(queryClient, TENT_ID);
+    await waitFor(() => expect(first.result.current.availability).toBe("schema_unavailable"));
+    expect(queryState.requests).toBe(1);
+    first.unmount();
+
+    vi.setSystemTime(new Date(start.getTime() - 1));
+    queryState.error = null;
+    const second = renderCalibrationHook(queryClient, TENT_B);
+    await waitFor(() => expect(second.result.current.availability).toBe("available"));
+    expect(queryState.requests).toBe(2);
+  });
+
   it("requests again after the marker TTL expires", async () => {
     const markedAt = Date.now() - TTL_MS - 1;
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ markedAt }));

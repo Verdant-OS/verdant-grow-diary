@@ -12,6 +12,8 @@
 import { defineConfig } from "@lovable.dev/vite-tanstack-config/dist/index.js";
 import { createLogger } from "vite";
 
+import { COLD_START_OPTIMIZE_DEPS } from "./src/lib/build/coldStartOptimizeDeps";
+
 // TEMPORARY DIAGNOSTIC (census flake investigation, draft PR only; removed
 // before review). Playwright pipes only the dev server's stderr, so Vite's
 // dependency-optimizer info lines ("new dependencies optimized", "optimized
@@ -47,7 +49,12 @@ optimizerLogger.info = (msg, options) => {
 // vite dev/build rewrote a TREE_HASH_ROOTS path. The committed bundle stays
 // hand-synced; regenerate only via an explicit owner-approved path.
 export default defineConfig({
-  vite: { customLogger: optimizerLogger },
+  vite: {
+    customLogger: optimizerLogger,
+    // Pre-bundle the framework's own imports at startup so the dev server does
+    // not re-bundle and force-reload every open page mid-session. See the module.
+    optimizeDeps: { include: [...COLD_START_OPTIMIZE_DEPS] },
+  },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this

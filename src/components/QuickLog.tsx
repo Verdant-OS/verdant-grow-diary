@@ -1119,7 +1119,8 @@ export default function QuickLog({
    * though they had just used a target.
    *
    * A grow- or tent-scoped save carries no plantId; there is nothing to
-   * remember, and inventing one is exactly what this slice forbids.
+   * remember, and inventing one is exactly what this slice forbids. The
+   * opened-grow log mark still records the grow that was saved.
    */
   const handleAllActivitiesSaveSuccess = useCallback(
     (result: QuickLogAllActivitiesSaveSuccess) => {
@@ -1160,7 +1161,16 @@ export default function QuickLog({
       if (draftHandoffKey !== null) setSavedDraftHandoffKey(draftHandoffKey);
       consumeReviewedPublicStarterDraft();
       const plantId = result.target.plantId;
-      if (!plantId) return;
+      if (!plantId) {
+        TimelineOpenedGrow.record({
+          storage: TimelineOpenedGrow.browserSessionStorage(),
+          ownerId: user?.id ?? null,
+          growId: result.target.growId,
+          reason: "log",
+          atMs: Date.now(),
+        });
+        return;
+      }
       rememberLastTarget(
         {
           plantId,

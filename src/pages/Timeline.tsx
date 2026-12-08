@@ -618,9 +618,13 @@ export default function Timeline() {
   // The stored id is restored from local storage verbatim; trim it like the
   // URL id so the query and the read key always name the same grow.
   const persistedGrowId = rawStoreGrowId?.trim() || null;
-  const openedGrowVisits = useMemo(
-    () => TimelineOpenedGrow.read(TimelineOpenedGrow.browserSessionStorage(), ownerId),
-    [ownerId],
+  // Read on every render. A useMemo keyed only to the owner keeps the first
+  // snapshot for the life of the mount, so a choice recorded after open
+  // (Timeline switcher, Quick Log grow select) is invisible. Clearing the
+  // URL then resolves the old visit and writes it back over the newer choice.
+  const openedGrowVisits = TimelineOpenedGrow.read(
+    TimelineOpenedGrow.browserSessionStorage(),
+    ownerId,
   );
   const openedGrow = TimelineOpenedGrow.resolve({
     urlGrowId: null,

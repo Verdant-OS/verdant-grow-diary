@@ -5,6 +5,10 @@ type Result = { data: unknown; error: unknown };
 let nextResult: Result = { data: [], error: null };
 let resultQueue: Result[] = [];
 let orFilter: string | undefined;
+// When set, the fake runs the query against these rows (newest first):
+// `not ... in` exclusions, then the row limit, as PostgREST would.
+let dataset: Array<Record<string, unknown>> | null = null;
+let nots: Array<[string, string, string]> = [];
 const calls: {
   table?: string;
   fromTables?: string[];
@@ -19,6 +23,8 @@ function reset() {
   nextResult = { data: [], error: null };
   resultQueue = [];
   orFilter = undefined;
+  dataset = null;
+  nots = [];
   calls.table = undefined;
   calls.fromTables = [];
   calls.filters = [];
@@ -39,6 +45,10 @@ function builder(): any {
       orFilter = filter;
       return b;
     },
+    not: (col: string, op: string, val: string) => {
+      nots.push([col, op, val]);
+      return b;
+    },
     order: (col: string) => {
       calls.ordered ??= [];
       calls.ordered.push(col);
@@ -56,8 +66,20 @@ function builder(): any {
       calls.inserted = row;
       return Promise.resolve(nextResult);
     },
-    then: (resolve: (r: Result) => unknown) =>
-      Promise.resolve(resultQueue.shift() ?? nextResult).then(resolve),
+    then: (resolve: (r: Result) => unknown) => {
+      if (dataset) {
+        let rows = dataset;
+        for (const [col, op, val] of nots) {
+          if (op !== "in") continue;
+          const excluded = new Set(val.replace(/^\(|\)$/g, "").split(","));
+          // SQL `NOT IN` also drops NULLs.
+          rows = rows.filter((r) => r[col] != null && !excluded.has(String(r[col])));
+        }
+        if (calls.limited !== undefined) rows = rows.slice(0, calls.limited);
+        return Promise.resolve({ data: rows, error: null }).then(resolve);
+      }
+      return Promise.resolve(resultQueue.shift() ?? nextResult).then(resolve);
+    },
   };
   return b;
 }
@@ -204,5 +226,27 @@ describe("Sensors page current reading never comes from a simulated row", () => 
     const { readings, latest } = await temperatureCard();
     expect(readings).toEqual([]);
     expect(latest).toBeNull();
+  });
+
+  it("excludes sim and demo rows in the query, before the 2,000-row limit", async () => {
+    // 2,000 sim rows newer than the tent's last live capture: a source filter
+    // applied only after the limit would see none of the live row.
+    const base = Date.parse("2026-12-04T21:59:59.000Z");
+    const sims = Array.from({ length: 2000 }, (_, i) =>
+      row({
+        source: i % 2 === 0 ? "sim" : "demo",
+        value: 30,
+        captured_at: new Date(base - i * 1000).toISOString(),
+      }),
+    );
+    dataset = [
+      ...sims,
+      row({ source: "live", value: 24, captured_at: "2026-12-04T21:00:00.000Z" }),
+    ];
+    const { latest, value } = await temperatureCard();
+    expect(nots).toEqual([["source", "in", "(sim,demo)"]]);
+    expect(calls.limited).toBe(2000);
+    expect(latest?.source).toBe("live");
+    expect(value).toBe(24);
   });
 });

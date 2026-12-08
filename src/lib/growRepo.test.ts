@@ -39,6 +39,7 @@ function builder(): any {
       orFilter = filter;
       return b;
     },
+    not: () => b,
     order: (col: string) => {
       calls.ordered ??= [];
       calls.ordered.push(col);

@@ -109,6 +109,10 @@ export async function fetchSensorReadings(tentId?: string | null): Promise<Senso
   if (tentId !== undefined && !isUuid(tentId)) return [];
   let q = effectiveSensorReadingsQuery().select("*");
   if (tentId) q = q.eq("tent_id", tentId);
+  // Simulated and demo rows are excluded in the query, before the 2,000-row
+  // limit, so a burst of them cannot push an older real capture out of the
+  // window. Unknown sources and the diagnostic fence are filtered below.
+  q = q.not("source", "in", "(sim,demo)");
   const { data, error } = await q
     // Actual observation time leads: imported CSV rows preserve historical
     // `captured_at` while `ts` can be one shared import time.

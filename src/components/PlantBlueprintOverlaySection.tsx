@@ -36,6 +36,7 @@ import { useTemperatureUnitPreference } from "@/hooks/useTemperatureUnitPreferen
 import { canUseCapability } from "@/lib/entitlements/capabilityAccess";
 import { trackFunnelEvent } from "@/lib/funnelAnalytics";
 import { cn } from "@/lib/utils";
+import { BLUEPRINT_ACCESS_CHECK_FAILED_COPY } from "@/constants/blueprintAccessCopy";
 
 export interface PlantBlueprintOverlaySectionProps {
   growId: string | null;
@@ -109,6 +110,18 @@ export function PlantBlueprintOverlaySection({
   // behind Pro is a UX gate, not a data gate.
   if (entLoading || serverAccess.pending) return null;
 
+  // The client says Craft/Founder but the server check could not finish
+  // (error or plan lookup failed). That is not a "no plan" answer, so never
+  // upsell here; offer a retry instead. Blueprint data stays locked.
+  if (!unlocked && serverAccess.failed) {
+    return (
+      <BlueprintAccessCheckFailed
+        className={className}
+        onRetry={serverAccess.retry ?? (() => undefined)}
+      />
+    );
+  }
+
   if (!unlocked) {
     // Conversion demo: preview the real per-stage SOP target bands (what Craft
     // scores against) above the paywall CTA, so the paid value is concrete on
@@ -175,6 +188,35 @@ function BlueprintEvidenceRetry({
     >
       Retry evidence
     </Button>
+  );
+}
+
+function BlueprintAccessCheckFailed({
+  className,
+  onRetry,
+}: {
+  className?: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div
+      data-testid="pro-blueprint-check-failed"
+      role="status"
+      className={cn("rounded-md border border-border p-3 text-sm", className)}
+    >
+      <p className="font-medium text-foreground">{BLUEPRINT_ACCESS_CHECK_FAILED_COPY.title}</p>
+      <p className="mt-1 text-muted-foreground">{BLUEPRINT_ACCESS_CHECK_FAILED_COPY.body}</p>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="mt-2"
+        data-testid="pro-blueprint-check-retry"
+        onClick={onRetry}
+      >
+        {BLUEPRINT_ACCESS_CHECK_FAILED_COPY.retry}
+      </Button>
+    </div>
   );
 }
 

@@ -261,7 +261,9 @@ describe("Dashboard sensor provenance fence", () => {
     );
     expect(DASHBOARD).toContain("const tentRows = selectDashboardSensorEvidenceRows(");
     expect(DASHBOARD).toContain("const rs = buildDashboardStabilityReadings(tentRows)");
-    expect(DASHBOARD).toContain("tentRows as BuildTentSnapshotInput[]");
+    expect(DASHBOARD).toMatch(
+      /canonicalVpd: tentsListCanonicalVpd\(\s*snapRows as BuildTentSnapshotInput\[\]/,
+    );
     expect(DASHBOARD).toContain("const connectedSensorReadingCount = activationGraph.tentId");
     expect(DASHBOARD).toContain(
       "countActivatingSensorReadings(readingsByTent[activationGraph.tentId] ?? [])",

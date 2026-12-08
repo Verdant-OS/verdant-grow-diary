@@ -104,6 +104,18 @@ export interface SensorReading {
    * cached status is then never revised — and never promoted.
    */
   freshness?: SensorReadingFreshness;
+  /**
+   * The Quick Log row this manual reading was projected from: a `grow_events`
+   * environment event or a `diary_entries` manual snapshot. Set only from an
+   * explicit row id, never inferred. Lets a saved alert link the exact row.
+   */
+  evidenceRef?: SensorReadingEvidenceRef;
+}
+
+/** Explicit source row of a Quick Log manual reading. */
+export interface SensorReadingEvidenceRef {
+  id: string;
+  type: "grow_event" | "diary_entry";
 }
 
 /**

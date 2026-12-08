@@ -6,7 +6,7 @@ branch: cursor/timeline-opened-grow-2926-8424
 base: verdant-grow-diary
 checkout: git fetch origin cursor/timeline-opened-grow-2926-8424 verdant-grow-diary && git switch cursor/timeline-opened-grow-2926-8424
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3213
-head_sha: 62c5b95fee42e2a59fae03b67714123982c1baae
+head_sha: 51c3e94a85bbee66caa01341a7ea0ac44a27f5c6
 state: Seat C body and wiring pins pushed
 current_step: PR body matches the code. V2 marks the draft grow as a log. Plant-to-plant navigation records a newer route mark. sessionStorage access stays guarded.
 next_action: wait for required CI on this tip. Do not push an empty commit if a check flakes or is cancelled. Report that check. Do not merge.

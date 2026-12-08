@@ -104,6 +104,7 @@ import { buildGlanceNameListView } from "@/lib/glanceNameListRules";
 import {
   resolveTentSensorStripFreshness,
   resolveTentSensorStripVpd,
+  tentEnvironmentHeaderVisible,
 } from "@/lib/tentSensorStripRules";
 import FirstPlantMemoryCta from "@/components/FirstPlantMemoryCta";
 import { buildPlantQuickLogPrefill } from "@/lib/plantQuickLogPrefillRules";
@@ -148,7 +149,10 @@ import {
   tentDetailCaptureClimate,
   tentDetailVpdNeedsOwnProvenance,
 } from "@/lib/tentDetailVpdRules";
-import { withMetricDeviceIds } from "@/lib/dashboardSensorEvidenceRules";
+import {
+  selectCurrentStateSourceRows,
+  withMetricDeviceIds,
+} from "@/lib/dashboardSensorEvidenceRules";
 
 const EMPTY_TENT_PLANTS: never[] = [];
 
@@ -244,7 +248,12 @@ export default function TentDetail() {
     [readings, quickLogManuals.data],
   );
   const nowMs = useNowTick();
-  const sensorHeader = buildTentSensorHeaderView(readings, nowMs);
+  // Simulated, demo and unknown-source rows never stand as this tent's current
+  // reading (#3196): the plant page and Dashboard drop them by the same source
+  // policy (#3171). Quality-flagged rows stay so the page can label a rejected
+  // capture. The chart and history lists keep reading every row.
+  const currentStateReadings = useMemo(() => selectCurrentStateSourceRows(readings), [readings]);
+  const sensorHeader = buildTentSensorHeaderView(currentStateReadings, nowMs);
   const sensorSnap = sensorHeader.snapshot;
   // Environment chips merge per metric: a strictly newer Quick Log manual
   // temperature or humidity replaces only that metric; CO₂ and every other
@@ -267,6 +276,11 @@ export default function TentDetail() {
     displayedSource: displayedClimate.snapshot?.source ?? null,
     nowMs,
   });
+  const showEnvironmentHeader = tentEnvironmentHeaderVisible({
+    currentHasReadings: sensorHeader.hasReadings,
+    anySensorRowsHadReadings: buildTentSensorHeaderView(readings, nowMs).hasReadings,
+    headerCapturedAt: environmentHeader.capturedAt,
+  });
   const climateChipStale = tentClimateChipStale({
     manualMetrics: displayedClimate.manualMetrics,
     manualStale: displayedClimate.manualStale,
@@ -280,9 +294,11 @@ export default function TentDetail() {
   // the cohort makes `sensorSnap.source` manual (Copilot P1 on #2430 at fcd86356).
   // Each header metric's device, so its capture refs never match another
   // device at the same instant (Copilot and Codex on #2451 at 6d0fa53c).
-  const snapWithDevices = sensorSnap ? withMetricDeviceIds(sensorSnap, readings) : sensorSnap;
+  const snapWithDevices = sensorSnap
+    ? withMetricDeviceIds(sensorSnap, currentStateReadings)
+    : sensorSnap;
   const storedVpdRowUntrusted = tentDetailVpdRowUntrusted(
-    readings,
+    currentStateReadings,
     sensorHeader.capturedAt,
     sensorSnap?.metric_refs?.vpd?.source ?? null,
     snapWithDevices?.metric_device_ids?.vpd ?? null,
@@ -324,7 +340,7 @@ export default function TentDetail() {
     // RH (Codex P2 on #2303 at 3e689090).
     contributors: tonightMetrics.find((metric) => metric.key === "vpd")?.inputs ?? null,
     captureClimate: tentDetailCaptureClimate(
-      readings,
+      currentStateReadings,
       tonightSnapshot.status === "ok" ? tonightSnapshot.snapshot : null,
     ),
     nowMs,
@@ -1088,7 +1104,7 @@ export default function TentDetail() {
       <div className="glass rounded-2xl p-4 mb-6">
         <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
           <h2 className="font-display font-semibold">Environment</h2>
-          {sensorHeader.hasReadings && (
+          {showEnvironmentHeader && (
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               {environmentHeader.capturedAt && (
                 <span data-testid="tent-detail-sensor-captured">

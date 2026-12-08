@@ -9,6 +9,7 @@ vi.mock("@/integrations/supabase/client", () => {
     order: () => builder,
     eq: () => builder,
     in: () => builder,
+    not: () => builder,
     limit: () => builder,
     then: (resolve: (value: unknown) => unknown) =>
       Promise.resolve({ data: state.data, error: state.error }).then(resolve),

@@ -48,10 +48,16 @@ const SOIL_MOISTURE_CALIBRATION_SCHEMA_UNAVAILABLE_KEY = [
 ] as const;
 
 function soilMoistureCalibrationSchemaUnavailableCached(client: QueryClient): boolean {
-  return (
-    client.getQueryData(SOIL_MOISTURE_CALIBRATION_SCHEMA_UNAVAILABLE_KEY) === true ||
-    SoilCalibrationTableAvailability.isMissing()
-  );
+  const now = Date.now();
+  const marker = client.getQueryState<boolean>(SOIL_MOISTURE_CALIBRATION_SCHEMA_UNAVAILABLE_KEY);
+  if (marker?.data === true) {
+    if (now - marker.dataUpdatedAt < SoilCalibrationTableAvailability.ttlMs) return true;
+    client.removeQueries({
+      queryKey: SOIL_MOISTURE_CALIBRATION_SCHEMA_UNAVAILABLE_KEY,
+      exact: true,
+    });
+  }
+  return SoilCalibrationTableAvailability.isMissing(now);
 }
 
 function rememberSoilMoistureCalibrationSchemaUnavailable(client: QueryClient): void {

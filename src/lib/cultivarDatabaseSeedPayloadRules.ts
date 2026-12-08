@@ -84,9 +84,17 @@ export interface CultivarSeedPayloadBreeder {
   slug: string;
 }
 
-/** Prose that names no reviewed breeder. It never becomes a breeders row. */
-function isUnreviewedBreederSentence(name: string): boolean {
-  return name.startsWith("Unknown");
+/**
+ * The retired Sour Diesel placeholder. It names no reviewed breeder and never
+ * becomes a breeders row. Match the whole sentence so a real breeder whose
+ * name begins with "Unknown" is still inserted.
+ */
+export const UNREVIEWED_BREEDER_SENTENCE =
+  "Unknown / disputed. Kept and spread by AJ; a breeder known as the Weasel is credited in competing accounts.";
+
+/** True only for the retired placeholder sentence above. */
+export function isUnreviewedBreederSentence(name: string): boolean {
+  return name === UNREVIEWED_BREEDER_SENTENCE;
 }
 
 export interface CultivarSeedPayloadClaim {

@@ -1,7 +1,8 @@
 -- Sour Diesel verified profile parity.
--- Additive content migration. The published V1.1 payload stays untouched.
--- Replaces the normalized sour-diesel row and its sources with the Dec 4 verified profile
--- and refreshes the other nine sample rows from the same payload so the library stays one snapshot.
+-- Adds cultivar columns if they are missing, then deletes Sour Diesel's profile sources,
+-- claims, aliases, and guides, deletes the retired sour-diesel-public-profile source,
+-- and rewrites only those Sour Diesel rows from the Dec 4 verified profile.
+-- It does not rewrite the other sample cultivars. The published V1.1 migration file stays untouched.
 -- NOT applied to production by this pull request.
 
 -- ---------------------------------------------------------------------------

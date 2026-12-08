@@ -70,8 +70,9 @@ export default function AlertsContextHeaderForGrow({
   const { now } = useAlertsPresentationClock(sensorState.snapshot, clock);
   const snapshotReadState = buildSensorSnapshotReadState(sensorState);
   const confirmedSnapshot = snapshotReadState.confirmedSnapshot;
-  // Stage precedence lives in resolveAlertContextStage: grow stage + tent
-  // stages, most advanced known stage wins on disagreement. Until the tent
+  // Stage precedence lives in resolveAlertContextStage. Every tent stage
+  // votes, including seedling. Tents that disagree leave no single stage.
+  // Until the tent
   // and plant reads have data the stage is not known, so the header says so
   // instead of stating the grow/tent stage (Codex review on #1683). The stage
   // is scoped to the confirmed reading's tent through the same helper the

@@ -64,6 +64,19 @@ describe("useBlueprintServerAccess — failed check", () => {
     expect(io.fetch).not.toHaveBeenCalled();
   });
 
+  it("drops a cached failure when the same plan key is checked with enabled false", async () => {
+    io.fetch.mockRejectedValue(new Error("server function unavailable"));
+    const { result, rerender } = mount(true);
+    await waitFor(() => expect(result.current.failed).toBe(true));
+
+    rerender({ on: false });
+
+    expect(result.current.allowed).toBe(false);
+    expect(result.current.pending).toBe(false);
+    expect(result.current.failed).toBeUndefined();
+    expect(result.current.retry).toBeUndefined();
+  });
+
   it("retry asks the server again and unlocks only on a confirmed allow", async () => {
     io.fetch.mockRejectedValueOnce(new Error("timeout"));
     const { result } = mount();

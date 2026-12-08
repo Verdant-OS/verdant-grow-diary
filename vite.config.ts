@@ -10,6 +10,22 @@
 // entry uses `import` and loads cleanly. Do not switch back to the
 // bare package specifier — Node will resolve `main` again.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config/dist/index.js";
+import { createLogger } from "vite";
+
+// TEMPORARY DIAGNOSTIC (census flake investigation, draft PR only; removed
+// before review). Playwright pipes only the dev server's stderr, so Vite's
+// dependency-optimizer info lines ("new dependencies optimized", "optimized
+// dependencies changed. reloading") never reach CI logs. Mirror those lines
+// to stderr on CI so the census run shows whether, and when, the optimizer
+// re-runs and force-reloads every open page mid-test.
+const optimizerLogger = createLogger();
+const forwardInfo = optimizerLogger.info.bind(optimizerLogger);
+optimizerLogger.info = (msg, options) => {
+  forwardInfo(msg, options);
+  if (process.env.CI && /optimiz|reload|dependencies/i.test(msg)) {
+    process.stderr.write(`[vite-optimizer ${new Date().toISOString()}] ${msg}\n`);
+  }
+};
 
 // NOTE (TanStack migration): the legacy `staticSocialRouteDocuments` Vite
 // plugin (removed with the SPA shell) emitted 74 per-route HTML documents plus
@@ -29,6 +45,7 @@ import { defineConfig } from "@lovable.dev/vite-tanstack-config/dist/index.js";
 // vite dev/build rewrote a TREE_HASH_ROOTS path. The committed bundle stays
 // hand-synced; regenerate only via an explicit owner-approved path.
 export default defineConfig({
+  vite: { customLogger: optimizerLogger },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this

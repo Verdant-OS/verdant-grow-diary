@@ -3759,6 +3759,7 @@ export type Database = {
           pot_size: string | null
           schema_version: number
           stage: string
+          stage_started_at: string | null
           started_at: string
           strain: string | null
           tent_id: string | null
@@ -3782,6 +3783,7 @@ export type Database = {
           pot_size?: string | null
           schema_version?: number
           stage?: string
+          stage_started_at?: string | null
           started_at?: string
           strain?: string | null
           tent_id?: string | null
@@ -3805,6 +3807,7 @@ export type Database = {
           pot_size?: string | null
           schema_version?: number
           stage?: string
+          stage_started_at?: string | null
           started_at?: string
           strain?: string | null
           tent_id?: string | null

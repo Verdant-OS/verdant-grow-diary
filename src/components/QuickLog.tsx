@@ -2345,7 +2345,7 @@ export default function QuickLog({
     }
   }
 
-  const snapshotUsable = stripView.status === "usable";
+  const snapshotUsable = stripView.status === "usable" || windowAttachable;
   // Attach eligibility is the 60-minute window, not the Live label.
   const snapshotAttachable = windowAttachable || legacyAttachable;
   const attachDisabled = saveLocked || !resolvedTarget?.tentId || !snapshotAttachable;
@@ -3191,7 +3191,7 @@ export default function QuickLog({
                       data-testid="quick-log-snapshot-toggle"
                       data-snapshot-status={stripView.status}
                       data-snapshot-attachable={snapshotAttachable ? "true" : "false"}
-                      checked={snapshot && !!selectedPlant && snapshotAttachable}
+                      checked={snapshot && !!selectedPlant && snapshotUsable && snapshotAttachable}
                       onCheckedChange={(v) => {
                         if (isMainDraftMutationLocked()) return;
                         // Refuse to arm local snapshot state for a
@@ -3220,7 +3220,7 @@ export default function QuickLog({
                       <span data-testid="quick-log-snapshot-non-attachable-helper">
                         This snapshot is view-only and won't be included in this log.
                       </span>
-                    ) : selectedPlant && windowAttachable && !snapshotUsable ? (
+                    ) : selectedPlant && windowAttachable && stripView.status !== "usable" ? (
                       <span data-testid="quick-log-snapshot-window-attach-copy">
                         {QUICK_LOG_IN_WINDOW_ATTACH_COPY}
                       </span>

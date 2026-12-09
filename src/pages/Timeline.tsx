@@ -3921,7 +3921,7 @@ export default function Timeline() {
                                 </TimelineSnapshotClock>
                               )}
                               {(() => {
-                                // A V2 log saved with no reading says so, with
+                                // A Quick Log saved with no reading says so, with
                                 // the reason recorded at save time. Older rows
                                 // have no marker and show nothing.
                                 const noSensorBadge = resolveTimelineNoSensorBadge({

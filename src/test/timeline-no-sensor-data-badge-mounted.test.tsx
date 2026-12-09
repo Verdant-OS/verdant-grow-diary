@@ -196,6 +196,36 @@ const SNAPSHOT_ENTRY = {
   },
 };
 
+const CSV_ENTRY = {
+  id: "entry-csv",
+  note: "Imported the overnight export.",
+  photo_url: null,
+  stage: "veg",
+  entry_at: "2026-07-25T10:00:00.000Z",
+  plant_id: null,
+  tent_id: "tent-a",
+  details: {
+    event_type: "observation",
+    sensor: { source: "csv", captured_at: "2026-07-25T09:58:00.000Z", temp_f: 72, rh: 61 },
+  },
+};
+
+// A saved live reading. The persisted-snapshot rule fences it to "invalid",
+// so it must not read as manual or imported.
+const LIVE_ENTRY = {
+  id: "entry-live",
+  note: "Checked after the fan swap.",
+  photo_url: null,
+  stage: "veg",
+  entry_at: "2026-07-25T09:00:00.000Z",
+  plant_id: null,
+  tent_id: "tent-a",
+  details: {
+    event_type: "observation",
+    sensor: { source: "live", captured_at: "2026-07-25T08:58:00.000Z", temp_f: 76, rh: 55 },
+  },
+};
+
 const OLDER_ENTRY = {
   id: "entry-older",
   note: "Older note without a marker.",
@@ -235,7 +265,11 @@ beforeEach(() => {
   );
   harness.executeQuery.mockImplementation((table: string) => {
     if (table === "diary_entries") {
-      return { data: [MARKER_ENTRY, SNAPSHOT_ENTRY, OLDER_ENTRY], error: null, count: 3 };
+      return {
+        data: [MARKER_ENTRY, SNAPSHOT_ENTRY, OLDER_ENTRY, CSV_ENTRY, LIVE_ENTRY],
+        error: null,
+        count: 5,
+      };
     }
     return { data: [], error: null, count: 0 };
   });
@@ -264,5 +298,37 @@ describe("Timeline (mounted) — No recent sensor data", () => {
     const entry = await entryFor("Older note without a marker.");
     expect(within(entry).queryByTestId("timeline-no-sensor-data")).toBeNull();
     expect(within(entry).queryByTestId("timeline-manual-snapshot")).toBeNull();
+  });
+});
+
+describe("Timeline (mounted) — snapshot pill label by source", () => {
+  function pillText(entry: HTMLElement): string {
+    const snapshot = within(entry).getByTestId("timeline-manual-snapshot");
+    const pill = snapshot.querySelector("span");
+    expect(pill).not.toBeNull();
+    return (pill as HTMLElement).textContent?.trim() ?? "";
+  }
+
+  it("labels a manual reading 'Manual snapshot'", async () => {
+    renderTimeline();
+    expect(pillText(await entryFor("Checked the room by hand."))).toBe("Manual snapshot");
+  });
+
+  it("labels a CSV reading 'Imported snapshot', not manual", async () => {
+    renderTimeline();
+    expect(pillText(await entryFor("Imported the overnight export."))).toBe("Imported snapshot");
+  });
+
+  it("labels a saved live reading 'Sensor snapshot', not manual or imported", async () => {
+    renderTimeline();
+    expect(pillText(await entryFor("Checked after the fan swap."))).toBe("Sensor snapshot");
+  });
+
+  it("shows no 'No recent sensor data' badge on a note that saved a reading", async () => {
+    renderTimeline();
+    for (const note of ["Imported the overnight export.", "Checked after the fan swap."]) {
+      const entry = await entryFor(note);
+      expect(within(entry).queryByTestId("timeline-no-sensor-data")).toBeNull();
+    }
   });
 });

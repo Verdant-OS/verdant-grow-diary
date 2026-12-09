@@ -10,6 +10,10 @@
  * Older entries have no marker. For them nothing is shown, because the app
  * cannot tell whether a reading existed when they were saved.
  *
+ * Any reading the card resolved suppresses the badge, including a reading the
+ * grower typed (manual or structured soil readings): a saved reading of any
+ * kind means the note was not saved "without a reading".
+ *
  * Pure: no React, no Supabase, no clock.
  */
 

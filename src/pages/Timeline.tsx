@@ -269,6 +269,7 @@ import {
   resolveTimelineCardSensorResolution,
   resolveTimelineCardVpdStageValue,
 } from "@/lib/timelineSensorSnapshotViewModel";
+import { resolveTimelineNoSensorBadge } from "@/lib/timelineCardSensorPresenceRules";
 import {
   classifyTimelineSensorSource,
   type TimelineSensorSourceKind,
@@ -3859,7 +3860,17 @@ export default function Timeline() {
                                       >
                                         <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300">
                                           <Gauge className="h-3 w-3" />
-                                          {readingAtSave ? "Sensor reading" : "Manual snapshot"}
+                                          {/* A reading saved with the note reads "Sensor reading".
+                                              Manual stays "Manual snapshot"; an import or another
+                                              sensor reading is not labelled manual. The source
+                                              badge beside it carries the trust verdict. */}
+                                          {readingAtSave
+                                            ? "Sensor reading"
+                                            : sourceBadge.kind === "manual"
+                                              ? "Manual snapshot"
+                                              : sourceBadge.kind === "csv"
+                                                ? "Imported snapshot"
+                                                : "Sensor snapshot"}
                                         </span>
                                         {readingAtSave ? (
                                           <span
@@ -3951,6 +3962,32 @@ export default function Timeline() {
                                   }}
                                 </TimelineSnapshotClock>
                               )}
+                              {(() => {
+                                // A Quick Log saved with no reading says so, with
+                                // the reason recorded at save time. Older rows
+                                // have no marker and show nothing.
+                                const noSensorBadge = resolveTimelineNoSensorBadge({
+                                  details:
+                                    (e.details as Record<string, unknown> | null | undefined) ??
+                                    null,
+                                  hasResolvedSensor: Boolean(sensor),
+                                });
+                                if (!noSensorBadge) return null;
+                                return (
+                                  <div
+                                    className="mt-2 flex flex-wrap items-center gap-1.5"
+                                    data-testid="timeline-no-sensor-data"
+                                  >
+                                    <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-muted border border-border text-muted-foreground">
+                                      <Gauge className="h-3 w-3" aria-hidden="true" />
+                                      {noSensorBadge.label}
+                                    </span>
+                                    <span className="text-[11px] text-muted-foreground">
+                                      {noSensorBadge.detail}
+                                    </span>
+                                  </div>
+                                );
+                              })()}
                               {detailLines.length > 0 && (
                                 <div
                                   className="mt-2 flex flex-wrap gap-1.5"

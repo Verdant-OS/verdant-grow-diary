@@ -152,6 +152,15 @@ export interface LegacyQuickLogFormInput {
    */
   sensorAttachPayload?: SensorAttachPayload;
   /**
+   * Stored as `p_details.sensor_context` when no snapshot qualifies for the
+   * log-time attach window. Ignored when `sensorAttachPayload` is set, so
+   * `details.sensor` and the no-recent marker never ship together.
+   */
+  noRecentSensorContext?: {
+    status: "no_recent_sensor_data";
+    window_minutes: 60;
+  } | null;
+  /**
    * Optional early-stage (germination/seedling) envelope. Folded into
    * `p_details.early_stage` alongside (not replacing) the sensor envelope.
    * No schema change required — the RPC already accepts JSONB `p_details`.
@@ -254,6 +263,8 @@ export function buildLegacyQuickLogUnifiedPayload(
   }
   if (input.sensorAttachPayload != null) {
     envelopeFields.sensor = input.sensorAttachPayload;
+  } else if (input.noRecentSensorContext != null) {
+    envelopeFields.sensor_context = input.noRecentSensorContext;
   }
   if (input.earlyStage != null) {
     envelopeFields.early_stage = input.earlyStage;

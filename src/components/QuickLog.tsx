@@ -182,6 +182,13 @@ import { resolveQuickLogTargetPlan } from "@/lib/quickLogTargetResolutionRules";
 import { buildSensorSnapshotSavePayload } from "@/lib/latestSensorSnapshotRules";
 import { persistedSensorSourceLabel } from "@/lib/quickLogSnapshotStripAdapter";
 import {
+  isQuickLogAttachSource,
+  QUICK_LOG_IN_WINDOW_ATTACH_COPY,
+  QUICK_LOG_NO_RECENT_READING_COPY,
+  QUICK_LOG_NO_RECENT_SENSOR_CONTEXT,
+  resolveQuickLogAttachWiring,
+} from "@/lib/quickLogSnapshotAttachWindowRules";
+import {
   quickLogDraftPreservedFailureMessage,
   quickLogReasonToOperatorMessage,
   quickLogSaveRecoveryAction,
@@ -1239,23 +1246,53 @@ export default function QuickLog({
     [sensorState.status, sensorState.snapshot, sensorTentId, snapshot, temperatureUnitPreference],
   );
 
+  // Copy tracks the live decision. The save handler captures its own instant.
+  const [attachClock, setAttachClock] = useState(() => new Date());
+  useEffect(() => {
+    if (!open) return;
+    setAttachClock(new Date());
+    const id = window.setInterval(() => setAttachClock(new Date()), 30_000);
+    return () => window.clearInterval(id);
+  }, [open]);
+
+  const persistedSnapshotForAttach = sensorState.snapshot
+    ? {
+        ...sensorState.snapshot,
+        source: persistedSensorSourceLabel(
+          sensorState.snapshot.source,
+        ) as typeof sensorState.snapshot.source,
+      }
+    : null;
+  // Same function the save path uses. The Live label stays on the 15-minute
+  // rule; this flag is only the 60-minute attach window.
+  const attachWiring = resolveQuickLogAttachWiring(
+    persistedSnapshotForAttach,
+    attachClock,
+    snapshot,
+  );
+  const windowAttachable = attachWiring.attachable;
+  // Sources outside live/manual/csv keep today's strip gate.
+  const legacyAttachable =
+    stripView.status === "usable" &&
+    stripView.trustBadge.attachable &&
+    persistedSnapshotForAttach != null &&
+    !isQuickLogAttachSource(persistedSnapshotForAttach.source);
+  const outOfWindowFamily =
+    attachWiring.saveMarker &&
+    persistedSnapshotForAttach != null &&
+    isQuickLogAttachSource(persistedSnapshotForAttach.source);
+
   useEffect(() => {
     if (!open || saveInFlightRef.current) return;
     if (snapshotUserTouchedRef.current) return;
     if (!selectedPlant?.tent_id) return;
-    // Auto-attach only when the trust verdict says this snapshot may be
-    // attached (`trustBadge.attachable`). A usable-but-non-attachable row
-    // must never self-enable the toggle — the save path below will not
-    // include it.
-    if (stripView.status === "usable" && stripView.trustBadge.attachable && !snapshot)
-      setSnapshot(true);
-  }, [open, stripView.status, stripView.trustBadge.attachable, selectedPlant?.tent_id, snapshot]);
+    if ((windowAttachable || legacyAttachable) && !snapshot) setSnapshot(true);
+  }, [open, windowAttachable, legacyAttachable, selectedPlant?.tent_id, snapshot]);
 
   useEffect(() => {
     if (!open || saveInFlightRef.current) return;
-    if ((stripView.status !== "usable" || !stripView.trustBadge.attachable) && snapshot)
-      setSnapshot(false);
-  }, [open, stripView.status, stripView.trustBadge.attachable, snapshot]);
+    if (!windowAttachable && !legacyAttachable && snapshot) setSnapshot(false);
+  }, [open, windowAttachable, legacyAttachable, snapshot]);
 
   useEffect(() => {
     if (!open || saveInFlightRef.current) return;
@@ -1690,23 +1727,40 @@ export default function QuickLog({
     setBusy(true);
     try {
       const noteWithHardware = appendHardwareReadingsToNote(note, hardware);
-      // Honor `trustBadge.attachable` on the save path (GDP / Blue Dream
-      // #1168 residual): attachable=false means this log must NOT include
-      // the snapshot as sensor context, whatever the toggle says.
+      // Persist a contract-valid source for manual/CSV aliases.
+      // See persistedSensorSourceLabel — Codex P1 + Copilot on #1170.
+      const persistedSnapshot = sensorState.snapshot
+        ? {
+            ...sensorState.snapshot,
+            source: persistedSensorSourceLabel(
+              sensorState.snapshot.source,
+            ) as typeof sensorState.snapshot.source,
+          }
+        : null;
+      // One save instant for the decision and the payload. The server stamps
+      // the log because p_occurred_at is null, so the window is measured
+      // from this moment, not from when the dialog opened.
+      // The 60-minute window deliberately overrides attachable=false
+      // per Cheek's call on Dec 9, 2026. Toggle OFF saves no sensor and no marker.
+      // A loaded snapshot the window rejects still saves the marker.
+      const saveNow = new Date();
+      const saveWiring = resolveQuickLogAttachWiring(persistedSnapshot, saveNow, snapshot);
+      const legacyAliasGate =
+        snapshot &&
+        !!sensorTentId &&
+        stripView.status === "usable" &&
+        stripView.trustBadge.attachable &&
+        persistedSnapshot != null &&
+        !isQuickLogAttachSource(persistedSnapshot.source);
       const sensorAttachPayload =
-        snapshot && sensorTentId && stripView.status === "usable" && stripView.trustBadge.attachable
-          ? buildSensorSnapshotSavePayload(
-              sensorState.snapshot
-                ? {
-                    ...sensorState.snapshot,
-                    // Persist a contract-valid source for manual/CSV aliases.
-                    // See persistedSensorSourceLabel — Codex P1 + Copilot on #1170.
-                    source: persistedSensorSourceLabel(
-                      sensorState.snapshot.source,
-                    ) as typeof sensorState.snapshot.source,
-                  }
-                : sensorState.snapshot,
-            )
+        saveWiring.saveSensor && sensorTentId && saveWiring.selection.kind === "attach"
+          ? buildSensorSnapshotSavePayload(saveWiring.selection.snapshot)
+          : legacyAliasGate
+            ? buildSensorSnapshotSavePayload(persistedSnapshot)
+            : null;
+      const noRecentSensorContext =
+        sensorAttachPayload == null && saveWiring.saveMarker && sensorTentId
+          ? QUICK_LOG_NO_RECENT_SENSOR_CONTEXT
           : null;
       const earlyStageEnvelope = buildEarlyStageDetails({
         milestone: earlyMilestone,
@@ -1787,6 +1841,7 @@ export default function QuickLog({
         details,
         stage: saveStage,
         sensorAttachPayload,
+        noRecentSensorContext,
         earlyStage: earlyStageRecord,
         environmentCheck: environmentCheckRecord,
         phenoEvidenceReceipt,
@@ -1803,8 +1858,24 @@ export default function QuickLog({
       // last failed attempt: a change means new content, so a fresh key —
       // otherwise a lost-response dedupe would return the old entry and
       // silently drop the edits.
+      // A retry that only crosses the attach window keeps the same key.
+      // The signature uses the snapshot id, not the clock-derived sensor or
+      // marker body. An edited note, a different snapshot, or a toggle-off
+      // save that drops both still mints a new key.
+      const detailsForRetry = built.payload.p_details;
+      let detailsForSig: unknown = detailsForRetry;
+      if (detailsForRetry && typeof detailsForRetry === "object") {
+        const copy = { ...(detailsForRetry as Record<string, unknown>) };
+        if ("sensor" in copy || "sensor_context" in copy) {
+          delete copy.sensor;
+          delete copy.sensor_context;
+          copy.attach_retry_identity = persistedSnapshot?.sensor_snapshot_id ?? null;
+        }
+        detailsForSig = copy;
+      }
       const attemptSig = JSON.stringify({
         ...built.payload,
+        p_details: detailsForSig,
         p_idempotency_key: null,
         p_occurred_at: null,
       });
@@ -2303,13 +2374,10 @@ export default function QuickLog({
     }
   }
 
-  const snapshotUsable = stripView.status === "usable";
-  // Trust verdict, not toggle state: only truth-contract-approved context
-  // is attachable. Usable-but-non-attachable rows render a disabled,
-  // unchecked toggle and save as manual logs only.
-  const snapshotAttachable = stripView.trustBadge.attachable;
-  const attachDisabled =
-    saveLocked || !resolvedTarget?.tentId || !snapshotUsable || !snapshotAttachable;
+  const snapshotUsable = stripView.status === "usable" || windowAttachable;
+  // Attach eligibility is the 60-minute window, not the Live label.
+  const snapshotAttachable = windowAttachable || legacyAttachable;
+  const attachDisabled = saveLocked || !resolvedTarget?.tentId || !snapshotAttachable;
   const showMismatch = !!(
     prefill?.plantId &&
     selectedPlant &&
@@ -3099,7 +3167,11 @@ export default function QuickLog({
                     : "Sensor context is present but not attachable. This will save as a manual log only."
                   : stripView.status === "no_data"
                     ? "No usable sensor context. This will save as a manual log only."
-                    : "Sensor context is not usable enough to attach. This will save as a manual log only."}
+                    : windowAttachable
+                      ? QUICK_LOG_IN_WINDOW_ATTACH_COPY
+                      : outOfWindowFamily
+                        ? QUICK_LOG_NO_RECENT_READING_COPY
+                        : "Sensor context is not usable enough to attach. This will save as a manual log only."}
               </p>
 
               <div
@@ -3177,9 +3249,14 @@ export default function QuickLog({
                       <span data-testid="quick-log-snapshot-non-attachable-helper">
                         This snapshot is view-only and won't be included in this log.
                       </span>
+                    ) : selectedPlant && windowAttachable && stripView.status !== "usable" ? (
+                      <span data-testid="quick-log-snapshot-window-attach-copy">
+                        {QUICK_LOG_IN_WINDOW_ATTACH_COPY}
+                      </span>
                     ) : selectedPlant && !snapshotUsable && stripView.status !== "no_data" ? (
                       <span data-testid="quick-log-snapshot-stale-helper">
                         {buildStaleSnapshotHelperCopy(stripView.capturedAt)}
+                        {outOfWindowFamily ? ` ${QUICK_LOG_NO_RECENT_READING_COPY}` : ""}
                       </span>
                     ) : (
                       "Applies to this log only. Closing Quick Log resets this choice."
@@ -3194,6 +3271,8 @@ export default function QuickLog({
                 growId={resolvedTarget?.growId ?? null}
                 tentId={resolvedTarget?.tentId ?? null}
                 attached={snapshot && !!resolvedTarget && snapshotAttachable}
+                showAttachWindowCopy
+                attachLogTime={attachClock}
               />
             )}
 

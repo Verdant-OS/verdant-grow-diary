@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildSensorSnapshot, type RawSensorRow } from "@/lib/latestSensorSnapshotRules";
+import { presentTimelineDiaryEntryDetails } from "@/lib/timelineDiaryEntryDetailPresentationRules";
 import {
   QUICK_LOG_SENSOR_CONTEXT_VERSION,
   resolveQuickLogV2SensorContext,
@@ -175,6 +176,21 @@ describe("withQuickLogV2SensorContext", () => {
       input({ snapshot: buildSensorSnapshot(rows, { tentId: "tent-1", now: NOW }) }),
     );
     expect(JSON.stringify(withQuickLogV2SensorContext({}, result))).not.toContain("secret-value");
+  });
+});
+
+describe("Timeline detail chips", () => {
+  it("never renders the sensor_context marker as a raw chip", () => {
+    for (const result of [
+      resolveQuickLogV2SensorContext(input()),
+      resolveQuickLogV2SensorContext(input({ tentId: null })),
+    ]) {
+      const presented = presentTimelineDiaryEntryDetails(
+        withQuickLogV2SensorContext({}, result),
+        "fahrenheit",
+      );
+      expect(JSON.stringify(presented.extra)).not.toContain("sensor_context");
+    }
   });
 });
 

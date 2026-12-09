@@ -164,6 +164,8 @@ import {
 } from "@/lib/timelineManualSensorMeasurementRules";
 import { TimelineQuickLogEnvironmentSnapshotReadback } from "@/lib/timelineQuickLogEnvironmentSnapshotReadback";
 import {
+  describeReadingAtSave,
+  formatReadingAtSaveCaption,
   projectSavedSensorEnvelope,
   resolveTimelineReadingAtSave,
 } from "@/lib/timelineReadingAtSaveRules";
@@ -3822,8 +3824,16 @@ export default function Timeline() {
                                       sensor,
                                       sourceKind: sourceBadge.kind,
                                     });
+                                    const readingAtSaveCaption = readingAtSave
+                                      ? formatReadingAtSaveCaption(
+                                          describeReadingAtSave({
+                                            sensor,
+                                            noteAt: e.entry_at ?? null,
+                                          }),
+                                        )
+                                      : null;
                                     const stageVpd = resolveTimelineCardVpdStageValue({
-                                      sensor,
+                                      sensor: chipSensor,
                                       useManualValidation,
                                       sensorViewModel,
                                       canAssessStage: sourceBadge.canAssessStage,
@@ -3861,6 +3871,14 @@ export default function Timeline() {
                                           </span>
                                         ) : (
                                           <TimelineSensorSourceBadge badge={sourceBadge} />
+                                        )}
+                                        {readingAtSaveCaption && (
+                                          <span
+                                            className="text-[11px] text-muted-foreground"
+                                            data-testid="timeline-reading-at-save-caption"
+                                          >
+                                            {readingAtSaveCaption}
+                                          </span>
                                         )}
                                         {manualHistoryNotice && (
                                           <span

@@ -255,6 +255,9 @@ describe("Timeline (mounted) — reading saved with a Quick Log note", () => {
     expect(within(snapshot).getByTestId("timeline-reading-at-save-badge")).toHaveTextContent(
       "Reading at save",
     );
+    expect(within(snapshot).getByTestId("timeline-reading-at-save-caption")).toHaveTextContent(
+      "Taken 2 min before this note",
+    );
   });
 
   it("never calls the saved reading Live or invalid", async () => {

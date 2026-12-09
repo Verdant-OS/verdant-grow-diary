@@ -19,8 +19,15 @@
  *    (the badge's `canAssessStage` stays false), because it describes the
  *    tent when the reading was taken, not now.
  *
+ * The card, the evidence drawer and the diary summary export all use this
+ * module, so one saved reading reads the same everywhere. (The source filter
+ * still files these notes under Invalid; a "Reading at save" filter choice is
+ * a follow-up.)
+ *
  * Pure: no React, no I/O, no clock.
  */
+import { classifyTimelineSensorSource } from "@/lib/timelineSensorSourceBadgeRules";
+
 export const READING_AT_SAVE_LABEL = "Reading at save";
 export const READING_AT_SAVE_DESCRIPTION =
   "Attached when this note was saved. It shows the tent when the sensor took this reading, not now.";
@@ -141,4 +148,84 @@ export function resolveTimelineReadingAtSave(input: {
   const stored = input.sensor.source;
   if (typeof stored !== "string" || stored.trim().toLowerCase() !== "live") return null;
   return { label: READING_AT_SAVE_LABEL, description: READING_AT_SAVE_DESCRIPTION };
+}
+
+/**
+ * The same decision as `resolveTimelineReadingAtSave`, for readers that do not
+ * build the card's badge (evidence drawer, diary summary export). The stored
+ * source goes through the same persisted-snapshot classifier, so the live
+ * fence is unchanged: only an envelope whose stored source is exactly `live`
+ * qualifies.
+ */
+export function resolvePersistedReadingAtSave(sensor: unknown): TimelineReadingAtSave | null {
+  if (!isSavedSensorEnvelope(sensor)) return null;
+  const rawSource = typeof sensor.source === "string" ? sensor.source : null;
+  const sourceKind = classifyTimelineSensorSource({
+    rawSource,
+    fallback: "invalid",
+    context: "persisted_snapshot",
+  }).kind;
+  return resolveTimelineReadingAtSave({ sensor, sourceKind });
+}
+
+export const READING_AT_SAVE_NO_VALUES_MESSAGE = "No values were saved with this reading.";
+export const READING_AT_SAVE_STALE_NOTE = "stale when saved";
+
+export interface TimelineReadingAtSaveCaption {
+  /** e.g. "Taken 12 min before this note", or null when the times cannot be read. */
+  takenText: string | null;
+  /** The envelope says the reading was already stale when it was attached. */
+  staleAtSave: boolean;
+  /** At least one plausible metric value was saved. */
+  hasValues: boolean;
+}
+
+function parseTime(value: unknown): number | null {
+  if (typeof value !== "string" || value.trim() === "") return null;
+  const t = Date.parse(value);
+  return Number.isFinite(t) ? t : null;
+}
+
+/**
+ * Say when a saved reading was taken, relative to the note it was saved with.
+ *
+ * Uses only the stored capture time and the note's own time, so the text does
+ * not depend on the device clock or time zone. A reading taken within a
+ * minute of the note reads "Taken with this note".
+ */
+export function describeReadingAtSave(input: {
+  sensor: Record<string, unknown> | null | undefined;
+  noteAt: string | null | undefined;
+}): TimelineReadingAtSaveCaption | null {
+  const sensor = input.sensor;
+  if (!isSavedSensorEnvelope(sensor)) return null;
+  const metrics = sensor.metrics as Record<string, unknown>;
+  const hasValues = METRIC_PROJECTION.some(({ from }) => isFiniteNumber(metrics[from]));
+  const freshness = typeof sensor.freshness === "string" ? sensor.freshness.toLowerCase() : "";
+  const status = typeof sensor.status === "string" ? sensor.status.toLowerCase() : "";
+  const staleAtSave = freshness === "stale" || status === "stale";
+
+  const captured = parseTime(sensor.captured_at);
+  const noteAt = parseTime(input.noteAt);
+  let takenText: string | null = null;
+  if (captured !== null && noteAt !== null) {
+    const minutes = Math.round((noteAt - captured) / 60_000);
+    if (minutes < -1) takenText = "Taken after this note";
+    else if (minutes <= 1) takenText = "Taken with this note";
+    else if (minutes < 120) takenText = `Taken ${minutes} min before this note`;
+    else takenText = `Taken about ${Math.round(minutes / 60)} h before this note`;
+  }
+  return { takenText, staleAtSave, hasValues };
+}
+
+/** One line for the card and the drawer, e.g. "Taken 12 min before this note · stale when saved". */
+export function formatReadingAtSaveCaption(
+  caption: TimelineReadingAtSaveCaption | null | undefined,
+): string | null {
+  if (!caption) return null;
+  const parts: string[] = [];
+  if (caption.takenText) parts.push(caption.takenText);
+  if (caption.staleAtSave) parts.push(READING_AT_SAVE_STALE_NOTE);
+  if (!caption.hasValues) parts.push(READING_AT_SAVE_NO_VALUES_MESSAGE);
+  return parts.length > 0 ? parts.join(" · ") : null;
 }

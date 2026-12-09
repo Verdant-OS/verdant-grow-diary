@@ -139,7 +139,7 @@ describe("Sensors diagnostics ZIP export", () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
-    JSZip.prototype.generateAsync = function (options) {
+    JSZip.prototype.generateAsync = function (this: JSZip, options) {
       started += 1;
       return gate.then(() => original.call(this, options));
     } as typeof JSZip.prototype.generateAsync;

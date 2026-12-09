@@ -1,4 +1,5 @@
 import { GOOGLE_ANALYTICS_MEASUREMENT_ID } from "@/constants/analytics";
+import { isAutomatedBrowser } from "@/lib/automatedBrowserRules";
 import { isGoogleAnalyticsCollectionHost } from "@/lib/googleAnalyticsHost";
 
 /**
@@ -7,6 +8,9 @@ import { isGoogleAnalyticsCollectionHost } from "@/lib/googleAnalyticsHost";
  * The gtag.js tag is NOT in the document head. Nothing is injected and no
  * `gtag()` call is made until the grower explicitly accepts analytics, at
  * which point this runs exactly once per document.
+ *
+ * A browser that reports automation (see automatedBrowserRules) never loads
+ * the tag, even after consent.
  *
  * `send_page_view: false` is preserved: the router emits explicit,
  * path-sanitized `page_view` events instead of GA's automatic hit.
@@ -28,6 +32,12 @@ export function loadGoogleAnalytics(measurementId: string = GOOGLE_ANALYTICS_MEA
   if (!isGoogleAnalyticsCollectionHost(window.location?.hostname)) {
     // Same id this call would have configured. On local, CI, and preview that
     // id is the production fallback, so the kill switch covers that property.
+    setGoogleAnalyticsOptOut(true, measurementId);
+    return;
+  }
+  if (isAutomatedBrowser(window.navigator)) {
+    // A browser driven by automation is not a grower, even with consent
+    // granted: no tag, no stub, and GA's kill switch set for this id.
     setGoogleAnalyticsOptOut(true, measurementId);
     return;
   }

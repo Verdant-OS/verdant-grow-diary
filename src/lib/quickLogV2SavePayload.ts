@@ -14,6 +14,7 @@ import { buildManualSensorProvenance } from "./manualSensorProvenanceRules";
 import { withQuickLogNoteMarker } from "./quickLogActivityRules";
 import { assessWaterVolumeText } from "./quickLogWaterVolumeWarningRules";
 import type { StructuredReadingKey } from "./quickLogStructuredReadingRules";
+import type { QuickLogNoRecentSensorContext } from "./quickLogSnapshotAttachWindowRules";
 
 export interface QuickLogV2SavePayload {
   p_target_type: "tent" | "plant";
@@ -67,10 +68,41 @@ export interface BuildQuickLogV2PayloadInput {
    * source "manual" (grower bug item 14). Non-empty readings are content.
    */
   structuredReadings?: Partial<Record<StructuredReadingKey, number>> | null;
+  /**
+   * Slice 1 pass-through of the log-time attach decision. The V2 sheet's
+   * latest-snapshot read is slice 2; this builder only copies the result
+   * onto `p_details` and does not choose a snapshot itself.
+   * `attach` sets `details.sensor` and omits the marker. `none` sets
+   * `details.sensor_context` and does not set `details.sensor`.
+   */
+  snapshotAttach?:
+    | { kind: "attach"; sensor: Record<string, unknown> }
+    | { kind: "none"; sensor_context: QuickLogNoRecentSensorContext }
+    | null;
 }
 
 export type BuildResult =
   { ok: true; payload: QuickLogV2SavePayload } | { ok: false; reason: string };
+
+function applySnapshotAttachPassThrough(
+  details: Record<string, unknown> | null | undefined,
+  snapshotAttach: BuildQuickLogV2PayloadInput["snapshotAttach"],
+): Record<string, unknown> | null | undefined {
+  if (snapshotAttach == null) return details;
+  const next: Record<string, unknown> = { ...(details ?? {}) };
+  if (snapshotAttach.kind === "attach") {
+    delete next.sensor_context;
+    next.sensor = snapshotAttach.sensor;
+    return next;
+  }
+  if (snapshotAttach.kind === "none") {
+    delete next.sensor;
+    next.sensor_context = snapshotAttach.sensor_context;
+    return next;
+  }
+  const _exhaustive: never = snapshotAttach;
+  return _exhaustive;
+}
 
 function parseOptionalNumber(raw: string): number | null | "invalid" {
   const trimmed = raw?.trim?.() ?? "";
@@ -175,10 +207,11 @@ export function buildQuickLogV2SavePayload(input: BuildQuickLogV2PayloadInput): 
       : withStructured;
   // A new note carries the note marker so saved entries can tell it from an
   // issue. Legacy environment-check envelopes keep their own identity.
-  const details =
+  const markedDetails =
     action === "note" && !measuredDetails?.environment_check
       ? withQuickLogNoteMarker(measuredDetails)
       : measuredDetails;
+  const details = applySnapshotAttachPassThrough(markedDetails, input.snapshotAttach);
 
   return {
     ok: true,

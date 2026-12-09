@@ -204,6 +204,8 @@ import QuickLogWateringForm from "@/components/QuickLogWateringForm";
 import { assessQuickLogWaterSaveGate } from "@/lib/quickLogWaterSaveGateRules";
 import { assessQuickLogWaterTemperatureInput } from "@/lib/quickLogWaterTemperatureGateRules";
 import { assessQuickLogSensorSnapshotGate } from "@/lib/quickLogSensorSnapshotGateRules";
+import { useLatestTentSensorSnapshot } from "@/lib/sensor";
+import { resolveQuickLogV2SnapshotAttach } from "@/lib/quickLogV2SensorContextRules";
 import {
   assessLargeWaterAmount,
   confirmLargeWaterAmount,
@@ -1125,6 +1127,10 @@ function QuickLogV2SheetForOwner({
         growId: resolvedTarget.growId ?? null,
       }
     : { plantId: null, tentId: null, growId: null };
+  // Latest tent reading for the automatic sensor attach on a new Note save.
+  // Read only while the sheet is open so a closed sheet holds no Realtime
+  // channel. The save path decides what may be attached; this only reads.
+  const tentSensorState = useLatestTentSensorSnapshot(open ? resolvedContext.tentId : null);
 
   const feedingDefaultsSaveCutoffQ = useQuery({
     queryKey: feedingDefaultsSaveCutoffQueryKey(resolvedContext.plantId ?? ""),
@@ -2730,6 +2736,22 @@ function QuickLogV2SheetForOwner({
         hasCompanionMedia: Boolean(photoFile || videoFile),
         idempotencyKey: saveIdempotencyKeyRef.current,
         structuredReadings: form.action === "note" ? structuredReadings.values : null,
+        // #3233's attach decision against the log's own time: the tent's
+        // reading, #3233's no-recent marker, or neither.
+        snapshotAttach:
+          form.action === "note"
+            ? resolveQuickLogV2SnapshotAttach({
+                tentId: resolved.tentId ?? null,
+                loaderStatus: tentSensorState.status,
+                snapshot: tentSensorState.snapshot,
+                growerTypedReading:
+                  [form.temperatureC, form.humidityPct, form.vpdKpa].some(
+                    (value) => (value ?? "").trim() !== "",
+                  ) || Object.keys(structuredReadings.values).length > 0,
+                logTime: occurredAt,
+                saveNow: new Date(),
+              })
+            : null,
       });
       if (built.ok !== true) {
         setLocalError(reasonToMessage(built.reason));

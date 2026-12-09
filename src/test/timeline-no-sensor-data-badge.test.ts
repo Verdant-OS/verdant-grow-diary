@@ -6,52 +6,57 @@ import {
   TIMELINE_NO_SENSOR_DATA_LABEL,
 } from "@/lib/timelineCardSensorPresenceRules";
 
-const none = (reason?: unknown) => ({
-  sensor_context: { version: 1, status: "none", reason, checked_at: "2026-12-09T12:00:00.000Z" },
+// The marker #3233's save step writes when a snapshot was in hand but none
+// fell inside its attach window.
+const noRecent = (windowMinutes?: unknown) => ({
+  sensor_context: { status: "no_recent_sensor_data", window_minutes: windowMinutes },
 });
 
 describe("resolveTimelineNoSensorBadge", () => {
-  it.each([
-    ["no_tent", /not linked to a tent/],
-    ["not_loaded", /had not loaded/],
-    ["no_data", /no sensor readings/],
-    ["stale", /too old/],
-    ["invalid", /failed its checks/],
-    ["not_attachable", /could not be trusted/],
-  ])("shows the gray badge with the recorded reason %s", (reason, detail) => {
-    const badge = resolveTimelineNoSensorBadge({ details: none(reason), hasResolvedSensor: false });
+  it("shows the gray badge with the saved window", () => {
+    const badge = resolveTimelineNoSensorBadge({ details: noRecent(60), hasResolvedSensor: false });
     expect(badge?.label).toBe(TIMELINE_NO_SENSOR_DATA_LABEL);
     expect(badge?.label).toBe("No recent sensor data");
-    expect(badge?.detail).toMatch(detail);
+    expect(badge?.detail).toBe(
+      "No sensor reading from within 60 minutes of this log's time was saved with it.",
+    );
   });
 
-  it.each([undefined, null, "something_new", 42])(
-    "falls back to a plain detail for an unknown reason (%j)",
-    (reason) => {
+  it("says 1 minute, not 1 minutes", () => {
+    expect(
+      resolveTimelineNoSensorBadge({ details: noRecent(1), hasResolvedSensor: false })?.detail,
+    ).toMatch(/within 1 minute of/);
+  });
+
+  it.each([undefined, null, 0, -5, 1.5, 100000, "60", Number.NaN])(
+    "uses a plain detail when the window is missing or not a sane whole number (%j)",
+    (windowMinutes) => {
       expect(
-        resolveTimelineNoSensorBadge({ details: none(reason), hasResolvedSensor: false })?.detail,
+        resolveTimelineNoSensorBadge({ details: noRecent(windowMinutes), hasResolvedSensor: false })
+          ?.detail,
       ).toBe("No sensor reading was attached when this was saved.");
     },
   );
 
   it("shows nothing when the entry has a resolved reading, whatever the marker says", () => {
-    expect(resolveTimelineNoSensorBadge({ details: none("stale"), hasResolvedSensor: true })).toBe(
+    expect(resolveTimelineNoSensorBadge({ details: noRecent(60), hasResolvedSensor: true })).toBe(
       null,
     );
   });
 
   it.each([
-    ["attached", { sensor_context: { status: "attached" } }],
-    ["manual", { sensor_context: { status: "manual" } }],
-  ])("shows nothing when the marker says %s", (_label, details) => {
+    ["an attached marker", { sensor_context: { status: "attached" } }],
+    ["a manual marker", { sensor_context: { status: "manual" } }],
+    ["the superseded #3230 shape", { sensor_context: { status: "none", reason: "stale" } }],
+  ])("shows nothing for %s", (_label, details) => {
     expect(resolveTimelineNoSensorBadge({ details, hasResolvedSensor: false })).toBeNull();
   });
 
   it.each([
     ["no details", null],
     ["no marker (an older entry)", { note_marker: true }],
-    ["a malformed marker", { sensor_context: "none" }],
-    ["an array marker", { sensor_context: ["none"] }],
+    ["a malformed marker", { sensor_context: "no_recent_sensor_data" }],
+    ["an array marker", { sensor_context: ["no_recent_sensor_data"] }],
   ])("shows nothing for %s, because the app cannot tell", (_label, details) => {
     expect(
       resolveTimelineNoSensorBadge({

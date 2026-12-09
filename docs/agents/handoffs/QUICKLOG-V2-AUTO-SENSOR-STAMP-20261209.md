@@ -9,7 +9,7 @@ decisions: (1) Freshness stays the canonical 15-minute live window; the Codex pr
 branch: claude/one-tent-loop-sensor-stamp
 base: verdant-grow-diary at 80d2825a9c95457ad11874bc184507c8dfc70fa1
 tests: src/test/quick-log-v2-sensor-context-rules.test.ts (new). No locked scorer is edited.
-commands: none run locally. This box cannot reach the bun.lock tarball mirror (proxy 403), so install, vitest, typecheck and lint are owed to CI at the PR head. prettier 3.9.6 run on the three touched files.
+commands: bun test src/test/quick-log-v2-sensor-context-rules.test.ts (20 pass, 0 fail). Full vitest, typecheck and lint owed to CI: this box cannot install from the bun.lock tarball mirror (proxy 403). prettier 3.9.6 run on the touched files.
 not_in_scope: save toast (slice 2), Timeline no-data badge and source pill (slice 3), stage-day (separate migration PR), AI Doctor (#3227 owner), Action Queue snooze.
 post_merge_check: NOT_MEASURED. Signed in as the disposable fixture account: save a photo + note on a tent with a fresh live reading, then reload Timeline; the card shows the sensor chips with the live source. Repeat on a tent with no reading; the saved row's details.sensor_context reads status none.
 reviewer_seat: Seat A at the exact head (client-only change), then Cheek's yes naming PR and SHA; UK Cheese merges.

@@ -74,13 +74,23 @@ describe("resolveQuickLogV2SensorContext", () => {
     expect(result.sensor?.metrics.vpd_kpa ?? null).toBeNull();
   });
 
-  it("keeps a real zero reading as zero", () => {
-    const rows = liveRows().map((r) => (r.metric === "temperature_c" ? { ...r, value: 0 } : r));
+  it("keeps a real zero reading as zero, with its warning, instead of dropping it", () => {
+    const rows = [...liveRows(), row({ id: "s", metric: "soil_moisture_pct", value: 0 })];
     const result = resolveQuickLogV2SensorContext(
       input({ snapshot: buildSensorSnapshot(rows, { tentId: "tent-1", now: NOW }) }),
     );
     expect(result.context.status).toBe("attached");
-    expect(result.sensor?.metrics.temp_f).toBe(32);
+    expect(result.sensor?.metrics.soil_moisture_pct).toBe(0);
+    expect(result.sensor?.warnings.join(" ")).toMatch(/soil moisture/i);
+  });
+
+  it("refuses an implausible reading (0 °C air) as invalid rather than attaching it", () => {
+    const rows = liveRows().map((r) => (r.metric === "temperature_c" ? { ...r, value: 0 } : r));
+    const result = resolveQuickLogV2SensorContext(
+      input({ snapshot: buildSensorSnapshot(rows, { tentId: "tent-1", now: NOW }) }),
+    );
+    expect(result.sensor).toBeNull();
+    expect(result.context).toMatchObject({ status: "none", reason: "invalid" });
   });
 
   it("refuses a reading older than the canonical live window and says it is stale", () => {

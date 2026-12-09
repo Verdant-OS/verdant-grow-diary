@@ -39,7 +39,7 @@ import {
   startParsingState,
   type ImportState,
 } from "@/lib/environmentCsvImportViewModel";
-import { listSourceTimeZones } from "@/lib/csvTimestampRules";
+import { readCsvImportTimeZoneChoices } from "@/lib/csvTimestampRules";
 import {
   CSV_SOIL_ONLY_MESSAGE,
   parseEnvironmentCSV,
@@ -149,24 +149,6 @@ const ERROR_COPY: Record<string, string> = {
   invalid_time_zone: "That time zone isn’t recognized.",
 };
 
-/** IANA zones from the runtime, device zone first. Listing it is not choosing it. */
-function listTimeZones(): { deviceZone: string | null; zones: string[] } {
-  let deviceZone: string | null = null;
-  try {
-    deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? null;
-  } catch {
-    deviceZone = null;
-  }
-  const supported =
-    typeof (Intl as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf ===
-    "function"
-      ? (Intl as unknown as { supportedValuesOf: (k: string) => string[] }).supportedValuesOf(
-          "timeZone",
-        )
-      : null;
-  return { deviceZone, zones: listSourceTimeZones(deviceZone, supported) };
-}
-
 export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps) {
   const {
     open,
@@ -196,7 +178,13 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
   const [deviceLookupPending, setDeviceLookupPending] = useState(false);
   const [deviceLookupNote, setDeviceLookupNote] = useState<string | null>(null);
   const zoneSelectId = useId();
-  const { deviceZone, zones } = useMemo(listTimeZones, []);
+  // The full IANA list is built only on the confirmation step, then reused.
+  const zoneChoices = useMemo(
+    () => (state.phase === "time_confirm" ? readCsvImportTimeZoneChoices() : null),
+    [state.phase],
+  );
+  const deviceZone = zoneChoices?.deviceZone ?? null;
+  const zones = zoneChoices?.zones ?? [];
 
   const inFlightRef = useRef(false);
   const failureReceiptRef = useRef<CsvImportFailureReceipt | null>(null);

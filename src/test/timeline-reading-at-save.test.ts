@@ -152,7 +152,8 @@ describe("Timeline readback of a reading saved with a Quick Log note", () => {
       row({ id: "s", metric: "soil_moisture_pct", value: 40 }),
       row({ id: "c", metric: "co2_ppm", value: 800 }),
     ]);
-    const projected = projectSavedSensorEnvelope({ ...envelope, swc: 33, co2Ppm: 700 });
+    const withAliases: Record<string, unknown> = { ...envelope, swc: 33, co2Ppm: 700 };
+    const projected = projectSavedSensorEnvelope(withAliases);
     expect(projected?.soil_moisture_pct).toBeUndefined();
     expect(projected?.co2_ppm).toBeUndefined();
     expect(projected?.swc).toBe(33);

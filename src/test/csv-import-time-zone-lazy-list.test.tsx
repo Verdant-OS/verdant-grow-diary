@@ -125,7 +125,9 @@ describe("CSV time-zone choice order", () => {
     expect(fallback.at(-1)).toBe("UTC");
   });
 
-  it("checks the device zone with one formatter and does not format every runtime zone", () => {
+  it("checks the device zone with one formatter and does not format every runtime zone", async () => {
+    vi.resetModules();
+    const { buildCsvImportTimeZoneChoices: buildFresh } = await import("@/lib/csvTimestampRules");
     const runtime = Intl.supportedValuesOf("timeZone");
     const RealDateTimeFormat = Intl.DateTimeFormat;
     let zonedCalls = 0;
@@ -137,12 +139,13 @@ describe("CSV time-zone choice order", () => {
       if (options?.timeZone) zonedCalls += 1;
       return new RealDateTimeFormat(locales, options);
     });
-    const zones = buildCsvImportTimeZoneChoices("US/Eastern", runtime);
-    expect(zones).toEqual(legacyOrder("US/Eastern", runtime));
-    expect(zones[0]).toBe("US/Eastern");
-    expect(zonedCalls).toBe(1);
-    expect(zonedCalls).toBeLessThan(runtime.length);
+    const zones = buildFresh("US/Eastern", runtime);
+    const duringBuild = zonedCalls;
     spy.mockRestore();
+    expect(duringBuild).toBe(1);
+    expect(duringBuild).toBeLessThan(runtime.length);
+    expect(zones[0]).toBe("US/Eastern");
+    expect(zones).toEqual(legacyOrder("US/Eastern", runtime));
   });
 
   it("still rejects an unsupported zone", () => {

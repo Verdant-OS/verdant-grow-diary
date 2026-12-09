@@ -3820,7 +3820,6 @@ export default function Timeline() {
                                     });
                                     const readingAtSave = resolveTimelineReadingAtSave({
                                       sensor,
-                                      rawSource,
                                       sourceKind: sourceBadge.kind,
                                     });
                                     const stageVpd = resolveTimelineCardVpdStageValue({

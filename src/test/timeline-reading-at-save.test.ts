@@ -71,11 +71,7 @@ function timelineCard(details: Record<string, unknown>) {
     fallback: "manual",
     context: "persisted_snapshot",
   });
-  const readingAtSave = resolveTimelineReadingAtSave({
-    sensor,
-    rawSource,
-    sourceKind: badge.kind,
-  });
+  const readingAtSave = resolveTimelineReadingAtSave({ sensor, sourceKind: badge.kind });
   return { sensor, card, badge, readingAtSave };
 }
 
@@ -108,6 +104,9 @@ describe("Timeline readback of a reading saved with a Quick Log note", () => {
     expect(readingAtSave?.label).toBe(READING_AT_SAVE_LABEL);
     expect(readingAtSave?.label).not.toMatch(/live/i);
     expect(readingAtSave?.description).toMatch(/not now/);
+    // Capture time is the reading's own, which can be earlier than the save.
+    expect(readingAtSave?.description).toMatch(/when the sensor took this reading/);
+    expect(readingAtSave?.description).not.toMatch(/measured when this note was saved/i);
   });
 
   it("keeps a zero reading as 0, not missing", () => {
@@ -131,6 +130,42 @@ describe("Timeline readback of a reading saved with a Quick Log note", () => {
     const projected = projectSavedSensorEnvelope(envelope);
     expect(projected?.rh).toBe(55);
     expect(projected?.temp_f).toBe(70);
+  });
+
+  it.each([
+    ["temperature_f", "temp_f"],
+    ["temp_c", "temp_f"],
+    ["temperature", "temp_f"],
+    ["humidity_percent", "rh"],
+    ["relativeHumidity", "rh"],
+    ["vpd", "vpd_kpa"],
+    ["vpdKpa", "vpd_kpa"],
+  ])("does not shadow a top-level %s alias with the nested value", (alias, projectedKey) => {
+    const envelope = { ...savedEnvelope(), [alias]: 1 };
+    const projected = projectSavedSensorEnvelope(envelope);
+    expect(projected?.[projectedKey]).toBeUndefined();
+    expect(projected?.[alias]).toBe(1);
+  });
+
+  it("does not shadow soil or CO2 aliases either", () => {
+    const envelope = savedEnvelope("live", [
+      row({ id: "s", metric: "soil_moisture_pct", value: 40 }),
+      row({ id: "c", metric: "co2_ppm", value: 800 }),
+    ]);
+    const projected = projectSavedSensorEnvelope({ ...envelope, swc: 33, co2Ppm: 700 });
+    expect(projected?.soil_moisture_pct).toBeUndefined();
+    expect(projected?.co2_ppm).toBeUndefined();
+    expect(projected?.swc).toBe(33);
+    expect(projected?.co2Ppm).toBe(700);
+  });
+
+  it("keeps a mixed-shape temperature chip from disappearing", () => {
+    // A top-level Celsius value must not be joined by a conflicting nested Fahrenheit one.
+    const envelope = { ...savedEnvelope(), temp_c: 20 };
+    const { card } = timelineCard({ sensor: envelope });
+    expect(card.sensorViewModel.kind).toBe("chips");
+    if (card.sensorViewModel.kind !== "chips") return;
+    expect(card.sensorViewModel.chips.some((chip) => chip.metric.startsWith("temp"))).toBe(true);
   });
 
   it("does not touch the stored object or any non-envelope shape", () => {
@@ -167,6 +202,22 @@ describe("Timeline readback of a reading saved with a Quick Log note", () => {
     const noSource = { ...savedEnvelope() };
     delete noSource.source;
     expect(timelineCard({ sensor: noSource }).readingAtSave).toBeNull();
+  });
+
+  it.each(["sensor", "supabase", "pi_bridge"])(
+    "keeps the fenced badge for the live alias %s (only the canonical label counts)",
+    (source) => {
+      const sensor = { ...savedEnvelope(), source };
+      expect(resolveTimelineReadingAtSave({ sensor, sourceKind: "invalid" })).toBeNull();
+    },
+  );
+
+  it("does not borrow details.source when the envelope has no source", () => {
+    const noSource = { ...savedEnvelope() };
+    delete noSource.source;
+    const details = { source: "live", sensor: noSource };
+    expect(timelineCard(details).readingAtSave).toBeNull();
+    expect(resolveTimelineReadingAtSave({ sensor: noSource, sourceKind: "invalid" })).toBeNull();
   });
 
   it("does not relabel a flat persisted live claim that is not a save envelope", () => {

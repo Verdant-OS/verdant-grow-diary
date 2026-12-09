@@ -28,7 +28,6 @@ const rpcMock = vi.fn();
 const wateringWriterMock = vi.fn();
 const toastSuccess = vi.fn();
 
-const OWNER = "11111111-1111-4111-8111-111111111111";
 const GROW = "66666666-6666-4666-8666-666666666666";
 const TENT = "55555555-5555-4555-8555-555555555555";
 const PLANT = "33333333-3333-4333-8333-333333333333";

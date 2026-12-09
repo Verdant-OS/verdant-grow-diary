@@ -227,7 +227,8 @@ describe("deleted /plants profile object falls back only after profile resolutio
       }),
     );
     renderPlants();
-    expect(within(card("Alpha")).getByText("No plant photo yet")).toBeInTheDocument();
+    expect(within(card("Alpha")).getByTestId("plant-photo-loading")).toBeInTheDocument();
+    expect(within(card("Alpha")).queryByText("No plant photo yet")).toBeNull();
     expect(signer.calls).toEqual([]);
     await act(async () => {
       settle({ data: { signedUrl: "https://profiles.example/loaded-profile.jpg" }, error: null });
@@ -256,7 +257,8 @@ describe("deleted /plants profile object falls back only after profile resolutio
     );
     plants = [plant("A", "Alpha", "storage://diary-photos/owner-1/profiles/replacement.jpg")];
     view.refresh();
-    expect(within(card("Alpha")).getByText("No plant photo yet")).toBeInTheDocument();
+    expect(within(card("Alpha")).getByTestId("plant-photo-loading")).toBeInTheDocument();
+    expect(within(card("Alpha")).queryByText("No plant photo yet")).toBeNull();
     // The placeholder SVG also has an image role; no actual photo may flash here.
     expect(card("Alpha").querySelector("img")).not.toBeInTheDocument();
     await act(async () => {

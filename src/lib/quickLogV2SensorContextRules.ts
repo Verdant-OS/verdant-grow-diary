@@ -22,8 +22,10 @@
 import type { LatestTentSensorSnapshotStatus } from "@/lib/sensor";
 import type { SensorSnapshot as StrictSensorSnapshot } from "@/lib/latestSensorSnapshotRules";
 import {
+  REQUIRED_SNAPSHOT_METRICS,
   buildSensorSnapshotSavePayload,
-  reageSensorSnapshot,
+  classifyFreshness,
+  type SensorSnapshotStatus,
 } from "@/lib/latestSensorSnapshotRules";
 import { persistedSensorSourceLabel } from "@/lib/quickLogSnapshotStripAdapter";
 import { resolveQuickLogAttachWiring } from "@/lib/quickLogSnapshotAttachWindowRules";
@@ -49,6 +51,85 @@ export interface ResolveQuickLogV2SnapshotAttachInput {
   saveNow: Date;
 }
 
+function formatAge(ageMinutes: number | null): string {
+  if (ageMinutes === null) return "unknown age";
+  const m = Math.max(0, ageMinutes);
+  if (m === 0) return "just now";
+  if (m === 1) return "1 min ago";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  return h === 1 ? "1 hr ago" : `${h} hr ago`;
+}
+
+/** Same wording as `buildSensorSnapshot`'s badge; a test pins the two together. */
+function badgeLabel(
+  status: SensorSnapshotStatus,
+  source: string | null,
+  ageMinutes: number | null,
+): string {
+  switch (status) {
+    case "fresh_live":
+      return `Live • as of ${formatAge(ageMinutes)} • source: ${source ?? "live"}`;
+    case "fresh_non_live":
+      return `${source ?? "manual"} • as of ${formatAge(ageMinutes)}`;
+    case "stale":
+      return `Stale • as of ${formatAge(ageMinutes)} • source: ${source ?? "unknown"}`;
+    case "invalid":
+      return `Invalid • source: ${source ?? "unknown"}`;
+    case "empty":
+    default:
+      return "No sensor data yet";
+  }
+}
+
+/**
+ * Recompute a snapshot's age, freshness, status, badge and usability as of
+ * `now`, from its own captured_at, source and metric checks. Metric values
+ * and ids are unchanged; an empty snapshot is returned as it is. The sheet's
+ * snapshot is built when it last rendered, so this keeps a sheet left open
+ * from saving an old age or Live badge. It matches `buildSensorSnapshot` on
+ * the same rows at `now` (tested), and lives here so the edge-mirrored
+ * snapshot rules stay unchanged.
+ */
+export function reageSensorSnapshotForSave(
+  snapshot: StrictSensorSnapshot,
+  now: Date,
+): StrictSensorSnapshot {
+  if (snapshot.status === "empty") return snapshot;
+  const metrics = snapshot.metrics;
+  const details = snapshot.metricDetails;
+  const requiredPresent = REQUIRED_SNAPSHOT_METRICS.filter((k) => metrics[k] !== null);
+  const requiredInvalid = requiredPresent.some((k) => details[k]?.valid === false);
+  const freshness = classifyFreshness(snapshot.captured_at, now);
+
+  let status: SensorSnapshotStatus;
+  if (requiredPresent.length === 0) {
+    status = freshness.freshness === "invalid" ? "invalid" : "empty";
+  } else if (requiredInvalid || freshness.freshness === "invalid") {
+    status = "invalid";
+  } else if (freshness.freshness === "stale") {
+    status = "stale";
+  } else if (snapshot.source === "live") {
+    status = "fresh_live";
+  } else {
+    status = "fresh_non_live";
+  }
+
+  const warnings = snapshot.warnings.filter((w) => !w.startsWith("captured_at: "));
+  if (freshness.reason) warnings.push(`captured_at: ${freshness.reason}`);
+
+  return {
+    ...snapshot,
+    age_minutes: freshness.ageMinutes,
+    freshness: freshness.freshness,
+    status,
+    badge_label: badgeLabel(status, snapshot.source, freshness.ageMinutes),
+    warnings,
+    usable:
+      status !== "invalid" && status !== "empty" && requiredPresent.length > 0 && !requiredInvalid,
+  };
+}
+
 /**
  * Returns the `snapshotAttach` value for `buildQuickLogV2SavePayload`, or null
  * when the save should carry neither `details.sensor` nor the marker.
@@ -64,7 +145,7 @@ export function resolveQuickLogV2SnapshotAttach(
   if (input.loaderStatus !== "ready") return null;
   if (!input.snapshot) return null;
 
-  const atSave = reageSensorSnapshot(input.snapshot, input.saveNow);
+  const atSave = reageSensorSnapshotForSave(input.snapshot, input.saveNow);
   const persisted: StrictSensorSnapshot = {
     ...atSave,
     // Same contract-valid source rewrite the legacy Quick Log uses.

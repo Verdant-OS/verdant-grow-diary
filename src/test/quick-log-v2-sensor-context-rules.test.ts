@@ -1,12 +1,9 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildSensorSnapshot,
-  reageSensorSnapshot,
-  type RawSensorRow,
-} from "@/lib/latestSensorSnapshotRules";
+import { buildSensorSnapshot, type RawSensorRow } from "@/lib/latestSensorSnapshotRules";
 import { QUICK_LOG_NO_RECENT_SENSOR_CONTEXT } from "@/lib/quickLogSnapshotAttachWindowRules";
 import { buildQuickLogV2SavePayload } from "@/lib/quickLogV2SavePayload";
 import {
+  reageSensorSnapshotForSave,
   resolveQuickLogV2SnapshotAttach,
   type ResolveQuickLogV2SnapshotAttachInput,
 } from "@/lib/quickLogV2SensorContextRules";
@@ -188,20 +185,38 @@ describe("saved age is recomputed at the moment of saving", () => {
   });
 });
 
-describe("reageSensorSnapshot", () => {
+describe("reageSensorSnapshotForSave", () => {
+  it.each([
+    ["live, 6 minutes later", "live", "2026-12-09T12:06:00.000Z"],
+    ["manual, 6 minutes later", "manual", "2026-12-09T12:06:00.000Z"],
+    ["live, 2 hours later", "live", "2026-12-09T14:00:00.000Z"],
+    ["csv, at load time", "csv", "2026-12-09T12:00:00.000Z"],
+  ])("matches buildSensorSnapshot wording for %s", (_label, source, at) => {
+    const later = new Date(at);
+    const rebuilt = buildSensorSnapshot(rowsAt("2026-12-09T11:55:00.000Z", source), {
+      tentId: "tent-1",
+      now: later,
+    });
+    const reaged = reageSensorSnapshotForSave(
+      snapshotAt("2026-12-09T11:55:00.000Z", source),
+      later,
+    );
+    expect(reaged).toEqual(rebuilt);
+  });
+
   it("matches a snapshot built from the same rows at the later time", () => {
     const later = new Date("2026-12-09T12:30:00.000Z");
     const rebuilt = buildSensorSnapshot(rowsAt("2026-12-09T11:55:00.000Z"), {
       tentId: "tent-1",
       now: later,
     });
-    const reaged = reageSensorSnapshot(snapshotAt("2026-12-09T11:55:00.000Z"), later);
+    const reaged = reageSensorSnapshotForSave(snapshotAt("2026-12-09T11:55:00.000Z"), later);
     expect(reaged).toEqual(rebuilt);
   });
 
   it("marks a reading too far in the future as invalid at the later time check", () => {
     const early = new Date("2026-12-09T11:40:00.000Z");
-    const reaged = reageSensorSnapshot(snapshotAt("2026-12-09T11:55:00.000Z"), early);
+    const reaged = reageSensorSnapshotForSave(snapshotAt("2026-12-09T11:55:00.000Z"), early);
     expect(reaged.status).toBe("invalid");
     expect(reaged.usable).toBe(false);
     expect(reaged.warnings.some((w) => w.startsWith("captured_at: "))).toBe(true);
@@ -209,7 +224,7 @@ describe("reageSensorSnapshot", () => {
 
   it("returns an empty snapshot unchanged", () => {
     const empty = buildSensorSnapshot([], { tentId: "tent-1", now: NOW });
-    expect(reageSensorSnapshot(empty, new Date("2026-12-09T13:00:00.000Z"))).toBe(empty);
+    expect(reageSensorSnapshotForSave(empty, new Date("2026-12-09T13:00:00.000Z"))).toBe(empty);
   });
 
   it("keeps a reading with an invalid required metric invalid", () => {
@@ -218,7 +233,7 @@ describe("reageSensorSnapshot", () => {
     );
     const snapshot = buildSensorSnapshot(rows, { tentId: "tent-1", now: NOW });
     expect(snapshot.status).toBe("invalid");
-    expect(reageSensorSnapshot(snapshot, new Date("2026-12-09T12:01:00.000Z")).status).toBe(
+    expect(reageSensorSnapshotForSave(snapshot, new Date("2026-12-09T12:01:00.000Z")).status).toBe(
       "invalid",
     );
   });

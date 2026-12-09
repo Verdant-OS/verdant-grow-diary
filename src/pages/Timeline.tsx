@@ -163,6 +163,10 @@ import {
   timelineManualSnapshotHistoryNotice,
 } from "@/lib/timelineManualSensorMeasurementRules";
 import { TimelineQuickLogEnvironmentSnapshotReadback } from "@/lib/timelineQuickLogEnvironmentSnapshotReadback";
+import {
+  projectSavedSensorEnvelope,
+  resolveTimelineReadingAtSave,
+} from "@/lib/timelineReadingAtSaveRules";
 import { mergeLinkedGrowEventVolume } from "@/lib/timelineLinkedGrowEventVolumeRules";
 import {
   applyTimelineInitialSignedPhoto,
@@ -3440,9 +3444,12 @@ export default function Timeline() {
                             resolveTimelineCardSensorResolution(
                               (e.details as Record<string, unknown> | null | undefined) ?? null,
                             );
+                          // A reading saved with the note keeps its metrics
+                          // nested under `metrics`; lift them for the chips only.
+                          const chipSensor = projectSavedSensorEnvelope(sensor);
                           const { sensorViewModel, reviewMessage, warningMessage } =
                             buildTimelineCardSensorSnapshotViewModel(
-                              { sensor, useManualValidation },
+                              { sensor: chipSensor, useManualValidation },
                               { validateManualCompatibility: true, temperatureUnit },
                             );
                           const rawSource =
@@ -3811,6 +3818,11 @@ export default function Timeline() {
                                       fallback: "manual",
                                       context: "persisted_snapshot",
                                     });
+                                    const readingAtSave = resolveTimelineReadingAtSave({
+                                      sensor,
+                                      rawSource,
+                                      sourceKind: sourceBadge.kind,
+                                    });
                                     const stageVpd = resolveTimelineCardVpdStageValue({
                                       sensor,
                                       useManualValidation,
@@ -3838,9 +3850,19 @@ export default function Timeline() {
                                       >
                                         <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300">
                                           <Gauge className="h-3 w-3" />
-                                          Manual snapshot
+                                          {readingAtSave ? "Sensor reading" : "Manual snapshot"}
                                         </span>
-                                        <TimelineSensorSourceBadge badge={sourceBadge} />
+                                        {readingAtSave ? (
+                                          <span
+                                            className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border font-medium bg-muted/40 border-border text-muted-foreground"
+                                            data-testid="timeline-reading-at-save-badge"
+                                            title={readingAtSave.description}
+                                          >
+                                            {readingAtSave.label}
+                                          </span>
+                                        ) : (
+                                          <TimelineSensorSourceBadge badge={sourceBadge} />
+                                        )}
                                         {manualHistoryNotice && (
                                           <span
                                             className="text-[11px] text-muted-foreground"

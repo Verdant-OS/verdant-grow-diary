@@ -26,6 +26,13 @@ export const QUICK_LOG_NO_RECENT_SENSOR_CONTEXT = Object.freeze({
   window_minutes: QUICK_LOG_SNAPSHOT_ATTACH_LOOKBACK_MINUTES,
 });
 
+/** In-window snapshot that is not a Live (15-minute) reading. */
+export const QUICK_LOG_IN_WINDOW_ATTACH_COPY =
+  "This sensor snapshot will attach to this log. It is not labelled Live.";
+
+/** Loaded live, manual, or csv snapshot outside the attach window. */
+export const QUICK_LOG_NO_RECENT_READING_COPY = "No recent sensor reading will be attached.";
+
 export type QuickLogNoRecentSensorContext = typeof QUICK_LOG_NO_RECENT_SENSOR_CONTEXT;
 
 const ATTACH_SOURCES = new Set(["live", "manual", "csv"]);
@@ -117,4 +124,49 @@ export function selectQuickLogSnapshotForAttach<T extends QuickLogSnapshotAttach
     return { kind: "none", sensor_context: QUICK_LOG_NO_RECENT_SENSOR_CONTEXT };
   }
   return { kind: "attach", snapshot: best.snapshot };
+}
+
+export interface QuickLogAttachWiring<T extends QuickLogSnapshotAttachCandidate> {
+  /** Eligible for the attach toggle: in-window live, manual, or csv. */
+  attachable: boolean;
+  /** Toggle is on and the snapshot is eligible. The only path that writes details.sensor. */
+  saveSensor: boolean;
+  /**
+   * A snapshot was loaded and it is not eligible. Toggle OFF on an eligible
+   * snapshot does not write this marker.
+   */
+  saveMarker: boolean;
+  selection: QuickLogSnapshotAttachSelection<T>;
+}
+
+function snapshotWasLoaded<T extends QuickLogSnapshotAttachCandidate>(
+  snapshot: T | null | undefined,
+): snapshot is T {
+  return (
+    snapshot != null &&
+    snapshot.status !== "empty" &&
+    typeof snapshot.captured_at === "string" &&
+    snapshot.captured_at.length > 0
+  );
+}
+
+/**
+ * One decision for the toggle, the copy, and the save payload.
+ * `toggleOn` is the grower's switch. An eligible snapshot with the switch
+ * off saves neither details.sensor nor the no-recent marker.
+ */
+export function resolveQuickLogAttachWiring<T extends QuickLogSnapshotAttachCandidate>(
+  snapshot: T | null | undefined,
+  logTime: Date | string | number,
+  toggleOn: boolean,
+): QuickLogAttachWiring<T> {
+  const loaded = snapshotWasLoaded(snapshot);
+  const selection = selectQuickLogSnapshotForAttach(loaded ? [snapshot] : [], logTime);
+  const attachable = selection.kind === "attach";
+  return {
+    attachable,
+    saveSensor: attachable && toggleOn,
+    saveMarker: loaded && !attachable,
+    selection,
+  };
 }

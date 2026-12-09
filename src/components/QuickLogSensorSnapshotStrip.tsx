@@ -22,8 +22,15 @@ import {
   buildQuickLogStripFromTentState,
   buildQuickLogStripSensorsHref,
   buildManualSnapshotEditAction,
+  persistedSensorSourceLabel,
   type QuickLogSnapshotStripStatus,
 } from "@/lib/quickLogSnapshotStripAdapter";
+import {
+  isQuickLogAttachSource,
+  QUICK_LOG_IN_WINDOW_ATTACH_COPY,
+  QUICK_LOG_NO_RECENT_READING_COPY,
+  resolveQuickLogAttachWiring,
+} from "@/lib/quickLogSnapshotAttachWindowRules";
 import { useTemperatureUnitPreference } from "@/hooks/useTemperatureUnitPreference";
 import SnapshotTrustBadge from "@/components/SnapshotTrustBadge";
 import { buildQuickLogSensorSnapshotViewModel } from "@/lib/quickLogSensorSnapshotViewModel";
@@ -151,6 +158,19 @@ export default function QuickLogSensorSnapshotStrip({
   // the toggle and the save payload; this strip surfaces it.
   const attachBlocked = view.status === "usable" && !view.trustBadge.attachable;
   const description = attachBlocked ? STRIP_NON_ATTACHABLE_DESCRIPTION : view.description;
+  const persistedSnapshot = state.snapshot
+    ? { ...state.snapshot, source: persistedSensorSourceLabel(state.snapshot.source) }
+    : null;
+  const windowWiring = resolveQuickLogAttachWiring(persistedSnapshot, new Date(), true);
+  const windowFamily =
+    persistedSnapshot != null && isQuickLogAttachSource(persistedSnapshot.source);
+  const windowCopy =
+    windowWiring.attachable && view.status !== "usable"
+      ? QUICK_LOG_IN_WINDOW_ATTACH_COPY
+      : windowWiring.saveMarker && windowFamily
+        ? QUICK_LOG_NO_RECENT_READING_COPY
+        : null;
+  const stripAttachable = windowFamily ? windowWiring.attachable : view.trustBadge.attachable;
   // Forced-detach must not cost growers the manual edit affordance: the
   // adapter drops it in the detached state, so restore it here from the
   // classified badge (no source classification in this file).
@@ -200,7 +220,7 @@ export default function QuickLogSensorSnapshotStrip({
     <section
       data-testid="quicklog-sensor-snapshot-strip"
       data-status={view.status}
-      data-attachable={view.trustBadge.attachable ? "true" : "false"}
+      data-attachable={stripAttachable ? "true" : "false"}
       aria-label="Sensor snapshot summary"
       className={`rounded-lg border p-3 space-y-2 ${TONE[view.status]}`}
     >
@@ -246,6 +266,14 @@ export default function QuickLogSensorSnapshotStrip({
       </div>
 
       <p className="text-[12px] text-muted-foreground leading-snug">{description}</p>
+      {windowCopy ? (
+        <p
+          data-testid="quicklog-sensor-snapshot-window-copy"
+          className="text-[12px] text-muted-foreground leading-snug"
+        >
+          {windowCopy}
+        </p>
+      ) : null}
 
       {advisory && (
         <p

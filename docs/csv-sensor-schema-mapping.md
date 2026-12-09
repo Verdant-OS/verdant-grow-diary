@@ -27,21 +27,21 @@ analytics and debugging.
 
 ## Column → normalized field
 
-| CSV column (case-insensitive aliases)                | Normalized field        |
-|------------------------------------------------------|-------------------------|
-| `timestamp`, `captured_at`, `date_time`, `recorded_at` | `captured_at`          |
-| `temp_f`, `temperature_f`, `air_temp_f`, `temp1f`    | `temp_f`                |
-| `temp_c`, `temperature_c`, `air_temp_c`              | `temp_c` (or normalized to `temp_f` before storage) |
-| `humidity`, `rh`, `humidity_pct`, `humidity1`        | `humidity`              |
-| `co2`, `co2_ppm`                                     | `co2_ppm`               |
-| `soilmoisture1`, `soil_water_content`, `vwc`         | `soil_water_content`    |
-| `soil_ec`, `substrate_ec`                            | `soil_ec`               |
-| `soil_temp`, `substrate_temp`                        | `soil_temp`             |
-| `ppfd`                                               | `ppfd`                  |
-| `reservoir_ec`                                       | `reservoir_ec`          |
-| `reservoir_ph`                                       | `reservoir_ph`          |
-| `source`                                             | `source` (validated against allow-list) |
-| `vendor`                                             | `vendor` (lineage only) |
+| CSV column (case-insensitive aliases)                  | Normalized field                                    |
+| ------------------------------------------------------ | --------------------------------------------------- |
+| `timestamp`, `captured_at`, `date_time`, `recorded_at` | `captured_at`                                       |
+| `temp_f`, `temperature_f`, `air_temp_f`, `temp1f`      | `temp_f`                                            |
+| `temp_c`, `temperature_c`, `air_temp_c`                | `temp_c` (or normalized to `temp_f` before storage) |
+| `humidity`, `rh`, `humidity_pct`, `humidity1`          | `humidity`                                          |
+| `co2`, `co2_ppm`                                       | `co2_ppm`                                           |
+| `soilmoisture1`, `soil_water_content`, `vwc`           | `soil_water_content`                                |
+| `soil_ec`, `substrate_ec`                              | `soil_ec`                                           |
+| `soil_temp`, `substrate_temp`                          | `soil_temp`                                         |
+| `ppfd`                                                 | `ppfd`                                              |
+| `reservoir_ec`                                         | `reservoir_ec`                                      |
+| `reservoir_ph`                                         | `reservoir_ph`                                      |
+| `source`                                               | `source` (validated against allow-list)             |
+| `vendor`                                               | `vendor` (lineage only)                             |
 
 ## Rules
 
@@ -61,6 +61,21 @@ analytics and debugging.
   unit-conversion provenance are auditable.
 - CSV imports are **not live data**. The freshness/`live` label is
   derived on read; CSV rows must never render as `live`.
+
+## Generic 1-minute air export
+
+A quoted four-column air export uses this header, UTF-8, no BOM, LF endings, every cell double-quoted:
+
+`"Timestamp","Temperature (°F)","Relative Humidity (%)","VPD (kPa)"`
+
+- Temperature unit is **°F from the header**. The importer does not ask the grower to pick a unit for this header.
+- `Timestamp` is wall-clock `YYYY-MM-DD HH:mm` with no offset. It needs a grower-confirmed zone and is never guessed. With no zone, every row stays unresolved (`needs_source_time_zone`) and nothing is written.
+- File VPD is kept with `vpd_source: csv` and is not re-derived while the cell is in range.
+- Cadence is 1 minute.
+- Imported rows are `source = csv` history and are never live.
+- Vendor identity is currently not detected for this header and a generic filename (`CsvImportVendorIdentity.detect` returns null).
+
+An excerpt fixture is `fixtures/sensor-csv/generic_1min_air_export_excerpt.csv`.
 
 ## Sample payloads
 

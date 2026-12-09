@@ -24,10 +24,7 @@
  */
 import type { LatestTentSensorSnapshotStatus } from "@/lib/sensor";
 import type { SensorSnapshot as StrictSensorSnapshot } from "@/lib/latestSensorSnapshotRules";
-import {
-  buildSensorSnapshotSavePayload,
-  classifyFreshness,
-} from "@/lib/latestSensorSnapshotRules";
+import { buildSensorSnapshotSavePayload, classifyFreshness } from "@/lib/latestSensorSnapshotRules";
 import {
   buildQuickLogStripFromTentState,
   persistedSensorSourceLabel,

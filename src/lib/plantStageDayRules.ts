@@ -1,10 +1,12 @@
 /**
  * Stage-day for a plant: "Flower Day 14".
  *
- * Counts local calendar days from `plants.stage_started_at` (the date the
- * plant entered its current stage) to the moment asked about, with the same
- * day math as the Timeline's grow day (`resolveTimelineGrowDay`): the start
- * day is Day 0.
+ * Counts from `plants.stage_started_at` (the date the plant entered its
+ * current stage) to the moment asked about with `calculateStageRelativeDay`,
+ * the same calculation behind the existing "Flower day N of M" label
+ * (`deriveFlowerWindowCalendar`). The app has one stage-day rule: whole
+ * 24-hour periods since the stage started, so the start day is Day 0 and the
+ * count does not depend on the device's time zone.
  *
  * Returns null, never a guess, when:
  *  - the stage start date is missing, unparseable, or after `at`;
@@ -13,7 +15,7 @@
  *
  * Pure: no React, no Supabase, no clock.
  */
-import { resolveTimelineGrowDay } from "@/lib/plantStartDateRules";
+import { calculateStageRelativeDay } from "@/lib/relativeStageTimelineRules";
 
 const STAGE_DAY_SHORT_LABELS: Readonly<Record<string, string>> = Object.freeze({
   seedling: "Seedling",
@@ -46,7 +48,10 @@ export function resolvePlantStageDay(input: ResolvePlantStageDayInput): PlantSta
   if (!Object.prototype.hasOwnProperty.call(STAGE_DAY_SHORT_LABELS, stage)) return null;
   const shortLabel = STAGE_DAY_SHORT_LABELS[stage];
   if (!(input.at instanceof Date) || !Number.isFinite(input.at.getTime())) return null;
-  const day = resolveTimelineGrowDay(input.stageStartedAt ?? null, input.at);
+  const day = calculateStageRelativeDay({
+    stageStartedAt: input.stageStartedAt ?? null,
+    eventAt: input.at,
+  });
   if (day === null) return null;
   return { stage, day, label: `${shortLabel} Day ${day}` };
 }

@@ -7,8 +7,10 @@
 -- and the app shows no stage-day for a plant until one is recorded. Plant age
 -- (plants.started_at) is never copied in as a stand-in.
 --
--- No policy change: the column is covered by the existing plants RLS policies,
--- so only the owner can read or set it.
+-- No policy change: the column inherits the existing plants RLS policies.
+-- Growers read and update it on their own plants. Accounts with the operator
+-- role can read it on every plant ("Operators view all plants" SELECT policy),
+-- and service-role and Edge paths bypass RLS.
 --
 -- Known limit: a trigger cannot tell "date omitted" from "same date sent
 -- again". An update that changes the stage and re-sends the unchanged date

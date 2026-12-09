@@ -1731,8 +1731,17 @@ export default function QuickLog({
       const sensorAttachPayload =
         windowAttachPayload ??
         (legacyAliasGate ? buildSensorSnapshotSavePayload(persistedSnapshot) : null);
+      // Empty loader state stays off the diary details object. The marker is
+      // stored only when a snapshot was in hand and none of it qualified.
+      const snapshotWasConsidered =
+        persistedSnapshot != null &&
+        persistedSnapshot.status !== "empty" &&
+        typeof persistedSnapshot.captured_at === "string" &&
+        persistedSnapshot.captured_at.length > 0;
       const noRecentSensorContext =
-        sensorAttachPayload == null && sensorTentId ? QUICK_LOG_NO_RECENT_SENSOR_CONTEXT : null;
+        sensorAttachPayload == null && sensorTentId && snapshotWasConsidered
+          ? QUICK_LOG_NO_RECENT_SENSOR_CONTEXT
+          : null;
       const earlyStageEnvelope = buildEarlyStageDetails({
         milestone: earlyMilestone,
         vigor: earlyVigor,

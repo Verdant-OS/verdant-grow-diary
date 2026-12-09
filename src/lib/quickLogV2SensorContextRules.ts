@@ -7,10 +7,15 @@
  * against the log's own time, so both Quick Log save paths agree:
  *  - a live, manual or CSV reading captured within 60 minutes before the log
  *    (or up to 5 minutes after) attaches as `details.sensor`;
- *  - a loaded reading outside that window writes #3233's marker,
- *    `details.sensor_context = { status: "no_recent_sensor_data", window_minutes: 60 }`;
- *  - nothing loaded, no tent, or a reading the grower typed on the sheet
- *    writes neither (the typed reading is the record, as
+ *  - a loaded reading older than that window writes #3233's marker,
+ *    `details.sensor_context = { status: "no_recent_sensor_data", window_minutes: 60 }`.
+ *    The loaded reading is the tent's latest, so nothing newer exists and the
+ *    marker is true;
+ *  - a loaded reading taken more than 5 minutes after the log's time (a
+ *    backdated note) writes neither. Only the latest reading is loaded, so it
+ *    cannot show whether the tent had a reading near the log's time;
+ *  - nothing loaded, no tent, an unreadable log time, or a reading the grower
+ *    typed on the sheet writes neither (the typed reading is the record, as
  *    `details.manual_sensor_snapshot`).
  *
  * This module never writes `details.sensor_context` in any other shape. The
@@ -22,14 +27,24 @@
 import type { LatestTentSensorSnapshotStatus } from "@/lib/sensor";
 import type { SensorSnapshot as StrictSensorSnapshot } from "@/lib/latestSensorSnapshotRules";
 import {
+  OPTIONAL_SNAPSHOT_METRICS,
   REQUIRED_SNAPSHOT_METRICS,
+  buildSensorSnapshot,
   buildSensorSnapshotSavePayload,
-  classifyFreshness,
-  type SensorSnapshotStatus,
+  type RawSensorRow,
+  type SensorMetricKey,
 } from "@/lib/latestSensorSnapshotRules";
 import { persistedSensorSourceLabel } from "@/lib/quickLogSnapshotStripAdapter";
-import { resolveQuickLogAttachWiring } from "@/lib/quickLogSnapshotAttachWindowRules";
+import {
+  QUICK_LOG_SNAPSHOT_ATTACH_FUTURE_SKEW_MS,
+  resolveQuickLogAttachWiring,
+} from "@/lib/quickLogSnapshotAttachWindowRules";
 import type { BuildQuickLogV2PayloadInput } from "@/lib/quickLogV2SavePayload";
+
+const SNAPSHOT_METRIC_KEYS: readonly SensorMetricKey[] = [
+  ...REQUIRED_SNAPSHOT_METRICS,
+  ...OPTIONAL_SNAPSHOT_METRICS,
+];
 
 export type QuickLogV2SnapshotAttach = NonNullable<BuildQuickLogV2PayloadInput["snapshotAttach"]>;
 
@@ -51,83 +66,58 @@ export interface ResolveQuickLogV2SnapshotAttachInput {
   saveNow: Date;
 }
 
-function formatAge(ageMinutes: number | null): string {
-  if (ageMinutes === null) return "unknown age";
-  const m = Math.max(0, ageMinutes);
-  if (m === 0) return "just now";
-  if (m === 1) return "1 min ago";
-  if (m < 60) return `${m} min ago`;
-  const h = Math.round(m / 60);
-  return h === 1 ? "1 hr ago" : `${h} hr ago`;
-}
-
-/** Same wording as `buildSensorSnapshot`'s badge; a test pins the two together. */
-function badgeLabel(
-  status: SensorSnapshotStatus,
-  source: string | null,
-  ageMinutes: number | null,
-): string {
-  switch (status) {
-    case "fresh_live":
-      return `Live • as of ${formatAge(ageMinutes)} • source: ${source ?? "live"}`;
-    case "fresh_non_live":
-      return `${source ?? "manual"} • as of ${formatAge(ageMinutes)}`;
-    case "stale":
-      return `Stale • as of ${formatAge(ageMinutes)} • source: ${source ?? "unknown"}`;
-    case "invalid":
-      return `Invalid • source: ${source ?? "unknown"}`;
-    case "empty":
-    default:
-      return "No sensor data yet";
-  }
-}
-
 /**
  * Recompute a snapshot's age, freshness, status, badge and usability as of
- * `now`, from its own captured_at, source and metric checks. Metric values
- * and ids are unchanged; an empty snapshot is returned as it is. The sheet's
- * snapshot is built when it last rendered, so this keeps a sheet left open
- * from saving an old age or Live badge. It matches `buildSensorSnapshot` on
- * the same rows at `now` (tested), and lives here so the edge-mirrored
- * snapshot rules stay unchanged.
+ * `now`. The sheet's snapshot is built when it last rendered, so a sheet left
+ * open would otherwise save an old age or a Live badge that no longer holds.
+ *
+ * The snapshot is rebuilt by `buildSensorSnapshot` itself, from one
+ * long-format row per metric it already carries, all at its own captured_at
+ * and source. Status, freshness, warnings and badge wording therefore come
+ * from the one snapshot builder and cannot drift from it; nothing here
+ * re-implements them, and the edge-mirrored snapshot rules stay unchanged.
+ * Metric values, the snapshot id, tent and confidence carry over. An empty
+ * snapshot, or one without a captured_at to age from, is returned as it is.
  */
 export function reageSensorSnapshotForSave(
   snapshot: StrictSensorSnapshot,
   now: Date,
 ): StrictSensorSnapshot {
   if (snapshot.status === "empty") return snapshot;
-  const metrics = snapshot.metrics;
-  const details = snapshot.metricDetails;
-  const requiredPresent = REQUIRED_SNAPSHOT_METRICS.filter((k) => metrics[k] !== null);
-  const requiredInvalid = requiredPresent.some((k) => details[k]?.valid === false);
-  const freshness = classifyFreshness(snapshot.captured_at, now);
-
-  let status: SensorSnapshotStatus;
-  if (requiredPresent.length === 0) {
-    status = freshness.freshness === "invalid" ? "invalid" : "empty";
-  } else if (requiredInvalid || freshness.freshness === "invalid") {
-    status = "invalid";
-  } else if (freshness.freshness === "stale") {
-    status = "stale";
-  } else if (snapshot.source === "live") {
-    status = "fresh_live";
-  } else {
-    status = "fresh_non_live";
+  const capturedAt = snapshot.captured_at;
+  if (typeof capturedAt !== "string" || capturedAt.length === 0) return snapshot;
+  const rows: RawSensorRow[] = [];
+  for (const key of SNAPSHOT_METRIC_KEYS) {
+    const value = snapshot.metrics[key];
+    if (value === null || value === undefined) continue;
+    rows.push({
+      id: snapshot.sensor_snapshot_id,
+      tent_id: snapshot.tent_id,
+      metric: key,
+      value,
+      source: snapshot.source,
+      captured_at: capturedAt,
+      ts: capturedAt,
+      created_at: capturedAt,
+    });
   }
+  // No metric to rebuild from: nothing to re-age, so keep the snapshot.
+  if (rows.length === 0) return snapshot;
+  return buildSensorSnapshot(rows, {
+    now,
+    tentId: snapshot.tent_id,
+    confidence: snapshot.confidence,
+  });
+}
 
-  const warnings = snapshot.warnings.filter((w) => !w.startsWith("captured_at: "));
-  if (freshness.reason) warnings.push(`captured_at: ${freshness.reason}`);
-
-  return {
-    ...snapshot,
-    age_minutes: freshness.ageMinutes,
-    freshness: freshness.freshness,
-    status,
-    badge_label: badgeLabel(status, snapshot.source, freshness.ageMinutes),
-    warnings,
-    usable:
-      status !== "invalid" && status !== "empty" && requiredPresent.length > 0 && !requiredInvalid,
-  };
+function instantMs(value: string | Date | null): number | null {
+  if (value instanceof Date) {
+    const ms = value.getTime();
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (typeof value !== "string" || value.length === 0) return null;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : null;
 }
 
 /**
@@ -144,6 +134,9 @@ export function resolveQuickLogV2SnapshotAttach(
   // read is not "no recent data", so no marker is written for them.
   if (input.loaderStatus !== "ready") return null;
   if (!input.snapshot) return null;
+  // A log time that cannot be read cannot be held against any reading.
+  const logMs = instantMs(input.logTime);
+  if (logMs === null) return null;
 
   const atSave = reageSensorSnapshotForSave(input.snapshot, input.saveNow);
   const persisted: StrictSensorSnapshot = {
@@ -151,6 +144,15 @@ export function resolveQuickLogV2SnapshotAttach(
     // Same contract-valid source rewrite the legacy Quick Log uses.
     source: persistedSensorSourceLabel(atSave.source) as StrictSensorSnapshot["source"],
   };
+  // The loader holds only the tent's latest reading. When that reading was
+  // taken more than 5 minutes after the log's time (a backdated note), it
+  // cannot say what the tent had at the log's time: readings inside the
+  // window may exist that this sheet never loaded. Write neither the reading
+  // nor the no-recent marker, rather than a marker that may be false.
+  const capturedMs = instantMs(persisted.captured_at);
+  if (capturedMs !== null && capturedMs - logMs > QUICK_LOG_SNAPSHOT_ATTACH_FUTURE_SKEW_MS) {
+    return null;
+  }
   const wiring = resolveQuickLogAttachWiring(persisted, input.logTime, true);
   if (wiring.saveSensor && wiring.selection.kind === "attach") {
     const envelope = buildSensorSnapshotSavePayload(wiring.selection.snapshot);

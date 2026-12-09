@@ -1246,13 +1246,14 @@ export default function QuickLog({
     [sensorState.status, sensorState.snapshot, sensorTentId, snapshot, temperatureUnitPreference],
   );
 
-  const attachLogTimeRef = useRef<Date | null>(null);
-  if (!open) {
-    attachLogTimeRef.current = null;
-  } else if (attachLogTimeRef.current == null) {
-    attachLogTimeRef.current = new Date();
-  }
-  const attachLogTime = attachLogTimeRef.current;
+  // Copy tracks the live decision. The save handler captures its own instant.
+  const [attachClock, setAttachClock] = useState(() => new Date());
+  useEffect(() => {
+    if (!open) return;
+    setAttachClock(new Date());
+    const id = window.setInterval(() => setAttachClock(new Date()), 30_000);
+    return () => window.clearInterval(id);
+  }, [open]);
 
   const persistedSnapshotForAttach = sensorState.snapshot
     ? {
@@ -1266,7 +1267,7 @@ export default function QuickLog({
   // rule; this flag is only the 60-minute attach window.
   const attachWiring = resolveQuickLogAttachWiring(
     persistedSnapshotForAttach,
-    attachLogTime ?? new Date(),
+    attachClock,
     snapshot,
   );
   const windowAttachable = attachWiring.attachable;
@@ -1736,16 +1737,14 @@ export default function QuickLog({
             ) as typeof sensorState.snapshot.source,
           }
         : null;
-      // Attach window is the log's own time, captured once when this dialog
-      // opened, so the copy and the payload use the same instant.
+      // One save instant for the decision and the payload. The server stamps
+      // the log because p_occurred_at is null, so the window is measured
+      // from this moment, not from when the dialog opened.
       // The 60-minute window deliberately overrides attachable=false
       // per Cheek's call on Dec 9, 2026. Toggle OFF saves no sensor and no marker.
       // A loaded snapshot the window rejects still saves the marker.
-      const saveWiring = resolveQuickLogAttachWiring(
-        persistedSnapshot,
-        attachLogTimeRef.current ?? new Date(),
-        snapshot,
-      );
+      const saveNow = new Date();
+      const saveWiring = resolveQuickLogAttachWiring(persistedSnapshot, saveNow, snapshot);
       const legacyAliasGate =
         snapshot &&
         !!sensorTentId &&
@@ -1859,8 +1858,24 @@ export default function QuickLog({
       // last failed attempt: a change means new content, so a fresh key —
       // otherwise a lost-response dedupe would return the old entry and
       // silently drop the edits.
+      // A retry that only crosses the attach window keeps the same key.
+      // The signature uses the snapshot id, not the clock-derived sensor or
+      // marker body. An edited note, a different snapshot, or a toggle-off
+      // save that drops both still mints a new key.
+      const detailsForRetry = built.payload.p_details;
+      let detailsForSig: unknown = detailsForRetry;
+      if (detailsForRetry && typeof detailsForRetry === "object") {
+        const copy = { ...(detailsForRetry as Record<string, unknown>) };
+        if ("sensor" in copy || "sensor_context" in copy) {
+          delete copy.sensor;
+          delete copy.sensor_context;
+          copy.attach_retry_identity = persistedSnapshot?.sensor_snapshot_id ?? null;
+        }
+        detailsForSig = copy;
+      }
       const attemptSig = JSON.stringify({
         ...built.payload,
+        p_details: detailsForSig,
         p_idempotency_key: null,
         p_occurred_at: null,
       });
@@ -3257,7 +3272,7 @@ export default function QuickLog({
                 tentId={resolvedTarget?.tentId ?? null}
                 attached={snapshot && !!resolvedTarget && snapshotAttachable}
                 showAttachWindowCopy
-                attachLogTime={attachLogTime}
+                attachLogTime={attachClock}
               />
             )}
 

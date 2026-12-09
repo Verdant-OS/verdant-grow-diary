@@ -3,7 +3,7 @@
  * picker is on screen. Synthetic fixtures. Not live observations.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { EnvironmentCsvImportModal } from "@/components/EnvironmentCsvImportModal";
 import {
   CSV_FALLBACK_TIME_ZONES,
@@ -96,6 +96,29 @@ describe("CSV time-zone list stays lazy", () => {
     await screen.findByTestId("csv-import-time-zone-select");
     expect(spy).toHaveBeenCalledTimes(1);
   });
+
+  it("does not enumerate when a file read finishes after the modal closes", async () => {
+    const spy = vi.spyOn(Intl, "supportedValuesOf");
+    let release: (text: string) => void = () => {};
+    const pending = new Promise<string>((resolve) => {
+      release = resolve;
+    });
+    const { rerender } = render(
+      <EnvironmentCsvImportModal open onOpenChange={() => {}} onConfirm={vi.fn()} />,
+    );
+    const input = screen.getByTestId("csv-import-file-input") as HTMLInputElement;
+    const file = new File([NAIVE], "synthetic.csv", { type: "text/csv" });
+    Object.defineProperty(file, "text", { value: () => pending });
+    Object.defineProperty(input, "files", { value: [file] });
+    fireEvent.change(input);
+    rerender(<EnvironmentCsvImportModal open={false} onOpenChange={() => {}} onConfirm={vi.fn()} />);
+    await act(async () => {
+      release(NAIVE);
+      await pending;
+    });
+    expect(spy).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("csv-import-time-zone-select")).toBeNull();
+  });
 });
 
 describe("CSV time-zone choice order", () => {
@@ -105,7 +128,7 @@ describe("CSV time-zone choice order", () => {
     const legacy = legacyOrder(device, runtime);
     const next = buildCsvImportTimeZoneChoices(device, runtime);
     expect(next).toEqual(legacy);
-    expect(next).toHaveLength(419);
+    expect(next).toHaveLength(legacy.length);
     expect(next[0]).toBe(device);
   });
 
@@ -205,7 +228,8 @@ describe("cached picker read", () => {
     const second = readCsvImportTimeZoneChoices();
     expect(spy).toHaveBeenCalledTimes(1);
     expect(second).toBe(first);
-    expect(first.zones).toHaveLength(419);
+    const runtime = spy.mock.results[0]?.value as readonly string[];
+    expect(first.zones).toEqual(legacyOrder(first.deviceZone, runtime));
     spy.mockRestore();
   });
 });

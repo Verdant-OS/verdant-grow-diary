@@ -178,10 +178,10 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
   const [deviceLookupPending, setDeviceLookupPending] = useState(false);
   const [deviceLookupNote, setDeviceLookupNote] = useState<string | null>(null);
   const zoneSelectId = useId();
-  // The full IANA list is built only on the confirmation step, then reused.
+  // The full IANA list is built only while the confirmation picker is visible.
   const zoneChoices = useMemo(
-    () => (state.phase === "time_confirm" ? readCsvImportTimeZoneChoices() : null),
-    [state.phase],
+    () => (open && state.phase === "time_confirm" ? readCsvImportTimeZoneChoices() : null),
+    [open, state.phase],
   );
   const deviceZone = zoneChoices?.deviceZone ?? null;
   const zones = zoneChoices?.zones ?? [];

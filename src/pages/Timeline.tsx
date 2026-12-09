@@ -324,6 +324,7 @@ import {
   type TimelineCoreReadState,
   type TimelineSupplementalReadSource,
 } from "@/lib/timelinePageReadStateRules";
+import { TimelineOpenedGrow } from "@/lib/timelineOpenedGrow";
 import { formatStatusTransition } from "@/lib/statusTransitionLabelRules";
 
 // URL query params mirroring the Pro date-range filter, matching the
@@ -590,7 +591,6 @@ export default function Timeline() {
   // render; depending on that object would retrigger the Timeline loader.
   const user = authUser?.id ?? null;
   const {
-    activeGrow: storeActiveGrow,
     activeGrowId: rawStoreGrowId,
     grows,
     loading: growsLoading,
@@ -617,18 +617,39 @@ export default function Timeline() {
   const urlGrowId = rawUrlGrowId?.trim() || null;
   // The stored id is restored from local storage verbatim; trim it like the
   // URL id so the query and the read key always name the same grow.
-  const storeGrowId = rawStoreGrowId?.trim() || null;
+  const persistedGrowId = rawStoreGrowId?.trim() || null;
+  // Read on every render. A useMemo keyed only to the owner keeps the first
+  // snapshot for the life of the mount, so a choice recorded after open
+  // (Timeline switcher, Quick Log grow select) is invisible. Clearing the
+  // URL then resolves the old visit and writes it back over the newer choice.
+  const openedGrowVisits = TimelineOpenedGrow.read(
+    TimelineOpenedGrow.browserSessionStorage(),
+    ownerId,
+  );
+  const openedGrow = TimelineOpenedGrow.resolve({
+    urlGrowId: null,
+    visits: openedGrowVisits,
+    storeGrowId: persistedGrowId,
+    grows: grows.map((grow) => ({ id: grow.id, createdAt: grow.created_at ?? null })),
+    growsSettled: !growsLoading && !growsError,
+  });
+  // A visit or confirmed log replaces the stored id before the URL check.
+  // The URL still wins: `urlGrowId ?? storeGrowId`.
+  const storeGrowId = openedGrow.growId ?? persistedGrowId;
   const { hasInvalidScope } = resolveTimelineFetchScope({
     urlGrowId,
-    storeGrowId,
+    storeGrowId: persistedGrowId,
     growsLoading,
     growsError,
     isValidScopedGrow,
   });
-  // URL scope wins over the store's active grow. Same precedence as
-  // resolveTimelineFetchScope; kept here so the page states it directly.
-  const activeGrowId = hasInvalidScope ? null : (urlGrowId ?? storeGrowId);
-  const activeGrow = urlGrowId ? (isValidScopedGrow ? scopedGrow : null) : storeActiveGrow;
+  const activeGrowId = hasInvalidScope ? null : urlGrowId ?? storeGrowId;
+  const activeGrow =
+    urlGrowId && urlGrowId === activeGrowId
+      ? isValidScopedGrow
+        ? scopedGrow
+        : null
+      : (grows.find((grow) => grow.id === activeGrowId) ?? null);
   const isLogsRoute = pathname.startsWith("/logs");
   const scopeLabel = isLogsRoute ? "logs" : "timeline";
   const clearTo = isLogsRoute ? logsPath() : timelinePath();
@@ -639,8 +660,14 @@ export default function Timeline() {
   useEffect(() => {
     if (!urlGrowId) return;
     if (!grows.some((g) => g.id === urlGrowId)) return;
-    if (urlGrowId !== storeGrowId) setActiveGrowId(urlGrowId);
-  }, [urlGrowId, grows, storeGrowId, setActiveGrowId]);
+    if (urlGrowId !== persistedGrowId) setActiveGrowId(urlGrowId);
+  }, [urlGrowId, grows, persistedGrowId, setActiveGrowId]);
+  useEffect(() => {
+    if (urlGrowId) return;
+    if (!activeGrowId) return;
+    if (!grows.some((g) => g.id === activeGrowId)) return;
+    if (activeGrowId !== persistedGrowId) setActiveGrowId(activeGrowId);
+  }, [urlGrowId, activeGrowId, grows, persistedGrowId, setActiveGrowId]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [diaryPhotoIds, setDiaryPhotoIds] = useState<ReadonlySet<string>>(
     () => EMPTY_TIMELINE_DIARY_PHOTO_IDS,

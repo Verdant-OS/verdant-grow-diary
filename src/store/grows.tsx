@@ -12,6 +12,7 @@ import { useAuth } from "./auth";
 import type { GrowRow } from "@/lib/db";
 import type { User } from "@supabase/supabase-js";
 import { partitionGrowsByArchive } from "@/lib/archivedGrowQuickLogRules";
+import { TimelineOpenedGrow } from "@/lib/timelineOpenedGrow";
 import {
   confirmHierarchyCreateAttemptRow,
   type HierarchyCreateAttempt,
@@ -112,11 +113,27 @@ function GrowsProviderForOwner({
   const retryCancelRef = useRef<(() => void) | null>(null);
   const initialReadStartedRef = useRef(false);
 
-  const setActiveGrowId = (id: string | null) => {
+  const persistActiveGrowId = (id: string | null) => {
     _setActive(id);
     if (!storageKey) return;
     if (id) localStorage.setItem(storageKey, id);
     else localStorage.removeItem(storageKey);
+  };
+
+  const setActiveGrowId = (id: string | null) => {
+    persistActiveGrowId(id);
+    const storage = TimelineOpenedGrow.browserSessionStorage();
+    if (id) {
+      TimelineOpenedGrow.record({
+        storage,
+        ownerId,
+        growId: id,
+        reason: "choice",
+        atMs: Date.now(),
+      });
+      return;
+    }
+    TimelineOpenedGrow.forgetReason({ storage, ownerId, reason: "choice" });
   };
 
   /**
@@ -263,10 +280,10 @@ function GrowsProviderForOwner({
 
   // Auto-select first grow if none selected; clear after a successful read with no active grows
   useEffect(() => {
-    if (!activeGrowId && grows.length > 0) setActiveGrowId(grows[0].id);
+    if (!activeGrowId && grows.length > 0) persistActiveGrowId(grows[0].id);
     if (activeGrowId && grows.length > 0 && !grows.find((g) => g.id === activeGrowId))
-      setActiveGrowId(grows[0].id);
-    if (activeGrowId && !loading && !error && grows.length === 0) setActiveGrowId(null);
+      persistActiveGrowId(grows[0].id);
+    if (activeGrowId && !loading && !error && grows.length === 0) persistActiveGrowId(null);
   }, [grows, activeGrowId, loading, error]);
 
   const activeGrow = grows.find((g) => g.id === activeGrowId) ?? null;

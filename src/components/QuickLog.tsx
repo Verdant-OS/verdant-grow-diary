@@ -176,6 +176,7 @@ import {
   parseRecentTargetRecord,
   resolveRecentTargetSuggestion,
 } from "@/lib/quickLogRecentTargetSuggestion";
+import { TimelineOpenedGrow } from "@/lib/timelineOpenedGrow";
 import { rememberRecentQuickLogTarget } from "@/lib/quickLogRecentTargetStore";
 import { resolveQuickLogTargetPlan } from "@/lib/quickLogTargetResolutionRules";
 import { buildSensorSnapshotSavePayload } from "@/lib/latestSensorSnapshotRules";
@@ -420,6 +421,13 @@ function rememberLastTarget(target: LastQuickLogTarget, userId?: string | null) 
   // account's plant because the key carries the user id, and with no user
   // there is no key and nothing is written at all.
   rememberRecentQuickLogTarget(target, userId ?? null);
+  TimelineOpenedGrow.record({
+    storage: TimelineOpenedGrow.browserSessionStorage(),
+    ownerId: userId ?? null,
+    growId: target.growId,
+    reason: "log",
+    atMs: Date.now(),
+  });
 }
 
 /** Read the account-scoped recent target. Never throws; never falls back. */
@@ -1111,7 +1119,8 @@ export default function QuickLog({
    * though they had just used a target.
    *
    * A grow- or tent-scoped save carries no plantId; there is nothing to
-   * remember, and inventing one is exactly what this slice forbids.
+   * remember, and inventing one is exactly what this slice forbids. The
+   * opened-grow log mark still records the grow that was saved.
    */
   const handleAllActivitiesSaveSuccess = useCallback(
     (result: QuickLogAllActivitiesSaveSuccess) => {
@@ -1152,7 +1161,16 @@ export default function QuickLog({
       if (draftHandoffKey !== null) setSavedDraftHandoffKey(draftHandoffKey);
       consumeReviewedPublicStarterDraft();
       const plantId = result.target.plantId;
-      if (!plantId) return;
+      if (!plantId) {
+        TimelineOpenedGrow.record({
+          storage: TimelineOpenedGrow.browserSessionStorage(),
+          ownerId: user?.id ?? null,
+          growId: result.target.growId,
+          reason: "log",
+          atMs: Date.now(),
+        });
+        return;
+      }
       rememberLastTarget(
         {
           plantId,

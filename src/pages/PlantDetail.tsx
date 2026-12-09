@@ -1,6 +1,7 @@
 import { useParams, Link } from "@/lib/react-router-compat";
 import { AlertTriangle, Archive, ArrowLeft, ArrowRight, Box, GitMerge, Sprout } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
+import TimelineGrowVisitRecorder from "@/components/TimelineGrowVisitRecorder";
 import PlantCultivarReferenceHint from "@/components/PlantCultivarReferenceHint";
 import StageBadge from "@/components/StageBadge";
 import EmptyState from "@/components/EmptyState";
@@ -274,6 +275,7 @@ export default function PlantDetail() {
   const contextTentId = searchParams.get("tentId");
   const contextGrowId = searchParams.get("growId");
   const { data: plant, isLoading, isPending, fetchStatus, isError, refetch } = useGrowPlant(id);
+  const visitedGrowId = plant?.growId?.trim() ? plant.growId : null;
   const tentQuery = useGrowTent(plant?.tentId);
   // The plant row owns the assignment; a missing/failed details read must
   // neither clear that assignment nor substitute a row for another tent.
@@ -526,6 +528,7 @@ export default function PlantDetail() {
   });
   return (
     <div className="min-w-0 max-w-full">
+      <TimelineGrowVisitRecorder growId={visitedGrowId} plantId={plant.id} reason="route" />
       <QuickLogV2Fab defaultTargetKey={`plant:${plant.id}`} />
       <Button asChild variant="ghost" size="sm" className="mb-3" data-testid={topBack.testId}>
         <Link to={topBack.path}>

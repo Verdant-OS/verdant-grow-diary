@@ -283,6 +283,7 @@ import {
   parseRecentTargetRecord,
   resolveRecentTargetSuggestion,
 } from "@/lib/quickLogRecentTargetSuggestion";
+import { TimelineOpenedGrow } from "@/lib/timelineOpenedGrow";
 import { useTemperatureUnitPreference } from "@/hooks/useTemperatureUnitPreference";
 import GuidedGrowWalkPanel from "@/components/GuidedGrowWalkPanel";
 import { type GrowWalkVisitMode } from "@/lib/growWalkContracts";
@@ -378,7 +379,18 @@ function rememberConfirmedPlantTarget(
   resolved: ResolvedQuickLogV2Target,
   userId: string | null | undefined,
 ): void {
-  if (!resolved.ok || !resolved.plantId) return;
+  if (!resolved.ok) return;
+  // The mark is the draft target the sheet submitted (`resolved.growId`),
+  // including a retry. The saved receipt can name a different grow after a
+  // plant move; that receipt is not what this mark records.
+  TimelineOpenedGrow.record({
+    storage: TimelineOpenedGrow.browserSessionStorage(),
+    ownerId: userId ?? null,
+    growId: resolved.growId,
+    reason: "log",
+    atMs: Date.now(),
+  });
+  if (!resolved.plantId) return;
   rememberRecentQuickLogTarget(
     {
       plantId: resolved.plantId,

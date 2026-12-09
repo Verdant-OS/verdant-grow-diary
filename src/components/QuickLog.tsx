@@ -182,6 +182,11 @@ import { resolveQuickLogTargetPlan } from "@/lib/quickLogTargetResolutionRules";
 import { buildSensorSnapshotSavePayload } from "@/lib/latestSensorSnapshotRules";
 import { persistedSensorSourceLabel } from "@/lib/quickLogSnapshotStripAdapter";
 import {
+  isQuickLogAttachSource,
+  QUICK_LOG_NO_RECENT_SENSOR_CONTEXT,
+  selectQuickLogSnapshotForAttach,
+} from "@/lib/quickLogSnapshotAttachWindowRules";
+import {
   quickLogDraftPreservedFailureMessage,
   quickLogReasonToOperatorMessage,
   quickLogSaveRecoveryAction,
@@ -1693,21 +1698,41 @@ export default function QuickLog({
       // Honor `trustBadge.attachable` on the save path (GDP / Blue Dream
       // #1168 residual): attachable=false means this log must NOT include
       // the snapshot as sensor context, whatever the toggle says.
-      const sensorAttachPayload =
-        snapshot && sensorTentId && stripView.status === "usable" && stripView.trustBadge.attachable
-          ? buildSensorSnapshotSavePayload(
-              sensorState.snapshot
-                ? {
-                    ...sensorState.snapshot,
-                    // Persist a contract-valid source for manual/CSV aliases.
-                    // See persistedSensorSourceLabel — Codex P1 + Copilot on #1170.
-                    source: persistedSensorSourceLabel(
-                      sensorState.snapshot.source,
-                    ) as typeof sensorState.snapshot.source,
-                  }
-                : sensorState.snapshot,
-            )
+      const persistedSnapshot = sensorState.snapshot
+        ? {
+            ...sensorState.snapshot,
+            // Persist a contract-valid source for manual/CSV aliases.
+            // See persistedSensorSourceLabel — Codex P1 + Copilot on #1170.
+            source: persistedSensorSourceLabel(
+              sensorState.snapshot.source,
+            ) as typeof sensorState.snapshot.source,
+          }
+        : null;
+      // Attach window is the log's own time (save instant; this sheet has no
+      // backdated occurred_at). 60 minutes replaces the 15 min / 24 h attach
+      // windows for live, manual, and csv only. The Live label is unchanged.
+      const attachSelection = selectQuickLogSnapshotForAttach(
+        persistedSnapshot ? [persistedSnapshot] : [],
+        new Date(),
+      );
+      const windowAttachPayload =
+        sensorTentId && attachSelection.kind === "attach"
+          ? buildSensorSnapshotSavePayload(attachSelection.snapshot)
           : null;
+      // Sources outside live/manual/csv keep today's strip gate (for example
+      // pi_bridge). They are not widened to 60 minutes.
+      const legacyAliasGate =
+        snapshot &&
+        !!sensorTentId &&
+        stripView.status === "usable" &&
+        stripView.trustBadge.attachable &&
+        persistedSnapshot != null &&
+        !isQuickLogAttachSource(persistedSnapshot.source);
+      const sensorAttachPayload =
+        windowAttachPayload ??
+        (legacyAliasGate ? buildSensorSnapshotSavePayload(persistedSnapshot) : null);
+      const noRecentSensorContext =
+        sensorAttachPayload == null && sensorTentId ? QUICK_LOG_NO_RECENT_SENSOR_CONTEXT : null;
       const earlyStageEnvelope = buildEarlyStageDetails({
         milestone: earlyMilestone,
         vigor: earlyVigor,
@@ -1787,6 +1812,7 @@ export default function QuickLog({
         details,
         stage: saveStage,
         sensorAttachPayload,
+        noRecentSensorContext,
         earlyStage: earlyStageRecord,
         environmentCheck: environmentCheckRecord,
         phenoEvidenceReceipt,

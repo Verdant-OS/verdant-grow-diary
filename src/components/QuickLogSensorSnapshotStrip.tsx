@@ -158,8 +158,12 @@ export default function QuickLogSensorSnapshotStrip({
   // the toggle and the save payload; this strip surfaces it.
   const attachBlocked = view.status === "usable" && !view.trustBadge.attachable;
   const description = attachBlocked ? STRIP_NON_ATTACHABLE_DESCRIPTION : view.description;
+  const persistedSource = state.snapshot ? persistedSensorSourceLabel(state.snapshot.source) : null;
   const persistedSnapshot = state.snapshot
-    ? { ...state.snapshot, source: persistedSensorSourceLabel(state.snapshot.source) }
+    ? {
+        ...state.snapshot,
+        source: typeof persistedSource === "string" ? persistedSource : null,
+      }
     : null;
   const windowWiring = resolveQuickLogAttachWiring(persistedSnapshot, new Date(), true);
   const windowFamily =

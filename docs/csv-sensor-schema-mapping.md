@@ -27,21 +27,21 @@ analytics and debugging.
 
 ## Column → normalized field
 
-| CSV column (case-insensitive aliases)                  | Normalized field                                    |
-| ------------------------------------------------------ | --------------------------------------------------- |
-| `timestamp`, `captured_at`, `date_time`, `recorded_at` | `captured_at`                                       |
-| `temp_f`, `temperature_f`, `air_temp_f`, `temp1f`      | `temp_f`                                            |
-| `temp_c`, `temperature_c`, `air_temp_c`                | `temp_c` (or normalized to `temp_f` before storage) |
-| `humidity`, `rh`, `humidity_pct`, `humidity1`          | `humidity`                                          |
-| `co2`, `co2_ppm`                                       | `co2_ppm`                                           |
-| `soilmoisture1`, `soil_water_content`, `vwc`           | `soil_water_content`                                |
-| `soil_ec`, `substrate_ec`                              | `soil_ec`                                           |
-| `soil_temp`, `substrate_temp`                          | `soil_temp`                                         |
-| `ppfd`                                                 | `ppfd`                                              |
-| `reservoir_ec`                                         | `reservoir_ec`                                      |
-| `reservoir_ph`                                         | `reservoir_ph`                                      |
-| `source`                                               | `source` (validated against allow-list)             |
-| `vendor`                                               | `vendor` (lineage only)                             |
+| CSV column (case-insensitive aliases)                | Normalized field        |
+|------------------------------------------------------|-------------------------|
+| `timestamp`, `captured_at`, `date_time`, `recorded_at` | `captured_at`          |
+| `temp_f`, `temperature_f`, `air_temp_f`, `temp1f`    | `temp_f`                |
+| `temp_c`, `temperature_c`, `air_temp_c`              | `temp_c` (or normalized to `temp_f` before storage) |
+| `humidity`, `rh`, `humidity_pct`, `humidity1`        | `humidity`              |
+| `co2`, `co2_ppm`                                     | `co2_ppm`               |
+| `soilmoisture1`, `soil_water_content`, `vwc`         | `soil_water_content`    |
+| `soil_ec`, `substrate_ec`                            | `soil_ec`               |
+| `soil_temp`, `substrate_temp`                        | `soil_temp`             |
+| `ppfd`                                               | `ppfd`                  |
+| `reservoir_ec`                                       | `reservoir_ec`          |
+| `reservoir_ph`                                       | `reservoir_ph`          |
+| `source`                                             | `source` (validated against allow-list) |
+| `vendor`                                             | `vendor` (lineage only) |
 
 ## Rules
 

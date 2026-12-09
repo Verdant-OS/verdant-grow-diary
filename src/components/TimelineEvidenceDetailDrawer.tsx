@@ -47,10 +47,10 @@ interface Props {
 /**
  * Display-only sensor temperature. `tempC` is canonical Celsius from the
  * persisted snapshot; conversion happens exactly once, here. The celsius
- * preference renders the legacy string unchanged.
+ * preference rounds to one decimal for display only.
  */
 function fmtChipTemp(tempC: number, unit: TemperatureUnitPreference): string {
-  if (unit === "celsius") return `${tempC}°C`;
+  if (unit === "celsius") return `${Math.round(tempC * 10) / 10}°C`;
   return `${celsiusToFahrenheit(tempC).toFixed(1)}°F`;
 }
 

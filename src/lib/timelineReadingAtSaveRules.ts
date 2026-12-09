@@ -168,6 +168,25 @@ export function resolvePersistedReadingAtSave(sensor: unknown): TimelineReadingA
   return resolveTimelineReadingAtSave({ sensor, sourceKind });
 }
 
+/**
+ * Source label for an exported line from a saved envelope that is not a
+ * Reading at save and not manual or CSV (for example demo, stale, or a live
+ * alias the persisted rule fences). The export has no source badge, so the
+ * line names its source instead of passing as a plain reading. Null for
+ * every other row, which keeps its existing export text.
+ */
+export function savedEnvelopeExportSourceLabel(sensor: unknown): string | null {
+  if (!isSavedSensorEnvelope(sensor)) return null;
+  const badge = classifyTimelineSensorSource({
+    rawSource: typeof sensor.source === "string" ? sensor.source : null,
+    fallback: "invalid",
+    context: "persisted_snapshot",
+  });
+  if (badge.kind === "manual" || badge.kind === "csv") return null;
+  if (resolveTimelineReadingAtSave({ sensor, sourceKind: badge.kind })) return null;
+  return badge.label;
+}
+
 export const READING_AT_SAVE_NO_VALUES_MESSAGE = "No values were saved with this reading.";
 export const READING_AT_SAVE_STALE_NOTE = "stale when saved";
 
@@ -200,7 +219,12 @@ export function describeReadingAtSave(input: {
   const sensor = input.sensor;
   if (!isSavedSensorEnvelope(sensor)) return null;
   const metrics = sensor.metrics as Record<string, unknown>;
-  const hasValues = METRIC_PROJECTION.some(({ from }) => isFiniteNumber(metrics[from]));
+  // A value counts when it is under `metrics` or at a top-level alias the
+  // card reads, so the caption never says "no values" beside a shown chip.
+  const hasValues = METRIC_PROJECTION.some(
+    ({ from, aliases }) =>
+      isFiniteNumber(metrics[from]) || aliases.some((key) => isFiniteNumber(sensor[key])),
+  );
   const freshness = typeof sensor.freshness === "string" ? sensor.freshness.toLowerCase() : "";
   const status = typeof sensor.status === "string" ? sensor.status.toLowerCase() : "";
   const staleAtSave = freshness === "stale" || status === "stale";

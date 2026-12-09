@@ -22,6 +22,7 @@ import {
   READING_AT_SAVE_LABEL,
   describeReadingAtSave,
   formatReadingAtSaveCaption,
+  isSavedSensorEnvelope,
   projectSavedSensorEnvelope,
   resolvePersistedReadingAtSave,
   type TimelineReadingAtSave,
@@ -221,20 +222,28 @@ function readSensor(
     }
     return number;
   };
-  const envelopeTempF = obj === raw ? undefined : obj.temp_f;
+  // Only a save envelope stores Fahrenheit (`temp_f`); flat rows keep their
+  // Celsius-only read. Full precision through validation; the drawer rounds
+  // for display.
+  const envelopeTempF = isSavedSensorEnvelope(raw) ? obj.temp_f : undefined;
   const tempC = readMetric(
     obj.temp ??
       obj.temp_c ??
       obj.tempC ??
       (typeof envelopeTempF === "number" && Number.isFinite(envelopeTempF)
-        ? Math.round(fahrenheitToCelsius(envelopeTempF) * 10) / 10
+        ? fahrenheitToCelsius(envelopeTempF)
         : undefined),
     "temperature_c",
   );
   const rhPercent = readMetric(obj.rh ?? obj.humidity ?? obj.rh_percent, "humidity_pct");
   const vpdKpa = readMetric(obj.vpd ?? obj.vpd_kpa ?? obj.vpdKpa, "vpd_kpa");
   const co2Ppm = readMetric(obj.co2 ?? obj.co2_ppm, "co2_ppm");
-  const soilPercent = readMetric(obj.soil ?? obj.soil_percent, "soil_moisture_pct");
+  const soilPercent = readMetric(
+    obj.soil ??
+      obj.soil_percent ??
+      (isSavedSensorEnvelope(raw) ? obj.soil_moisture_pct : undefined),
+    "soil_moisture_pct",
+  );
   if (isHumidityStuckExtreme(rhPercent)) warnings.push("Humidity stuck — review this reading.");
   if ([tempC, rhPercent, vpdKpa, co2Ppm, soilPercent].every((value) => value === null)) {
     warnings.push("No usable sensor readings.");

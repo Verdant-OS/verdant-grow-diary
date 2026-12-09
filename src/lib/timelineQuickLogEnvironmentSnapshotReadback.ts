@@ -24,6 +24,7 @@ import { STRUCTURED_READING_KEYS } from "@/lib/quickLogStructuredReadingRules";
 import {
   projectSavedSensorEnvelope,
   resolvePersistedReadingAtSave,
+  savedEnvelopeExportSourceLabel,
 } from "@/lib/timelineReadingAtSaveRules";
 
 /**
@@ -105,7 +106,10 @@ export class TimelineQuickLogEnvironmentSnapshotReadback {
     if (vm.sensorViewModel.kind !== "chips" || vm.sensorViewModel.chips.length === 0) return null;
     const line = vm.sensorViewModel.chips.map((chip) => `${chip.label} ${chip.display}`).join(", ");
     const readingAtSave = resolvePersistedReadingAtSave(sensor);
-    return readingAtSave ? `${readingAtSave.label}: ${line}` : line;
+    if (readingAtSave) return `${readingAtSave.label}: ${line}`;
+    // A demo, stale or fenced envelope names its source, since the PDF has no badge.
+    const fencedLabel = savedEnvelopeExportSourceLabel(sensor);
+    return fencedLabel ? `${line} (${fencedLabel})` : line;
   }
 
   private static linkedRootId(details: Record<string, unknown> | null | undefined): string | null {

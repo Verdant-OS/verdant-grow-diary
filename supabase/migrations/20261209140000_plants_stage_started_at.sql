@@ -9,6 +9,21 @@
 --
 -- No policy change: the column is covered by the existing plants RLS policies,
 -- so only the owner can read or set it.
+--
+-- Known limit: a trigger cannot tell "date omitted" from "same date sent
+-- again". An update that changes the stage and re-sends the unchanged date
+-- gets now(). A client keeping an old date across a stage correction sets
+-- the date in a second update.
+--
+-- Timeouts as in the other plants migrations: ADD COLUMN takes an ACCESS
+-- EXCLUSIVE lock, so behind a long transaction the apply fails fast instead
+-- of queueing and blocking reads of the table.
+
+BEGIN;
+
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '30s';
+
 ALTER TABLE public.plants
   ADD COLUMN IF NOT EXISTS stage_started_at timestamptz NULL;
 
@@ -41,3 +56,5 @@ CREATE TRIGGER plants_track_stage_started_at
   BEFORE UPDATE OF stage ON public.plants
   FOR EACH ROW
   EXECUTE FUNCTION public.plants_track_stage_started_at();
+
+COMMIT;

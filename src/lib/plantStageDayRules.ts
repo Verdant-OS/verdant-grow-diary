@@ -21,6 +21,8 @@ const STAGE_DAY_SHORT_LABELS: Readonly<Record<string, string>> = Object.freeze({
   flower: "Flower",
   flush: "Flush",
   harvest: "Harvest",
+  // plants.stage persists "cure" (validate_plant_row); diary rows say "drying".
+  cure: "Cure",
   drying: "Drying",
 });
 
@@ -40,8 +42,9 @@ export interface ResolvePlantStageDayInput {
 
 export function resolvePlantStageDay(input: ResolvePlantStageDayInput): PlantStageDay | null {
   const stage = typeof input.stage === "string" ? input.stage.trim().toLowerCase() : "";
+  // Own keys only: "constructor" or "__proto__" must not resolve to a label.
+  if (!Object.prototype.hasOwnProperty.call(STAGE_DAY_SHORT_LABELS, stage)) return null;
   const shortLabel = STAGE_DAY_SHORT_LABELS[stage];
-  if (!shortLabel) return null;
   if (!(input.at instanceof Date) || !Number.isFinite(input.at.getTime())) return null;
   const day = resolveTimelineGrowDay(input.stageStartedAt ?? null, input.at);
   if (day === null) return null;

@@ -26,7 +26,7 @@ describe("resolvePlantStageDay", () => {
     expect(resolvePlantStageDay({ stage: " Seedling ", stageStartedAt: flip, at })?.label).toBe(
       "Seedling Day 14",
     );
-    for (const stage of ["flush", "harvest", "drying"]) {
+    for (const stage of ["flush", "harvest", "cure", "drying"]) {
       expect(resolvePlantStageDay({ stage, stageStartedAt: flip, at })?.day).toBe(14);
     }
   });
@@ -46,11 +46,21 @@ describe("resolvePlantStageDay", () => {
     ).toBeNull();
   });
 
-  it.each([null, "", "unknown", "mother", "cull"])("returns null for stage %j", (stage) => {
+  it("labels the persisted cure stage", () => {
     expect(
-      resolvePlantStageDay({ stage, stageStartedAt: flip, at: new Date(2026, 11, 9) }),
-    ).toBeNull();
+      resolvePlantStageDay({ stage: "cure", stageStartedAt: flip, at: new Date(2026, 11, 9, 8) })
+        ?.label,
+    ).toBe("Cure Day 2");
   });
+
+  it.each([null, "", "unknown", "mother", "cull", "constructor", "__proto__", "toString"])(
+    "returns null for stage %j",
+    (stage) => {
+      expect(
+        resolvePlantStageDay({ stage, stageStartedAt: flip, at: new Date(2026, 11, 9) }),
+      ).toBeNull();
+    },
+  );
 
   it("returns null for an invalid moment", () => {
     expect(

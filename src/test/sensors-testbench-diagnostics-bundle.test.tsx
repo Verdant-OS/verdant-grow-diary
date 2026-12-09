@@ -142,7 +142,7 @@ describe("Sensors diagnostics ZIP export", () => {
     JSZip.prototype.generateAsync = function (options) {
       started += 1;
       return gate.then(() => original.call(this, options));
-    };
+    } as typeof JSZip.prototype.generateAsync;
 
     try {
       renderPanel();

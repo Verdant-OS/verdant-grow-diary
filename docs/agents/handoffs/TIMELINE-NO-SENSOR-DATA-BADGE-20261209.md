@@ -9,7 +9,7 @@ decisions: (1) Older entries have no marker and show nothing: the app cannot tel
 depends_on: #3233 writes the marker (Cheek 2026-12-09 "Pick 32, 33": #3233 owns the save step). Without it this PR is inert (no marker, no badge); safe to merge in either order. #3230's none+reason shape is no longer read.
 branch: claude/one-tent-loop-timeline-no-sensor-badge
 base: verdant-grow-diary at 80d2825a9c95457ad11874bc184507c8dfc70fa1
-tests: src/test/timeline-no-sensor-data-badge.test.ts (new). bun test with quicklog-timeline-manual-label.test.ts: 36 pass, 0 fail. No locked scorer edited.
+tests: src/test/timeline-no-sensor-data-badge.test.ts (new) and src/test/timeline-no-sensor-data-badge-mounted.test.tsx (new, 3; real Timeline page; CI only, this box cannot load jsdom deps). bun test with quicklog-timeline-manual-label.test.ts: 36 pass, 0 fail. No locked scorer edited.
 commands: bun test src/test/timeline-no-sensor-data-badge.test.ts src/test/quicklog-timeline-manual-label.test.ts. Timeline render tests, typecheck and lint owed to CI (this box cannot install from the bun.lock mirror).
 post_merge_check: NOT_MEASURED. With #3233 live, as the fixture account: save a note on a tent whose newest reading is over 60 minutes old; the Timeline card shows "No recent sensor data" with the 60-minute detail.
 reviewer_seat: Seat A at the exact head, then Cheek's yes naming PR and SHA; UK Cheese merges.

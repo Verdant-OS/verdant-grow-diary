@@ -541,6 +541,49 @@ export function buildSensorSnapshot(
 }
 
 /**
+ * Recompute a snapshot's age, freshness, status, badge and usability as of
+ * `now`, from its own captured_at, source and metric checks. Metric values
+ * and ids are unchanged. Use it when a snapshot built at load time is saved
+ * later, so the saved age and Live badge describe the moment of saving.
+ * An empty snapshot is returned as it is.
+ */
+export function reageSensorSnapshot(snapshot: SensorSnapshot, now: Date): SensorSnapshot {
+  if (snapshot.status === "empty") return snapshot;
+  const metrics = snapshot.metrics;
+  const details = snapshot.metricDetails;
+  const requiredPresent = REQUIRED_SNAPSHOT_METRICS.filter((k) => metrics[k] !== null);
+  const requiredInvalid = requiredPresent.some((k) => details[k]?.valid === false);
+  const freshness = classifyFreshness(snapshot.captured_at, now);
+
+  let status: SensorSnapshotStatus;
+  if (requiredPresent.length === 0) {
+    status = freshness.freshness === "invalid" ? "invalid" : "empty";
+  } else if (requiredInvalid || freshness.freshness === "invalid") {
+    status = "invalid";
+  } else if (freshness.freshness === "stale") {
+    status = "stale";
+  } else if (isLiveSource(snapshot.source)) {
+    status = "fresh_live";
+  } else {
+    status = "fresh_non_live";
+  }
+
+  const warnings = snapshot.warnings.filter((w) => !w.startsWith("captured_at: "));
+  if (freshness.reason) warnings.push(`captured_at: ${freshness.reason}`);
+
+  return {
+    ...snapshot,
+    age_minutes: freshness.ageMinutes,
+    freshness: freshness.freshness,
+    status,
+    badge_label: buildBadgeLabel(status, snapshot.source, freshness.ageMinutes),
+    warnings,
+    usable:
+      status !== "invalid" && status !== "empty" && requiredPresent.length > 0 && !requiredInvalid,
+  };
+}
+
+/**
  * Build the `details.sensor` JSON payload Quick Log attaches to a diary
  * entry. Returns null when attach is off or the snapshot is not ready.
  * Never includes raw_payload to avoid leaking vendor strings/secrets.

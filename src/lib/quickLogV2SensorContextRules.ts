@@ -15,12 +15,16 @@
  *
  * This module never writes `details.sensor_context` in any other shape. The
  * Live label keeps the 15-minute canon; attaching never makes a reading Live.
+ * The saved age, freshness and badge are recomputed at the moment of saving.
  *
- * Pure: no React, no Supabase, no clock.
+ * Pure: no React, no Supabase. The caller passes the clock (`saveNow`).
  */
 import type { LatestTentSensorSnapshotStatus } from "@/lib/sensor";
 import type { SensorSnapshot as StrictSensorSnapshot } from "@/lib/latestSensorSnapshotRules";
-import { buildSensorSnapshotSavePayload } from "@/lib/latestSensorSnapshotRules";
+import {
+  buildSensorSnapshotSavePayload,
+  reageSensorSnapshot,
+} from "@/lib/latestSensorSnapshotRules";
 import { persistedSensorSourceLabel } from "@/lib/quickLogSnapshotStripAdapter";
 import { resolveQuickLogAttachWiring } from "@/lib/quickLogSnapshotAttachWindowRules";
 import type { BuildQuickLogV2PayloadInput } from "@/lib/quickLogV2SavePayload";
@@ -37,6 +41,12 @@ export interface ResolveQuickLogV2SnapshotAttachInput {
   growerTypedReading: boolean;
   /** The log's own time (`occurredAt`), which can be backdated. */
   logTime: string | Date;
+  /**
+   * The moment of saving. The saved age, freshness and Live badge are
+   * recomputed at this instant, because the sheet may have sat open since the
+   * snapshot was built. The attach window still uses `logTime`.
+   */
+  saveNow: Date;
 }
 
 /**
@@ -54,10 +64,11 @@ export function resolveQuickLogV2SnapshotAttach(
   if (input.loaderStatus !== "ready") return null;
   if (!input.snapshot) return null;
 
+  const atSave = reageSensorSnapshot(input.snapshot, input.saveNow);
   const persisted: StrictSensorSnapshot = {
-    ...input.snapshot,
+    ...atSave,
     // Same contract-valid source rewrite the legacy Quick Log uses.
-    source: persistedSensorSourceLabel(input.snapshot.source) as StrictSensorSnapshot["source"],
+    source: persistedSensorSourceLabel(atSave.source) as StrictSensorSnapshot["source"],
   };
   const wiring = resolveQuickLogAttachWiring(persisted, input.logTime, true);
   if (wiring.saveSensor && wiring.selection.kind === "attach") {

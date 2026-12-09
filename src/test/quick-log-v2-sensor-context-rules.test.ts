@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildSensorSnapshot, type RawSensorRow } from "@/lib/latestSensorSnapshotRules";
+import {
+  buildSensorSnapshot,
+  reageSensorSnapshot,
+  type RawSensorRow,
+} from "@/lib/latestSensorSnapshotRules";
 import { QUICK_LOG_NO_RECENT_SENSOR_CONTEXT } from "@/lib/quickLogSnapshotAttachWindowRules";
 import { buildQuickLogV2SavePayload } from "@/lib/quickLogV2SavePayload";
 import {
@@ -50,6 +54,7 @@ function input(
     snapshot: snapshotAt("2026-12-09T11:55:00.000Z"),
     growerTypedReading: false,
     logTime: LOG_TIME,
+    saveNow: NOW,
     ...overrides,
   };
 }
@@ -147,6 +152,75 @@ describe("resolveQuickLogV2SnapshotAttach", () => {
         });
       }
     }
+  });
+});
+
+describe("saved age is recomputed at the moment of saving", () => {
+  it("saves a reading loaded fresh but saved after the sheet sat idle as stale, not Live", () => {
+    // Built at 12:00 (5 minutes old), saved 30 minutes later for a 12:00 log.
+    const snapshot = snapshotAt("2026-12-09T11:55:00.000Z");
+    expect(snapshot.status).toBe("fresh_live");
+    const result = resolveQuickLogV2SnapshotAttach(
+      input({ snapshot, saveNow: new Date("2026-12-09T12:30:00.000Z") }),
+    );
+    if (result?.kind !== "attach") throw new Error("expected attach");
+    expect(result.sensor.age_minutes).toBe(35);
+    expect(result.sensor.freshness).toBe("stale");
+    expect(result.sensor.status).toBe("stale");
+    expect(String(result.sensor.badge_label)).toMatch(/^Stale/);
+    expect(String(result.sensor.badge_label)).not.toMatch(/Live/);
+  });
+
+  it("keeps a fresh reading Live when it is saved straight away", () => {
+    const result = resolveQuickLogV2SnapshotAttach(input());
+    if (result?.kind !== "attach") throw new Error("expected attach");
+    expect(result.sensor.age_minutes).toBe(5);
+    expect(result.sensor.status).toBe("fresh_live");
+  });
+
+  it("does not change the snapshot it was given", () => {
+    const snapshot = snapshotAt("2026-12-09T11:55:00.000Z");
+    resolveQuickLogV2SnapshotAttach(
+      input({ snapshot, saveNow: new Date("2026-12-09T12:30:00.000Z") }),
+    );
+    expect(snapshot.status).toBe("fresh_live");
+    expect(snapshot.age_minutes).toBe(5);
+  });
+});
+
+describe("reageSensorSnapshot", () => {
+  it("matches a snapshot built from the same rows at the later time", () => {
+    const later = new Date("2026-12-09T12:30:00.000Z");
+    const rebuilt = buildSensorSnapshot(rowsAt("2026-12-09T11:55:00.000Z"), {
+      tentId: "tent-1",
+      now: later,
+    });
+    const reaged = reageSensorSnapshot(snapshotAt("2026-12-09T11:55:00.000Z"), later);
+    expect(reaged).toEqual(rebuilt);
+  });
+
+  it("marks a reading too far in the future as invalid at the later time check", () => {
+    const early = new Date("2026-12-09T11:40:00.000Z");
+    const reaged = reageSensorSnapshot(snapshotAt("2026-12-09T11:55:00.000Z"), early);
+    expect(reaged.status).toBe("invalid");
+    expect(reaged.usable).toBe(false);
+    expect(reaged.warnings.some((w) => w.startsWith("captured_at: "))).toBe(true);
+  });
+
+  it("returns an empty snapshot unchanged", () => {
+    const empty = buildSensorSnapshot([], { tentId: "tent-1", now: NOW });
+    expect(reageSensorSnapshot(empty, new Date("2026-12-09T13:00:00.000Z"))).toBe(empty);
+  });
+
+  it("keeps a reading with an invalid required metric invalid", () => {
+    const rows = rowsAt("2026-12-09T11:55:00.000Z").map((r) =>
+      r.metric === "humidity_pct" ? { ...r, value: 140 } : r,
+    );
+    const snapshot = buildSensorSnapshot(rows, { tentId: "tent-1", now: NOW });
+    expect(snapshot.status).toBe("invalid");
+    expect(reageSensorSnapshot(snapshot, new Date("2026-12-09T12:01:00.000Z")).status).toBe(
+      "invalid",
+    );
   });
 });
 

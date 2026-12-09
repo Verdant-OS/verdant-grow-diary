@@ -2749,6 +2749,7 @@ function QuickLogV2SheetForOwner({
                     (value) => (value ?? "").trim() !== "",
                   ) || Object.keys(structuredReadings.values).length > 0,
                 logTime: occurredAt,
+                saveNow: new Date(),
               })
             : null,
       });

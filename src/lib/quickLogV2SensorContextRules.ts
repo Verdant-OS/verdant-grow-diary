@@ -147,14 +147,16 @@ export function resolveQuickLogV2SensorContext(
     source: persistedSensorSourceLabel(input.snapshot.source) as StrictSensorSnapshot["source"],
   });
   if (!envelope) return none("invalid");
+  // Age as of the save, not as of the earlier fetch.
+  const sensor: QuickLogSensorAttachEnvelope = { ...envelope, age_minutes: atSave.ageMinutes };
 
   return {
-    sensor: envelope,
+    sensor,
     context: {
       version: QUICK_LOG_SENSOR_CONTEXT_VERSION,
       status: "attached",
-      source: envelope.source,
-      captured_at: envelope.captured_at,
+      source: sensor.source,
+      captured_at: sensor.captured_at,
       checked_at,
     },
   };

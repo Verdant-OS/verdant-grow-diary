@@ -118,6 +118,8 @@ describe("resolveQuickLogV2SensorContext", () => {
     const soon = new Date("2026-12-09T12:05:00.000Z");
     const result = resolveQuickLogV2SensorContext(input({ snapshot: loadedFresh, now: soon }));
     expect(result.context).toMatchObject({ status: "attached" });
+    // Captured 11:55, saved 12:05: the stored age is the age at save.
+    expect(result.sensor?.age_minutes).toBe(10);
   });
 
   it("never attaches demo data as a reading", () => {

@@ -1246,6 +1246,14 @@ export default function QuickLog({
     [sensorState.status, sensorState.snapshot, sensorTentId, snapshot, temperatureUnitPreference],
   );
 
+  const attachLogTimeRef = useRef<Date | null>(null);
+  if (!open) {
+    attachLogTimeRef.current = null;
+  } else if (attachLogTimeRef.current == null) {
+    attachLogTimeRef.current = new Date();
+  }
+  const attachLogTime = attachLogTimeRef.current;
+
   const persistedSnapshotForAttach = sensorState.snapshot
     ? {
         ...sensorState.snapshot,
@@ -1258,7 +1266,7 @@ export default function QuickLog({
   // rule; this flag is only the 60-minute attach window.
   const attachWiring = resolveQuickLogAttachWiring(
     persistedSnapshotForAttach,
-    new Date(),
+    attachLogTime ?? new Date(),
     snapshot,
   );
   const windowAttachable = attachWiring.attachable;
@@ -1728,10 +1736,16 @@ export default function QuickLog({
             ) as typeof sensorState.snapshot.source,
           }
         : null;
-      // Attach window is the log's own time (save instant; this sheet has no
-      // backdated occurred_at). Toggle OFF saves no sensor and no marker.
+      // Attach window is the log's own time, captured once when this dialog
+      // opened, so the copy and the payload use the same instant.
+      // The 60-minute window deliberately overrides attachable=false
+      // per Cheek's call on Dec 9, 2026. Toggle OFF saves no sensor and no marker.
       // A loaded snapshot the window rejects still saves the marker.
-      const saveWiring = resolveQuickLogAttachWiring(persistedSnapshot, new Date(), snapshot);
+      const saveWiring = resolveQuickLogAttachWiring(
+        persistedSnapshot,
+        attachLogTimeRef.current ?? new Date(),
+        snapshot,
+      );
       const legacyAliasGate =
         snapshot &&
         !!sensorTentId &&
@@ -3242,6 +3256,8 @@ export default function QuickLog({
                 growId={resolvedTarget?.growId ?? null}
                 tentId={resolvedTarget?.tentId ?? null}
                 attached={snapshot && !!resolvedTarget && snapshotAttachable}
+                showAttachWindowCopy
+                attachLogTime={attachLogTime}
               />
             )}
 

@@ -50,6 +50,14 @@ interface Props {
    */
   attached?: boolean;
   /**
+   * Quick Log is the only caller that saves a log from this strip.
+   * Guided walk and other mounts leave this off so they keep the
+   * pre-window description and do not claim a snapshot will attach.
+   */
+  showAttachWindowCopy?: boolean;
+  /** Log time shared with the Quick Log save path. */
+  attachLogTime?: Date | null;
+  /**
    * Per-metric ORIGINAL sensor_readings row IDs for the currently-shown
    * MANUAL snapshot. When supplied AND at least one is a real uuid AND
    * the resolved source is manual, the strip renders a "Correct manual
@@ -130,6 +138,8 @@ export default function QuickLogSensorSnapshotStrip({
   growId: _growId,
   tentId,
   attached = true,
+  showAttachWindowCopy = false,
+  attachLogTime = null,
   manualReadingIds,
   manualCapturedAt,
   manualValues,
@@ -165,16 +175,22 @@ export default function QuickLogSensorSnapshotStrip({
         source: typeof persistedSource === "string" ? persistedSource : null,
       }
     : null;
-  const windowWiring = resolveQuickLogAttachWiring(persistedSnapshot, new Date(), true);
+  const windowWiring = resolveQuickLogAttachWiring(
+    persistedSnapshot,
+    attachLogTime ?? new Date(),
+    true,
+  );
   const windowFamily =
     persistedSnapshot != null && isQuickLogAttachSource(persistedSnapshot.source);
-  const windowCopy =
-    windowWiring.attachable && view.status !== "usable"
+  const windowCopy = !showAttachWindowCopy
+    ? null
+    : windowWiring.attachable && view.status !== "usable"
       ? QUICK_LOG_IN_WINDOW_ATTACH_COPY
       : windowWiring.saveMarker && windowFamily
         ? QUICK_LOG_NO_RECENT_READING_COPY
         : null;
-  const stripAttachable = windowFamily ? windowWiring.attachable : view.trustBadge.attachable;
+  const stripAttachable =
+    showAttachWindowCopy && windowFamily ? windowWiring.attachable : view.trustBadge.attachable;
   // Forced-detach must not cost growers the manual edit affordance: the
   // adapter drops it in the detached state, so restore it here from the
   // classified badge (no source classification in this file).

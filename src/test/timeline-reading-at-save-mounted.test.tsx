@@ -220,6 +220,7 @@ function renderTimeline() {
 }
 
 async function snapshotFor(note: string) {
+  renderTimeline();
   const entry = (await screen.findByText(note)).closest('[data-testid="timeline-entry"]');
   expect(entry).not.toBeNull();
   return within(entry as HTMLElement).getByTestId("timeline-manual-snapshot");

@@ -53,7 +53,7 @@ function drawerSensor(sensor: Record<string, unknown>) {
     },
     { nowMs: NOW_MS },
   );
-  if (!vm.sensor) throw new Error("expected a sensor summary");
+  if (!vm || !vm.sensor) throw new Error("expected a sensor summary");
   return vm.sensor;
 }
 
@@ -87,7 +87,7 @@ describe("drawer reads every projected envelope value", () => {
       },
       { nowMs: NOW_MS },
     );
-    expect(vm.sensor?.tempC ?? null).toBeNull();
+    expect(vm?.sensor?.tempC ?? null).toBeNull();
   });
 });
 

@@ -4,10 +4,10 @@ why: Prompt, model, or context drift can change AI Doctor answers with nothing c
 branch: cursor/ai-doctor-golden-eval-7e25
 base: verdant-grow-diary
 checkout: git fetch origin cursor/ai-doctor-golden-eval-7e25 verdant-grow-diary && git switch cursor/ai-doctor-golden-eval-7e25
-pr: NOT_MEASURED
-head_sha: NOT_MEASURED
-state: local only
-current_step: fixtures, grader, CI test, and manual live script written locally
+pr: NOT_MEASURED until the pull request is opened
+head_sha: 5e1e697d472daba98a5265a3e2c5a6ba497daee4
+state: local commit, push next
+current_step: recorded-response baseline is 18/18; live script without a key prints NOT_MEASURED
 next_action: run bunx vitest run src/test/ai-doctor-golden-eval.test.ts --reporter=dot
 post_merge_check: bunx vitest run src/test/ai-doctor-golden-eval.test.ts --reporter=dot stays green on verdant-grow-diary. Live model score stays NOT_MEASURED until Cheek runs scripts/ai-doctor-golden-eval-live.ts.
 active_writer: Grok (this Cursor cloud session)

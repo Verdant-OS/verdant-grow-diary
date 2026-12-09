@@ -1719,8 +1719,8 @@ export default function QuickLog({
         sensorTentId && attachSelection.kind === "attach"
           ? buildSensorSnapshotSavePayload(attachSelection.snapshot)
           : null;
-      // Sources outside live/manual/csv keep today's strip gate (for example
-      // pi_bridge). They are not widened to 60 minutes.
+      // Sources outside live/manual/csv keep today's strip gate.
+      // They are not widened to 60 minutes.
       const legacyAliasGate =
         snapshot &&
         !!sensorTentId &&

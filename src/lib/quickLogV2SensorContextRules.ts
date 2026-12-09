@@ -24,7 +24,10 @@
  */
 import type { LatestTentSensorSnapshotStatus } from "@/lib/sensor";
 import type { SensorSnapshot as StrictSensorSnapshot } from "@/lib/latestSensorSnapshotRules";
-import { buildSensorSnapshotSavePayload } from "@/lib/latestSensorSnapshotRules";
+import {
+  buildSensorSnapshotSavePayload,
+  classifyFreshness,
+} from "@/lib/latestSensorSnapshotRules";
 import {
   buildQuickLogStripFromTentState,
   persistedSensorSourceLabel,
@@ -132,6 +135,13 @@ export function resolveQuickLogV2SensorContext(
   if (strip.status === "stale") return none("stale");
   if (strip.status !== "usable") return none("invalid");
   if (!strip.trustBadge.attachable) return none("not_attachable");
+
+  // The loader graded freshness when it fetched; the sheet can stay open long
+  // after that. Grade it again at the moment of save so a reading that aged
+  // past the live window while the sheet was open is never stamped as current.
+  const atSave = classifyFreshness(input.snapshot.captured_at, now);
+  if (atSave.freshness === "stale") return none("stale");
+  if (atSave.freshness !== "fresh") return none("invalid");
 
   const envelope = buildSensorSnapshotSavePayload({
     ...input.snapshot,

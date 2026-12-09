@@ -104,6 +104,22 @@ describe("resolveQuickLogV2SensorContext", () => {
     expect(result.context).toMatchObject({ status: "none", reason: "stale" });
   });
 
+  it("re-grades freshness at save time when the sheet stayed open past the live window", () => {
+    // Loaded fresh at 12:00 (captured 11:55), saved at 12:30: 35 minutes old.
+    const loadedFresh = buildSensorSnapshot(liveRows(), { tentId: "tent-1", now: NOW });
+    const later = new Date("2026-12-09T12:30:00.000Z");
+    const result = resolveQuickLogV2SensorContext(input({ snapshot: loadedFresh, now: later }));
+    expect(result.sensor).toBeNull();
+    expect(result.context).toMatchObject({ status: "none", reason: "stale" });
+  });
+
+  it("still attaches when the save happens inside the live window", () => {
+    const loadedFresh = buildSensorSnapshot(liveRows(), { tentId: "tent-1", now: NOW });
+    const soon = new Date("2026-12-09T12:05:00.000Z");
+    const result = resolveQuickLogV2SensorContext(input({ snapshot: loadedFresh, now: soon }));
+    expect(result.context).toMatchObject({ status: "attached" });
+  });
+
   it("never attaches demo data as a reading", () => {
     const demo = buildSensorSnapshot(liveRows(undefined, "demo"), { tentId: "tent-1", now: NOW });
     const result = resolveQuickLogV2SensorContext(input({ snapshot: demo }));

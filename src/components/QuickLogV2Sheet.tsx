@@ -204,6 +204,11 @@ import QuickLogWateringForm from "@/components/QuickLogWateringForm";
 import { assessQuickLogWaterSaveGate } from "@/lib/quickLogWaterSaveGateRules";
 import { assessQuickLogWaterTemperatureInput } from "@/lib/quickLogWaterTemperatureGateRules";
 import { assessQuickLogSensorSnapshotGate } from "@/lib/quickLogSensorSnapshotGateRules";
+import { useLatestTentSensorSnapshot } from "@/lib/sensor";
+import {
+  resolveQuickLogV2SensorContext,
+  withQuickLogV2SensorContext,
+} from "@/lib/quickLogV2SensorContextRules";
 import {
   assessLargeWaterAmount,
   confirmLargeWaterAmount,
@@ -1125,6 +1130,10 @@ function QuickLogV2SheetForOwner({
         growId: resolvedTarget.growId ?? null,
       }
     : { plantId: null, tentId: null, growId: null };
+  // Latest tent reading for the automatic sensor stamp on a new Note save.
+  // Read only while the sheet is open so a closed sheet holds no Realtime
+  // channel. The save path decides what may be attached; this only reads.
+  const tentSensorState = useLatestTentSensorSnapshot(open ? resolvedContext.tentId : null);
 
   const feedingDefaultsSaveCutoffQ = useQuery({
     queryKey: feedingDefaultsSaveCutoffQueryKey(resolvedContext.plantId ?? ""),
@@ -2739,16 +2748,37 @@ function QuickLogV2SheetForOwner({
         setLocalError(NOTE_RECOVERY_UNAVAILABLE);
         return;
       }
+      // Stamp the tent's latest trusted reading onto the new Note, or an
+      // explicit "none" marker with the reason. Added after the builder so it
+      // never counts as content for the empty-note gate, and computed once
+      // here: a retry or reload replays this exact payload.
+      const stampedPayload: typeof built.payload = {
+        ...built.payload,
+        p_details: withQuickLogV2SensorContext(
+          built.payload.p_details ?? null,
+          resolveQuickLogV2SensorContext({
+            tentId: resolved.tentId ?? null,
+            loaderStatus: tentSensorState.status,
+            snapshot: tentSensorState.snapshot,
+            growerTypedReading:
+              [form.temperatureC, form.humidityPct, form.vpdKpa].some(
+                (value) => (value ?? "").trim() !== "",
+              ) ||
+              (form.action === "note" && Object.keys(structuredReadings.values).length > 0),
+            temperatureUnit,
+          }),
+        ),
+      };
       exactManualSubmission = {
         recovery: {
           version: 1,
           ownerId: user.id,
           createdAt: occurredAt,
-          payload: built.payload,
+          payload: stampedPayload,
           resolved,
           attachments: { photo: photoFile !== null, video: videoFile !== null },
         },
-        payload: built.payload,
+        payload: stampedPayload,
         resolved,
         photoFile,
         videoFile,

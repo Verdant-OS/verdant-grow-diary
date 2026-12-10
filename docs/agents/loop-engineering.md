@@ -128,7 +128,7 @@ agent that is refused can run `--unlock` itself; the hook can be routed around w
 redirect; a session started before the hook existed may not load it until `/hooks` is opened or
 the session restarts; and Claude Code hooks are not consulted by CI. What the lock changes is that
 weakening a check becomes an explicit, logged, reasoned act that a reviewer can find, instead of a
-side effect. The real enforcement stays where it was: the 35 required checks, the
+side effect. The real enforcement stays where it was: the 39 required checks, the
 `Published migration integrity` gate, branch rulesets, and RLS. `practical observation`,
 2026-10-02: inside the session that authored this slice, Claude Code picked up the new settings
 file without a restart, and the hook refused two edits to tracked test files (exit 2, refusal

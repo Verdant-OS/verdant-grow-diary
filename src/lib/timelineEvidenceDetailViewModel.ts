@@ -245,20 +245,31 @@ function readSensor(
   const envelopeTempCRaw = envelope
     ? pickFirst(obj, ["temp_c", "temperature_c", "tempC", "temperatureC"])
     : undefined;
-  const envelopeTempF =
-    envelope && envelopeTempCRaw === undefined
-      ? pickFirst(obj, ["temp_f", "temperature_f", "tempF", "temperatureF"])
-      : undefined;
+  const envelopeTempFRaw = envelope
+    ? pickFirst(obj, ["temp_f", "temperature_f", "tempF", "temperatureF"])
+    : undefined;
+  const dualTempMismatch =
+    typeof envelopeTempCRaw === "number" &&
+    Number.isFinite(envelopeTempCRaw) &&
+    typeof envelopeTempFRaw === "number" &&
+    Number.isFinite(envelopeTempFRaw) &&
+    Math.abs(fahrenheitToCelsius(envelopeTempFRaw) - envelopeTempCRaw) > 0.6;
+  if (dualTempMismatch) {
+    warnings.push("Air temperature °F and °C fields do not match; the reading was not shown.");
+  }
+  const envelopeTempF = envelopeTempCRaw === undefined ? envelopeTempFRaw : undefined;
   const envelopeHasTempF = typeof envelopeTempF === "number" && Number.isFinite(envelopeTempF);
-  const tempC = readMetric(
-    envelope
-      ? (envelopeTempCRaw ??
-          (envelopeHasTempF
-            ? fahrenheitToCelsius(envelopeTempF)
-            : pickFirst(obj, ["temp", "temperature"])))
-      : (obj.temp ?? obj.temp_c ?? obj.tempC),
-    "temperature_c",
-  );
+  const tempC = dualTempMismatch
+    ? null
+    : readMetric(
+        envelope
+          ? (envelopeTempCRaw ??
+              (envelopeHasTempF
+                ? fahrenheitToCelsius(envelopeTempF)
+                : pickFirst(obj, ["temp", "temperature"])))
+          : (obj.temp ?? obj.temp_c ?? obj.tempC),
+        "temperature_c",
+      );
   // The card warns when a Fahrenheit value is too low to be an indoor room
   // reading (likely Celsius typed in the °F field). Check the stored °F
   // value before conversion so the drawer keeps the same caution and the

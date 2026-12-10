@@ -32,6 +32,7 @@ import {
 import PhenoStabilityDashboard from "@/components/PhenoStabilityDashboard";
 import { resolveNavigationGrowId } from "@/lib/navigationGrowIdRules";
 import { resolvePhenoHuntsEmptyCta } from "@/lib/phenoHuntsIndexEmptyCtaRules";
+import { PhenoHuntIndexCardLayout } from "@/lib/phenoHuntIndexCardLayout";
 import { phenoHuntWorkspacePath } from "@/lib/routes";
 
 type Status = "loading" | "ready" | "error";
@@ -177,17 +178,20 @@ export default function PhenoHuntsIndex() {
           </Button>
         </div>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2" data-testid="pheno-hunts-index-list">
+        <ul
+          className={PhenoHuntIndexCardLayout.listGridClass()}
+          data-testid="pheno-hunts-index-list"
+        >
           {hunts.map((h) => (
-            <li key={h.id}>
+            <li key={h.id} className="min-w-0">
               <Link
                 to={phenoHuntWorkspacePath(h.id)}
                 data-testid={`pheno-hunts-index-item-${h.id}`}
-                className="group flex h-full items-center justify-between gap-4 rounded-3xl border border-border/60 bg-card/65 p-4 shadow-card transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:bg-card hover:shadow-elevated sm:p-5"
+                className={PhenoHuntIndexCardLayout.cardLinkClass()}
               >
                 <div className="min-w-0">
                   <h2 className="truncate font-display font-semibold text-foreground">{h.name}</h2>
-                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  <p className={PhenoHuntIndexCardLayout.summaryClass()}>
                     {buildPhenoHuntCardSummary({
                       activeCandidateCount: h.candidateCount,
                       keeperCount: keeperCountForHunt(keeperCounts, h.id),

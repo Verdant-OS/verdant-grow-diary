@@ -3,7 +3,7 @@ import { VERDANT_CULTIVARS } from "@/constants/verdantCultivars";
 import { buildCultivarBreadcrumbItems, buildCultivarFaqItems } from "@/lib/cultivarDetailSeo";
 
 const withBreeder = VERDANT_CULTIVARS.find((c) => c.slug === "gg4")!;
-const withoutBreeder = VERDANT_CULTIVARS.find((c) => c.slug === "sour-diesel")!;
+const withoutBreeder = VERDANT_CULTIVARS.find((c) => c.slug === "og-kush")!;
 
 // Effect/medical/outcome claims that a sample reference must never assert.
 // (Note: the imperative verb "treat this as…" is a caution, not a medical

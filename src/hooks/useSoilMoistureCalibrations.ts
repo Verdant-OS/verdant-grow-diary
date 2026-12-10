@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { SoilMoistureCalibrationRow } from "@/lib/db";
 import type { SoilMoistureCalibrationCandidate } from "@/lib/soilMoistureCalibrationSelectionRules";
 import { isUuid } from "@/lib/isUuid";
+import { SoilCalibrationTableAvailability } from "@/lib/soilCalibrationTableAvailability";
 
 export type SoilMoistureCalibrationAvailability =
   "idle" | "loading" | "available" | "schema_unavailable" | "error";
@@ -37,9 +38,11 @@ export function isMissingSoilMoistureCalibrationsTableError(error: unknown): boo
 }
 
 /**
- * Session marker for a confirmed missing calibration table. Lives on the
- * QueryClient (one per router) so a later tent or page does not repeat the
- * PostgREST 404. A full reload builds a new client and checks once more.
+ * Confirmed missing calibration table. The QueryClient copy stops a later
+ * tent in the same page from repeating the 404, until
+ * {@link SoilCalibrationTableAvailability.ttlMs}. sessionStorage keeps that
+ * fact across a hard reload in the same tab for the same TTL. A new tab
+ * does not inherit it.
  */
 const SOIL_MOISTURE_CALIBRATION_SCHEMA_UNAVAILABLE_KEY = [
   "soil_moisture_calibrations",
@@ -47,7 +50,17 @@ const SOIL_MOISTURE_CALIBRATION_SCHEMA_UNAVAILABLE_KEY = [
 ] as const;
 
 function soilMoistureCalibrationSchemaUnavailableCached(client: QueryClient): boolean {
-  return client.getQueryData(SOIL_MOISTURE_CALIBRATION_SCHEMA_UNAVAILABLE_KEY) === true;
+  const now = Date.now();
+  const marker = client.getQueryState<boolean>(SOIL_MOISTURE_CALIBRATION_SCHEMA_UNAVAILABLE_KEY);
+  if (marker?.data === true) {
+    const age = now - marker.dataUpdatedAt;
+    if (age >= 0 && age < SoilCalibrationTableAvailability.ttlMs) return true;
+    client.removeQueries({
+      queryKey: SOIL_MOISTURE_CALIBRATION_SCHEMA_UNAVAILABLE_KEY,
+      exact: true,
+    });
+  }
+  return SoilCalibrationTableAvailability.isMissing(now);
 }
 
 function rememberSoilMoistureCalibrationSchemaUnavailable(client: QueryClient): void {
@@ -55,6 +68,7 @@ function rememberSoilMoistureCalibrationSchemaUnavailable(client: QueryClient): 
     gcTime: Number.POSITIVE_INFINITY,
   });
   client.setQueryData(SOIL_MOISTURE_CALIBRATION_SCHEMA_UNAVAILABLE_KEY, true);
+  SoilCalibrationTableAvailability.markMissing();
 }
 
 export function mapSoilMoistureCalibrationRow(

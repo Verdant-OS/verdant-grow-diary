@@ -210,3 +210,34 @@ describe("drawer falls back to the nested envelope metric behind an unread alias
     expect(sensor.rhPercent).toBe(50);
   });
 });
+
+/**
+ * Copilot review 6272108318 on #3234 at 76bdad77: converting the envelope's
+ * Fahrenheit value lost the card's Celsius-entered-as-Fahrenheit caution.
+ * The drawer keeps the reading but warns on the stored °F value.
+ */
+describe("envelope Fahrenheit that looks like Celsius", () => {
+  const WARNING = "Air temp 40°F looks like a Celsius reading entered in the Fahrenheit field.";
+
+  it("keeps a 40°F manual reading but warns and stops it supporting the current context", () => {
+    const sensor = drawerSensor(envelope("manual", { temp_f: 40, humidity_pct: 55 }));
+    expect(sensor.tempC as number).toBeCloseTo(4.444, 2);
+    expect(sensor.warnings).toContain(WARNING);
+    expect(sensor.canSupportCurrentContext).toBe(false);
+  });
+
+  it("warns at the 45°F limit and not just above it", () => {
+    const at = drawerSensor(envelope("manual", { temp_f: 45, humidity_pct: 55 }));
+    expect(at.warnings.some((w) => w.includes("looks like a Celsius reading"))).toBe(true);
+    const above = drawerSensor(envelope("manual", { temp_f: 45.5, humidity_pct: 55 }));
+    expect(above.warnings).toEqual([]);
+    expect(above.canSupportCurrentContext).toBe(true);
+  });
+
+  it("checks a nested temp_f behind an unread alias too", () => {
+    const sensor = drawerSensor(
+      envelope("manual", { temp_f: 40, humidity_pct: 55 }, { temperature_c: 4 }),
+    );
+    expect(sensor.warnings).toContain(WARNING);
+  });
+});

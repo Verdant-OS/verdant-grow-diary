@@ -11,6 +11,7 @@
  */
 
 import { isStuckZeroOrHundredPct } from "@/lib/ecowittTentSnapshotV0Rules";
+import { FAHRENHEIT_LOOKS_LIKE_CELSIUS_MAX } from "@/lib/manualSensorSnapshotRules";
 import { isCurrentStateStale } from "@/lib/sensorTruthCanon";
 import {
   classifyManualMetric,
@@ -240,6 +241,19 @@ function readSensor(
         : undefined),
     "temperature_c",
   );
+  // The card warns when a Fahrenheit value is too low to be an indoor room
+  // reading (likely Celsius typed in the °F field). Check the stored °F
+  // value before conversion so the drawer keeps the same caution and the
+  // reading does not count as support for the current context.
+  if (
+    typeof envelopeTempF === "number" &&
+    Number.isFinite(envelopeTempF) &&
+    envelopeTempF <= FAHRENHEIT_LOOKS_LIKE_CELSIUS_MAX
+  ) {
+    warnings.push(
+      `Air temp ${envelopeTempF}°F looks like a Celsius reading entered in the Fahrenheit field.`,
+    );
+  }
   const rhPercent = readMetric(
     obj.rh ?? obj.humidity ?? obj.rh_percent ?? nested?.humidity_pct,
     "humidity_pct",

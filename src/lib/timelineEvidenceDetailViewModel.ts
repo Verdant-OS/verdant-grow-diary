@@ -10,6 +10,7 @@
  * URLs and similar secrets MUST NEVER appear in the returned model.
  */
 
+import { isStuckZeroOrHundredPct } from "@/lib/ecowittTentSnapshotV0Rules";
 import { isCurrentStateStale } from "@/lib/sensorTruthCanon";
 import {
   classifyManualMetric,
@@ -224,8 +225,12 @@ function readSensor(
   };
   // Only a save envelope stores Fahrenheit (`temp_f`); flat rows keep their
   // Celsius-only read. Full precision through validation; the drawer rounds
-  // for display.
-  const envelopeTempF = isSavedSensorEnvelope(raw) ? obj.temp_f : undefined;
+  // for display. For a save envelope, a top-level value the drawer reads wins;
+  // otherwise the nested `metrics` value is the fallback, so a top-level alias
+  // the drawer does not read (which stops the projection from copying) cannot
+  // hide the saved reading.
+  const nested = isSavedSensorEnvelope(raw) ? (raw.metrics as Record<string, unknown>) : null;
+  const envelopeTempF = nested ? (obj.temp_f ?? nested.temp_f) : undefined;
   const tempC = readMetric(
     obj.temp ??
       obj.temp_c ??
@@ -235,16 +240,25 @@ function readSensor(
         : undefined),
     "temperature_c",
   );
-  const rhPercent = readMetric(obj.rh ?? obj.humidity ?? obj.rh_percent, "humidity_pct");
-  const vpdKpa = readMetric(obj.vpd ?? obj.vpd_kpa ?? obj.vpdKpa, "vpd_kpa");
-  const co2Ppm = readMetric(obj.co2 ?? obj.co2_ppm, "co2_ppm");
+  const rhPercent = readMetric(
+    obj.rh ?? obj.humidity ?? obj.rh_percent ?? nested?.humidity_pct,
+    "humidity_pct",
+  );
+  const vpdKpa = readMetric(obj.vpd ?? obj.vpd_kpa ?? obj.vpdKpa ?? nested?.vpd_kpa, "vpd_kpa");
+  const co2Ppm = readMetric(obj.co2 ?? obj.co2_ppm ?? nested?.co2_ppm, "co2_ppm");
   const soilPercent = readMetric(
     obj.soil ??
       obj.soil_percent ??
-      (isSavedSensorEnvelope(raw) ? obj.soil_moisture_pct : undefined),
+      (nested ? (obj.soil_moisture_pct ?? nested.soil_moisture_pct) : undefined),
     "soil_moisture_pct",
   );
   if (isHumidityStuckExtreme(rhPercent)) warnings.push("Humidity stuck — review this reading.");
+  // A saved envelope's soil moisture is read only since #3234, so its stuck
+  // check is envelope-only: 0% or 100% is a stuck probe, not support for the
+  // current context. Flat rows keep their existing read.
+  if (nested && isStuckZeroOrHundredPct(soilPercent)) {
+    warnings.push("Soil moisture stuck — review this reading.");
+  }
   if ([tempC, rhPercent, vpdKpa, co2Ppm, soilPercent].every((value) => value === null)) {
     warnings.push("No usable sensor readings.");
   }

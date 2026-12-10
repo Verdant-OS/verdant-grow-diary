@@ -139,3 +139,74 @@ describe("caption counts top-level values as saved values", () => {
     expect(caption?.hasValues).toBe(false);
   });
 });
+
+/**
+ * Copilot review 6272003937 on #3234 at 7c434724: a saved envelope's soil
+ * moisture is now read, so a stuck 0% or 100% probe must warn and must not
+ * count as support for the current context. Synthetic fixtures only.
+ */
+describe("envelope soil moisture stuck at 0% or 100%", () => {
+  it("control: a normal manual envelope reading still supports the current context", () => {
+    const sensor = drawerSensor(envelope("manual", { humidity_pct: 55, soil_moisture_pct: 40 }));
+    expect(sensor.warnings).toEqual([]);
+    expect(sensor.canSupportCurrentContext).toBe(true);
+  });
+
+  it.each([0, 100])("warns on %d%% and stops it supporting the current context", (value) => {
+    const sensor = drawerSensor(envelope("manual", { humidity_pct: 55, soil_moisture_pct: value }));
+    expect(sensor.soilPercent).toBe(value);
+    expect(sensor.warnings).toContain("Soil moisture stuck — review this reading.");
+    expect(sensor.canSupportCurrentContext).toBe(false);
+  });
+
+  it("does not warn just inside the stuck values", () => {
+    for (const value of [0.5, 99.5]) {
+      const sensor = drawerSensor(
+        envelope("manual", { humidity_pct: 55, soil_moisture_pct: value }),
+      );
+      expect(sensor.warnings).not.toContain("Soil moisture stuck — review this reading.");
+    }
+  });
+
+  it("leaves a flat, non-envelope soil reading as it was", () => {
+    const vm = buildTimelineEvidenceDetailViewModel(
+      {
+        id: "entry-flat-soil",
+        note: "Flat row.",
+        entry_at: NOTE_AT,
+        details: {
+          event_type: "observation",
+          sensor: { source: "manual", captured_at: "2026-12-09T11:48:00.000Z", rh: 50, soil: 100 },
+        },
+      },
+      { nowMs: NOW_MS },
+    );
+    expect(vm?.sensor?.warnings ?? []).not.toContain("Soil moisture stuck — review this reading.");
+  });
+});
+
+/**
+ * Copilot review 6272003937 on #3234 at 7c434724: a top-level alias the
+ * projection knows but the drawer does not read stopped the copy and hid the
+ * saved value. The drawer now falls back to the nested envelope metric.
+ */
+describe("drawer falls back to the nested envelope metric behind an unread alias", () => {
+  it.each([
+    ["humidity", { humidity_pct: 55 }, { humidity_percent: 54 }, "rhPercent", 55],
+    ["soil", { soil_moisture_pct: 40 }, { swc: 39 }, "soilPercent", 40],
+    ["CO2", { co2_ppm: 800 }, { co2Ppm: 790 }, "co2Ppm", 800],
+  ] as const)("keeps the saved %s value", (_label, metrics, topLevel, field, expected) => {
+    const sensor = drawerSensor(envelope("live", { ...metrics }, { ...topLevel }));
+    expect(sensor[field]).toBe(expected);
+  });
+
+  it("keeps the saved temperature behind a temperature_c alias", () => {
+    const sensor = drawerSensor(envelope("live", { temp_f: 77 }, { temperature_c: 24 }));
+    expect(sensor.tempC as number).toBeCloseTo(25, 2);
+  });
+
+  it("still prefers a top-level value the drawer reads", () => {
+    const sensor = drawerSensor(envelope("live", { humidity_pct: 55 }, { rh: 50 }));
+    expect(sensor.rhPercent).toBe(50);
+  });
+});

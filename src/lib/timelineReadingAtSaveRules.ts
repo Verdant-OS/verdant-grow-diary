@@ -61,7 +61,17 @@ const METRIC_PROJECTION: ReadonlyArray<{
   {
     from: "humidity_pct",
     to: "rh",
-    aliases: ["rh", "humidity", "humidity_percent", "relative_humidity", "relativeHumidity"],
+    // `rh_percent` is the one humidity alias the evidence drawer reads and the
+    // chip view model does not. It has to block the nested copy, then be
+    // lifted onto `rh` (below) or the card drops it.
+    aliases: [
+      "rh",
+      "humidity",
+      "humidity_percent",
+      "relative_humidity",
+      "relativeHumidity",
+      "rh_percent",
+    ],
   },
   { from: "vpd_kpa", to: "vpd_kpa", aliases: ["vpd", "vpd_kpa", "vpdKpa"] },
   {
@@ -116,9 +126,22 @@ export function projectSavedSensorEnvelope<T extends Record<string, unknown> | u
   const next: Record<string, unknown> = { ...sensor };
   let changed = false;
   for (const { from, to, aliases } of METRIC_PROJECTION) {
+    if (aliases.some((key) => hasValue(sensor, key))) {
+      // A chip-read alias already wins, and stays on its own key. `rh_percent`
+      // does not: lift that finite top-level value onto `rh` so the card and
+      // the drawer show it instead of the nested humidity. Flat rows never
+      // reach this loop.
+      const chipReadsAnotherHumidityAlias = aliases.some(
+        (key) => key !== "rh_percent" && hasValue(sensor, key),
+      );
+      if (to === "rh" && !chipReadsAnotherHumidityAlias && isFiniteNumber(sensor.rh_percent)) {
+        next.rh = sensor.rh_percent;
+        changed = true;
+      }
+      continue;
+    }
     const value = metrics[from];
     if (!isFiniteNumber(value)) continue;
-    if (aliases.some((key) => hasValue(sensor, key))) continue;
     next[to] = value;
     changed = true;
   }

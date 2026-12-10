@@ -10,6 +10,8 @@
  * URLs and similar secrets MUST NEVER appear in the returned model.
  */
 
+import { isStuckZeroOrHundredPct } from "@/lib/ecowittTentSnapshotV0Rules";
+import { FAHRENHEIT_LOOKS_LIKE_CELSIUS_MAX } from "@/lib/manualSensorSnapshotRules";
 import { isCurrentStateStale } from "@/lib/sensorTruthCanon";
 import {
   classifyManualMetric,
@@ -17,6 +19,16 @@ import {
   isHumidityStuckExtreme,
 } from "@/lib/sensorTruthRules";
 import { classifyTimelineSensorSource } from "@/lib/timelineSensorSourceBadgeRules";
+import { fahrenheitToCelsius } from "@/lib/temperatureUnits";
+import {
+  READING_AT_SAVE_LABEL,
+  describeReadingAtSave,
+  formatReadingAtSaveCaption,
+  isSavedSensorEnvelope,
+  projectSavedSensorEnvelope,
+  resolvePersistedReadingAtSave,
+  type TimelineReadingAtSave,
+} from "@/lib/timelineReadingAtSaveRules";
 export type TimelineEvidenceSource =
   "manual" | "live" | "csv" | "demo" | "stale" | "invalid" | "unknown";
 
@@ -100,6 +112,13 @@ export interface TimelineEvidenceSensorSummary {
   soilPercent: number | null;
   warnings: string[];
   canSupportCurrentContext: boolean;
+  /**
+   * Set when this is a device reading saved with the note ("Reading at
+   * save"). `source` stays the fenced kind; this only changes the label.
+   */
+  readingAtSave: TimelineReadingAtSave | null;
+  /** e.g. "Taken 12 min before this note", for a reading at save only. */
+  readingAtSaveCaption: string | null;
 }
 
 export interface TimelineEvidencePhotoSummary {
@@ -175,13 +194,25 @@ function readSafeDetail(details: Record<string, unknown> | null | undefined, key
   return details[key];
 }
 
+/** First key with a non-null value, matching the Timeline card's key lookup. */
+function pickFirst(obj: Record<string, unknown>, keys: readonly string[]): unknown {
+  for (const key of keys) {
+    if (key in obj && obj[key] !== undefined && obj[key] !== null) return obj[key];
+  }
+  return undefined;
+}
+
 function readSensor(
   details: Record<string, unknown> | null | undefined,
   nowMs: number,
+  noteAt: string | null,
 ): TimelineEvidenceSensorSummary | null {
   const raw = readSafeDetail(details, "sensor_snapshot") ?? readSafeDetail(details, "sensor");
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const obj = raw as Record<string, unknown>;
+  // A reading saved with the note keeps its values under `metrics`; lift them
+  // the same way the Timeline card does. Other shapes come back unchanged.
+  const obj = projectSavedSensorEnvelope(raw as Record<string, unknown>);
+  const readingAtSave = resolvePersistedReadingAtSave(raw);
 
   const rawCapturedAt = obj.ts ?? obj.captured_at;
   const capturedAt = safeString(rawCapturedAt);
@@ -201,12 +232,91 @@ function readSensor(
     }
     return number;
   };
-  const tempC = readMetric(obj.temp ?? obj.temp_c ?? obj.tempC, "temperature_c");
-  const rhPercent = readMetric(obj.rh ?? obj.humidity ?? obj.rh_percent, "humidity_pct");
+  // A save envelope is read from the projected object with the same keys as
+  // the Timeline card and the diary export (buildTimelineSensorSnapshotViewModel),
+  // so all three readers show one value. The projection only fills a canonical key when no alias already
+  // has a value, so a top-level alias wins everywhere and the nested metric
+  // shows everywhere otherwise. Flat rows keep their existing Celsius-only
+  // read. Full precision through validation; the drawer rounds for display.
+  const envelope = isSavedSensorEnvelope(raw);
+  // Celsius keys win over Fahrenheit, as on the card in Celsius mode and as
+  // the drawer read before; a Fahrenheit value is used only when no Celsius
+  // value was saved.
+  const envelopeTempCRaw = envelope
+    ? pickFirst(obj, ["temp_c", "temperature_c", "tempC", "temperatureC"])
+    : undefined;
+  const envelopeTempFRaw = envelope
+    ? pickFirst(obj, ["temp_f", "temperature_f", "tempF", "temperatureF"])
+    : undefined;
+  const dualTempMismatch =
+    typeof envelopeTempCRaw === "number" &&
+    Number.isFinite(envelopeTempCRaw) &&
+    typeof envelopeTempFRaw === "number" &&
+    Number.isFinite(envelopeTempFRaw) &&
+    Math.abs(fahrenheitToCelsius(envelopeTempFRaw) - envelopeTempCRaw) > 0.6;
+  if (dualTempMismatch) {
+    warnings.push("Air temperature °F and °C fields do not match; the reading was not shown.");
+  }
+  const envelopeTempF = envelopeTempCRaw === undefined ? envelopeTempFRaw : undefined;
+  const envelopeHasTempF = typeof envelopeTempF === "number" && Number.isFinite(envelopeTempF);
+  const tempC = dualTempMismatch
+    ? null
+    : readMetric(
+        envelope
+          ? (envelopeTempCRaw ??
+              (envelopeHasTempF
+                ? fahrenheitToCelsius(envelopeTempF)
+                : pickFirst(obj, ["temp", "temperature"])))
+          : (obj.temp ?? obj.temp_c ?? obj.tempC),
+        "temperature_c",
+      );
+  // The card warns when a Fahrenheit value is too low to be an indoor room
+  // reading (likely Celsius typed in the °F field). Check the stored °F
+  // value before conversion so the drawer keeps the same caution and the
+  // reading does not count as support for the current context.
+  if (envelopeHasTempF && envelopeTempF <= FAHRENHEIT_LOOKS_LIKE_CELSIUS_MAX) {
+    warnings.push(
+      `Air temp ${envelopeTempF}°F looks like a Celsius reading entered in the Fahrenheit field.`,
+    );
+  }
+  const rhPercent = readMetric(
+    envelope
+      ? pickFirst(obj, [
+          "rh",
+          "humidity",
+          "humidity_percent",
+          "relative_humidity",
+          "relativeHumidity",
+        ])
+      : (obj.rh ?? obj.humidity ?? obj.rh_percent),
+    "humidity_pct",
+  );
   const vpdKpa = readMetric(obj.vpd ?? obj.vpd_kpa ?? obj.vpdKpa, "vpd_kpa");
-  const co2Ppm = readMetric(obj.co2 ?? obj.co2_ppm, "co2_ppm");
-  const soilPercent = readMetric(obj.soil ?? obj.soil_percent, "soil_moisture_pct");
+  const co2Ppm = readMetric(
+    envelope ? pickFirst(obj, ["co2", "co2_ppm", "co2Ppm"]) : (obj.co2 ?? obj.co2_ppm),
+    "co2_ppm",
+  );
+  const soilPercent = readMetric(
+    envelope
+      ? pickFirst(obj, [
+          "soil",
+          "soil_moisture",
+          "soil_moisture_pct",
+          "soilMoisture",
+          "soil_water_content",
+          "soilWaterContent",
+          "swc",
+        ])
+      : (obj.soil ?? obj.soil_percent),
+    "soil_moisture_pct",
+  );
   if (isHumidityStuckExtreme(rhPercent)) warnings.push("Humidity stuck — review this reading.");
+  // A saved envelope's soil moisture is read only since #3234, so its stuck
+  // check is envelope-only: 0% or 100% is a stuck probe, not support for the
+  // current context. Flat rows keep their existing read.
+  if (envelope && isStuckZeroOrHundredPct(soilPercent)) {
+    warnings.push("Soil moisture stuck — review this reading.");
+  }
   if ([tempC, rhPercent, vpdKpa, co2Ppm, soilPercent].every((value) => value === null)) {
     warnings.push("No usable sensor readings.");
   }
@@ -222,7 +332,8 @@ function readSensor(
     source === "stale" ||
     (timestamp === "ok" && isCurrentStateStale(capturedAt, { now: nowMs, source }));
   if (isStale) warnings.push("Sensor snapshot is older than the current-context freshness limit.");
-  if (source === "invalid") warnings.push("Snapshot source is invalid or unverified.");
+  if (source === "invalid" && !readingAtSave)
+    warnings.push("Snapshot source is invalid or unverified.");
   if (source === "demo") warnings.push("Demo data is not real plant evidence.");
   if (source === "csv")
     warnings.push("CSV readings are historical context, not current telemetry.");
@@ -238,6 +349,15 @@ function readSensor(
     soilPercent,
     warnings,
     canSupportCurrentContext: source === "manual" && warnings.length === 0,
+    readingAtSave,
+    readingAtSaveCaption: readingAtSave
+      ? formatReadingAtSaveCaption(
+          describeReadingAtSave({
+            sensor: raw as Record<string, unknown>,
+            noteAt,
+          }),
+        )
+      : null,
   };
 }
 
@@ -352,7 +472,7 @@ export function buildTimelineEvidenceDetailViewModel(
     ? { hasPhoto: true, altText: buildAltText(plantLabel, entryAt) }
     : null;
 
-  const sensor = readSensor(details, nowMs);
+  const sensor = readSensor(details, nowMs, entryAt);
   const maturityEvidence = readMaturityEvidence(details);
 
   let declaredSource = normalizeSource(readSafeDetail(details, "source"));
@@ -368,7 +488,9 @@ export function buildTimelineEvidenceDetailViewModel(
     if (!sources.includes(sensor.source)) sources.push(sensor.source);
     if (sensor.isStale && !sources.includes("stale")) sources.push("stale");
   }
-  const sourceLabels = sources.map((s) => SOURCE_LABELS[s]);
+  const sourceLabels = sources.map((s) =>
+    s === sensor?.source && sensor.readingAtSave ? READING_AT_SAVE_LABEL : SOURCE_LABELS[s],
+  );
 
   const wateringMl = safeNumber(readSafeDetail(details, "watering_ml"));
   const feedingEc = safeNumber(readSafeDetail(details, "feeding_ec"));

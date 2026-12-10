@@ -186,28 +186,46 @@ describe("envelope soil moisture stuck at 0% or 100%", () => {
 });
 
 /**
- * Copilot review 6272003937 on #3234 at 7c434724: a top-level alias the
- * projection knows but the drawer does not read stopped the copy and hid the
- * saved value. The drawer now falls back to the nested envelope metric.
+ * Seat A review 6272135553 on #3234 at 76bdad77 (P2): on a mixed envelope the
+ * drawer, the card and the export must show the same value. The projection
+ * lets a top-level alias win, so the drawer reads the same keys as the card
+ * (whose chips also build the export line). Synthetic fixtures only.
  */
-describe("drawer falls back to the nested envelope metric behind an unread alias", () => {
+describe("drawer, card and export agree on a mixed envelope", () => {
+  const exportLine = (sensor: Record<string, unknown>) =>
+    TimelineQuickLogEnvironmentSnapshotReadback.pdfReadingLine({ sensor });
+
   it.each([
-    ["humidity", { humidity_pct: 55 }, { humidity_percent: 54 }, "rhPercent", 55],
-    ["soil", { soil_moisture_pct: 40 }, { swc: 39 }, "soilPercent", 40],
-    ["CO2", { co2_ppm: 800 }, { co2Ppm: 790 }, "co2Ppm", 800],
-  ] as const)("keeps the saved %s value", (_label, metrics, topLevel, field, expected) => {
-    const sensor = drawerSensor(envelope("live", { ...metrics }, { ...topLevel }));
-    expect(sensor[field]).toBe(expected);
+    ["humidity", { humidity_pct: 55 }, { humidity_percent: 54 }, "rhPercent", 54, "RH 54%"],
+    ["soil", { soil_moisture_pct: 40 }, { swc: 39 }, "soilPercent", 39, "Soil 39%"],
+    ["CO2", { co2_ppm: 800 }, { co2Ppm: 790 }, "co2Ppm", 790, "CO₂ 790 ppm"],
+  ] as const)(
+    "shows the top-level %s alias in every reader",
+    (_label, metrics, topLevel, field, expected, exportText) => {
+      const sensor = envelope("live", { ...metrics }, { ...topLevel });
+      expect(drawerSensor(sensor)[field]).toBe(expected);
+      expect(exportLine(sensor)).toContain(exportText);
+    },
+  );
+
+  it("shows a top-level temperature_c over a nested temp_f in every reader", () => {
+    const sensor = envelope("live", { temp_f: 77 }, { temperature_c: 24 });
+    expect(drawerSensor(sensor).tempC as number).toBeCloseTo(24, 2);
+    expect(exportLine(sensor)).toContain("Temp 75.2°F");
   });
 
-  it("keeps the saved temperature behind a temperature_c alias", () => {
-    const sensor = drawerSensor(envelope("live", { temp_f: 77 }, { temperature_c: 24 }));
-    expect(sensor.tempC as number).toBeCloseTo(25, 2);
+  it("shows the nested value in every reader when no alias was saved", () => {
+    const sensor = envelope("live", { temp_f: 77, humidity_pct: 55 });
+    const drawer = drawerSensor(sensor);
+    expect(drawer.tempC as number).toBeCloseTo(25, 2);
+    expect(drawer.rhPercent).toBe(55);
+    expect(exportLine(sensor)).toContain("Temp 77°F, RH 55%");
   });
 
-  it("still prefers a top-level value the drawer reads", () => {
-    const sensor = drawerSensor(envelope("live", { humidity_pct: 55 }, { rh: 50 }));
-    expect(sensor.rhPercent).toBe(50);
+  it("still lets a top-level value win when the drawer already read it", () => {
+    const sensor = envelope("live", { humidity_pct: 55 }, { rh: 50 });
+    expect(drawerSensor(sensor).rhPercent).toBe(50);
+    expect(exportLine(sensor)).toContain("RH 50%");
   });
 });
 
@@ -234,10 +252,11 @@ describe("envelope Fahrenheit that looks like Celsius", () => {
     expect(above.canSupportCurrentContext).toBe(true);
   });
 
-  it("checks a nested temp_f behind an unread alias too", () => {
+  it("does not warn when a saved Celsius value is the one shown", () => {
     const sensor = drawerSensor(
-      envelope("manual", { temp_f: 40, humidity_pct: 55 }, { temperature_c: 4 }),
+      envelope("manual", { temp_f: 40, humidity_pct: 55 }, { temperature_c: 24 }),
     );
-    expect(sensor.warnings).toContain(WARNING);
+    expect(sensor.warnings).not.toContain(WARNING);
+    expect(sensor.tempC as number).toBeCloseTo(24, 2);
   });
 });

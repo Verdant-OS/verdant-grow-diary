@@ -194,6 +194,14 @@ function readSafeDetail(details: Record<string, unknown> | null | undefined, key
   return details[key];
 }
 
+/** First key with a non-null value, matching the Timeline card's key lookup. */
+function pickFirst(obj: Record<string, unknown>, keys: readonly string[]): unknown {
+  for (const key of keys) {
+    if (key in obj && obj[key] !== undefined && obj[key] !== null) return obj[key];
+  }
+  return undefined;
+}
+
 function readSensor(
   details: Record<string, unknown> | null | undefined,
   nowMs: number,
@@ -224,53 +232,78 @@ function readSensor(
     }
     return number;
   };
-  // Only a save envelope stores Fahrenheit (`temp_f`); flat rows keep their
-  // Celsius-only read. Full precision through validation; the drawer rounds
-  // for display. For a save envelope, a top-level value the drawer reads wins;
-  // otherwise the nested `metrics` value is the fallback, so a top-level alias
-  // the drawer does not read (which stops the projection from copying) cannot
-  // hide the saved reading.
-  const nested = isSavedSensorEnvelope(raw) ? (raw.metrics as Record<string, unknown>) : null;
-  const envelopeTempF = nested ? (obj.temp_f ?? nested.temp_f) : undefined;
+  // A save envelope is read from the projected object with the same keys as
+  // the Timeline card and the diary export (buildTimelineSensorSnapshotViewModel),
+  // so all three readers show one value. The projection only fills a canonical key when no alias already
+  // has a value, so a top-level alias wins everywhere and the nested metric
+  // shows everywhere otherwise. Flat rows keep their existing Celsius-only
+  // read. Full precision through validation; the drawer rounds for display.
+  const envelope = isSavedSensorEnvelope(raw);
+  // Celsius keys win over Fahrenheit, as on the card in Celsius mode and as
+  // the drawer read before; a Fahrenheit value is used only when no Celsius
+  // value was saved.
+  const envelopeTempCRaw = envelope
+    ? pickFirst(obj, ["temp_c", "temperature_c", "tempC", "temperatureC"])
+    : undefined;
+  const envelopeTempF =
+    envelope && envelopeTempCRaw === undefined
+      ? pickFirst(obj, ["temp_f", "temperature_f", "tempF", "temperatureF"])
+      : undefined;
+  const envelopeHasTempF = typeof envelopeTempF === "number" && Number.isFinite(envelopeTempF);
   const tempC = readMetric(
-    obj.temp ??
-      obj.temp_c ??
-      obj.tempC ??
-      (typeof envelopeTempF === "number" && Number.isFinite(envelopeTempF)
-        ? fahrenheitToCelsius(envelopeTempF)
-        : undefined),
+    envelope
+      ? (envelopeTempCRaw ??
+          (envelopeHasTempF
+            ? fahrenheitToCelsius(envelopeTempF)
+            : pickFirst(obj, ["temp", "temperature"])))
+      : (obj.temp ?? obj.temp_c ?? obj.tempC),
     "temperature_c",
   );
   // The card warns when a Fahrenheit value is too low to be an indoor room
   // reading (likely Celsius typed in the °F field). Check the stored °F
   // value before conversion so the drawer keeps the same caution and the
   // reading does not count as support for the current context.
-  if (
-    typeof envelopeTempF === "number" &&
-    Number.isFinite(envelopeTempF) &&
-    envelopeTempF <= FAHRENHEIT_LOOKS_LIKE_CELSIUS_MAX
-  ) {
+  if (envelopeHasTempF && envelopeTempF <= FAHRENHEIT_LOOKS_LIKE_CELSIUS_MAX) {
     warnings.push(
       `Air temp ${envelopeTempF}°F looks like a Celsius reading entered in the Fahrenheit field.`,
     );
   }
   const rhPercent = readMetric(
-    obj.rh ?? obj.humidity ?? obj.rh_percent ?? nested?.humidity_pct,
+    envelope
+      ? pickFirst(obj, [
+          "rh",
+          "humidity",
+          "humidity_percent",
+          "relative_humidity",
+          "relativeHumidity",
+        ])
+      : (obj.rh ?? obj.humidity ?? obj.rh_percent),
     "humidity_pct",
   );
-  const vpdKpa = readMetric(obj.vpd ?? obj.vpd_kpa ?? obj.vpdKpa ?? nested?.vpd_kpa, "vpd_kpa");
-  const co2Ppm = readMetric(obj.co2 ?? obj.co2_ppm ?? nested?.co2_ppm, "co2_ppm");
+  const vpdKpa = readMetric(obj.vpd ?? obj.vpd_kpa ?? obj.vpdKpa, "vpd_kpa");
+  const co2Ppm = readMetric(
+    envelope ? pickFirst(obj, ["co2", "co2_ppm", "co2Ppm"]) : (obj.co2 ?? obj.co2_ppm),
+    "co2_ppm",
+  );
   const soilPercent = readMetric(
-    obj.soil ??
-      obj.soil_percent ??
-      (nested ? (obj.soil_moisture_pct ?? nested.soil_moisture_pct) : undefined),
+    envelope
+      ? pickFirst(obj, [
+          "soil",
+          "soil_moisture",
+          "soil_moisture_pct",
+          "soilMoisture",
+          "soil_water_content",
+          "soilWaterContent",
+          "swc",
+        ])
+      : (obj.soil ?? obj.soil_percent),
     "soil_moisture_pct",
   );
   if (isHumidityStuckExtreme(rhPercent)) warnings.push("Humidity stuck — review this reading.");
   // A saved envelope's soil moisture is read only since #3234, so its stuck
   // check is envelope-only: 0% or 100% is a stuck probe, not support for the
   // current context. Flat rows keep their existing read.
-  if (nested && isStuckZeroOrHundredPct(soilPercent)) {
+  if (envelope && isStuckZeroOrHundredPct(soilPercent)) {
     warnings.push("Soil moisture stuck — review this reading.");
   }
   if ([tempC, rhPercent, vpdKpa, co2Ppm, soilPercent].every((value) => value === null)) {

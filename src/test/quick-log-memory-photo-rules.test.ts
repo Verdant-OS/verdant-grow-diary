@@ -63,7 +63,8 @@ function diaryRow(
 
 describe("attachQuickLogMemoryPhotos", () => {
   it("attaches the stored reference of the diary row that names the action", () => {
-    const entries = [actionEntry(action("n1"))];
+    const original = action("n1");
+    const entries = [actionEntry(original)];
     const out = attachQuickLogMemoryPhotos(entries, [diaryRow("d1", "n1")]);
     expect(out).toHaveLength(1);
     const first = out[0];
@@ -77,7 +78,7 @@ describe("attachQuickLogMemoryPhotos", () => {
     });
     // Nothing else about the action changes.
     expect({ ...first.action, photo: undefined }).toEqual({
-      ...entries[0].action,
+      ...original,
       photo: undefined,
     });
   });

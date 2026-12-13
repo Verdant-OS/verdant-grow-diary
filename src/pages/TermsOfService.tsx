@@ -1,11 +1,11 @@
-import { TERMS_PAGE_LAST_UPDATED } from "@/constants/agreements";
+import { TERMS_PAGE_COPY_LAST_UPDATED } from "@/constants/agreements";
 import { LegalPageShell } from "./legal/LegalPageShell";
 
 export default function TermsOfService() {
   return (
     <LegalPageShell
       title="Terms of Service"
-      lastUpdated={TERMS_PAGE_LAST_UPDATED}
+      lastUpdated={TERMS_PAGE_COPY_LAST_UPDATED}
       path="/terms"
       description="Terms of Service for Verdant Grow Diary — seller identity, Paddle Merchant of Record disclosure, acceptable use, and plain-language liability terms."
     >
@@ -26,8 +26,8 @@ export default function TermsOfService() {
       <h2>3. What Verdant is</h2>
       <p>
         Verdant is a software-only grow-diary and sensor-truth platform for cultivators. Verdant is
-        not a physical product, does not sell cannabis, seeds, or cultivation equipment, and does
-        not control any connected hardware without the grower's explicit approval.
+        not a physical product, does not sell cannabis, seeds, or cultivation equipment, and reads
+        data only. It does not control lights, fans, irrigation or any other connected hardware.
       </p>
 
       <h2>4. Acceptable use</h2>
@@ -41,6 +41,10 @@ export default function TermsOfService() {
           infrastructure;
         </li>
         <li>upload malware or harmful code.</li>
+        <li>
+          use the Service to plan, record or support any cultivation that is not lawful where you
+          grow. You are responsible for following the laws that apply to you.
+        </li>
       </ul>
 
       <h2>5. Account credentials and accuracy</h2>
@@ -95,11 +99,11 @@ export default function TermsOfService() {
 
       <h2>10. AI features and cautious guidance</h2>
       <p>
-        Verdant offers optional AI-assisted analysis (for example the "AI Doctor" and "AI Coach").
-        Outputs may be inaccurate, incomplete, or outdated. AI suggestions are informational only
-        and are not a substitute for professional agricultural, horticultural, medical, legal, or
-        financial advice. You are responsible for verifying outputs before acting on them. Verdant
-        will not execute automated device actions without your explicit approval.
+        Verdant offers optional AI-assisted plant-care suggestions (for example "AI Plant Check" and
+        "AI Coach"). Outputs may be inaccurate, incomplete, or outdated. They are informational
+        only, are not professional agricultural or horticultural advice, and never give advice about
+        human health or medical use. You are responsible for verifying outputs before acting on
+        them. Verdant will not execute automated device actions without your explicit approval.
       </p>
       <p>
         You must not use the AI features to generate illegal content, hate speech, malware, or

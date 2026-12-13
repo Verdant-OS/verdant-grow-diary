@@ -32,6 +32,8 @@ export interface UseDiaryPhotoDisplayRowsResult {
   isPrivatePhotoReadPaused: boolean;
   /** At least one private photo is unavailable; successfully signed photos may still render. */
   hasPrivatePhotoError: boolean;
+  /** The whole createSignedUrls call failed. A single missing path is not this. */
+  hasPrivatePhotoBatchError: boolean;
   /** At least one supported persisted photo reference exists, even if it is loading. */
   hasPhotoReference: boolean;
   /** Retry the owned private-photo read; a no-op when no paths need signing. */
@@ -119,6 +121,7 @@ export function useDiaryPhotoDisplayRows(
       storagePaths.length > 0 && (signedQuery.isPending || signedQuery.isFetching),
     isPrivatePhotoReadPaused: storagePaths.length > 0 && signedQuery.fetchStatus === "paused",
     hasPrivatePhotoError: storagePaths.length > 0 && (signedQuery.isError || hasMissingSignedUrl),
+    hasPrivatePhotoBatchError: storagePaths.length > 0 && signedQuery.isError,
     hasPhotoReference: parsedRows.some(
       ({ reference }) => reference.kind === "external" || reference.kind === "storage",
     ),

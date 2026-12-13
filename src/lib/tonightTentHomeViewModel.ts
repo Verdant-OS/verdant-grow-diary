@@ -20,6 +20,8 @@ import {
 import { formatAgeLabel } from "@/lib/sensorSnapshotFreshnessRules";
 import { LIVE_CURRENT_STATE_STALE_MS } from "@/lib/sensorTruthCanon";
 import { calculateVpdKpa } from "@/lib/greenhouseClimateRules";
+import { snapshotMetricCapturedAt } from "@/lib/snapshotVpdPrecedenceRules";
+import type { QuickLogMergedSnapshot } from "@/lib/latestSnapshotQuickLogMerge";
 import { snapshotFromReadings, type SensorSnapshot } from "@/lib/sensorSnapshot";
 import type {
   SensorSnapshotCaptureEvidence,
@@ -281,8 +283,15 @@ function snapshotMetricSourceProven(
 ): boolean {
   // One diary blob or one diary row: every metric shares that record's source.
   if (snap.source === "diary" || snap.diary_evidence_ref) return true;
+  // A Quick Log merge names each manual metric, so its manual source is its
+  // own, and a newer blank-VPD manual pair can be calculated (VER-535).
+  if (source === "manual" && isQuickLogManualMetric(snap, key)) return true;
   const ref = snap.metric_refs?.[key];
   return ref != null && normalizeSensorSource(ref.source) === source;
+}
+
+function isQuickLogManualMetric(snap: TonightSnapshot, key: TonightMetricKey): boolean {
+  return !!(snap as Pick<QuickLogMergedSnapshot, "manual_metric_refs">).manual_metric_refs?.[key];
 }
 
 /**
@@ -577,7 +586,9 @@ export function buildTonightTentMetrics(input: {
 
     const snapValue = snap ? snap[key] : null;
     const snapSource = snap ? snapshotSource(snap.source) : null;
-    const snapWhen = snap ? parseAt(snap.ts) : null;
+    // Each metric keeps its own capture time: after a Quick Log merge, an
+    // older stored VPD is not dated by the newer manual pair (VER-535).
+    const snapWhen = snap ? parseAt(snapshotMetricCapturedAt(snap, key)) : null;
     if (
       snap &&
       snapSource &&
@@ -585,8 +596,12 @@ export function buildTonightTentMetrics(input: {
       typeof snapValue === "number" &&
       Number.isFinite(snapValue)
     ) {
-      const snapRef = snapshotCaptureRef(snap, key);
-      const atMs = Date.parse(snap.metric_refs?.[key]?.captured_at ?? snap.ts ?? "");
+      // A Quick Log manual metric is its own manual capture, never the
+      // inherited diary entry or sensor device of the merged snapshot.
+      const snapRef = isQuickLogManualMetric(snap, key)
+        ? sensorCaptureRef(snapWhen.at, "manual")
+        : snapshotCaptureRef(snap, key);
+      const atMs = snapWhen.epochMs;
       const metricSource = captureHasRejectedSibling(rejectedSiblings, snapRef, atMs)
         ? "invalid"
         : snapshotMetricSource(snap, key, snapSource);

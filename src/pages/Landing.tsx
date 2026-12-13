@@ -19,6 +19,7 @@ import {
   VERDANT_TRUST,
 } from "@/constants/verdantPositioningCopy";
 import { VERDANT_SEO_LANDING_SECTIONS, VERDANT_LANDING_FAQ } from "@/constants/verdantSeoCopy";
+import { HOMEPAGE_SOFTWARE_ONLY_FOOTER } from "@/lib/homepageMerchantCopyRules";
 import { buildFaqPageJsonLd, safeJsonLdStringify } from "@/lib/seoStructuredData";
 import { trackPricingEvent } from "@/lib/pricingAnalytics";
 import {
@@ -290,7 +291,7 @@ export default function Landing({ canonicalPath = "/", trackPageView = true }: L
           <li>Plant and tent tracking</li>
           <li>Sensor-aware dashboard — for safer insight, never blind automation</li>
           <li>Environment alerts</li>
-          <li>AI Doctor — cautious, evidence-based</li>
+          <li>AI Plant Check — cautious, evidence-based</li>
           <li>Approval-required Action Queue</li>
         </ul>
       </section>
@@ -322,7 +323,7 @@ export default function Landing({ canonicalPath = "/", trackPageView = true }: L
             Free 60-second check
           </p>
           <h2 className="mt-3 font-display text-2xl font-semibold md:text-3xl">
-            Is your grow context ready for AI Doctor?
+            Is your grow context ready for AI Plant Check?
           </h2>
           <p className="mx-auto mt-4 max-w-2xl text-sm leading-6 text-muted-foreground md:text-base">
             Check plant stage, medium, pot size, recent care, photos, sensors, grow targets, and
@@ -444,6 +445,7 @@ export default function Landing({ canonicalPath = "/", trackPageView = true }: L
         <p className="text-xs">
           Operated by Matthew Tyler Cheek. Payments processed by Paddle.com as Merchant of Record.
         </p>
+        <p className="text-xs">{HOMEPAGE_SOFTWARE_ONLY_FOOTER}</p>
       </footer>
     </main>
   );

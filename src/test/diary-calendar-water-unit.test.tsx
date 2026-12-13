@@ -15,6 +15,7 @@ import {
   DIARY_CALENDAR_DRAWER_VIEW_LABEL,
 } from "@/lib/diaryCalendarEventDrawerViewModel";
 import type { WaterEntryUnit } from "@/lib/quickLogWaterVolumeUnitRules";
+import { removeLocalStorageItemForTest } from "./helpers/localStorageTestHelper";
 import {
   saveWaterVolumeEntryUnit,
   WATER_VOLUME_ENTRY_UNIT_STORAGE_KEY,
@@ -79,7 +80,7 @@ describe("DiaryCalendarSection — watering Amount in the device water unit", ()
   });
 
   it("uses the L default for a phone with no saved unit", () => {
-    window.localStorage.removeItem(WATER_VOLUME_ENTRY_UNIT_STORAGE_KEY);
+    removeLocalStorageItemForTest(WATER_VOLUME_ENTRY_UNIT_STORAGE_KEY);
     render(<DiaryCalendarSection rawEntries={entries} />);
     expect(screen.getByTestId("diary-calendar-event-details")).toHaveTextContent("1.5 L");
   });

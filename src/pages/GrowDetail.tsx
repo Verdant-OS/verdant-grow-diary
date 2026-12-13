@@ -35,6 +35,7 @@ import {
   tentsPath,
 } from "@/lib/routes";
 import GrowBreadcrumbs from "@/components/GrowBreadcrumbs";
+import TimelineGrowVisitRecorder from "@/components/TimelineGrowVisitRecorder";
 import ActionOutcomeLearningReport from "@/components/ActionOutcomeLearningReport";
 import StartPhenoHuntButton from "@/components/StartPhenoHuntButton";
 import StartBreedingLogButton from "@/components/StartBreedingLogButton";
@@ -135,6 +136,7 @@ export default function GrowDetail() {
 
   return (
     <div className="mx-auto max-w-5xl">
+      <TimelineGrowVisitRecorder growId={grow.id} reason="route" />
       <GrowBreadcrumbs
         growId={grow.id}
         growName={grow.name}

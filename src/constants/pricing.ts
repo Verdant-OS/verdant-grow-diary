@@ -19,7 +19,7 @@ export const PRICING = {
       "1 active grow",
       "1 tent",
       "Historical logs kept forever",
-      "3 AI Doctor credits per grow",
+      "3 AI Plant Check credits per grow",
       "Manual sensor entries",
       "CSV sensor import",
       "Plant diary and timeline",
@@ -41,7 +41,7 @@ export const PRICING = {
     description: "Upgrade when Verdant becomes your real grow memory system.",
     features: [
       "Unlimited grows",
-      "100 AI Doctor credits / month",
+      "100 AI Plant Check credits / month",
       "Multi-tent grow memory",
       "Post-Grow Learning Report (Print / Save PDF)",
       "Date-range diary report (Print / Save PDF)",
@@ -67,7 +67,7 @@ export const PRICING = {
     features: [
       "Everything in Pro",
       "Pro Blueprint: live per-stage SOP scoring",
-      "300 AI Doctor credits / month",
+      "300 AI Plant Check credits / month",
       "Per-stage VPD, temperature, humidity, EC, pH and light bands",
       "Day/night-aware temperature targets",
     ],
@@ -87,18 +87,19 @@ export const FOUNDER_LIFETIME_PRICE_USD = 129;
  * credit packs. Tell them so without a price or any purchase wording.
  */
 export const EXISTING_FOUNDER_HOLDER_NOTE =
-  "Existing Founder members keep the Pro Blueprint for live per-stage SOP scoring and 100 AI Doctor credits per UTC calendar month, and the same one-time packs are available to them.";
+  "Existing Founder members keep the Pro Blueprint for live per-stage SOP scoring and 100 AI Plant Check credits per UTC calendar month, and the same one-time packs are available to them.";
 
 export const AI_CREDIT_EXPLAINER = {
-  title: "AI Doctor Credits",
+  title: "AI Plant Check Credits",
   points: [
-    "1 standard AI Doctor analysis = 1 credit",
+    "1 standard AI Plant Check review = 1 credit",
     "Advanced / escalated review may use more credits",
     "Free users can upgrade when credits are used",
     "One-time AI credit packs available",
     "Pro and Craft members can buy one-time credit packs when they need more",
+    "AI Plant Check covers plant care only, never human health",
   ],
-  note: `Every plan includes AI Doctor credits: Free includes 3 per grow; Pro includes 100 per month; Craft includes 300. ${EXISTING_FOUNDER_HOLDER_NOTE} Pro and Craft members who are out of monthly credits can buy a one-time top-up pack (50 for $9, 150 for $19) — packs never expire and are spent only after the monthly allowance.`,
+  note: `Every plan includes AI Plant Check credits: Free includes 3 per grow; Pro includes 100 per month; Craft includes 300. ${EXISTING_FOUNDER_HOLDER_NOTE} Pro and Craft members who are out of monthly credits can buy a one-time top-up pack (50 for $9, 150 for $19) — pack credits are used only inside Verdant after the monthly allowance runs out, are not transferable, and cannot be redeemed for cash.`,
 } as const;
 
 /**

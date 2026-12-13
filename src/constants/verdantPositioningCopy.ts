@@ -38,7 +38,7 @@ export const VERDANT_VALUE_DRIVERS: ReadonlyArray<{
   },
   {
     title: "One plant timeline",
-    body: "See notes, photos, watering, feeding, sensor snapshots, alerts, AI Doctor results, and outcomes in one plant-scoped history.",
+    body: "See notes, photos, watering, feeding, sensor snapshots, alerts, AI Plant Check results, and outcomes in one plant-scoped history.",
   },
   {
     title: "Log the moment in 30 seconds",
@@ -46,7 +46,7 @@ export const VERDANT_VALUE_DRIVERS: ReadonlyArray<{
   },
   {
     title: "AI that shows its work",
-    body: "AI Doctor cites evidence, shows confidence, names missing information, and tells you what not to do before suggesting next steps.",
+    body: "AI Plant Check cites evidence, shows confidence, names missing information, and tells you what not to do before suggesting next steps.",
   },
 ];
 

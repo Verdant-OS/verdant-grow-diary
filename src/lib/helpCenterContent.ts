@@ -3,6 +3,7 @@
  * A hub lists only pages that exist. Topic pages share the /help/:section
  * route with the hubs; their copy lives in src/constants/helpCenterArticleCopy.ts.
  */
+import { AiPlantCheckDisplayCopy } from "@/constants/aiPlantCheckDisplayCopy";
 import { HELP_CENTER_ARTICLES } from "@/constants/helpCenterArticleCopy";
 
 export interface HelpTopicLink {
@@ -59,8 +60,7 @@ export interface HelpSection {
 
 const HOME_PATH = "/help";
 const HOME_TITLE = "Help | Verdant Grow Diary";
-const HOME_DESCRIPTION =
-  "Short answers about logging, sensors, AI Doctor, plans, and your account. Contact support from this page.";
+const HOME_DESCRIPTION = `Short answers about logging, sensors, ${AiPlantCheckDisplayCopy.productName()}, plans, and your account. Contact support from this page.`;
 
 const HOME_BLOCKS: readonly HelpBlock[] = [
   { tag: "h1", runs: [{ kind: "text", text: "Help" }] },
@@ -121,7 +121,7 @@ const SECTIONS: readonly HelpSection[] = [
   ),
   section(
     "ai-doctor",
-    "AI Doctor",
+    AiPlantCheckDisplayCopy.productName(),
     "Cautious, evidence-linked suggestions, not certain diagnoses.",
     "cautious, evidence-linked suggestions, not diagnoses.",
   ),

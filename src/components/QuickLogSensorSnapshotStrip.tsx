@@ -22,8 +22,15 @@ import {
   buildQuickLogStripFromTentState,
   buildQuickLogStripSensorsHref,
   buildManualSnapshotEditAction,
+  persistedSensorSourceLabel,
   type QuickLogSnapshotStripStatus,
 } from "@/lib/quickLogSnapshotStripAdapter";
+import {
+  isQuickLogAttachSource,
+  QUICK_LOG_IN_WINDOW_ATTACH_COPY,
+  QUICK_LOG_NO_RECENT_READING_COPY,
+  resolveQuickLogAttachWiring,
+} from "@/lib/quickLogSnapshotAttachWindowRules";
 import { useTemperatureUnitPreference } from "@/hooks/useTemperatureUnitPreference";
 import SnapshotTrustBadge from "@/components/SnapshotTrustBadge";
 import { buildQuickLogSensorSnapshotViewModel } from "@/lib/quickLogSensorSnapshotViewModel";
@@ -42,6 +49,14 @@ interface Props {
    * omitted, defaults to true so legacy callers/tests keep their behavior.
    */
   attached?: boolean;
+  /**
+   * Quick Log is the only caller that saves a log from this strip.
+   * Guided walk and other mounts leave this off so they keep the
+   * pre-window description and do not claim a snapshot will attach.
+   */
+  showAttachWindowCopy?: boolean;
+  /** Log time shared with the Quick Log save path. */
+  attachLogTime?: Date | null;
   /**
    * Per-metric ORIGINAL sensor_readings row IDs for the currently-shown
    * MANUAL snapshot. When supplied AND at least one is a real uuid AND
@@ -123,6 +138,8 @@ export default function QuickLogSensorSnapshotStrip({
   growId: _growId,
   tentId,
   attached = true,
+  showAttachWindowCopy = false,
+  attachLogTime = null,
   manualReadingIds,
   manualCapturedAt,
   manualValues,
@@ -151,6 +168,29 @@ export default function QuickLogSensorSnapshotStrip({
   // the toggle and the save payload; this strip surfaces it.
   const attachBlocked = view.status === "usable" && !view.trustBadge.attachable;
   const description = attachBlocked ? STRIP_NON_ATTACHABLE_DESCRIPTION : view.description;
+  const persistedSource = state.snapshot ? persistedSensorSourceLabel(state.snapshot.source) : null;
+  const persistedSnapshot = state.snapshot
+    ? {
+        ...state.snapshot,
+        source: typeof persistedSource === "string" ? persistedSource : null,
+      }
+    : null;
+  const windowWiring = resolveQuickLogAttachWiring(
+    persistedSnapshot,
+    attachLogTime ?? new Date(),
+    true,
+  );
+  const windowFamily =
+    persistedSnapshot != null && isQuickLogAttachSource(persistedSnapshot.source);
+  const windowCopy = !showAttachWindowCopy
+    ? null
+    : windowWiring.attachable && view.status !== "usable"
+      ? QUICK_LOG_IN_WINDOW_ATTACH_COPY
+      : windowWiring.saveMarker && windowFamily
+        ? QUICK_LOG_NO_RECENT_READING_COPY
+        : null;
+  const stripAttachable =
+    showAttachWindowCopy && windowFamily ? windowWiring.attachable : view.trustBadge.attachable;
   // Forced-detach must not cost growers the manual edit affordance: the
   // adapter drops it in the detached state, so restore it here from the
   // classified badge (no source classification in this file).
@@ -200,7 +240,7 @@ export default function QuickLogSensorSnapshotStrip({
     <section
       data-testid="quicklog-sensor-snapshot-strip"
       data-status={view.status}
-      data-attachable={view.trustBadge.attachable ? "true" : "false"}
+      data-attachable={stripAttachable ? "true" : "false"}
       aria-label="Sensor snapshot summary"
       className={`rounded-lg border p-3 space-y-2 ${TONE[view.status]}`}
     >
@@ -246,6 +286,14 @@ export default function QuickLogSensorSnapshotStrip({
       </div>
 
       <p className="text-[12px] text-muted-foreground leading-snug">{description}</p>
+      {windowCopy ? (
+        <p
+          data-testid="quicklog-sensor-snapshot-window-copy"
+          className="text-[12px] text-muted-foreground leading-snug"
+        >
+          {windowCopy}
+        </p>
+      ) : null}
 
       {advisory && (
         <p

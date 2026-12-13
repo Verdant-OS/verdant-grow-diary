@@ -10,6 +10,7 @@
  */
 
 import { formatVerificationStatus, VERDANT_CULTIVARS } from "../../constants/verdantCultivars";
+import { CultivarPageSeoRules } from "../cultivarPageSeoRules";
 import {
   VERDANT_BLUEPRINT_TARGETS_FAQ,
   VERDANT_GROWER_GUIDE_FAQ,
@@ -36,6 +37,7 @@ import {
   type GrowStage,
 } from "../../constants/growStageCareGuide";
 import { PUBLIC_QUICK_LOG_STARTER_COPY } from "../../constants/publicQuickLogStarterCopy";
+import { HOW_AI_DOCTOR_WORKS_SEO } from "../../constants/howAiDoctorWorksCopy";
 import {
   NEXT_DOOR_CUSTOMER_COMPARISON_PATH,
   NEXT_DOOR_CUSTOMER_BRAND,
@@ -516,11 +518,10 @@ function buildStaticGuideJsonLd(guide: (typeof VERDANT_SEO_GUIDES)[number]) {
 
 function buildStaticCultivarJsonLd(cultivar: (typeof VERDANT_CULTIVARS)[number]) {
   const url = `${VERDANT_SITE_ORIGIN}/cultivars/${cultivar.slug}`;
-  const verifiedDate = cultivar.lastVerifiedAt.slice(0, 10);
   return [
     buildStaticWebPageJsonLd({
-      title: `${cultivar.name} Cultivar Grow Guide | Verdant`,
-      description: `${cultivar.name} grow guide: lineage (${cultivar.lineage}), ${cultivar.flowerWeeks} flower, environment ranges by stage, and common issues home growers report.`,
+      title: CultivarPageSeoRules.title(cultivar),
+      description: CultivarPageSeoRules.description(cultivar),
       url,
     }),
     buildCultivarCollectionJsonLd({
@@ -541,12 +542,14 @@ function buildStaticCultivarJsonLd(cultivar: (typeof VERDANT_CULTIVARS)[number])
       items: buildCultivarBreadcrumbItems(cultivar, VERDANT_SITE_ORIGIN),
     }),
     buildArticleJsonLd({
-      headline: `${cultivar.name} Cultivar Grow Guide`,
-      description: `${cultivar.name} source-backed grow reference: reported lineage (${cultivar.lineage}), ${cultivar.flowerWeeks}, environment context by stage, and common issues home growers report.`,
+      headline: CultivarPageSeoRules.articleHeadline(cultivar),
+      description: CultivarPageSeoRules.articleDescription(cultivar),
       url,
-      datePublished: verifiedDate,
-      dateModified: verifiedDate,
-      image: DEFAULT_OG_IMAGE,
+      datePublished: CultivarPageSeoRules.datePublished(cultivar),
+      dateModified: CultivarPageSeoRules.dateModified(cultivar),
+      image: CultivarPageSeoRules.articleImage(),
+      publisherLogo: CultivarPageSeoRules.publisherLogo(),
+      citation: CultivarPageSeoRules.citations(cultivar),
       siteUrl: VERDANT_SITE_ORIGIN,
     }),
   ];
@@ -858,10 +861,9 @@ const CORE_ACQUISITION_DOCUMENTS: ReadonlyArray<StaticPublicSeoDocument> = [
     imageAlt: "Verdant sensor and hardware integrations",
   }),
   publicDocument("/how-ai-doctor-works", {
-    title: "How AI Doctor Works | Verdant Grow Diary",
-    description:
-      "See how Verdant AI Doctor uses logs, photos, source-labeled sensor context, evidence, confidence, and missing information to support grower-approved decisions.",
-    imageAlt: "How Verdant AI Doctor works",
+    title: HOW_AI_DOCTOR_WORKS_SEO.title,
+    description: HOW_AI_DOCTOR_WORKS_SEO.description,
+    imageAlt: HOW_AI_DOCTOR_WORKS_SEO.imageAlt,
   }),
   publicDocument("/ai-doctor-readiness-check", {
     title: "Free AI Doctor Context Check | Verdant Grow Diary",
@@ -984,10 +986,8 @@ const GUIDE_DOCUMENTS = VERDANT_SEO_GUIDES.map((guide) =>
 
 export function buildStaticCultivarDocument(cultivar: (typeof VERDANT_CULTIVARS)[number]) {
   return publicDocument(`/cultivars/${cultivar.slug}`, {
-    title: `${cultivar.name} Cultivar Grow Guide | Verdant`,
-    description:
-      cultivar.metaDescription ??
-      `${cultivar.name} grow guide: lineage (${cultivar.lineage}), ${cultivar.flowerWeeks} flower, environment ranges by stage, and common issues home growers report.`,
+    title: CultivarPageSeoRules.title(cultivar),
+    description: CultivarPageSeoRules.description(cultivar),
     imageAlt: `${cultivar.name} cultivar guide`,
     jsonLd: buildStaticCultivarJsonLd(cultivar),
     robots: cultivarDetailRobots(cultivar.verificationStatus),

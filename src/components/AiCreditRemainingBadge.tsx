@@ -1,5 +1,5 @@
 /**
- * AiCreditRemainingBadge — presenter for the post-success AI Doctor
+ * AiCreditRemainingBadge — presenter for the post-success AI Plant Check
  * credit-remaining badge (S3.1).
  *
  * Pure presenter. No CTA, no link, no Supabase, no fetch, no Date reads.
@@ -13,7 +13,7 @@ import {
 
 export interface AiCreditRemainingBadgeProps {
   credit: AiCreditRemainingInput | null | undefined;
-  /** Surface noun: "doctor" (default) → "AI Doctor credits"; "coach" → "AI Coach credits". */
+  /** Surface noun: "doctor" (default) → "AI Plant Check credits"; "coach" → "AI Coach credits". */
   surface?: AiCreditRemainingSurface;
   "data-testid"?: string;
 }

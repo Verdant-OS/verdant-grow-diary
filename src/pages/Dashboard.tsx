@@ -22,6 +22,7 @@ import { Link } from "@/lib/react-router-compat";
 import { AlertTriangle, Box, Sprout, Sparkles, ArrowRight } from "lucide-react";
 import type { Stage, SensorReading } from "@/mock";
 import PageHeader from "@/components/PageHeader";
+import TimelineGrowVisitRecorder from "@/components/TimelineGrowVisitRecorder";
 import { FieldNotebookScope } from "@/components/FieldNotebookMount";
 import {
   buildFieldNotebookReadingsByTent,
@@ -92,6 +93,7 @@ import {
 } from "@/lib/environmentTargetComparison";
 import { withCaptureDerivedVpd } from "@/lib/alertSnapshotDerivedVpdRules";
 import {
+  dashboardLatestEnvironmentVpd,
   dashboardStageCardVpd,
   dashboardStageVpdInvalidText,
   dashboardStageVpdTone,
@@ -694,6 +696,9 @@ export default function Dashboard() {
   // the route Outlet, so the page root must not nest another.
   return (
     <div className="min-w-0 max-w-full space-y-4 md:space-y-6" data-testid="dashboard-root">
+      {isValidScopedGrow ? (
+        <TimelineGrowVisitRecorder growId={urlGrowId} reason="route" />
+      ) : null}
       <GrowBreadcrumbs
         growId={urlGrowId}
         growName={scopedGrowName}
@@ -1515,7 +1520,12 @@ export default function Dashboard() {
                       value: formatTemperatureDisplay(sensorState.snapshot.temp, { digits: 1 }),
                     },
                     { label: "Humidity", value: formatValue(sensorState.snapshot.rh, "%") },
-                    { label: "VPD", value: formatValue(sensorState.snapshot.vpd, " kPa", 2) },
+                    // A blank-VPD pair newer than the stored VPD shows its
+                    // calculated VPD, as the Stage card and alerts do (VER-535).
+                    (() => {
+                      const vpd = dashboardLatestEnvironmentVpd(sensorState.snapshot, nowTick);
+                      return { label: vpd.label, value: formatValue(vpd.kpa, " kPa", 2) };
+                    })(),
                     { label: "Soil water", value: formatValue(sensorState.snapshot.soil, "%") },
                     {
                       label: "Soil EC",

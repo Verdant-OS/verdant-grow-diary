@@ -1,6 +1,6 @@
 # Sentinel block
 
-**Sentinel-Version: 2026-12-04.1**
+**Sentinel-Version: 2026-12-05.1**
 
 One copy of the routing and smoke rules that governance files used to repeat.
 The other governance files point here. They do not restate this file.
@@ -21,7 +21,7 @@ including for Codex-authored work; **Durban Poison** remains eligible when avail
 Exclude every author and repairer even after a task transfer. A shared GitHub identity
 alone does not establish independence: record session, role, contributor exclusions,
 full 40-character head SHA, complete scope, evidence and verdict.
-The merge gate still requires **35/35 required checks** and an independent
+The merge gate still requires **all 39 required checks** and an independent
 **PASS at the exact head SHA**, with no P1 or P2; seats are named only in the roster. **Graft** retains only its existing
 OWNERSHIP.md low-risk allowlist on work Graft neither authored nor repaired; governance,
 protected or mixed scopes still need an eligible outside reviewer. Required CI and
@@ -53,7 +53,7 @@ Independent acceptance routing: the Coordinator selects an actually available Re
 Exclude every author and repairer even after a task transfer. A shared GitHub identity
 alone does not establish independence: record session, role, contributor exclusions,
 full 40-character head SHA, complete scope, evidence and verdict.
-The Merge Steward's gate still requires **35/35 required checks** and an independent
+The Merge Steward's gate still requires **all 39 required checks** and an independent
 **PASS at the exact head SHA**, with no P1 or P2. **Graft** retains only its existing
 OWNERSHIP.md low-risk allowlist on work Graft neither authored nor repaired; governance,
 protected or mixed scopes still need an eligible outside reviewer. Required CI and
@@ -89,7 +89,7 @@ Independent acceptance routing: the Coordinator selects an actually available Re
 Exclude every author and repairer even after a task transfer. A shared GitHub identity
 alone does not establish independence: record session, role, contributor exclusions,
 full 40-character head SHA, complete scope, evidence and verdict.
-The Merge Steward's gate still requires **35/35 required checks** and an independent
+The Merge Steward's gate still requires **all 39 required checks** and an independent
 **PASS at the exact head SHA**, with no P1 or P2. **Graft** retains only its existing
 OWNERSHIP.md low-risk allowlist on work Graft neither authored nor repaired; governance,
 protected or mixed scopes still need an eligible outside reviewer. Required CI and

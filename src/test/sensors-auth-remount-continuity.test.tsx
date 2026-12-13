@@ -179,11 +179,10 @@ async function pauseOrdinaryRoute() {
   state.getUser.mockReturnValueOnce(gate.promise);
   fireEvent.click(screen.getByRole("button", { name: "Ordinary Sensors route" }));
   await waitFor(() => expect(state.getUser).toHaveBeenCalledTimes(calls + 1));
-  await waitFor(() =>
-    expect(screen.queryByTestId("manual-reading-tent-row")).not.toBeInTheDocument(),
-  );
-  expect(screen.getByText("Loading…")).toBeInTheDocument();
-  expect(screen.queryByLabelText(/Humidity/i)).not.toBeInTheDocument();
+  // A confirmed session stays mounted while the navigation re-check runs; only
+  // its outcome (sign-out redirect or revalidation_failed) takes the form down.
+  expect(screen.queryByText("Loading…")).not.toBeInTheDocument();
+  expect(screen.getByTestId("manual-reading-tent-row")).toBeInTheDocument();
   return gate;
 }
 

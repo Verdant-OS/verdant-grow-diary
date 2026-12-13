@@ -319,7 +319,9 @@ export interface ArticleJsonLd {
     readonly "@type": "Organization";
     readonly name: string;
     readonly url?: string;
+    readonly logo?: { readonly "@type": "ImageObject"; readonly url: string };
   };
+  readonly citation?: readonly string[];
   readonly mainEntityOfPage: { readonly "@type": "WebPage"; readonly "@id": string };
 }
 
@@ -338,6 +340,8 @@ export function buildArticleJsonLd({
   authorName = "Verdant Grow Diary",
   authorType = "Organization",
   publisherName = "Verdant Grow Diary",
+  publisherLogo,
+  citation,
   siteUrl,
 }: {
   headline: string;
@@ -350,6 +354,9 @@ export function buildArticleJsonLd({
   /** Organization is the default and the only type used by existing pages. */
   authorType?: "Organization" | "Person";
   publisherName?: string;
+  /** Passed only by pages that already use this URL as their article image. */
+  publisherLogo?: string;
+  citation?: readonly string[];
   siteUrl?: string;
 }): ArticleJsonLd {
   if (!headline.trim()) throw new Error("buildArticleJsonLd: headline required");
@@ -386,7 +393,11 @@ export function buildArticleJsonLd({
       "@type": "Organization",
       name: publisherName,
       ...(siteUrl ? { url: siteUrl } : {}),
+      ...(publisherLogo
+        ? { logo: { "@type": "ImageObject" as const, url: publisherLogo } }
+        : {}),
     },
+    ...(citation && citation.length > 0 ? { citation } : {}),
     mainEntityOfPage: { "@type": "WebPage", "@id": url },
   };
 }

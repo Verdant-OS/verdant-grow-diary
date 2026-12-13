@@ -75,9 +75,9 @@ export const PUBLIC_ONE_TENT_TOUR_STEPS: readonly PublicOneTentTourStep[] = Obje
     id: "doctor",
     order: 4,
     navLabel: "Review the evidence",
-    journey: Object.freeze(["AI Doctor", "Alert"]),
+    journey: Object.freeze(["AI Plant Check", "Alert"]),
     title: "Get a cautious read that shows its work.",
-    body: "AI Doctor separates evidence from missing information, caps confidence when context is thin, and keeps relevant alerts visible without turning one photo or reading into certainty.",
+    body: "AI Plant Check separates evidence from missing information, caps confidence when context is thin, and keeps relevant alerts visible without turning one photo or reading into certainty.",
     details: Object.freeze([
       Object.freeze({ label: "Confidence", value: "Partial" }),
       Object.freeze({ label: "Evidence", value: "Recent log + source-labeled snapshot" }),

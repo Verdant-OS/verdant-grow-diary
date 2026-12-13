@@ -5,6 +5,7 @@ import {
   CURRENT_AGREEMENTS,
   PRIVACY_PAGE_LAST_UPDATED,
   REFUND_PAGE_LAST_UPDATED,
+  TERMS_PAGE_COPY_LAST_UPDATED,
   TERMS_PAGE_LAST_UPDATED,
   formatAgreementEffectiveDate,
 } from "@/constants/agreements";
@@ -19,6 +20,7 @@ describe("legal page last-updated dates (#1995)", () => {
     expect(CURRENT_AGREEMENTS.privacy.effectiveDate).toBe("2026-07-13");
     expect(formatAgreementEffectiveDate("2026-07-13")).toBe("July 13, 2026");
     expect(TERMS_PAGE_LAST_UPDATED).toBe("July 13, 2026");
+    expect(TERMS_PAGE_COPY_LAST_UPDATED).toBe("December 2, 2026");
     expect(PRIVACY_PAGE_LAST_UPDATED).toBe("July 13, 2026");
     expect(REFUND_PAGE_LAST_UPDATED).toBe(TERMS_PAGE_LAST_UPDATED);
   });
@@ -31,8 +33,8 @@ describe("legal page last-updated dates (#1995)", () => {
         <RefundPolicy />
       </MemoryRouter>,
     );
-    const labels = screen.getAllByText(`Last updated: ${TERMS_PAGE_LAST_UPDATED}`);
-    expect(labels).toHaveLength(3);
+    expect(screen.getAllByText(`Last updated: ${TERMS_PAGE_COPY_LAST_UPDATED}`)).toHaveLength(1);
+    expect(screen.getAllByText(`Last updated: ${TERMS_PAGE_LAST_UPDATED}`)).toHaveLength(2);
     expect(screen.queryByText(/Last updated: July 9, 2026/)).toBeNull();
   });
 });

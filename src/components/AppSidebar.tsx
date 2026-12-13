@@ -44,6 +44,7 @@ import {
   SidebarHeader,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { AiPlantCheckDisplayCopy } from "@/constants/aiPlantCheckDisplayCopy";
 import { cn } from "@/lib/utils";
 import BrandLogo from "@/components/BrandLogo";
 import OperatorModeLink from "@/components/OperatorModeLink";
@@ -134,7 +135,11 @@ const growerGroups: NavGroup[] = [
         icon: Activity,
         excludedPaths: ["/sensors/ecowitt-audit"],
       },
-      { to: "/doctor", label: "AI Doctor", icon: Stethoscope },
+      {
+        to: "/doctor",
+        label: "AI Plant Check" satisfies ReturnType<typeof AiPlantCheckDisplayCopy.productName>,
+        icon: Stethoscope,
+      },
       { to: "/reports", label: "Reports", icon: LineChart },
     ],
   },
@@ -170,7 +175,13 @@ const operatorGroups: { label: string; items: NavItem[] }[] = [
     items: [
       { to: "/operator/release-readiness", label: "Release Readiness", icon: ClipboardList },
       { to: "/operator/schema-audit", label: "Schema Audit", icon: Database },
-      { to: "/operator/ai-doctor-phase1", label: "AI Doctor Results", icon: Stethoscope },
+      {
+        to: "/operator/ai-doctor-phase1",
+        label: "AI Plant Check Results" satisfies ReturnType<
+          typeof AiPlantCheckDisplayCopy.resultsLabel
+        >,
+        icon: Stethoscope,
+      },
       { to: "/sensors/ecowitt-audit", label: "EcoWitt Audit", icon: Activity },
       { to: "/guides/cannabis-plant-care", label: "Help/Guides", icon: HelpCircle },
     ],

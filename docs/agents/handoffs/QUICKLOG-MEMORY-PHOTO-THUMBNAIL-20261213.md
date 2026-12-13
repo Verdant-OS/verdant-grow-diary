@@ -7,11 +7,11 @@ why: Cheek's report, 2026-12-13 12:05 UTC (his words): on the tent page, "Quick 
 branch: claude/project-thread-93po4k
 base: verdant-grow-diary at 7d5c55f5ab61baff1757ad75c18b8ad352535e86 (read 2026-12-13 12:07 UTC, git ls-remote)
 checkout: git fetch origin claude/project-thread-93po4k verdant-grow-diary && git switch claude/project-thread-93po4k
-pr: #3238 (draft), https://github.com/Verdant-OS/verdant-grow-diary/pull/3238
+pr: #3238, https://github.com/Verdant-OS/verdant-grow-diary/pull/3238 (opened as a draft 12:26 UTC; marked ready for review at 12:55 UTC under the shared cheekhimself account, not by this session)
 head_sha: the exact head is on PR #3238 and in its newest `resume here` comment (this file is committed on the branch, so it cannot name its own commit)
-state: pushed draft; CI is the test gate (see blockers)
-current_step: RED is recorded (below). ci.yml is dispatched on the PR head; its results and the exact SHA go in the `resume here` comment on #3238.
-next_action: read the ci.yml run on the PR head; when the 35 ci.yml contexts are green there, route one Reviewer seat (A, C or D) exact-head review. Agents do not mark ready, approve, enqueue or merge. ci.yml's `Lint, typecheck, test, build` job refuses a dispatch on a branch with no open PR, so dispatch only after the PR exists.
+state: open, ready for review, not merged, no auto-merge; second round (Seat A findings) pushed; CI is the test gate (see blockers)
+current_step: round 2. Cheek chose (2026-12-13 14:38 UTC, his words "Go with your picks") to fix Seat A's viewer finding on #3238 with the two missing tests, and to leave desktop and 390px to the live check after deploy. Tests-only commit e3a4a1933d7ca1dc325cb67ba584900e2c1b0228 is the RED proof (ci.yml dispatched on it); the rules fix follows it. Results and the exact head go in the `resume here` comment on #3238.
+next_action: read CI on the new head; when the required contexts are green there, request a fresh Seat A exact-head review. The Seat A PASS at eedcf6a3 is historical once the head moves. Agents do not mark ready, approve, enqueue or merge; UK Cheese merges, and merges need Matthew's yes naming #3238 and the full SHA.
 post_merge_check: on https://verdantgrowdiary.com, signed in on the test fixture grow, open a tent that has a Quick Log Note saved with a photo; its QuickLog memory card shows the thumbnail, a tap opens the full image, and a photo-less note beside it is unchanged, at desktop width and at about 390px. Until then NOT_MEASURED.
 active_writer: Claude thread session (task u4b0ceeafd8128ebba7e3cb9c1815e7f3) on claude/project-thread-93po4k
 decisions:
@@ -21,22 +21,24 @@ decisions:
   - Presenter. `ActionDetails` renders the photo under the caption: a 112px (128px from the `sm` breakpoint) lazy-loaded thumbnail button, same classes as the plant relative timeline's thumbnail; alt is the caption ("Quick Log photo" when the caption is blank). Tap opens the existing `TimelinePhotoLightbox`; prev/next follows the cards as rendered under the current filter.
   - Honest failure states. While signing: a placeholder. When signing fails, the object is gone, the path is not the viewer's, or the <img> errors: "Photo couldn't be loaded right now." and the caption stays. A failed load is keyed by diary row id plus URL, so a re-signed URL gets a fresh attempt.
   - Signing covers every photo-bearing entry the section loaded (bounded by the existing 200-row read), not only the filtered ones, so changing the filter does not re-request links.
+  - Round 2 (Seat A P3-3): only a card that shows the thumbnail lends its photo to signing and to the full image viewer. `quickLogMemoryEntryShowsActionPhoto` returns false when a Pheno receipt is attached or the attached evidence passes `isAiDoctorPhase1EvidenceEvent` (the same two tests EntryItem uses to pick those card variants), and `buildQuickLogMemoryPhotoSigningRows` skips those entries. Before this, those photos were signed and were stops in the viewer though their card showed no thumbnail.
+  - Round 2 (Seat A P3-1, P3-2): tests only. A folder whose name only starts with the viewer's id ("owner-1-evil", "owner-10") is never signed. The page test stub now honours `is_deleted` and `retracted_at` and answers quicklog_retract_entry and quicklog_correct_entry the way the database does; the tests drive Correct and Retract on a photo card. No product code changed for these two.
 tried_and_rejected:
   - A separate hook with its own diary query for photos: one more round trip for rows the primary query already has.
-  - Putting the photo on the AI Doctor evidence and Pheno receipt card variants: they do not render ActionDetails and were not in the report; left as they are.
+  - Putting the photo on the AI Doctor evidence and Pheno receipt card variants: they do not render ActionDetails and were not in the report; left as they are. Round 2 keeps them out of the viewer instead.
   - Adding the Timeline's "Visual record · no AI analysis" line under the thumbnail: not asked for; the card already carries the Manual source badge. Left out to keep the slice small.
 commands: bunx vitest run src/test/quick-log-memory-photo-thumbnail.test.tsx src/test/quick-log-memory-photo-rules.test.ts --reporter=dot ; bun run typecheck ; bun run lint
 files_touched: src/lib/quickLogMemoryPhotoRules.ts (new); src/lib/quickLogTimelineGroupingViewModel.ts (optional `photo` field and its type); src/hooks/useQuickLogGroupedTimeline.ts (attach call); src/components/QuickLogGroupedTimelineSection.tsx; src/test/quick-log-memory-photo-rules.test.ts (new); src/test/quick-log-memory-photo-thumbnail.test.tsx (new); this file.
 files_remaining: none in scope.
-blockers: local vitest, tsc, lint and a rendered desktop/390px check are BLOCKED in this sandbox: there is no node_modules, and bun.lock pins 975 tarball URLs on europe-west4-npm.pkg.dev/lovable-core-prod, which CLAUDE.md and TENT-CARD-DIARY-PHOTO-20261130 record as 403 outside Lovable's sandbox (source claim; not re-measured here, the install was not attempted). CI is the gate. The two widths are NOT_MEASURED until the post_merge_check.
+blockers: local vitest, tsc, lint and a rendered desktop/390px check are BLOCKED in this sandbox. Measured 2026-12-13 12:56 UTC on Cheek's "Install and check": `bun install --frozen-lockfile` exited 1 with 814 of 975 locked tarballs refused (ProxyConnectFailed 403; host europe-west4-npm.pkg.dev is not allowed by this workspace's network settings). It left a partial, git-ignored node_modules; it is not a provisioned tree. A public-registry install was not run (Cheek chose not to). CI is the gate. Desktop and 390px stay NOT_MEASURED until the post_merge_check, by Cheek's choice.
 open_questions: none
 gotchas: existing section tests stub Supabase with `from` only; the signing hook stays disabled there because no row carries a photo reference. The presenter and hook are covered by static-safety tests that forbid `.delete(`, `.update(`, `.insert(` and the words live/synced/connected/imported in those files; the new code builds its Set with a spread for that reason. No schema, RLS, storage policy, edge function, auth, billing or save-path change.
 links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3238
 artifacts: CI run 49108700387 at tests-only commit 5044ac4e44ad1ca3ad4604e64d3351e5eeb2c55a (RED): quick-log-memory-photo-thumbnail.test.tsx 11 failed, 1 passed of 12 (shard 31/32); quick-log-memory-photo-rules.test.ts failed to load, 0 tests ran (missing module, shard 16/32). The 1 pass at RED is the negative tent/plant mismatch test, which cannot fail before the feature exists. `Typecheck (tsgo) + build` failed at 98e7834e86c97a2f16439bca73d452090d26a1bd on one type error in the rules test (run 49108809493) and passed at eaeb0382182debe7bc0ce6c933e9da9deef80ddd (run 49109124933). Mutation checks on the attach guard and the owner-folder guard: NOT_MEASURED (no local test run).
-reviewer_seat: none yet
-reviewer_sha: none
+reviewer_seat: Seat A (Sour Diesel). Verdict at eedcf6a34d712f19e505ed93e2f641c5d204cccc: PASS 0/0/3 (GitHub COMMENT review, 12:54 UTC); P3-1 owner prefix test, P3-2 Correct/Retract beside a thumbnail, P3-3 viewer listed photos of cards that show none. Historical once the head moves; a fresh pass at the new head is owed.
+reviewer_sha: eedcf6a34d712f19e505ed93e2f641c5d204cccc (historical after round 2)
 session_state: no production access used; no production writes; no test notes created
 claimed_by: Claude thread session (task u4b0ceeafd8128ebba7e3cb9c1815e7f3), 2026-12-13 12:07 UTC
 owner: Claude thread session on this branch
-last_updated: 2026-12-13 12:27 UTC, by Claude thread session (holder)
+last_updated: 2026-12-13 14:53 UTC, by Claude thread session (holder)
 ```

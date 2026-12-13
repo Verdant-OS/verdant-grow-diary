@@ -16,9 +16,13 @@
  *    `useDiaryPhotoDisplayRows` applies the owner check and asks storage for
  *    a short-lived URL, the same way the Timeline's photos are resolved.
  *  - An action with no photo row is returned unchanged (same object).
+ *  - Only a card that can show the thumbnail lends its photo to signing and to
+ *    the full image viewer: the Pheno receipt and AI Doctor evidence cards
+ *    replace the action card and show no photo, so theirs stay out.
  *  - Display-only. Nothing here saves, edits, corrects or retracts an entry.
  */
 
+import { isAiDoctorPhase1EvidenceEvent } from "@/lib/aiDoctorPhase1TimelineEvidenceViewModel";
 import {
   extractQuickLogCompanionView,
   type QuickLogDiaryRowLike,
@@ -104,6 +108,24 @@ export function attachQuickLogMemoryPhotos(
   });
 }
 
+/**
+ * Whether the QuickLog memory card for this entry is the action card that can
+ * show a photo. The section renders the Pheno receipt card when a receipt is
+ * attached, and the AI Doctor evidence card when the attached evidence is
+ * Phase 1 evidence (the same test its view model applies); both replace the
+ * action card and have no place for a thumbnail.
+ */
+export function quickLogMemoryEntryShowsActionPhoto(
+  entry: QuickLogTimelineEntry | null | undefined,
+): boolean {
+  if (!entry || entry.kind === "environment") return false;
+  const action = entry.action;
+  if (action.phenoEvidenceReceipt) return false;
+  const evidence = action.aiDoctorPhase1Evidence ?? null;
+  if (evidence && isAiDoctorPhase1EvidenceEvent({ details: evidence.details })) return false;
+  return true;
+}
+
 /** Row shape `useDiaryPhotoDisplayRows` signs and the photo viewer lists. */
 export interface QuickLogMemoryPhotoSigningRow {
   [key: string]: unknown;
@@ -118,8 +140,8 @@ export interface QuickLogMemoryPhotoSigningRow {
 }
 
 /**
- * One signing row per photo-bearing action, in entry order. A diary row is
- * listed once even if two entries were to name it.
+ * One signing row per photo-bearing action whose card shows the thumbnail, in
+ * entry order. A diary row is listed once even if two entries were to name it.
  */
 export function buildQuickLogMemoryPhotoSigningRows(
   entries: ReadonlyArray<QuickLogTimelineEntry> | null | undefined,
@@ -128,6 +150,7 @@ export function buildQuickLogMemoryPhotoSigningRows(
   const seen = new Set<string>();
   for (const entry of entries ?? []) {
     if (!entry || entry.kind === "environment") continue;
+    if (!quickLogMemoryEntryShowsActionPhoto(entry)) continue;
     const photo = entry.action.photo;
     if (!photo || !photo.diaryEntryId || seen.has(photo.diaryEntryId)) continue;
     seen.add(photo.diaryEntryId);

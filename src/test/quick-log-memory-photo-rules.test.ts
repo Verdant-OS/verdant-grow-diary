@@ -6,6 +6,8 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { AI_DOCTOR_PHASE1_TIMELINE_KIND } from "@/lib/aiDoctorPhase1TimelineDraft";
+import type { ParsedPhenoEvidenceReceipt } from "@/lib/phenoEvidenceCaptureRules";
 import {
   QUICK_LOG_MEMORY_PHOTO_FALLBACK_ALT,
   attachQuickLogMemoryPhotos,
@@ -13,6 +15,7 @@ import {
   buildQuickLogMemoryPhotoSigningRows,
   listQuickLogMemoryPhotoDiaryEntryIds,
   mapQuickLogMemoryPhotoDisplayUrls,
+  quickLogMemoryEntryShowsActionPhoto,
   quickLogMemoryPhotoLoadKey,
   resolveQuickLogMemoryPhotoView,
   type QuickLogMemoryPhotoDiaryRow,
@@ -190,7 +193,12 @@ describe("attachQuickLogMemoryPhotos", () => {
 });
 
 describe("signing rows and visible order", () => {
-  const withPhoto = (id: string, diaryEntryId: string, noteText: string | null) =>
+  const withPhoto = (
+    id: string,
+    diaryEntryId: string,
+    noteText: string | null,
+    overrides: Partial<QuickLogActionEvent> = {},
+  ) =>
     actionEntry(
       action(id, {
         noteText,
@@ -201,8 +209,29 @@ describe("signing rows and visible order", () => {
           photoUrl: null,
           detailsPhotoUrl: `${OWNER}/grow-1/${diaryEntryId}.jpg`,
         },
+        ...overrides,
       }),
     );
+
+  /** What the read hook attaches when a diary row is saved AI Doctor evidence. */
+  const evidence = (details: unknown): QuickLogActionEvent["aiDoctorPhase1Evidence"] => ({
+    diaryEntryId: "d-evidence",
+    entryAt: "2026-12-02T10:00:00.000Z",
+    plantId: null,
+    tentId: TENT,
+    growId: "grow-1",
+    details,
+  });
+  const phenoReceipt: ParsedPhenoEvidenceReceipt = {
+    diaryEntryId: "d-pheno",
+    entryAt: "2026-12-03T10:00:00.000Z",
+    huntId: "hunt-1",
+    plantId: "plant-1",
+    evidenceGoal: "structure",
+    stage: null,
+    hasPhoto: true,
+    sensorContext: null,
+  };
 
   it("lists one row per photo, in entry order, carrying the action's caption and time", () => {
     const entries = [
@@ -230,6 +259,101 @@ describe("signing rows and visible order", () => {
     expect(listQuickLogMemoryPhotoDiaryEntryIds(entries)).toEqual(["d1", "d3"]);
     expect(buildQuickLogMemoryPhotoSigningRows(null)).toEqual([]);
     expect(buildQuickLogMemoryPhotoSigningRows([actionEntry(action("n2"))])).toEqual([]);
+  });
+
+  it("skips a photo whose card is the AI Doctor evidence card or the Pheno receipt card", () => {
+    const entries = [
+      withPhoto("n1", "d1", "Ordinary note"),
+      withPhoto("n2", "d2", "Evidence note", {
+        aiDoctorPhase1Evidence: evidence({ kind: AI_DOCTOR_PHASE1_TIMELINE_KIND }),
+      }),
+      withPhoto("n3", "d3", "Pheno note", { phenoEvidenceReceipt: phenoReceipt }),
+      withPhoto("n4", "d4", "Another ordinary note"),
+    ];
+    // Neither is signed, and neither is a stop in the full image viewer.
+    expect(buildQuickLogMemoryPhotoSigningRows(entries).map((row) => row.id)).toEqual(["d1", "d4"]);
+    expect(listQuickLogMemoryPhotoDiaryEntryIds(entries)).toEqual(["d1", "d4"]);
+  });
+
+  it("keeps the photo when attached evidence would not replace the action card", () => {
+    const entries = [
+      withPhoto("n1", "d1", "Other kind", {
+        aiDoctorPhase1Evidence: evidence({ kind: "something_else" }),
+      }),
+      withPhoto("n2", "d2", "No details", { aiDoctorPhase1Evidence: evidence(null) }),
+      withPhoto("n3", "d3", "Explicit nulls", {
+        aiDoctorPhase1Evidence: null,
+        phenoEvidenceReceipt: null,
+      }),
+    ];
+    expect(listQuickLogMemoryPhotoDiaryEntryIds(entries)).toEqual(["d1", "d2", "d3"]);
+  });
+});
+
+describe("quickLogMemoryEntryShowsActionPhoto", () => {
+  const plain = action("n1");
+  const evidenceDetails = (kind: unknown): QuickLogActionEvent["aiDoctorPhase1Evidence"] => ({
+    diaryEntryId: "d-evidence",
+    entryAt: "2026-12-04T15:00:00.000Z",
+    plantId: null,
+    tentId: TENT,
+    growId: null,
+    details: { kind },
+  });
+  const receipt: ParsedPhenoEvidenceReceipt = {
+    diaryEntryId: "d-pheno",
+    entryAt: "2026-12-04T15:00:00.000Z",
+    huntId: "hunt-1",
+    plantId: "plant-1",
+    evidenceGoal: "structure",
+    stage: null,
+    hasPhoto: false,
+    sensorContext: null,
+  };
+  const groupedWith = (a: QuickLogActionEvent) =>
+    ({
+      kind: "grouped",
+      occurredAt: a.occurredAt,
+      action: a,
+      environment: { id: "e1" },
+      environmentCard: {},
+      actionSourceLabel: "Manual",
+      environmentSourceLabel: "Manual",
+    }) as unknown as QuickLogTimelineEntry;
+
+  it("is true for the ordinary action card and the grouped card", () => {
+    expect(quickLogMemoryEntryShowsActionPhoto(actionEntry(plain))).toBe(true);
+    expect(quickLogMemoryEntryShowsActionPhoto(groupedWith(plain))).toBe(true);
+    expect(
+      quickLogMemoryEntryShowsActionPhoto(
+        actionEntry({ ...plain, aiDoctorPhase1Evidence: evidenceDetails("something_else") }),
+      ),
+    ).toBe(true);
+  });
+
+  it("is false when the Pheno receipt card or the AI Doctor evidence card takes over", () => {
+    const withEvidence = {
+      ...plain,
+      aiDoctorPhase1Evidence: evidenceDetails(AI_DOCTOR_PHASE1_TIMELINE_KIND),
+    };
+    const withReceipt = { ...plain, phenoEvidenceReceipt: receipt };
+    expect(quickLogMemoryEntryShowsActionPhoto(actionEntry(withEvidence))).toBe(false);
+    expect(quickLogMemoryEntryShowsActionPhoto(groupedWith(withEvidence))).toBe(false);
+    expect(quickLogMemoryEntryShowsActionPhoto(actionEntry(withReceipt))).toBe(false);
+    expect(quickLogMemoryEntryShowsActionPhoto(groupedWith(withReceipt))).toBe(false);
+  });
+
+  it("is false for an environment-only entry and for nothing at all", () => {
+    const environment = {
+      kind: "environment",
+      occurredAt: "2026-12-04T15:00:00.000Z",
+      environment: { id: "e1" },
+      environmentCard: {},
+      environmentSourceLabel: "Manual",
+    } as unknown as QuickLogTimelineEntry;
+    expect(quickLogMemoryEntryShowsActionPhoto(environment)).toBe(false);
+    expect(quickLogMemoryEntryShowsActionPhoto(null)).toBe(false);
+    expect(quickLogMemoryEntryShowsActionPhoto(undefined)).toBe(false);
   });
 });
 

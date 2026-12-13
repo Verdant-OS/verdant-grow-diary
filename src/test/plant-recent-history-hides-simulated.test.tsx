@@ -136,4 +136,18 @@ describe("plant page Recent Sensor Readings", () => {
     expect(historySources()).toEqual(["Live sensor", "Manual"]);
     expect(screen.getByTestId("plant-tent-environment-source")).toHaveTextContent("Live");
   });
+
+  it("lists a capture that shares its timestamp with a simulated one as the real source", () => {
+    // Sim rows first, so a fold that kept them would read the sim temperature.
+    state.rows = [...capture("sim", "sim", 1 * HOUR, 31), ...capture("live", "live", 1 * HOUR, 24)];
+    render(
+      <MemoryRouter>
+        <PlantTentEnvironmentPanel tentId={TENT} plantStage="veg" />
+      </MemoryRouter>,
+    );
+    expect(historySources()).toEqual(["Live sensor"]);
+    const row = screen.getByTestId("plant-tent-environment-recent-row");
+    expect(row).toHaveTextContent("24.0");
+    expect(row).not.toHaveTextContent("31.0");
+  });
 });

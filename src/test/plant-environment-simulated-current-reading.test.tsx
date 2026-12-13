@@ -316,12 +316,17 @@ describe("plant page presenters with a simulated row on the tent", () => {
   it("says no verified reading when the tent only has simulated rows", () => {
     state.rows = [...SIM_14H];
     mount();
-    expect(
-      screen.getByTestId("plant-tent-environment-empty-no-verified-reading"),
-    ).toHaveTextContent(PLANT_ENVIRONMENT_NO_VERIFIED_READING_COPY);
+    const empty = screen.getByTestId("plant-tent-environment-empty-no-verified-reading");
+    expect(empty).toHaveTextContent(PLANT_ENVIRONMENT_NO_VERIFIED_READING_COPY);
+    expect(empty).toHaveTextContent(
+      "No verified sensor reading for this tent yet. Simulated and demo readings are hidden.",
+    );
+    expect(empty).not.toHaveTextContent(/listed below/i);
     expect(screen.queryByTestId("plant-tent-environment-source")).toBeNull();
-    expect(screen.getByTestId("plant-tent-environment-recent-empty")).toBeVisible();
-    expect(screen.queryByTestId("plant-tent-environment-recent-source")).toBeNull();
+    expect(screen.getByTestId("plant-tent-environment-recent-empty")).toHaveTextContent(
+      "No recent sensor readings yet.",
+    );
+    expect(screen.queryByTestId("plant-tent-environment-recent-row")).toBeNull();
     expect(screen.getByTestId("plant-status-environment")).toHaveAttribute("data-known", "false");
   });
 });

@@ -220,10 +220,12 @@ export function buildPlantTentEnvironmentView(
 /**
  * Empty-state copy when the tent has sensor rows but none may stand as its
  * current reading (simulated, demo, unverified, flagged or diagnostic rows).
- * They stay listed, labeled, under Recent Sensor Readings.
+ * Simulated and demo rows are also left out of Recent Sensor Readings
+ * (`selectPlantRecentHistoryRows`); other unverified rows stay listed there
+ * with their label. The copy promises only what holds in both cases.
  */
 export const PLANT_ENVIRONMENT_NO_VERIFIED_READING_COPY =
-  "No verified sensor reading for this tent yet. Simulated or unverified readings stay listed below with their label." as const;
+  "No verified sensor reading for this tent yet. Simulated and demo readings are hidden." as const;
 
 /**
  * Rows the plant page may treat as the tent's current environment.

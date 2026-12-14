@@ -249,6 +249,9 @@ export interface ReadinessCSignal {
     source: ReadinessSensorSource | null;
     capturedAt: string | null;
     stale: boolean | null;
+    /** Present when the signal is built from the review request snapshot. */
+    severity?: "ok" | "warning" | "invalid" | null;
+    trust?: "low" | "medium" | "high" | null;
   } | null;
 }
 

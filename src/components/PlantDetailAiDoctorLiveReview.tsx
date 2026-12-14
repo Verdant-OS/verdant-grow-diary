@@ -36,10 +36,14 @@ import {
   AI_DOCTOR_MANUAL_SENSOR_SOURCES,
   classifyAiDoctorCurrentSensorEvidence,
   currentSensorEvidenceIsFreshLive,
-  buildAiDoctorCurrentSensorSnapshot,
   mergeAiDoctorCurrentSensorWindows,
 } from "@/lib/aiDoctorCurrentSensorSnapshotRules";
 import type { ReadinessCSignal } from "@/lib/aiDoctorReadinessSummaryRules";
+import {
+  diaryPhotoCandidatesFromTimeline,
+  plantPhotoCountsForReadiness,
+  readinessSensorFromReviewSnapshot,
+} from "@/lib/aiDoctorReadinessEffectiveSensorRules";
 import { useAiDoctorLiveReview } from "@/hooks/useAiDoctorLiveReview";
 import {
   AI_DOCTOR_LIVE_REVIEW_STOP_COPY,
@@ -291,16 +295,32 @@ function PlantDetailAiDoctorLiveReviewScope({
     currentSensorPending || queryHistoryRecovery.blocksReview || queryRootZoneRecovery.blocksReview;
 
   const evaluateContext = useCallback(
-    (now?: number) =>
-      evaluateAiDoctorContextFromSources({
-        plant,
+    (now?: number) => {
+      const nowMs = typeof now === "number" && Number.isFinite(now) ? now : Date.now();
+      const profilePhoto =
+        plant?.hasPlantPhoto === true ||
+        (typeof plant?.photo === "string" && plant.photo.trim().length > 0);
+      const reviewPlant = plant
+        ? {
+            ...plant,
+            hasPlantPhoto: plantPhotoCountsForReadiness({
+              hasProfilePhoto: profilePhoto,
+              plantId: plant.id ?? plantId,
+              photos: diaryPhotoCandidatesFromTimeline(evidenceItems, plant.id ?? plantId),
+              nowMs,
+            }),
+          }
+        : plant;
+      return evaluateAiDoctorContextFromSources({
+        plant: reviewPlant,
         timelineItems: evidenceItems,
         rootZoneObservations: queryRootZoneObservations,
         currentSensorRows,
         tentId,
-        now,
-      }),
-    [plant, evidenceItems, queryRootZoneObservations, currentSensorRows, tentId],
+        now: nowMs,
+      });
+    },
+    [plant, plantId, evidenceItems, queryRootZoneObservations, currentSensorRows, tentId],
   );
   const context = evaluateContext();
 
@@ -383,8 +403,18 @@ function PlantDetailAiDoctorLiveReviewScope({
     acceptedReviewRequest?.scopeKey === historyScopeKey ? acceptedReviewRequest : null;
 
   const readinessSignalSnapshot = useMemo(
-    () => buildAiDoctorCurrentSensorSnapshot(currentSensorRows),
-    [currentSensorRows],
+    () =>
+      readinessSensorFromReviewSnapshot(
+        candidatePacket.recentSensorSnapshot,
+        candidatePacket.recentSensorSnapshotAnnotation,
+        { tentId, plantId },
+      ),
+    [
+      candidatePacket.recentSensorSnapshot,
+      candidatePacket.recentSensorSnapshotAnnotation,
+      tentId,
+      plantId,
+    ],
   );
   const readinessSignalHold: ReadinessCSignal["hold"] = currentSensorPending
     ? "pending"
@@ -392,9 +422,11 @@ function PlantDetailAiDoctorLiveReviewScope({
       ? "recovery"
       : "none";
   const readinessSignalMissingKey = context.missing.join("|");
-  const readinessSignalSource = readinessSignalSnapshot?.annotation.source ?? null;
+  const readinessSignalSource = readinessSignalSnapshot?.source ?? null;
   const readinessSignalCapturedAt = readinessSignalSnapshot?.capturedAt ?? null;
-  const readinessSignalStale = readinessSignalSnapshot?.annotation.stale ?? null;
+  const readinessSignalStale = readinessSignalSnapshot?.stale ?? null;
+  const readinessSignalSeverity = readinessSignalSnapshot?.severity ?? null;
+  const readinessSignalTrust = readinessSignalSnapshot?.trust ?? null;
   const readinessSignalHasSensor = readinessSignalSnapshot !== null;
   useEffect(() => {
     if (!onReadinessSignal) return;
@@ -408,6 +440,8 @@ function PlantDetailAiDoctorLiveReviewScope({
             source: readinessSignalSource,
             capturedAt: readinessSignalCapturedAt,
             stale: readinessSignalStale,
+            severity: readinessSignalSeverity,
+            trust: readinessSignalTrust,
           }
         : null,
     });
@@ -420,6 +454,8 @@ function PlantDetailAiDoctorLiveReviewScope({
     readinessSignalSource,
     readinessSignalCapturedAt,
     readinessSignalStale,
+    readinessSignalSeverity,
+    readinessSignalTrust,
     readinessSignalHasSensor,
   ]);
   const buildEvidenceAcceptanceForPacket = useCallback(

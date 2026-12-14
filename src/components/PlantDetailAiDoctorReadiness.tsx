@@ -56,6 +56,10 @@ import {
 } from "@/lib/aiDoctorCurrentSensorSnapshotRules";
 import { isUuid } from "@/lib/isUuid";
 import {
+  resolveAiDoctorReadinessDetailClassification,
+  type AiDoctorReadinessEffectiveSensor,
+} from "@/lib/aiDoctorReadinessEffectiveSensorRules";
+import {
   buildPlantQuickLogPrefill,
   PLANT_QUICKLOG_PREFILL_EVENT,
 } from "@/lib/plantQuickLogPrefillRules";
@@ -70,6 +74,8 @@ interface PlantDetailAiDoctorReadinessProps {
   tentId?: string | null;
   stage?: string | null;
   hasPlantPhoto?: boolean;
+  /** Sensor the review request will send. Null keeps today's tent-row label. */
+  requestSensor?: AiDoctorReadinessEffectiveSensor | null;
   /** Optional: reports current-sensor read state to a parent readiness summary. */
   onReadinessSignal?: (signal: ReadinessFSignal) => void;
 }
@@ -206,6 +212,7 @@ export default function PlantDetailAiDoctorReadiness({
   tentId,
   stage,
   hasPlantPhoto = false,
+  requestSensor = null,
   onReadinessSignal,
 }: PlantDetailAiDoctorReadinessProps) {
   const nowMs = useNowTick();
@@ -260,8 +267,14 @@ export default function PlantDetailAiDoctorReadiness({
           reasonCode: bridgeHealth.latestReasonCode,
         })
       : null;
-    return selectAiDoctorSensorEvidenceClassification(current, audit);
-  }, [bridgeHealth, currentSensorRows, nowMs]);
+    const fallback = selectAiDoctorSensorEvidenceClassification(current, audit);
+    if (!requestSensor) return fallback;
+    return resolveAiDoctorReadinessDetailClassification({
+      current,
+      auditFallback: audit,
+      requestSensor,
+    });
+  }, [bridgeHealth, currentSensorRows, nowMs, requestSensor]);
 
   // A failed read cannot prove absence; a surviving usable snapshot can still help.
   const currentSensorError = (mixedFailed || manualFailed) && sensorSnapshot?.status !== "usable";

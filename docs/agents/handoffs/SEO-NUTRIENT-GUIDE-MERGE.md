@@ -4,7 +4,7 @@
 TASK SEO-NUTRIENT-GUIDE-MERGE  priority: P3  status: OPEN
 
 goal: Replace the five near-identical brand nutrient guides with one guide Google can index, and keep every old link working.
-why: Search Console (2026-12-13) lists /guides/cronk-nutrients-grow-diary under "Crawled - currently not indexed". The Cronk, Athena, Jack's, House & Garden and Canna guides shared 88-91% of their text (5-word sequences, live server HTML, 2026-12-14). Matthew, 2026-12-14 09:51 UTC, in the Taproot task thread: "Merge all five", after being told this changes the Cronk case-study page and its locked test.
+why: Search Console (2026-12-13) lists /guides/cronk-nutrients-grow-diary under "Crawled - currently not indexed". The Cronk, Athena, Jack's, House & Garden and Canna guides shared 88-91% of their text (5-word sequences, live server HTML, 2026-12-14). Matthew, 2026-12-14, in the robots.txt task thread: "Merge all five", after being told this changes the Cronk case-study page and its locked test.
 branch: claude/merge-nutrient-guides
 base: verdant-grow-diary @ 22c15640c5b7d164bb1be952c48879df599a378b
 checkout: git fetch origin claude/merge-nutrient-guides verdant-grow-diary && git switch claude/merge-nutrient-guides
@@ -14,7 +14,7 @@ state: Draft PR. New guide /guides/nutrient-chart-grow-diary keeps Cronk as the 
 current_step: Waiting on Matthew's yes for the locked test pin changes, naming each file and the head SHA.
 next_action: After his yes, run full CI at the head and route an exact-head review to an eligible seat that did not author this.
 post_merge_check: After deploy, /guides/nutrient-chart-grow-diary returns 200 with index, follow and a self-canonical; each old address returns 308 to its target. Then Matthew requests indexing for the new page in Search Console. NOT_MEASURED until done.
-active_writer: Claude (Taproot thread)
+active_writer: Claude (robots.txt task thread)
 decisions:
 - 2026-12-14 Matthew: "Merge all five" (rejected the smaller keep-Cronk option).
 - Athena's old guide redirects to the existing, deeper /guides/athena-feed-chart-log instead of the new page.

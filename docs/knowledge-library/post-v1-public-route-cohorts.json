@@ -35,7 +35,7 @@
     {
       "id": "PV1-NUTRIENT-CHART-GROW-DIARY-GUIDE",
       "sourcePullRequest": 3246,
-      "rationale": "This public guide replaces five near-identical brand nutrient guides with one guide on logging any nutrient chart, keeps Cronk as the first brand case study, adds no doses, and sits outside the immutable v1 roadmap allocation; the five v1 records are consolidated into it or the Athena feed chart log.",
+      "rationale": "This public guide replaces five near-identical brand nutrient guides with one guide on logging any nutrient chart, keeps Cronk as the first brand case study, adds no doses, and sits outside the immutable v1 roadmap allocation; the five v1 records are consolidated into it.",
       "paths": ["/guides/nutrient-chart-grow-diary"]
     }
   ]

@@ -1781,7 +1781,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       "Log any nutrient line in a grow diary, from Cronk to Athena, Jack's, House & Garden or Canna: chart step, input pH/EC, runoff, photos and plant response.",
     targetKeyword: "nutrient chart grow diary",
     intro:
-      "A nutrient chart grow diary should answer a practical question: did you follow the manufacturer's current chart, and how did this plant respond in this medium and environment? The log is the same whichever line you run. Verdant treats Cronk Nutrients as its first brand-specific case study because it is used consistently in real grows. That makes it useful for repeatable plant memory, not a universal recommendation for every grower.",
+      "A nutrient chart grow diary should answer a practical question: did you follow the manufacturer's current chart, and how did this plant respond in this medium and environment? The log is the same whichever line you run. Verdant treats Cronk Nutrients as its first brand-specific case study because it is used consistently in real grows. That makes it useful for repeatable plant memory, not a universal recommendation for every grower. Verdant is not affiliated with Athena, Jack's, House & Garden or Canna and does not sell or recommend their products.",
     sections: [
       {
         heading: "Start with the exact chart you actually followed",
@@ -1818,7 +1818,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
         question:
           "Does Verdant provide a feeding chart for Cronk, Athena, Jack's, House & Garden or Canna?",
         answer:
-          "No. Use the manufacturer's current official chart for the product line and medium you run. Verdant records which chart step you followed, what you actually mixed, and how the plant responded; it does not copy, reconstruct, or replace the manufacturer's chart.",
+          "No. Verdant is not affiliated with Athena, Jack's, House & Garden or Canna and does not sell or recommend their products. Use the manufacturer's current official chart for the product line and medium you run. Verdant records which chart step you followed, what you actually mixed, and how the plant responded; it does not copy, reconstruct, or replace the manufacturer's chart.",
       },
       {
         question: "What should I log when following a nutrient chart?",

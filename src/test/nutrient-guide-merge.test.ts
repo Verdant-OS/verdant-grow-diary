@@ -57,6 +57,19 @@ describe("nutrient guide merge", () => {
     }
   });
 
+  it("states non-affiliation for every brand that had it before the merge", () => {
+    // Before the merge, the Athena, Jack's, House & Garden and Canna guides each said this in
+    // the intro and in the feeding-chart FAQ. The merged guide still names all four brands.
+    const guide = findGuideBySlug(MERGED_SLUG);
+    if (!guide) throw new Error(`missing guide ${MERGED_SLUG}`);
+    const chartFaq = guide.faq.find((entry) => /feeding chart/i.test(entry.question));
+    expect(chartFaq, "feeding-chart FAQ").toBeDefined();
+    const statement =
+      "Verdant is not affiliated with Athena, Jack's, House & Garden or Canna and does not sell or recommend their products.";
+    expect(guide.intro).toContain(statement);
+    expect(chartFaq?.answer).toContain(statement);
+  });
+
   it("sends each old brand guide address to its new page with a permanent redirect", () => {
     for (const [source, destination] of OLD_GUIDE_REDIRECTS) {
       expect(resolveHostRouting({ pathname: source, search: "" }), source).toEqual({

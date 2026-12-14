@@ -242,6 +242,8 @@ import {
   buildWateringVolumeDefaults,
   WATERING_VOLUME_DEFAULTS_LABEL,
 } from "@/lib/wateringVolumeDefaultsViewModel";
+import { QuickLogRepeatLastWateringRules } from "@/lib/quickLogRepeatLastWateringRules";
+import { QuickLogSheetSaveFooterRules } from "@/lib/quickLogSheetSaveFooterRules";
 import { useRecentWateringsForVolumeDefaults } from "@/hooks/useRecentWateringsForVolumeDefaults";
 import {
   EMPTY_QUICK_LOG_MATURITY_EVIDENCE_FORM,
@@ -834,6 +836,8 @@ function QuickLogV2SheetForOwner({
   // can slip a second save through. This ref locks the entry point
   // during the same tick.
   const saveInFlightRef = useRef(false);
+  const repeatWateringFormRef = useRef<QuickLogWateringFormState | null>(null);
+  const [keyboardOcclusionPx, setKeyboardOcclusionPx] = useState(0);
   const submitGuardRef = useRef<QuickLogSubmitGuardState>(createQuickLogSubmitGuardState());
   const observationDraftSuppressedRef = useRef(false);
   // True once this open restored or wrote the stored draft, so emptying the
@@ -1181,9 +1185,30 @@ function QuickLogV2SheetForOwner({
     setFeedingDefaultsApplied(false);
   }, [resolvedContext.plantId, feedingDefaultsApplied, feedingForm]);
 
+  const repeatTargetType =
+    resolvedTarget.ok &&
+    (resolvedTarget.targetType === "plant" || resolvedTarget.targetType === "tent")
+      ? resolvedTarget.targetType
+      : null;
+  const repeatTargetId =
+    repeatTargetType === "plant"
+      ? (resolvedTarget.ok ? (resolvedTarget.plantId ?? null) : null)
+      : repeatTargetType === "tent"
+        ? (resolvedTarget.ok ? (resolvedTarget.tentId ?? null) : null)
+        : null;
   const recentWateringsQ = useRecentWateringsForVolumeDefaults({
-    plantId: resolvedContext.plantId,
+    plantId: repeatTargetType === "plant" ? repeatTargetId : null,
+    tentId: repeatTargetType === "tent" ? repeatTargetId : null,
   }) as { data?: unknown[] };
+  const repeatLastWatering = useMemo(
+    () =>
+      QuickLogRepeatLastWateringRules.offer({
+        rawEntries: recentWateringsQ.data ?? [],
+        targetType: repeatTargetType,
+        targetId: repeatTargetId,
+      }),
+    [recentWateringsQ.data, repeatTargetType, repeatTargetId],
+  );
   const wateringVolumeDefaults = useMemo(
     () =>
       buildWateringVolumeDefaults({
@@ -2168,18 +2193,58 @@ function QuickLogV2SheetForOwner({
     setLargeWaterConfirmedKey(null);
   };
 
+  useEffect(() => {
+    if (!open || typeof window === "undefined" || !window.visualViewport) {
+      setKeyboardOcclusionPx(0);
+      return;
+    }
+    const update = () => {
+      const viewport = window.visualViewport;
+      if (!viewport) return;
+      setKeyboardOcclusionPx(
+        QuickLogSheetSaveFooterRules.keyboardOcclusionPx(
+          window.innerHeight,
+          viewport.height,
+          viewport.offsetTop,
+        ),
+      );
+    };
+    update();
+    window.visualViewport.addEventListener("resize", update);
+    window.visualViewport.addEventListener("scroll", update);
+    return () => {
+      window.visualViewport?.removeEventListener("resize", update);
+      window.visualViewport?.removeEventListener("scroll", update);
+    };
+  }, [open]);
+
+  const releaseQueuedRepeat = () => {
+    repeatWateringFormRef.current = null;
+  };
+
+  const handleRepeatLastWatering = () => {
+    if (!repeatLastWatering || saveInFlightRef.current || saving || wateringSaving) return;
+    repeatWateringFormRef.current =
+      QuickLogRepeatLastWateringRules.applyToWateringForm(repeatLastWatering);
+    void handleSave();
+  };
+
   const handleSave = async () => {
+    const queuedRepeat = repeatWateringFormRef.current;
     if (recoveryStorageFence || historyCheckRequiredRef.current) {
+      releaseQueuedRepeat();
       releaseUnstartedLargeWaterConfirm();
       return;
     }
     const lifetime = noteLifetimeRef.current;
     if (videoValidationInFlightRef.current) {
+      releaseQueuedRepeat();
       setLocalError("Wait for the video check to finish before saving.");
       releaseUnstartedLargeWaterConfirm();
       return;
     }
     if (photoValidationInFlightRef.current) {
+      releaseQueuedRepeat();
       setLocalError("Wait for the photo check to finish before saving.");
       releaseUnstartedLargeWaterConfirm();
       return;
@@ -2193,16 +2258,24 @@ function QuickLogV2SheetForOwner({
         postSaveShown: postSave !== null,
       })
     ) {
+      releaseQueuedRepeat();
       releaseUnstartedLargeWaterConfirm();
       return;
     }
-    if (form.action === "water" && !wateringRetrySubmissionRef.current) {
+    const saveAction = queuedRepeat ? "water" : form.action;
+    const saveWatering = queuedRepeat ?? wateringForm;
+    if (saveAction === "water" && !wateringRetrySubmissionRef.current) {
       const largeWater = assessLargeWaterAmount({
-        amount: wateringForm.volumeMl,
+        amount: saveWatering.volumeMl,
         unit: "ml",
         confirmedKey: largeWaterSessionRef.current.confirmedKey,
       });
       if (largeWater.needsConfirmation) {
+        releaseQueuedRepeat();
+        if (queuedRepeat) {
+          setField("action", "water");
+          setWateringForm(queuedRepeat);
+        }
         releaseUnstartedLargeWaterConfirm();
         return;
       }
@@ -2210,14 +2283,14 @@ function QuickLogV2SheetForOwner({
     const decision = decideQuickLogSubmit(
       submitGuardRef.current,
       buildQuickLogSheetSubmissionSnapshot({
-        action: form.action,
+        action: saveAction,
         selectedKey: form.selectedKey,
         note: form.note,
         volumeMl: form.volumeMl,
         temperatureC: form.temperatureC,
         humidityPct: form.humidityPct,
         vpdKpa: form.vpdKpa,
-        watering: wateringForm,
+        watering: saveWatering,
         feeding: feedingForm,
         maturity: maturityEvidenceForm,
         photo: photoFile,
@@ -2227,6 +2300,7 @@ function QuickLogV2SheetForOwner({
     // In-flight only: an identical or different tap while a save is running
     // writes nothing. Once it settles, a later deliberate save always writes.
     if (decision.kind !== "begin") {
+      releaseQueuedRepeat();
       releaseUnstartedLargeWaterConfirm();
       return;
     }
@@ -2234,12 +2308,12 @@ function QuickLogV2SheetForOwner({
     // Freeze every supported submission before the first await, using the
     // same synchronous guard as Water. Local validation releases this lock.
     const lockSubmission =
-      form.action === "water" || form.action === "note" || form.action === "feed" || retryPending;
+      saveAction === "water" || saveAction === "note" || saveAction === "feed" || retryPending;
     if (lockSubmission) {
       submissionLockedRef.current = true;
       keepSubmissionLockedRef.current = false;
       setSubmissionLocked(true);
-      if (form.action === "water") setWateringSaving(true);
+      if (saveAction === "water") setWateringSaving(true);
     }
     saveInFlightRef.current = true;
     setSaveAttemptLocked(true);
@@ -2266,6 +2340,10 @@ function QuickLogV2SheetForOwner({
   };
 
   const runHandleSave = async () => {
+    const queuedRepeat = repeatWateringFormRef.current;
+    repeatWateringFormRef.current = null;
+    const saveAction = queuedRepeat ? "water" : form.action;
+    const saveWatering = queuedRepeat ?? wateringForm;
     const lifetime = noteLifetimeRef.current;
     const canContinueNote = () => lifetime.active && noteLifetimeRef.current === lifetime;
     setMismatchedReceipt(null);
@@ -2321,7 +2399,7 @@ function QuickLogV2SheetForOwner({
           ? "feed"
           : pendingManualSubmission
             ? "note"
-            : form.action,
+            : saveAction,
       archivedGrowIds,
     });
     if (archivedSaveBlock) {
@@ -2337,7 +2415,7 @@ function QuickLogV2SheetForOwner({
       );
     const repeatNote =
       !pendingManualSubmission &&
-      form.action === "note" &&
+      (form.action === "note" || Boolean(queuedRepeat)) &&
       plainNoteForm &&
       QuickLogNoteRepeatSaveRules.isRepeatOfRecentSavedNote({
         note: form.note,
@@ -2358,7 +2436,7 @@ function QuickLogV2SheetForOwner({
     if (
       !pendingSubmission &&
       isQuickLogV2CriticalContentMissing({
-        action: form.action,
+        action: saveAction,
         note: form.note,
         temperatureC: form.temperatureC,
         humidityPct: form.humidityPct,
@@ -2373,7 +2451,7 @@ function QuickLogV2SheetForOwner({
       return;
     }
 
-    if (pendingFeedingSubmission || (!pendingSubmission && form.action === "feed")) {
+    if (pendingFeedingSubmission || (!pendingSubmission && saveAction === "feed")) {
       if (!resolved.growId) {
         setLocalError(feedingFormReasonToHelper("grow_id:missing"));
         return;
@@ -2597,7 +2675,7 @@ function QuickLogV2SheetForOwner({
     let wateringPayload: WateringTypedEventInput | null = null;
     if (pendingWateringSubmission) {
       wateringPayload = pendingWateringSubmission.payload;
-    } else if (form.action === "water") {
+    } else if (saveAction === "water") {
       const waterTemperatureGate = assessQuickLogWaterTemperatureInput({
         waterTemperatureInput: wateringForm.waterTempC,
         temperatureUnit: wateringTempEntryUnitRef.current ?? temperatureUnit,
@@ -2618,9 +2696,9 @@ function QuickLogV2SheetForOwner({
         // here. The locked retry submission reuses the built payload and
         // is never re-converted.
         form: {
-          ...wateringForm,
+          ...saveWatering,
           waterTempC: typedTempToCelsiusInput(
-            wateringForm.waterTempC,
+            saveWatering.waterTempC,
             wateringTempEntryUnitRef.current ?? temperatureUnit,
           ),
         },
@@ -2809,7 +2887,7 @@ function QuickLogV2SheetForOwner({
     const submissionVideoFile = exactSubmission ? exactSubmission.videoFile : videoFile;
     const submissionVideoMeta = exactSubmission ? exactSubmission.videoMeta : videoMeta;
     const submissionNote = exactSubmission?.note ?? form.note;
-    const submissionAction: QuickLogV2Action = exactSubmission?.action ?? form.action;
+    const submissionAction: QuickLogV2Action = exactSubmission?.action ?? saveAction;
 
     // An exact retry reuses its first upload: the replayed key returns the
     // original event, whose details.photo_url names that path.
@@ -3648,13 +3726,18 @@ function QuickLogV2SheetForOwner({
       <SheetContent
         ref={setSheetContentNode}
         side="bottom"
-        className="max-h-[92vh] overflow-y-auto text-base"
+        className={QuickLogSheetSaveFooterRules.sheetClassName()}
+        style={keyboardOcclusionPx > 0 ? { bottom: keyboardOcclusionPx } : undefined}
         aria-describedby="qlv2-sheet-description"
         onCloseAutoFocus={restoreOpenerFocus}
         onOpenAutoFocus={handleSheetOpenAutoFocus}
         onInteractOutside={keepOpenOnConsentBannerTap}
       >
         {diaryEntries.source}
+        <div
+          data-testid="qlv2-sheet-scroll"
+          className={QuickLogSheetSaveFooterRules.scrollClassName()}
+        >
         <SheetHeader>
           <SheetTitle>Quick Log</SheetTitle>
           <p id="qlv2-sheet-description" className="text-sm text-muted-foreground">
@@ -4672,6 +4755,31 @@ function QuickLogV2SheetForOwner({
             {saveStatus}
           </div>
 
+        </div>
+        </div>
+          <div
+            className={QuickLogSheetSaveFooterRules.footerClassName()}
+            data-testid="qlv2-save-footer"
+            data-save-clears-fab={String(QuickLogSheetSaveFooterRules.saveClearsFloatingAction())}
+          >
+            {repeatLastWatering && !postSave && (
+              <Button
+                type="button"
+                variant="secondary"
+                className="mb-2 w-full"
+                data-testid="qlv2-repeat-last-watering"
+                disabled={
+                  saveBusy ||
+                  videoChecking ||
+                  photoChecking ||
+                  historyCheckRequired ||
+                  Boolean(archivedGrowActionBlock)
+                }
+                onClick={handleRepeatLastWatering}
+              >
+                {QuickLogRepeatLastWateringRules.buttonLabel(repeatLastWatering)}
+              </Button>
+            )}
           <div className="space-y-2 pt-2">
             {postSave ? (
               <div

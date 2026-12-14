@@ -2,6 +2,7 @@
  * The detail card receives the live-review sensor through the section.
  * Unwiring requestSensor leaves this assertion empty.
  */
+import { useEffect, useRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "@/lib/react-router-compat";
@@ -16,23 +17,28 @@ const sensor: AiDoctorReadinessEffectiveSensor = {
   trust: "high",
 };
 
+function LiveReviewSignalStub({
+  onReadinessSignal,
+}: {
+  onReadinessSignal?: (signal: ReadinessCSignal) => void;
+}) {
+  const sent = useRef(false);
+  useEffect(() => {
+    if (sent.current) return;
+    sent.current = true;
+    onReadinessSignal?.({
+      hold: "none",
+      gate: "standard",
+      ctx: "partial",
+      missing: [],
+      sensor,
+    });
+  }, [onReadinessSignal]);
+  return null;
+}
+
 vi.mock("@/components/PlantDetailAiDoctorLiveReview", () => ({
-  default: ({ onReadinessSignal }: { onReadinessSignal?: (signal: ReadinessCSignal) => void }) => {
-    const React = require("react") as typeof import("react");
-    const sent = React.useRef(false);
-    React.useEffect(() => {
-      if (sent.current) return;
-      sent.current = true;
-      onReadinessSignal?.({
-        hold: "none",
-        gate: "standard",
-        ctx: "partial",
-        missing: [],
-        sensor,
-      });
-    }, [onReadinessSignal]);
-    return null;
-  },
+  default: LiveReviewSignalStub,
 }));
 
 vi.mock("@/components/PlantDetailAiDoctorReadiness", () => ({

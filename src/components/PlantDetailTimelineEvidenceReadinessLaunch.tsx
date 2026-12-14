@@ -18,10 +18,9 @@
  */
 import { useMemo, useCallback } from "react";
 import { useNowTick } from "@/hooks/useNowTick";
-import { buildPlantRecentActivity } from "@/lib/plantRecentActivityRules";
 import {
   plantPhotoCountsForReadiness,
-  quickLogCompanionPhotoEvidence,
+  readinessDiaryPhotoCandidates,
 } from "@/lib/aiDoctorReadinessEffectiveSensorRules";
 import { Link } from "@/lib/react-router-compat";
 import { Camera, Droplet, Leaf, Activity } from "lucide-react";
@@ -153,26 +152,16 @@ export default function PlantDetailTimelineEvidenceReadinessLaunch({
   }, [plantRow, recentActivity.data, manualLogs.data, tentSensorRows, tentUuid]);
 
   const recentPhotoCount = useMemo(() => {
-    const rows = buildPlantRecentActivity(recentActivity.data ?? [], {
-      plantId,
-      limit: 10,
-    });
+    const photoRows = recentActivity.photoRows ?? recentActivity.data ?? [];
     return plantPhotoCountsForReadiness({
       hasProfilePhoto: hasPlantPhoto === true,
       plantId,
       nowMs,
-      photos: [
-        ...rows.map((row) => ({
-          plantId: row.plantId,
-          hasPhoto: row.hasPhoto,
-          occurredAt: row.occurredAt,
-        })),
-        ...quickLogCompanionPhotoEvidence(recentActivity.data ?? []),
-      ],
+      photos: readinessDiaryPhotoCandidates(photoRows),
     })
       ? 1
       : 0;
-  }, [hasPlantPhoto, nowMs, plantId, recentActivity.data]);
+  }, [hasPlantPhoto, nowMs, plantId, recentActivity.data, recentActivity.photoRows]);
 
   const extras = useMemo(
     () => ({

@@ -27,15 +27,14 @@ import type { AiDoctorContextReadiness } from "@/lib/aiDoctorContextRules";
 import {
   AI_DOCTOR_REVIEW_PACKET_CSV_ROW_CAP,
   AI_DOCTOR_REVIEW_PACKET_ROOT_ZONE_CAP,
-  buildAiDoctorReviewRequestPacket,
   type AiDoctorReviewRequestPacket,
 } from "@/lib/aiDoctorReviewRequestPacket";
+import { buildGuardedAiDoctorReviewRequestPacket } from "@/lib/aiDoctorReviewPacketGuard";
 import {
   AI_DOCTOR_CURRENT_SENSOR_ROW_CAP,
   AI_DOCTOR_CURRENT_SENSOR_SOURCES,
   AI_DOCTOR_MANUAL_SENSOR_SOURCES,
   classifyAiDoctorCurrentSensorEvidence,
-  currentSensorEvidenceIsFreshLive,
   mergeAiDoctorCurrentSensorWindows,
 } from "@/lib/aiDoctorCurrentSensorSnapshotRules";
 import type { ReadinessCSignal } from "@/lib/aiDoctorReadinessSummaryRules";
@@ -343,7 +342,7 @@ function PlantDetailAiDoctorLiveReviewScope({
       // Grade the current reading against the plant's own stage targets so
       // an out-of-target reading never reaches the model as "ok" (BUG-008).
       applyStageTargetSeverityToPacket(
-        buildAiDoctorReviewRequestPacket({
+        buildGuardedAiDoctorReviewRequestPacket({
           plant,
           timelineItems: evidenceItems,
           context: reviewContext,
@@ -351,9 +350,6 @@ function PlantDetailAiDoctorLiveReviewScope({
           currentSensorRows,
           rootZoneObservations: queryRootZoneObservations,
           now,
-          hasFreshLiveSensorReadings: currentSensorEvidenceIsFreshLive(currentSensorRows, {
-            now,
-          }),
         }),
       ),
     [

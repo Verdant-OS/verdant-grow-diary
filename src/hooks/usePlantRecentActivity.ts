@@ -7,6 +7,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { selectWithRetractionCompat } from "@/lib/quick-log/retractionFilterCompat";
+import { AI_DOCTOR_READINESS_CLOCK_SKEW_MS } from "@/lib/aiDoctorReadinessEffectiveSensorRules";
+import { AI_DOCTOR_RECENT_WINDOW_MS } from "@/lib/aiDoctorContextRules";
+import { usePlantReadinessDiaryWindow } from "@/hooks/usePlantReadinessDiaryWindow";
 import {
   applyLinkedEventTypes,
   buildLinkedSpineTypeMap,
@@ -57,9 +60,14 @@ export async function withLinkedEventTypes<T>(rows: T[]): Promise<T[]> {
 }
 
 export function usePlantRecentActivity(plantId: string | null | undefined) {
-  return useQuery({
+  const sinceIso = new Date(
+    Date.now() - AI_DOCTOR_RECENT_WINDOW_MS - AI_DOCTOR_READINESS_CLOCK_SKEW_MS,
+  ).toISOString();
+  const photoWindow = usePlantReadinessDiaryWindow(plantId, sinceIso);
+  const recent = useQuery({
     queryKey: ["plant_recent_activity", plantId ?? null],
     enabled: !!plantId,
     queryFn: () => fetchPlantRecentActivityRows(plantId as string),
   });
+  return { ...recent, photoRows: photoWindow.data };
 }

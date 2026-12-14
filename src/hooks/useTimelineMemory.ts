@@ -364,7 +364,14 @@ export function useTimelineMemory(
         fetchAiDoctorAuditRows(scope, limit),
         fetchQuickLogCompanionRows(scope, limit),
       ]);
-      const linkedGrowEventIds = selectQuickLogCompanionLinkedGrowEventIds(companionResult.rows);
+      const linkedGrowEventIds = [
+        ...new Set([
+          ...selectQuickLogCompanionLinkedGrowEventIds(companionResult.rows),
+          ...quickLogCompanionPhotoEvidence(companionResult.rows)
+            .map((photo) => photo.linkedGrowEventId)
+            .filter((id): id is string => typeof id === "string" && id.length > 0),
+        ]),
+      ];
       const parentResult = companionResult.unavailable
         ? { rows: [] as RawGrowEventRow[], unavailable: false }
         : await fetchQuickLogParentRows(scope, linkedGrowEventIds);
@@ -418,24 +425,27 @@ export function useTimelineMemory(
           return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
         });
 
+      const parentActionIds = new Set(
+        actionEntries
+          .map((entry) => (entry.kind === "environment" ? null : entry.action.id))
+          .filter((id): id is string => typeof id === "string" && id.length > 0),
+      );
+      const photoByParent = new Map<string, string | null>();
+      for (const photo of quickLogCompanionPhotoEvidence(companionResult.rows)) {
+        const parentId = photo.linkedGrowEventId;
+        if (!parentId || !parentActionIds.has(parentId)) continue;
+        if (!photoByParent.has(parentId)) photoByParent.set(parentId, photo.plantId);
+      }
       const groupedParentItems: TimelineDiaryItem[] = [];
       for (const entry of actionEntries) {
         const parentItem = groupedParentToDiaryItem(entry);
-        if (parentItem) groupedParentItems.push(parentItem);
-      }
-      for (const photo of quickLogCompanionPhotoEvidence(companionResult.rows)) {
-        if (!photo.occurredAt) continue;
+        if (!parentItem) continue;
+        const actionId = entry.kind === "environment" ? null : entry.action.id;
+        const owner = actionId ? photoByParent.get(actionId) : undefined;
         groupedParentItems.push(
           withOwningPlant(
-            {
-              kind: "diary",
-              key: `quicklog-companion-photo-${photo.key ?? photo.occurredAt}`,
-              occurredAt: photo.occurredAt,
-              eventType: null,
-              hasPhoto: true,
-              note: null,
-            },
-            photo.plantId,
+            owner === undefined ? parentItem : { ...parentItem, hasPhoto: true },
+            owner === undefined ? null : owner,
           ),
         );
       }

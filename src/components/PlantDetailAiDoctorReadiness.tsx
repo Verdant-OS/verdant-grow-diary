@@ -57,7 +57,7 @@ import {
 import { isUuid } from "@/lib/isUuid";
 import {
   plantPhotoCountsForReadiness,
-  quickLogCompanionPhotoEvidence,
+  readinessDiaryPhotoCandidates,
   resolveAiDoctorReadinessDetailClassification,
   type AiDoctorReadinessEffectiveSensor,
 } from "@/lib/aiDoctorReadinessEffectiveSensorRules";
@@ -91,6 +91,7 @@ function deriveSignals(
   plantId: string | null | undefined,
   hasPlantPhoto: boolean,
   rawRows: readonly unknown[] | null | undefined,
+  photoRows: readonly unknown[] | null | undefined,
   nowMs: number,
 ): Pick<
   PlantDetailAiDoctorReadinessInput,
@@ -103,14 +104,7 @@ function deriveSignals(
     hasProfilePhoto: hasPlantPhoto,
     plantId: plantId ?? null,
     nowMs,
-    photos: [
-      ...rows.map((r) => ({
-        plantId: r.plantId,
-        hasPhoto: r.hasPhoto,
-        occurredAt: r.occurredAt,
-      })),
-      ...quickLogCompanionPhotoEvidence(rawRows ?? []),
-    ],
+    photos: readinessDiaryPhotoCandidates(photoRows ?? []),
   });
   let hasSensorSnapshot = false;
   let hasRecentWateringOrFeed = false;
@@ -230,7 +224,10 @@ export default function PlantDetailAiDoctorReadiness({
   onReadinessSignal,
 }: PlantDetailAiDoctorReadinessProps) {
   const nowMs = useNowTick();
-  const { data: rawRows, isLoading } = usePlantRecentActivity(plantId ?? null);
+  const activity = usePlantRecentActivity(plantId ?? null);
+  const rawRows = activity.data;
+  const isLoading = activity.isLoading;
+  const photoRows = activity.photoRows ?? rawRows;
   const { data: bridgeHealth } = useSensorBridgeHealth();
   const tentIds = isUuid(tentId) ? [tentId] : [];
   const mixedWindow = useSensorReadingsByTents(
@@ -265,8 +262,8 @@ export default function PlantDetailAiDoctorReadiness({
   };
 
   const signals = useMemo(() => {
-    return deriveSignals(plantId, hasPlantPhoto, rawRows ?? [], nowMs);
-  }, [plantId, hasPlantPhoto, rawRows, nowMs]);
+    return deriveSignals(plantId, hasPlantPhoto, rawRows ?? [], photoRows ?? [], nowMs);
+  }, [plantId, hasPlantPhoto, rawRows, photoRows, nowMs]);
 
   // Row-level current evidence is the only source allowed to grant usable.
   // Audit counts may preserve a cautionary/unsafe state, but a coarse audit

@@ -1,0 +1,43 @@
+/**
+ * Diary rows for the AI Plant Check photo window.
+ * The recap hook stays capped at ten. This query is the seven-day window
+ * plus the clock skew, with the same page size as timeline memory.
+ */
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { selectWithRetractionCompat } from "@/lib/quick-log/retractionFilterCompat";
+
+export const READINESS_DIARY_WINDOW_LIMIT = 100;
+
+export async function fetchPlantReadinessDiaryWindow(plantId: string, sinceIso: string) {
+  const { data, error } = await selectWithRetractionCompat((withRetractionFilter) => {
+    let query = supabase
+      .from("diary_entries")
+      .select("*")
+      .eq("plant_id", plantId)
+      .gte("entry_at", sinceIso);
+    if (withRetractionFilter) query = query.is("retracted_at", null);
+    return query
+      .order("entry_at", { ascending: false })
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(READINESS_DIARY_WINDOW_LIMIT);
+  });
+
+  if (error) throw error;
+  if (!Array.isArray(data)) {
+    throw new Error("Plant readiness diary window is unavailable.");
+  }
+  return data;
+}
+
+export function usePlantReadinessDiaryWindow(
+  plantId: string | null | undefined,
+  sinceIso: string | null,
+) {
+  return useQuery({
+    queryKey: ["plant_readiness_diary_window", plantId ?? null, sinceIso],
+    enabled: !!plantId && !!sinceIso,
+    queryFn: () => fetchPlantReadinessDiaryWindow(plantId as string, sinceIso as string),
+  });
+}

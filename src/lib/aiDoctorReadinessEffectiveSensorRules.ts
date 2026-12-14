@@ -198,6 +198,42 @@ export interface DiaryPhotoCandidate {
   hasPhoto: boolean;
   occurredAt: string | null;
   key?: string | null;
+  linkedGrowEventId?: string | null;
+}
+
+/** True when a timestamp is missing, unparseable, or ahead of the clock past the skew. */
+export function capturedAtIsOutsideReadinessClock(capturedAt: unknown, nowMs: number): boolean {
+  if (!Number.isFinite(nowMs)) return true;
+  const verdict = timestampVerdict(
+    typeof capturedAt === "string" || capturedAt === null ? capturedAt : null,
+    nowMs,
+  );
+  return verdict === "invalid" || verdict === "future";
+}
+
+export function dropFutureManualSnapshots<T>(
+  items: readonly T[] | null | undefined,
+  nowMs: number,
+): T[] {
+  if (!Array.isArray(items)) return [];
+  return items.filter((item) => {
+    if (!item || typeof item !== "object") return false;
+    const row = item as { kind?: unknown; occurredAt?: unknown; card?: { capturedAt?: unknown } };
+    if (row.kind !== "manual_sensor_snapshot") return true;
+    const capturedAt = row.card?.capturedAt ?? row.occurredAt;
+    return !capturedAtIsOutsideReadinessClock(capturedAt, nowMs);
+  });
+}
+
+export function dropFutureSensorRows<
+  T extends { captured_at?: unknown; ts?: unknown; created_at?: unknown },
+>(rows: readonly T[] | null | undefined, nowMs: number): T[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.filter((row) => {
+    const capturedAt = row?.captured_at ?? row?.ts ?? row?.created_at;
+    if (capturedAt == null || capturedAt === "") return true;
+    return !capturedAtIsOutsideReadinessClock(capturedAt, nowMs);
+  });
 }
 
 export function diaryPhotoCandidatesFromTimeline(
@@ -239,7 +275,58 @@ function companionPhotoFromUnknown(item: unknown): DiaryPhotoCandidate | null {
   if (!view?.photoUrl) return null;
   const plantId = typeof row.plant_id === "string" && row.plant_id.length > 0 ? row.plant_id : null;
   const occurredAt = typeof row.entry_at === "string" ? row.entry_at : null;
-  return { plantId, hasPhoto: true, occurredAt, key: typeof row.id === "string" ? row.id : null };
+  return {
+    plantId,
+    hasPhoto: true,
+    occurredAt,
+    key: typeof row.id === "string" ? row.id : null,
+    linkedGrowEventId: view.linkedGrowEventId,
+  };
+}
+
+function nonBlankPhoto(value: unknown): string | null {
+  return typeof value === "string" && value.trim().length > 0 ? value : null;
+}
+
+/**
+ * Every diary row in the caller's window, including a Quick Log companion
+ * whose photo lives only in `details.photo_url`. No row cap.
+ */
+export function readinessDiaryPhotoCandidates(
+  rows: readonly unknown[] | null | undefined,
+): DiaryPhotoCandidate[] {
+  if (!Array.isArray(rows)) return [];
+  const photos: DiaryPhotoCandidate[] = [];
+  for (const row of rows) {
+    if (!row || typeof row !== "object") continue;
+    const companion = companionPhotoFromUnknown(row);
+    if (companion) {
+      photos.push(companion);
+      continue;
+    }
+    const rec = row as Record<string, unknown>;
+    const details =
+      rec.details && typeof rec.details === "object"
+        ? (rec.details as Record<string, unknown>)
+        : null;
+    const photoUrl = nonBlankPhoto(rec.photo_url) ?? nonBlankPhoto(details?.photo_url);
+    const hasPhoto = rec.hasPhoto === true || photoUrl !== null;
+    if (!hasPhoto) continue;
+    const plantId =
+      typeof rec.plant_id === "string" && rec.plant_id.length > 0
+        ? rec.plant_id
+        : typeof rec.plantId === "string" && rec.plantId.length > 0
+          ? rec.plantId
+          : null;
+    const occurredAt =
+      typeof rec.entry_at === "string"
+        ? rec.entry_at
+        : typeof rec.occurredAt === "string"
+          ? rec.occurredAt
+          : null;
+    photos.push({ plantId, hasPhoto: true, occurredAt });
+  }
+  return photos;
 }
 
 /** Quick Log companion rows, in the shape `diary_entries` stores them. */

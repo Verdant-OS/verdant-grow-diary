@@ -9,7 +9,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { selectWithRetractionCompat } from "@/lib/quick-log/retractionFilterCompat";
 import { AI_DOCTOR_READINESS_CLOCK_SKEW_MS } from "@/lib/aiDoctorReadinessEffectiveSensorRules";
 import { AI_DOCTOR_RECENT_WINDOW_MS } from "@/lib/aiDoctorContextRules";
-import { usePlantReadinessDiaryWindow } from "@/hooks/usePlantReadinessDiaryWindow";
+import {
+  readinessDiaryWindowSinceIso,
+  usePlantReadinessDiaryWindow,
+} from "@/hooks/usePlantReadinessDiaryWindow";
 import {
   applyLinkedEventTypes,
   buildLinkedSpineTypeMap,
@@ -63,9 +66,11 @@ export function usePlantRecentActivity(
   plantId: string | null | undefined,
   options?: { photoWindow?: boolean },
 ) {
-  const sinceIso = new Date(
-    Date.now() - AI_DOCTOR_RECENT_WINDOW_MS - AI_DOCTOR_READINESS_CLOCK_SKEW_MS,
-  ).toISOString();
+  const sinceIso = readinessDiaryWindowSinceIso(
+    Date.now(),
+    AI_DOCTOR_RECENT_WINDOW_MS,
+    AI_DOCTOR_READINESS_CLOCK_SKEW_MS,
+  );
   const photoWindow = usePlantReadinessDiaryWindow(
     options?.photoWindow ? plantId : null,
     options?.photoWindow ? sinceIso : null,

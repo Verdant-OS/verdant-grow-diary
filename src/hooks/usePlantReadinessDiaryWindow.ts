@@ -9,6 +9,17 @@ import { selectWithRetractionCompat } from "@/lib/quick-log/retractionFilterComp
 
 export const READINESS_DIARY_WINDOW_LIMIT = 100;
 
+/** Floor the window start so a re-render does not start a new diary read. */
+export function readinessDiaryWindowSinceIso(
+  nowMs: number,
+  windowMs: number,
+  skewMs: number,
+): string {
+  const sinceMs = nowMs - windowMs - skewMs;
+  const floored = Math.floor(sinceMs / 60_000) * 60_000;
+  return new Date(floored).toISOString();
+}
+
 export async function fetchPlantReadinessDiaryWindow(plantId: string, sinceIso: string) {
   const { data, error } = await selectWithRetractionCompat((withRetractionFilter) => {
     let query = supabase

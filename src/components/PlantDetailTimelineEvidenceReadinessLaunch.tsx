@@ -21,6 +21,7 @@ import { useNowTick } from "@/hooks/useNowTick";
 import {
   plantPhotoCountsForReadiness,
   readinessDiaryPhotoCandidates,
+  verifiedReadinessDiaryPhotoCandidates,
 } from "@/lib/aiDoctorReadinessEffectiveSensorRules";
 import { Link } from "@/lib/react-router-compat";
 import { Camera, Droplet, Leaf, Activity } from "lucide-react";
@@ -152,23 +153,38 @@ export default function PlantDetailTimelineEvidenceReadinessLaunch({
   }, [plantRow, recentActivity.data, manualLogs.data, tentSensorRows, tentUuid]);
 
   const recentPhotoCount = useMemo(() => {
-    const photoRows = recentActivity.photoRows ?? recentActivity.data ?? [];
+    if (recentActivity.photoEvidenceKnown === false) return null;
+    const photos =
+      recentActivity.photoParents == null
+        ? readinessDiaryPhotoCandidates(recentActivity.photoRows ?? [])
+        : verifiedReadinessDiaryPhotoCandidates(
+            recentActivity.photoRows ?? [],
+            recentActivity.photoParents,
+          );
     return plantPhotoCountsForReadiness({
       hasProfilePhoto: hasPlantPhoto === true,
       plantId,
       nowMs,
-      photos: readinessDiaryPhotoCandidates(photoRows),
+      photos,
     })
       ? 1
       : 0;
-  }, [hasPlantPhoto, nowMs, plantId, recentActivity.data, recentActivity.photoRows]);
+  }, [
+    hasPlantPhoto,
+    nowMs,
+    plantId,
+    recentActivity.photoEvidenceKnown,
+    recentActivity.photoParents,
+    recentActivity.photoRows,
+  ]);
 
   const extras = useMemo(
     () => ({
       recentPhotoCount,
+      recentPhotoKnown: recentActivity.photoEvidenceKnown !== false,
       openAlertsCount: openAlertsCount ?? 0,
     }),
-    [recentPhotoCount, openAlertsCount],
+    [recentActivity.photoEvidenceKnown, recentPhotoCount, openAlertsCount],
   );
 
   const view = useMemo(

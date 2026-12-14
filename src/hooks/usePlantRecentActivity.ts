@@ -4,15 +4,17 @@
  * Uses the same `diary_entries` table that QuickLog already writes to.
  * No writes. No new logging table. No alerts. No action_queue.
  */
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { selectWithRetractionCompat } from "@/lib/quick-log/retractionFilterCompat";
 import { AI_DOCTOR_READINESS_CLOCK_SKEW_MS } from "@/lib/aiDoctorReadinessEffectiveSensorRules";
 import { AI_DOCTOR_RECENT_WINDOW_MS } from "@/lib/aiDoctorContextRules";
 import {
+  fetchReadinessPhotoParents,
   readinessDiaryWindowSinceIso,
   usePlantReadinessDiaryWindow,
 } from "@/hooks/usePlantReadinessDiaryWindow";
+import { quickLogCompanionPhotoEvidence } from "@/lib/aiDoctorReadinessEffectiveSensorRules";
 import {
   applyLinkedEventTypes,
   buildLinkedSpineTypeMap,
@@ -71,14 +73,47 @@ export function usePlantRecentActivity(
     AI_DOCTOR_RECENT_WINDOW_MS,
     AI_DOCTOR_READINESS_CLOCK_SKEW_MS,
   );
+  const wantsPhotoWindow = options?.photoWindow === true;
   const photoWindow = usePlantReadinessDiaryWindow(
-    options?.photoWindow ? plantId : null,
-    options?.photoWindow ? sinceIso : null,
+    wantsPhotoWindow ? plantId : null,
+    wantsPhotoWindow ? sinceIso : null,
   );
+  const parentIds = wantsPhotoWindow
+    ? quickLogCompanionPhotoEvidence(photoWindow.data)
+        .map((photo) => photo.linkedGrowEventId)
+        .filter((id): id is string => typeof id === "string" && id.length > 0)
+        .sort()
+    : [];
+  const photoParents = useQuery({
+    queryKey: ["plant_readiness_photo_parents", plantId ?? null, parentIds.join(",")],
+    enabled: wantsPhotoWindow && parentIds.length > 0,
+    placeholderData: keepPreviousData,
+    queryFn: () => fetchReadinessPhotoParents(parentIds),
+  });
   const recent = useQuery({
     queryKey: ["plant_recent_activity", plantId ?? null],
     enabled: !!plantId,
     queryFn: () => fetchPlantRecentActivityRows(plantId as string),
   });
-  return { ...recent, photoRows: options?.photoWindow ? photoWindow.data : undefined };
+  const photoEvidenceKnown =
+    !wantsPhotoWindow ||
+    (!photoWindow.isError &&
+      (photoWindow.isSuccess || photoWindow.data != null) &&
+      (parentIds.length === 0 ||
+        (!photoParents.isError && (photoParents.isSuccess || photoParents.data != null))));
+  return {
+    data: recent.data,
+    error: recent.error,
+    isLoading: recent.isLoading,
+    isPending: recent.isPending,
+    isError: recent.isError,
+    isFetching: recent.isFetching,
+    isSuccess: recent.isSuccess,
+    fetchStatus: recent.fetchStatus,
+    status: recent.status,
+    refetch: recent.refetch,
+    photoRows: wantsPhotoWindow ? (photoWindow.data ?? null) : undefined,
+    photoParents: wantsPhotoWindow ? (photoParents.data ?? []) : undefined,
+    photoEvidenceKnown,
+  };
 }

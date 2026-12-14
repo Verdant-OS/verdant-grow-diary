@@ -58,6 +58,7 @@ import { isUuid } from "@/lib/isUuid";
 import {
   plantPhotoCountsForReadiness,
   readinessDiaryPhotoCandidates,
+  verifiedReadinessDiaryPhotoCandidates,
   resolveAiDoctorReadinessDetailClassification,
   type AiDoctorReadinessEffectiveSensor,
 } from "@/lib/aiDoctorReadinessEffectiveSensorRules";
@@ -92,20 +93,32 @@ function deriveSignals(
   hasPlantPhoto: boolean,
   rawRows: readonly unknown[] | null | undefined,
   photoRows: readonly unknown[] | null | undefined,
+  photoParents: readonly { id?: unknown; plant_id?: unknown; is_deleted?: unknown }[] | null,
+  photoEvidenceKnown: boolean,
   nowMs: number,
 ): Pick<
   PlantDetailAiDoctorReadinessInput,
-  "hasTimelineEntries" | "hasRecentPhoto" | "hasSensorSnapshot" | "hasRecentWateringOrFeed"
+  | "hasTimelineEntries"
+  | "hasRecentPhoto"
+  | "hasSensorSnapshot"
+  | "hasRecentWateringOrFeed"
+  | "photoEvidenceKnown"
 > {
   const rows = buildPlantRecentActivity(rawRows ?? [], { plantId: plantId ?? null, limit: 10 });
 
   const hasTimelineEntries = rows.length > 0;
-  const hasRecentPhoto = plantPhotoCountsForReadiness({
-    hasProfilePhoto: hasPlantPhoto,
-    plantId: plantId ?? null,
-    nowMs,
-    photos: readinessDiaryPhotoCandidates(photoRows ?? []),
-  });
+  const photos =
+    photoParents == null
+      ? readinessDiaryPhotoCandidates(photoRows ?? [])
+      : verifiedReadinessDiaryPhotoCandidates(photoRows ?? [], photoParents);
+  const hasRecentPhoto =
+    photoEvidenceKnown &&
+    plantPhotoCountsForReadiness({
+      hasProfilePhoto: hasPlantPhoto,
+      plantId: plantId ?? null,
+      nowMs,
+      photos,
+    });
   let hasSensorSnapshot = false;
   let hasRecentWateringOrFeed = false;
 
@@ -115,7 +128,13 @@ function deriveSignals(
     if (cat === "watering" || cat === "feeding") hasRecentWateringOrFeed = true;
   }
 
-  return { hasTimelineEntries, hasRecentPhoto, hasSensorSnapshot, hasRecentWateringOrFeed };
+  return {
+    hasTimelineEntries,
+    hasRecentPhoto,
+    hasSensorSnapshot,
+    hasRecentWateringOrFeed,
+    photoEvidenceKnown,
+  };
 }
 
 function levelIcon(level: AiDoctorReadinessLevel) {
@@ -227,7 +246,8 @@ export default function PlantDetailAiDoctorReadiness({
   const activity = usePlantRecentActivity(plantId ?? null, { photoWindow: true });
   const rawRows = activity.data;
   const isLoading = activity.isLoading;
-  const photoRows = activity.photoRows ?? rawRows;
+  const photoRows = activity.photoRows;
+  const photoEvidenceKnown = activity.photoEvidenceKnown !== false;
   const { data: bridgeHealth } = useSensorBridgeHealth();
   const tentIds = isUuid(tentId) ? [tentId] : [];
   const mixedWindow = useSensorReadingsByTents(
@@ -262,8 +282,24 @@ export default function PlantDetailAiDoctorReadiness({
   };
 
   const signals = useMemo(() => {
-    return deriveSignals(plantId, hasPlantPhoto, rawRows ?? [], photoRows ?? [], nowMs);
-  }, [plantId, hasPlantPhoto, rawRows, photoRows, nowMs]);
+    return deriveSignals(
+      plantId,
+      hasPlantPhoto,
+      rawRows ?? [],
+      photoRows,
+      activity.photoParents ?? null,
+      photoEvidenceKnown,
+      nowMs,
+    );
+  }, [
+    plantId,
+    hasPlantPhoto,
+    rawRows,
+    photoRows,
+    activity.photoParents,
+    photoEvidenceKnown,
+    nowMs,
+  ]);
 
   // Row-level current evidence is the only source allowed to grant usable.
   // Audit counts may preserve a cautionary/unsafe state, but a coarse audit

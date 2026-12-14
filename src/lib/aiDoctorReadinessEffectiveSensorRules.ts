@@ -338,6 +338,27 @@ export function quickLogCompanionPhotoEvidence(
   return photos;
 }
 
+/**
+ * Companion photos count only when the linked grow event is present, not
+ * deleted, and owned by the same plant. A row photo has no link and stays.
+ */
+export function verifiedReadinessDiaryPhotoCandidates(
+  rows: readonly unknown[] | null | undefined,
+  parents: readonly { id?: unknown; plant_id?: unknown; is_deleted?: unknown }[] | null | undefined,
+): DiaryPhotoCandidate[] {
+  const allowed = new Set<string>();
+  for (const parent of parents ?? []) {
+    if (!parent || parent.is_deleted === true) continue;
+    if (typeof parent.id !== "string" || parent.id.length === 0) continue;
+    const plantId = typeof parent.plant_id === "string" ? parent.plant_id : "";
+    allowed.add(`${parent.id}:${plantId}`);
+  }
+  return readinessDiaryPhotoCandidates(rows).filter((photo) => {
+    if (!photo.linkedGrowEventId) return true;
+    return allowed.has(`${photo.linkedGrowEventId}:${photo.plantId ?? ""}`);
+  });
+}
+
 /** Profile photo, or a diary photo for this plant inside the recent window. */
 export function plantPhotoCountsForReadiness(args: {
   hasProfilePhoto: boolean;

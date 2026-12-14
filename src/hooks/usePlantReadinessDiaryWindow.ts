@@ -3,7 +3,7 @@
  * The recap hook stays capped at ten. This query is the seven-day window
  * plus the clock skew, with the same page size as timeline memory.
  */
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { selectWithRetractionCompat } from "@/lib/quick-log/retractionFilterCompat";
 
@@ -49,6 +49,18 @@ export function usePlantReadinessDiaryWindow(
   return useQuery({
     queryKey: ["plant_readiness_diary_window", plantId ?? null, sinceIso],
     enabled: !!plantId && !!sinceIso,
+    placeholderData: keepPreviousData,
     queryFn: () => fetchPlantReadinessDiaryWindow(plantId as string, sinceIso as string),
   });
+}
+
+/** Parent grow events for companion photos in the diary window. */
+export async function fetchReadinessPhotoParents(ids: readonly string[]) {
+  if (ids.length === 0) return [];
+  const { data, error } = await supabase
+    .from("grow_events")
+    .select("id,plant_id,is_deleted")
+    .in("id", [...ids]);
+  if (error) throw error;
+  return Array.isArray(data) ? data : [];
 }

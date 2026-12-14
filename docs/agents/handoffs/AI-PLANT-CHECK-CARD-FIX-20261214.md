@@ -6,7 +6,7 @@ base: verdant-grow-diary
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3239 ready, not queued
 head_sha: the commit that records the Seat A re-review fix; previous reviewed head 1b11c3bddc3c9c82c07b1d530b5f6089b767011e
 state: pushed, non-draft
-current_step: re-review fixes committed; required CI still to be read at the new head
+current_step: CI follow-up — photo window query is opt-in so the recap stays one read; the packet guard drops only future timestamps
 next_action: report the new head SHA and the required-check tally; do not merge or queue
 post_merge_check: on the live SHA, at phone width, log a reading and a photo on a test plant, open AI Plant Check, reload, and confirm both lines. NOT_MEASURED until then.
 active_writer: Grok

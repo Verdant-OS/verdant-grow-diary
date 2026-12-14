@@ -89,7 +89,7 @@ export default function PlantDetailTimelineEvidenceReadinessLaunch({
   openAlertsCount,
 }: PlantDetailTimelineEvidenceReadinessLaunchProps) {
   const nowMs = useNowTick();
-  const recentActivity = usePlantRecentActivity(plantId);
+  const recentActivity = usePlantRecentActivity(plantId, { photoWindow: true });
   const manualLogs = usePlantManualSensorLogs(plantId);
   const tentUuid = isUuid(tentId) ? tentId : null;
   const tentReadings = useSensorReadingsByTents(

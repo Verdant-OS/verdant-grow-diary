@@ -59,15 +59,21 @@ export async function withLinkedEventTypes<T>(rows: T[]): Promise<T[]> {
   }
 }
 
-export function usePlantRecentActivity(plantId: string | null | undefined) {
+export function usePlantRecentActivity(
+  plantId: string | null | undefined,
+  options?: { photoWindow?: boolean },
+) {
   const sinceIso = new Date(
     Date.now() - AI_DOCTOR_RECENT_WINDOW_MS - AI_DOCTOR_READINESS_CLOCK_SKEW_MS,
   ).toISOString();
-  const photoWindow = usePlantReadinessDiaryWindow(plantId, sinceIso);
+  const photoWindow = usePlantReadinessDiaryWindow(
+    options?.photoWindow ? plantId : null,
+    options?.photoWindow ? sinceIso : null,
+  );
   const recent = useQuery({
     queryKey: ["plant_recent_activity", plantId ?? null],
     enabled: !!plantId,
     queryFn: () => fetchPlantRecentActivityRows(plantId as string),
   });
-  return { ...recent, photoRows: photoWindow.data };
+  return { ...recent, photoRows: options?.photoWindow ? photoWindow.data : undefined };
 }

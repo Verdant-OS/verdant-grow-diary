@@ -224,7 +224,7 @@ export default function PlantDetailAiDoctorReadiness({
   onReadinessSignal,
 }: PlantDetailAiDoctorReadinessProps) {
   const nowMs = useNowTick();
-  const activity = usePlantRecentActivity(plantId ?? null);
+  const activity = usePlantRecentActivity(plantId ?? null, { photoWindow: true });
   const rawRows = activity.data;
   const isLoading = activity.isLoading;
   const photoRows = activity.photoRows ?? rawRows;

@@ -201,14 +201,10 @@ export interface DiaryPhotoCandidate {
   linkedGrowEventId?: string | null;
 }
 
-/** True when a timestamp is missing, unparseable, or ahead of the clock past the skew. */
+/** True only when a parseable timestamp is ahead of the clock past the skew. */
 export function capturedAtIsOutsideReadinessClock(capturedAt: unknown, nowMs: number): boolean {
-  if (!Number.isFinite(nowMs)) return true;
-  const verdict = timestampVerdict(
-    typeof capturedAt === "string" || capturedAt === null ? capturedAt : null,
-    nowMs,
-  );
-  return verdict === "invalid" || verdict === "future";
+  if (typeof capturedAt !== "string" || !Number.isFinite(nowMs)) return false;
+  return timestampVerdict(capturedAt, nowMs) === "future";
 }
 
 export function dropFutureManualSnapshots<T>(

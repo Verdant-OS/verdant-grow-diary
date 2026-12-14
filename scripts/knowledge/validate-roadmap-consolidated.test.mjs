@@ -85,6 +85,16 @@ test("a consolidated record requires a consolidatedInto guide path", () => {
   assert.throws(() => run(roadmap, registry), /requires a consolidatedInto guide path/);
 });
 
+test("a consolidated record cannot point at a published route outside /guides/", () => {
+  const nonGuide = baseline.pages.find(
+    (page) => page.routeStatus === "live" && !page.path.startsWith("/guides/"),
+  );
+  assert.ok(nonGuide, "fixture needs a live route outside /guides/");
+  const { roadmap, registry } = consolidate({ consolidatedInto: nonGuide.path });
+  assert.ok(registry.has(nonGuide.path), "the target is a published registry route");
+  assert.throws(() => run(roadmap, registry), /requires a consolidatedInto guide path/);
+});
+
 test("a consolidated record cannot point at itself", () => {
   const { source } = liveGuidePair();
   const { roadmap, registry } = consolidate({ consolidatedInto: source.path });

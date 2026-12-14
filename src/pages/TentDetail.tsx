@@ -9,6 +9,8 @@ import { CaptureFreshness } from "@/lib/captureFreshnessRules";
 import { computeEnvironmentStability } from "@/lib/environmentStabilityRules";
 import { formatTentHeaderDescription, formatTentLightLine } from "@/lib/tentDetailBlankFieldRules";
 import { useParams, Link, useSearchParams } from "@/lib/react-router-compat";
+import { useHasRole } from "@/hooks/useHasRole";
+import { SensorDevToolingAccess } from "@/lib/sensorDevToolingAccess";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { useAuth } from "@/store/auth";
 import { useNowTick } from "@/hooks/useNowTick";
@@ -176,6 +178,11 @@ export default function TentDetail() {
     writeTentPlantRosterIncludeArchived(id ?? null, next);
   };
   const [searchParams, setSearchParams] = useSearchParams();
+  const operatorRole = useHasRole("operator");
+  const canShowSensorDevTooling = SensorDevToolingAccess.canShow({
+    requested: searchParams.get("operator") === "1",
+    roleStatus: operatorRole.status,
+  });
   const [selectedPlantTabId, setSelectedPlantTabIdState] = useState<string | null>(
     () => readTentPlantTabsUrlPlantId(searchParams) ?? readTentPlantTabsSelectedPlantId(id ?? null),
   );
@@ -1213,7 +1220,7 @@ export default function TentDetail() {
       />
 
       {id && <TentSensorWebhookSettingsCard tentId={id} />}
-      {id && <TentBridgeTokensCard tentId={id} />}
+      {id && canShowSensorDevTooling && <TentBridgeTokensCard tentId={id} />}
       {id && <TentSensorSourceHealthCard tentId={id} />}
 
       <TentAiDoctorSessionsPanel tentId={id ?? null} />

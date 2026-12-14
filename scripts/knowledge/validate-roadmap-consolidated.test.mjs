@@ -20,6 +20,9 @@ const baseline = JSON.parse(
   readFileSync(path.join(root, "docs", "knowledge-library", "roadmap-500.json"), "utf8"),
 );
 const registryPaths = collectCurrentRegistryPaths(root);
+const baselineConsolidated = baseline.pages.filter(
+  (page) => page.routeStatus === "consolidated",
+).length;
 const postV1RegistryPaths = collectPostV1PublicRouteCohortPaths(root);
 
 function liveGuidePair() {
@@ -51,8 +54,8 @@ test("a live guide consolidated into another published guide passes and keeps it
   const { roadmap, registry, source } = consolidate();
   const report = run(roadmap, registry);
   assert.equal(report.status, "pass");
-  assert.equal(report.consolidatedCount, 1);
-  assert.equal(report.routeStatuses.consolidated, 1);
+  assert.equal(report.consolidatedCount, baselineConsolidated + 1);
+  assert.equal(report.routeStatuses.consolidated, baselineConsolidated + 1);
   assert.equal(
     report.plannedCount,
     baseline.pages.filter((page) => page.routeStatus === "planned").length,
@@ -70,10 +73,10 @@ test("a live guide consolidated into another published guide passes and keeps it
   }
 });
 
-test("the baseline with no consolidated records reports zero", () => {
+test("the report counts exactly the consolidated records in the baseline", () => {
   const report = run(structuredClone(baseline), registryPaths);
   assert.equal(report.status, "pass");
-  assert.equal(report.consolidatedCount, 0);
+  assert.equal(report.consolidatedCount, baselineConsolidated);
 });
 
 test("a consolidated record requires a consolidatedInto guide path", () => {

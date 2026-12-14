@@ -245,6 +245,7 @@ import {
 import { QuickLogRepeatLastWateringRules } from "@/lib/quickLogRepeatLastWateringRules";
 import { QuickLogSheetSaveFooterRules } from "@/lib/quickLogSheetSaveFooterRules";
 import { useRecentWateringsForVolumeDefaults } from "@/hooks/useRecentWateringsForVolumeDefaults";
+import { useRecentWholeTentWaterings } from "@/hooks/useRecentWholeTentWaterings";
 import {
   EMPTY_QUICK_LOG_MATURITY_EVIDENCE_FORM,
   buildQuickLogMaturityEvidenceDetails,
@@ -1197,17 +1198,21 @@ function QuickLogV2SheetForOwner({
         ? (resolvedTarget.ok ? (resolvedTarget.tentId ?? null) : null)
         : null;
   const recentWateringsQ = useRecentWateringsForVolumeDefaults({
-    plantId: repeatTargetType === "plant" ? repeatTargetId : null,
-    tentId: repeatTargetType === "tent" ? repeatTargetId : null,
+    plantId: resolvedContext.plantId,
   }) as { data?: unknown[] };
+  const tentWateringsQ = useRecentWholeTentWaterings(
+    repeatTargetType === "tent" ? repeatTargetId : null,
+  );
+  const repeatRows =
+    repeatTargetType === "tent" ? (tentWateringsQ.data ?? []) : (recentWateringsQ.data ?? []);
   const repeatLastWatering = useMemo(
     () =>
       QuickLogRepeatLastWateringRules.offer({
-        rawEntries: recentWateringsQ.data ?? [],
+        rawEntries: repeatRows,
         targetType: repeatTargetType,
         targetId: repeatTargetId,
       }),
-    [recentWateringsQ.data, repeatTargetType, repeatTargetId],
+    [repeatRows, repeatTargetType, repeatTargetId],
   );
   const wateringVolumeDefaults = useMemo(
     () =>

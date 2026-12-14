@@ -179,7 +179,7 @@ export default function TentDetail() {
   };
   const [searchParams, setSearchParams] = useSearchParams();
   const operatorRole = useHasRole("operator");
-  const canShowSensorDevTooling = SensorDevToolingAccess.canShow({
+  const customerSurface = SensorDevToolingAccess.isCustomerSurface({
     requested: searchParams.get("operator") === "1",
     roleStatus: operatorRole.status,
   });
@@ -1219,8 +1219,8 @@ export default function TentDetail() {
         }}
       />
 
-      {id && <TentSensorWebhookSettingsCard tentId={id} />}
-      {id && canShowSensorDevTooling && <TentBridgeTokensCard tentId={id} />}
+      {id && !customerSurface && <TentSensorWebhookSettingsCard tentId={id} />}
+      {id && !customerSurface && <TentBridgeTokensCard tentId={id} />}
       {id && <TentSensorSourceHealthCard tentId={id} />}
 
       <TentAiDoctorSessionsPanel tentId={id ?? null} />

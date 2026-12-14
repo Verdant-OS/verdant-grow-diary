@@ -166,12 +166,9 @@ export default function Sensors() {
     [quickLogManualQuery.data, clockedTentReadings],
   );
   const operatorRole = useHasRole("operator");
-  // The live-sensor preflight still runs for this tent. Server ingest and mint
-  // keep that gate. Developer tooling on this page follows operator mode.
   const liveSensorGate = useLiveSensorServerGate("live_sensor_stream", {
     tentId: activeTentId ?? null,
   });
-  void liveSensorGate;
 
   // Reconcile only after the authenticated tent query succeeds. A failed
   // first attempt must not consume the URL intent: its retry can still prove
@@ -424,9 +421,17 @@ export default function Sensors() {
       ? "error"
       : "success";
 
+  const operatorRequested = searchParams.get("operator") === "1";
   const operatorMode = SensorDevToolingAccess.canShow({
-    requested: searchParams.get("operator") === "1",
+    requested: operatorRequested,
     roleStatus: operatorRole.status,
+  });
+  const canShowTestbench = SensorDevToolingAccess.canShowTestbench({
+    requested: operatorRequested,
+    roleStatus: operatorRole.status,
+    serverGateState: liveSensorGate.state,
+    evaluatedTentId: liveSensorGate.evaluatedTentId,
+    activeTentId,
   });
   const ecowittIngestAuditProof = useEcowittIngestAuditProofRows({
     tentId: defaultManualTentId ?? null,
@@ -962,9 +967,9 @@ export default function Sensors() {
           sensorReadingsStatus={defaultManualTentId ? trendReadingsStatus : "success"}
         />
       </div>
-      {operatorMode && selectedTent && activeTentId && (
+      {canShowTestbench && activeTentId && (
         <div className="mt-4 max-w-2xl">
-          <SensorsTestbenchPanel tentId={activeTentId} tentName={selectedTent.name ?? null} />
+          <SensorsTestbenchPanel tentId={activeTentId} tentName={selectedTent?.name ?? null} />
         </div>
       )}
       {operatorMode && (

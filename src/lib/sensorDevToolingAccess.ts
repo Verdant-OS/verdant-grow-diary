@@ -7,6 +7,10 @@
  * not reveal developer tooling.
  */
 import {
+  canMountLiveSensorSetup,
+  type LiveSensorSetupMountInput,
+} from "@/lib/entitlements/liveSensorSetupAccess";
+import {
   canShowSensorOperatorDiagnostics,
   type SensorOperatorAccessInput,
 } from "@/lib/sensorOperatorAccessRules";
@@ -14,6 +18,15 @@ import {
 export class SensorDevToolingAccess {
   static canShow(input: SensorOperatorAccessInput): boolean {
     return canShowSensorOperatorDiagnostics(input);
+  }
+
+  /**
+   * EcoWitt testbench: operator mode and a server allow for this exact tent.
+   * `canMountLiveSensorSetup` stays the server-gate half. This class does not
+   * replace it.
+   */
+  static canShowTestbench(input: SensorOperatorAccessInput & LiveSensorSetupMountInput): boolean {
+    return SensorDevToolingAccess.canShow(input) && canMountLiveSensorSetup(input);
   }
 
   /** Paid and free growers stay on the customer surface. */

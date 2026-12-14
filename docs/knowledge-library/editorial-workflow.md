@@ -99,6 +99,8 @@ Roadmap intent starts `provisional`; it is a hypothesis, not proof of current de
 
 `roadmap-500.json` is an immutable v1 identity/allocation baseline and therefore remains provisional. Its digest pins exactly `id`, `path`, `priority`, `wave`, `pillar`, `pillarRank`, `parentPath`, and `pageFamily`; it deliberately excludes later research receipts, briefs, priority signals, collision review, route state, its derived priority lane, and readiness. It is never rewritten to pretend later research happened. `intent-research-registry.json` stores append-only lifecycle events and receipts outside that baseline. Its derived state becomes `researched` only when the receipt above exists. Post-publication query/task evidence may advance it to `validated`; later intent drift appends a `superseded` or return-to-`provisional` event. Required CI compares this history with the exact target/base revision; local review may use explicit previous/current files. Search demand is a prioritization signal, never evidence for a cultivation claim and never grounds for delaying urgent safety, prerequisite, or correction work.
 
+A live route that is merged into another published guide becomes `routeStatus: "consolidated"` with `consolidatedInto` naming that guide. The record keeps every field it had while live, because the page was published; its path leaves the public registry and permanently redirects to `consolidatedInto`, which must itself be published. Pillars are never consolidated.
+
 ## Review gates
 
 ### Evidence review

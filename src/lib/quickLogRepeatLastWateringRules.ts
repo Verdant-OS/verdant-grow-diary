@@ -13,12 +13,13 @@ import {
   type QuickLogWateringFormState,
 } from "./quickLogWateringFormViewModel";
 import {
+  formatStoredWaterVolume,
   isWaterEntryUnit,
   mlToWaterEntryDisplay,
   type WaterEntryUnit,
 } from "./quickLogWaterVolumeUnitRules";
 
-const UNTRUSTED = new Set(["demo", "stale", "invalid", "fixture", "mock"]);
+const UNTRUSTED = new Set(["demo", "stale", "invalid", "fixture", "mock", "unknown"]);
 
 export type RepeatLastWateringTargetType = "plant" | "tent";
 
@@ -43,8 +44,14 @@ export class QuickLogRepeatLastWateringRules {
     return targetType === "tent" ? this.NO_PRIOR_TENT_REASON : this.NO_PRIOR_PLANT_REASON;
   }
 
-  static buttonLabel(offer: RepeatLastWateringOffer): string {
-    return `${this.ACTION_LABEL}, ${offer.entryText} ${offer.unit}`;
+  /**
+   * Label only. A row that recorded gallons or liters keeps that unit.
+   * Otherwise the label uses the unit the sheet is showing. The stored
+   * amount stays the canonical millilitres on the offer.
+   */
+  static buttonLabel(offer: RepeatLastWateringOffer, growerUnit: WaterEntryUnit): string {
+    const unit = offer.unit === "gal" || offer.unit === "L" ? offer.unit : growerUnit;
+    return `${this.ACTION_LABEL}, ${formatStoredWaterVolume(Number(offer.volumeMl), unit)}`;
   }
 
   static offer(input: {

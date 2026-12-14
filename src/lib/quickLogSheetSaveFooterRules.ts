@@ -41,4 +41,18 @@ export class QuickLogSheetSaveFooterRules {
   static saveClearsFloatingAction(): boolean {
     return this.SHEET_Z_INDEX > this.FLOATING_ACTION_Z_INDEX;
   }
+
+  /**
+   * While the keyboard covers the layout viewport, pin the sheet to the
+   * visual viewport so its top stays on screen. No keyboard, no override.
+   */
+  static sheetFrameStyle(
+    keyboardOcclusionPx: number,
+    visualViewportHeight: number | null,
+  ): { bottom: number; maxHeight: number } | undefined {
+    if (!Number.isFinite(keyboardOcclusionPx) || keyboardOcclusionPx <= 0) return undefined;
+    if (visualViewportHeight === null || !Number.isFinite(visualViewportHeight)) return undefined;
+    if (visualViewportHeight <= 0) return undefined;
+    return { bottom: keyboardOcclusionPx, maxHeight: Math.round(visualViewportHeight) };
+  }
 }

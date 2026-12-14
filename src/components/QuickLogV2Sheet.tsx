@@ -244,6 +244,8 @@ import {
 } from "@/lib/wateringVolumeDefaultsViewModel";
 import { QuickLogRepeatLastWateringRules } from "@/lib/quickLogRepeatLastWateringRules";
 import { QuickLogSheetSaveFooterRules } from "@/lib/quickLogSheetSaveFooterRules";
+import { loadWaterVolumeEntryUnit } from "@/lib/waterVolumeEntryUnitPreference";
+import { isWaterEntryUnit } from "@/lib/quickLogWaterVolumeUnitRules";
 import { useRecentWateringsForVolumeDefaults } from "@/hooks/useRecentWateringsForVolumeDefaults";
 import { useRecentWholeTentWaterings } from "@/hooks/useRecentWholeTentWaterings";
 import {
@@ -839,6 +841,7 @@ function QuickLogV2SheetForOwner({
   const saveInFlightRef = useRef(false);
   const repeatWateringFormRef = useRef<QuickLogWateringFormState | null>(null);
   const [keyboardOcclusionPx, setKeyboardOcclusionPx] = useState(0);
+  const [visualViewportHeight, setVisualViewportHeight] = useState<number | null>(null);
   const submitGuardRef = useRef<QuickLogSubmitGuardState>(createQuickLogSubmitGuardState());
   const observationDraftSuppressedRef = useRef(false);
   // True once this open restored or wrote the stored draft, so emptying the
@@ -2201,6 +2204,7 @@ function QuickLogV2SheetForOwner({
   useEffect(() => {
     if (!open || typeof window === "undefined" || !window.visualViewport) {
       setKeyboardOcclusionPx(0);
+      setVisualViewportHeight(null);
       return;
     }
     const update = () => {
@@ -2213,6 +2217,8 @@ function QuickLogV2SheetForOwner({
           viewport.offsetTop,
         ),
       );
+      const height = Number.isFinite(viewport.height) ? viewport.height : null;
+      setVisualViewportHeight((current) => (current === height ? current : height));
     };
     update();
     window.visualViewport.addEventListener("resize", update);
@@ -3732,7 +3738,10 @@ function QuickLogV2SheetForOwner({
         ref={setSheetContentNode}
         side="bottom"
         className={QuickLogSheetSaveFooterRules.sheetClassName()}
-        style={keyboardOcclusionPx > 0 ? { bottom: keyboardOcclusionPx } : undefined}
+        style={QuickLogSheetSaveFooterRules.sheetFrameStyle(
+          keyboardOcclusionPx,
+          visualViewportHeight,
+        )}
         aria-describedby="qlv2-sheet-description"
         onCloseAutoFocus={restoreOpenerFocus}
         onOpenAutoFocus={handleSheetOpenAutoFocus}
@@ -4775,6 +4784,7 @@ function QuickLogV2SheetForOwner({
                 data-testid="qlv2-repeat-last-watering"
                 disabled={
                   saveBusy ||
+                  retryPending ||
                   videoChecking ||
                   photoChecking ||
                   historyCheckRequired ||
@@ -4782,7 +4792,12 @@ function QuickLogV2SheetForOwner({
                 }
                 onClick={handleRepeatLastWatering}
               >
-                {QuickLogRepeatLastWateringRules.buttonLabel(repeatLastWatering)}
+                {QuickLogRepeatLastWateringRules.buttonLabel(
+                  repeatLastWatering,
+                  isWaterEntryUnit(wateringForm.volumeEntryUnit)
+                    ? wateringForm.volumeEntryUnit
+                    : loadWaterVolumeEntryUnit(),
+                )}
               </Button>
             )}
           <div className="space-y-2 pt-2">

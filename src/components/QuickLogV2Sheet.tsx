@@ -2632,6 +2632,10 @@ function QuickLogV2SheetForOwner({
         humidityPct: form.humidityPct,
         vpdKpa: form.vpdKpa,
         baseDetails: maturityDetails,
+        // Same target stage a Note save stamps (D8). The locked retry
+        // submission replays the built payload, so a later stage change
+        // does not rewrite it.
+        stage: targetStage,
       });
       if (mapped.ok !== true) {
         setLocalError(wateringFormReasonToHelper(mapped.reason));

@@ -74,7 +74,12 @@ describe("timeline launch photo window", () => {
 
   it("treats a diary photo from the last day as a recent photo", () => {
     const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-    recentActivityMock.mockReturnValue({ data: [row(recent, "owner/leaf.jpg")], ...idle });
+    recentActivityMock.mockReturnValue({
+      data: [row(recent, "owner/leaf.jpg")],
+      photoRows: [row(recent, "owner/leaf.jpg")],
+      photoEvidenceKnown: true,
+      ...idle,
+    });
     renderLaunch();
     expect(
       screen.queryByTestId("plant-detail-timeline-evidence-readiness-launch-action-add-photo"),

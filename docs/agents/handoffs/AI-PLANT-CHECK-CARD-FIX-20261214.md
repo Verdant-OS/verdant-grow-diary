@@ -3,9 +3,9 @@ goal: AI Plant Check summary, detail card, and review request show the same read
 why: A grower who logged a reading and a photo was told there were no current tent readings and to add a plant photo. Matthew Cheek chose option A on 2026-12-14.
 branch: cursor/ai-plant-check-card-fix-ba92
 base: verdant-grow-diary
-pr: set after the draft is opened
-head_sha: set after push
-state: local
+pr: draft, opened from this branch
+head_sha: implementation bb81286bf18f00c9a9407d99ed1cbc5a2fd022f6; the pull request head is the commit that records this line
+state: pushed draft
 current_step: validation passed; draft PR next
 next_action: open the draft PR and paste the head SHA into this file
 post_merge_check: on the live SHA, at phone width, log a reading and a photo on a test plant, open AI Plant Check, reload, and confirm both lines. NOT_MEASURED until then.

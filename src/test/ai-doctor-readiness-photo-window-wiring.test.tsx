@@ -67,7 +67,7 @@ describe("readiness cards opt into the photo window", () => {
     await waitFor(() => expect(harness.gte).toBeGreaterThan(0));
 
     const afterDetail = harness.gte;
-    renderWithQuery(<PlantDetailTimelineEvidenceReadinessLaunch plantId="plant-a" tentId={null} />);
+    renderWithQuery(<PlantDetailTimelineEvidenceReadinessLaunch plantId="plant-a" growId="grow-a" tentId={null} />);
     await waitFor(() => expect(harness.gte).toBeGreaterThan(afterDetail));
   });
 });

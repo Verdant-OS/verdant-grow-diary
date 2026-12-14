@@ -306,7 +306,7 @@ function PlantDetailAiDoctorLiveReviewScope({
             hasPlantPhoto: plantPhotoCountsForReadiness({
               hasProfilePhoto: profilePhoto,
               plantId: plant.id ?? plantId,
-              photos: diaryPhotoCandidatesFromTimeline(evidenceItems, plant.id ?? plantId),
+              photos: diaryPhotoCandidatesFromTimeline(evidenceItems),
               nowMs,
             }),
           }
@@ -408,6 +408,7 @@ function PlantDetailAiDoctorLiveReviewScope({
         candidatePacket.recentSensorSnapshot,
         candidatePacket.recentSensorSnapshotAnnotation,
         { tentId, plantId },
+        Date.now(),
       ),
     [
       candidatePacket.recentSensorSnapshot,
@@ -427,6 +428,7 @@ function PlantDetailAiDoctorLiveReviewScope({
   const readinessSignalStale = readinessSignalSnapshot?.stale ?? null;
   const readinessSignalSeverity = readinessSignalSnapshot?.severity ?? null;
   const readinessSignalTrust = readinessSignalSnapshot?.trust ?? null;
+  const readinessSignalCardLine = readinessSignalSnapshot?.cardLine ?? null;
   const readinessSignalHasSensor = readinessSignalSnapshot !== null;
   useEffect(() => {
     if (!onReadinessSignal) return;
@@ -442,6 +444,7 @@ function PlantDetailAiDoctorLiveReviewScope({
             stale: readinessSignalStale,
             severity: readinessSignalSeverity,
             trust: readinessSignalTrust,
+            cardLine: readinessSignalCardLine,
           }
         : null,
     });
@@ -456,6 +459,7 @@ function PlantDetailAiDoctorLiveReviewScope({
     readinessSignalStale,
     readinessSignalSeverity,
     readinessSignalTrust,
+    readinessSignalCardLine,
     readinessSignalHasSensor,
   ]);
   const buildEvidenceAcceptanceForPacket = useCallback(

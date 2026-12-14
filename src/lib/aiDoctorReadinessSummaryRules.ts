@@ -39,6 +39,8 @@ export interface ReadinessSummarySensorInput {
   source: ReadinessSensorSource | null;
   capturedAt: string | null;
   stale: boolean | null;
+  /** When set, both cards use this sentence instead of the composed sensor line. */
+  cardLine?: string | null;
 }
 
 export interface AiDoctorReadinessSummaryInput {
@@ -158,6 +160,7 @@ export function buildAiDoctorReadinessSensorLine(
   now: Date,
 ): string {
   if (!sensor || typeof sensor !== "object") return AI_DOCTOR_READINESS_SUMMARY_NO_SENSOR_LINE;
+  if (typeof sensor.cardLine === "string" && sensor.cardLine.length > 0) return sensor.cardLine;
   const source = pick(SOURCES, sensor.source) ?? "unknown";
   const capturedAt = typeof sensor.capturedAt === "string" ? sensor.capturedAt : null;
   if (source === "unknown" && capturedAt === null) {
@@ -252,6 +255,7 @@ export interface ReadinessCSignal {
     /** Present when the signal is built from the review request snapshot. */
     severity?: "ok" | "warning" | "invalid" | null;
     trust?: "low" | "medium" | "high" | null;
+    cardLine?: string | null;
   } | null;
 }
 

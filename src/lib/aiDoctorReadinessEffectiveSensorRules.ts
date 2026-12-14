@@ -6,6 +6,7 @@
  */
 
 import { AI_DOCTOR_RECENT_WINDOW_MS } from "@/lib/aiDoctorContextRules";
+import { extractQuickLogCompanionView } from "@/lib/quick-log/quickLogDiaryCompanionRules";
 import type {
   AiDoctorReviewRequestSnapshot,
   AiDoctorReviewRequestSnapshotAnnotation,
@@ -17,6 +18,14 @@ import {
 } from "@/lib/sensorSnapshotStatusContract";
 
 export const AI_DOCTOR_READINESS_MANUAL_ACCEPTED_LABEL = "Latest manual snapshot accepted.";
+
+/** Device clocks may sit this far ahead of the injected `nowMs` and still count. */
+export const AI_DOCTOR_READINESS_CLOCK_SKEW_MS = 2 * 60 * 1000;
+
+export const AI_DOCTOR_READINESS_INVALID_READING_LINE = classificationFromStatusResult({
+  status: "invalid",
+  reasonCode: "malformed_payload",
+}).label;
 
 const SOURCES: readonly ReadinessSensorSource[] = [
   "live",
@@ -34,6 +43,7 @@ export interface AiDoctorReadinessEffectiveSensor {
   stale: boolean | null;
   severity?: "ok" | "warning" | "invalid" | null;
   trust?: "low" | "medium" | "high" | null;
+  cardLine?: string | null;
 }
 
 export interface AiDoctorReadinessSnapshotScope {
@@ -50,6 +60,18 @@ function idsDisagree(
   if (typeof expected !== "string" || expected.length === 0) return false;
   if (typeof actual !== "string" || actual.length === 0) return false;
   return expected !== actual;
+}
+
+function timestampVerdict(
+  capturedAt: string | null,
+  nowMs: number | undefined,
+): "ok" | "future" | "invalid" | "unchecked" {
+  if (nowMs === undefined) return "unchecked";
+  if (typeof capturedAt !== "string") return "invalid";
+  const at = Date.parse(capturedAt);
+  if (!Number.isFinite(at) || !Number.isFinite(nowMs)) return "invalid";
+  if (at - nowMs > AI_DOCTOR_READINESS_CLOCK_SKEW_MS) return "future";
+  return "ok";
 }
 
 function finiteReading(reading: { field?: unknown; value?: unknown; unit?: unknown }): boolean {
@@ -72,6 +94,7 @@ export function readinessSensorFromReviewSnapshot(
   snapshot: AiDoctorReviewRequestSnapshot | null | undefined,
   annotation: AiDoctorReviewRequestSnapshotAnnotation | null | undefined,
   scope: AiDoctorReadinessSnapshotScope = {},
+  nowMs?: number,
 ): AiDoctorReadinessEffectiveSensor | null {
   if (!snapshot || typeof snapshot !== "object") return null;
   if (
@@ -86,7 +109,12 @@ export function readinessSensorFromReviewSnapshot(
     annotation && (SOURCES as readonly string[]).includes(annotation.source)
       ? (annotation.source as ReadinessSensorSource)
       : null;
-  if (readings.length === 0 || capturedAt === null || source === null) return null;
+  const clock = timestampVerdict(capturedAt, nowMs);
+  if (clock === "invalid") return null;
+  const invalidOnly =
+    readings.length === 0 && (source === "invalid" || snapshot.severity === "invalid");
+  if ((readings.length === 0 && !invalidOnly) || capturedAt === null || source === null)
+    return null;
   const trust =
     annotation?.trust === "low" || annotation?.trust === "medium" || annotation?.trust === "high"
       ? annotation.trust
@@ -95,23 +123,28 @@ export function readinessSensorFromReviewSnapshot(
     snapshot.severity === "ok" || snapshot.severity === "warning" || snapshot.severity === "invalid"
       ? snapshot.severity
       : null;
+  const invalidReading = invalidOnly || source === "invalid" || severity === "invalid";
   return {
-    source,
+    source: invalidReading ? "invalid" : source,
     capturedAt,
-    stale: annotation?.stale === true,
-    severity,
+    stale: annotation?.stale === true || clock === "future",
+    severity: invalidReading ? "invalid" : severity,
     trust,
+    cardLine: invalidReading ? AI_DOCTOR_READINESS_INVALID_READING_LINE : null,
   };
 }
 
 function requestReadingIsFreshAndValid(
   sensor: AiDoctorReadinessEffectiveSensor | null | undefined,
+  nowMs?: number,
 ): boolean {
   if (!sensor) return false;
   if (sensor.severity === "invalid" || sensor.source === "invalid") return false;
   if (sensor.stale === true) return false;
   if (sensor.source !== "manual" && sensor.source !== "live") return false;
   if (typeof sensor.capturedAt !== "string") return false;
+  const clock = timestampVerdict(sensor.capturedAt, nowMs);
+  if (clock === "invalid" || clock === "future") return false;
   return true;
 }
 
@@ -128,6 +161,7 @@ export function resolveAiDoctorReadinessDetailClassification(args: {
   current: Classification;
   auditFallback: Classification | null;
   requestSensor: AiDoctorReadinessEffectiveSensor | null | undefined;
+  nowMs?: number;
 }): Classification {
   const current = args.current;
   const audit = args.auditFallback;
@@ -148,7 +182,7 @@ export function resolveAiDoctorReadinessDetailClassification(args: {
     return classificationFromStatusResult({ status: "stale", reasonCode: "stale_timestamp" });
   }
 
-  if (requestReadingIsFreshAndValid(request)) {
+  if (requestReadingIsFreshAndValid(request, args.nowMs)) {
     const accepted = classificationFromStatusResult({
       status: "usable",
       reasonCode: "fresh_accept",
@@ -163,16 +197,21 @@ export interface DiaryPhotoCandidate {
   plantId: string | null;
   hasPhoto: boolean;
   occurredAt: string | null;
+  key?: string | null;
 }
 
 export function diaryPhotoCandidatesFromTimeline(
   items: readonly unknown[] | null | undefined,
-  scopedPlantId: string | null,
 ): DiaryPhotoCandidate[] {
   if (!Array.isArray(items)) return [];
   const photos: DiaryPhotoCandidate[] = [];
   for (const item of items) {
     if (!item || typeof item !== "object") continue;
+    const companion = companionPhotoFromUnknown(item);
+    if (companion) {
+      photos.push(companion);
+      continue;
+    }
     const row = item as {
       kind?: unknown;
       hasPhoto?: unknown;
@@ -180,13 +219,38 @@ export function diaryPhotoCandidatesFromTimeline(
       plantId?: unknown;
     };
     if (row.kind !== "diary" || row.hasPhoto !== true) continue;
-    const owner =
-      typeof row.plantId === "string" && row.plantId.length > 0 ? row.plantId : scopedPlantId;
+    const owner = typeof row.plantId === "string" && row.plantId.length > 0 ? row.plantId : null;
     photos.push({
       plantId: owner,
       hasPhoto: true,
       occurredAt: typeof row.occurredAt === "string" ? row.occurredAt : null,
     });
+  }
+  return photos;
+}
+
+function companionPhotoFromUnknown(item: unknown): DiaryPhotoCandidate | null {
+  if (!item || typeof item !== "object") return null;
+  const row = item as { plant_id?: unknown; entry_at?: unknown; id?: unknown; kind?: unknown };
+  if (row.kind === "diary" || row.kind === "manual_sensor_snapshot") return null;
+  const view = extractQuickLogCompanionView(
+    item as { details?: unknown; photo_url?: string | null },
+  );
+  if (!view?.photoUrl) return null;
+  const plantId = typeof row.plant_id === "string" && row.plant_id.length > 0 ? row.plant_id : null;
+  const occurredAt = typeof row.entry_at === "string" ? row.entry_at : null;
+  return { plantId, hasPhoto: true, occurredAt, key: typeof row.id === "string" ? row.id : null };
+}
+
+/** Quick Log companion rows, in the shape `diary_entries` stores them. */
+export function quickLogCompanionPhotoEvidence(
+  rows: readonly unknown[] | null | undefined,
+): DiaryPhotoCandidate[] {
+  if (!Array.isArray(rows)) return [];
+  const photos: DiaryPhotoCandidate[] = [];
+  for (const row of rows) {
+    const photo = companionPhotoFromUnknown(row);
+    if (photo) photos.push(photo);
   }
   return photos;
 }
@@ -211,7 +275,7 @@ export function plantPhotoCountsForReadiness(args: {
     const at = Date.parse(photo.occurredAt);
     if (!Number.isFinite(at)) continue;
     const age = nowMs - at;
-    if (age >= 0 && age <= windowMs) return true;
+    if (age >= -AI_DOCTOR_READINESS_CLOCK_SKEW_MS && age <= windowMs) return true;
   }
   return false;
 }

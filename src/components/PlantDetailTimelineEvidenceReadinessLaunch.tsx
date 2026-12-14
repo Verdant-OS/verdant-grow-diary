@@ -17,6 +17,12 @@
  *    known) degrade safely when omitted.
  */
 import { useMemo, useCallback } from "react";
+import { useNowTick } from "@/hooks/useNowTick";
+import { buildPlantRecentActivity } from "@/lib/plantRecentActivityRules";
+import {
+  plantPhotoCountsForReadiness,
+  quickLogCompanionPhotoEvidence,
+} from "@/lib/aiDoctorReadinessEffectiveSensorRules";
 import { Link } from "@/lib/react-router-compat";
 import { Camera, Droplet, Leaf, Activity } from "lucide-react";
 
@@ -83,6 +89,7 @@ export default function PlantDetailTimelineEvidenceReadinessLaunch({
   hasPlantPhoto,
   openAlertsCount,
 }: PlantDetailTimelineEvidenceReadinessLaunchProps) {
+  const nowMs = useNowTick();
   const recentActivity = usePlantRecentActivity(plantId);
   const manualLogs = usePlantManualSensorLogs(plantId);
   const tentUuid = isUuid(tentId) ? tentId : null;
@@ -145,12 +152,34 @@ export default function PlantDetailTimelineEvidenceReadinessLaunch({
     }
   }, [plantRow, recentActivity.data, manualLogs.data, tentSensorRows, tentUuid]);
 
+  const recentPhotoCount = useMemo(() => {
+    const rows = buildPlantRecentActivity(recentActivity.data ?? [], {
+      plantId,
+      limit: 10,
+    });
+    return plantPhotoCountsForReadiness({
+      hasProfilePhoto: hasPlantPhoto === true,
+      plantId,
+      nowMs,
+      photos: [
+        ...rows.map((row) => ({
+          plantId: row.plantId,
+          hasPhoto: row.hasPhoto,
+          occurredAt: row.occurredAt,
+        })),
+        ...quickLogCompanionPhotoEvidence(recentActivity.data ?? []),
+      ],
+    })
+      ? 1
+      : 0;
+  }, [hasPlantPhoto, nowMs, plantId, recentActivity.data]);
+
   const extras = useMemo(
     () => ({
-      recentPhotoCount: hasPlantPhoto ? 1 : 0,
+      recentPhotoCount,
       openAlertsCount: openAlertsCount ?? 0,
     }),
-    [hasPlantPhoto, openAlertsCount],
+    [recentPhotoCount, openAlertsCount],
   );
 
   const view = useMemo(

@@ -30,6 +30,7 @@ import type {
 } from "@/lib/timelineFilterRules";
 import { deriveSensorEvidenceMode } from "@/lib/aiDoctorSessionPersistence";
 import { isQuickLogCompanionDiaryRow } from "@/lib/quick-log/quickLogDiaryCompanionRules";
+import { quickLogCompanionPhotoEvidence } from "@/lib/aiDoctorReadinessEffectiveSensorRules";
 import { buildEarlyStageTimelineViewModel } from "@/lib/earlyStageTimelineViewModel";
 import {
   attachQuickLogCompanionSnapshots,
@@ -92,20 +93,27 @@ function readPhotosArray(details: unknown): unknown {
   return undefined;
 }
 
+function withOwningPlant(item: TimelineDiaryItem, plantId: string | null): TimelineDiaryItem {
+  return Object.assign(item, { plantId });
+}
+
 function diaryRowToDiaryItem(row: RawRow): TimelineDiaryItem {
-  return {
-    kind: "diary",
-    key: row.id,
-    occurredAt: row.entry_at,
-    eventType: readEventType(row.details),
-    hasPhoto: !!row.photo_url,
-    note: row.note,
-    sensorSnapshot: readSensorSnapshot(row.details),
-    photoUrl: row.photo_url ?? null,
-    photos: readPhotosArray(row.details),
-    stage: readStage(row.stage, row.details),
-    earlyStage: buildEarlyStageTimelineViewModel(row.details),
-  };
+  return withOwningPlant(
+    {
+      kind: "diary",
+      key: row.id,
+      occurredAt: row.entry_at,
+      eventType: readEventType(row.details),
+      hasPhoto: !!row.photo_url,
+      note: row.note,
+      sensorSnapshot: readSensorSnapshot(row.details),
+      photoUrl: row.photo_url ?? null,
+      photos: readPhotosArray(row.details),
+      stage: readStage(row.stage, row.details),
+      earlyStage: buildEarlyStageTimelineViewModel(row.details),
+    },
+    typeof row.plant_id === "string" && row.plant_id.length > 0 ? row.plant_id : null,
+  );
 }
 
 function groupedParentToDiaryItem(entry: QuickLogTimelineEntry): TimelineDiaryItem | null {
@@ -414,6 +422,22 @@ export function useTimelineMemory(
       for (const entry of actionEntries) {
         const parentItem = groupedParentToDiaryItem(entry);
         if (parentItem) groupedParentItems.push(parentItem);
+      }
+      for (const photo of quickLogCompanionPhotoEvidence(companionResult.rows)) {
+        if (!photo.occurredAt) continue;
+        groupedParentItems.push(
+          withOwningPlant(
+            {
+              kind: "diary",
+              key: `quicklog-companion-photo-${photo.key ?? photo.occurredAt}`,
+              occurredAt: photo.occurredAt,
+              eventType: null,
+              hasPhoto: true,
+              note: null,
+            },
+            photo.plantId,
+          ),
+        );
       }
 
       sortItems(displayItems);

@@ -56,6 +56,8 @@ import {
 } from "@/lib/aiDoctorCurrentSensorSnapshotRules";
 import { isUuid } from "@/lib/isUuid";
 import {
+  plantPhotoCountsForReadiness,
+  quickLogCompanionPhotoEvidence,
   resolveAiDoctorReadinessDetailClassification,
   type AiDoctorReadinessEffectiveSensor,
 } from "@/lib/aiDoctorReadinessEffectiveSensorRules";
@@ -89,6 +91,7 @@ function deriveSignals(
   plantId: string | null | undefined,
   hasPlantPhoto: boolean,
   rawRows: readonly unknown[] | null | undefined,
+  nowMs: number,
 ): Pick<
   PlantDetailAiDoctorReadinessInput,
   "hasTimelineEntries" | "hasRecentPhoto" | "hasSensorSnapshot" | "hasRecentWateringOrFeed"
@@ -96,12 +99,23 @@ function deriveSignals(
   const rows = buildPlantRecentActivity(rawRows ?? [], { plantId: plantId ?? null, limit: 10 });
 
   const hasTimelineEntries = rows.length > 0;
-  let hasRecentPhoto = hasPlantPhoto;
+  const hasRecentPhoto = plantPhotoCountsForReadiness({
+    hasProfilePhoto: hasPlantPhoto,
+    plantId: plantId ?? null,
+    nowMs,
+    photos: [
+      ...rows.map((r) => ({
+        plantId: r.plantId,
+        hasPhoto: r.hasPhoto,
+        occurredAt: r.occurredAt,
+      })),
+      ...quickLogCompanionPhotoEvidence(rawRows ?? []),
+    ],
+  });
   let hasSensorSnapshot = false;
   let hasRecentWateringOrFeed = false;
 
   for (const r of rows) {
-    if (r.hasPhoto) hasRecentPhoto = true;
     if (r.hasSnapshot) hasSensorSnapshot = true;
     const cat = classifyTimelineEntry({ eventType: r.eventType });
     if (cat === "watering" || cat === "feeding") hasRecentWateringOrFeed = true;
@@ -251,8 +265,8 @@ export default function PlantDetailAiDoctorReadiness({
   };
 
   const signals = useMemo(() => {
-    return deriveSignals(plantId, hasPlantPhoto, rawRows ?? []);
-  }, [plantId, hasPlantPhoto, rawRows]);
+    return deriveSignals(plantId, hasPlantPhoto, rawRows ?? [], nowMs);
+  }, [plantId, hasPlantPhoto, rawRows, nowMs]);
 
   // Row-level current evidence is the only source allowed to grant usable.
   // Audit counts may preserve a cautionary/unsafe state, but a coarse audit
@@ -273,6 +287,7 @@ export default function PlantDetailAiDoctorReadiness({
       current,
       auditFallback: audit,
       requestSensor,
+      nowMs,
     });
   }, [bridgeHealth, currentSensorRows, nowMs, requestSensor]);
 

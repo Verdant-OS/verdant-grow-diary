@@ -79,10 +79,11 @@ export const EXACT_PERMANENT_REDIRECTS: Readonly<Record<string, string>> = {
   "/support": "/help",
   "/faq": "/help/faq",
   "/help/developers/mcp-tools": "/docs/mcp-api",
-  // The five brand nutrient guides were about 90% the same text, and Search Console listed the Cronk
-  // guide as crawled but not indexed (2026-12-13). They merged into one guide; Athena keeps its deeper page.
+  // The five brand nutrient guides were about 90% the same text, and Search Console listed the
+  // Cronk guide as crawled but not indexed (2026-12-13). All five merged into one guide, which
+  // links to the Athena feed chart log.
   "/guides/cronk-nutrients-grow-diary": "/guides/nutrient-chart-grow-diary",
-  "/guides/athena-nutrients-grow-diary": "/guides/athena-feed-chart-log",
+  "/guides/athena-nutrients-grow-diary": "/guides/nutrient-chart-grow-diary",
   "/guides/jacks-nutrients-grow-diary": "/guides/nutrient-chart-grow-diary",
   "/guides/house-and-garden-nutrients-grow-diary": "/guides/nutrient-chart-grow-diary",
   "/guides/canna-nutrients-grow-diary": "/guides/nutrient-chart-grow-diary",

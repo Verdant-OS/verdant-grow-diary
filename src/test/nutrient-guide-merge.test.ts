@@ -14,7 +14,7 @@ const MERGED_SLUG = "nutrient-chart-grow-diary";
 
 const OLD_GUIDE_REDIRECTS: ReadonlyArray<readonly [string, string]> = [
   ["/guides/cronk-nutrients-grow-diary", `/guides/${MERGED_SLUG}`],
-  ["/guides/athena-nutrients-grow-diary", "/guides/athena-feed-chart-log"],
+  ["/guides/athena-nutrients-grow-diary", `/guides/${MERGED_SLUG}`],
   ["/guides/jacks-nutrients-grow-diary", `/guides/${MERGED_SLUG}`],
   ["/guides/house-and-garden-nutrients-grow-diary", `/guides/${MERGED_SLUG}`],
   ["/guides/canna-nutrients-grow-diary", `/guides/${MERGED_SLUG}`],

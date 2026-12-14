@@ -79,6 +79,13 @@ export const EXACT_PERMANENT_REDIRECTS: Readonly<Record<string, string>> = {
   "/support": "/help",
   "/faq": "/help/faq",
   "/help/developers/mcp-tools": "/docs/mcp-api",
+  // The five brand nutrient guides were about 90% the same text, so Google indexed none of
+  // them (Search Console, 2026-12-13). They merged into one guide; Athena keeps its deeper page.
+  "/guides/cronk-nutrients-grow-diary": "/guides/nutrient-chart-grow-diary",
+  "/guides/athena-nutrients-grow-diary": "/guides/athena-feed-chart-log",
+  "/guides/jacks-nutrients-grow-diary": "/guides/nutrient-chart-grow-diary",
+  "/guides/house-and-garden-nutrients-grow-diary": "/guides/nutrient-chart-grow-diary",
+  "/guides/canna-nutrients-grow-diary": "/guides/nutrient-chart-grow-diary",
 };
 
 export type HostHeader = [string, string];

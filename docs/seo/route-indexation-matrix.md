@@ -10,7 +10,7 @@
 - **Build artifacts** from `scripts/generate-seo-artifacts.ts` are `dist/seo-manifest.json` and per-route Open Graph PNGs. That script does not write per-route `index.html` files. There is no root `index.html` in this repository. `fileName` on each document is retained metadata.
 - **Client head** means `usePageSeo` (`src/hooks/usePageSeo.ts`). The default is `index, follow` and a self-canonical. `noindex: true` emits `noindex, follow`. It runs after hydration.
 - **Root shell** is `src/routes/__root.tsx`: `robots` `index, follow`, no canonical link, and sitewide Organization, WebSite, and SoftwareApplication JSON-LD. A route with no `head()` keeps that shell until a client head replaces it.
-- **Sitemap** means a concrete `<loc>` in `public/sitemap.xml` (72 URLs, all on `https://verdantgrowdiary.com`). Pattern routes are not sitemap URLs.
+- **Sitemap** means a concrete `<loc>` in `public/sitemap.xml` (68 URLs, all on `https://verdantgrowdiary.com`). Pattern routes are not sitemap URLs.
 - **robots.txt** crawl rules are separate from meta robots. `src/test/robots-private-route-coverage.test.ts` treats a rule as matching when the path equals it or starts with it. Whether a live crawler fetches a URL is **NOT_MEASURED**.
 - Production runs on Cloudflare Workers at https://verdantgrowdiary.com (Matthew Cheek, 2026-10-10). `vercel.json` redirects and the `/unsubscribe` `X-Robots-Tag` header are historical repository configuration from an earlier host. They are not the live host's configuration. Whether the Cloudflare host serves the same redirects and headers is **NOT_MEASURED** in this file.
 
@@ -63,11 +63,7 @@ One line per `STATIC_PUBLIC_OUTPUT_DOCUMENTS` entry. `sitemap yes` means that ex
 - `/guides/plant-watering-log` — robots `index, follow`; sitemap yes; canonical `/guides/plant-watering-log`
 - `/guides/grow-journal-app-without-account` — robots `index, follow`; sitemap yes; canonical `/guides/grow-journal-app-without-account`
 - `/guides/daily-grow-log-checklist` — robots `index, follow`; sitemap yes; canonical `/guides/daily-grow-log-checklist`
-- `/guides/cronk-nutrients-grow-diary` — robots `index, follow`; sitemap yes; canonical `/guides/cronk-nutrients-grow-diary`
-- `/guides/athena-nutrients-grow-diary` — robots `index, follow`; sitemap yes; canonical `/guides/athena-nutrients-grow-diary`
-- `/guides/jacks-nutrients-grow-diary` — robots `index, follow`; sitemap yes; canonical `/guides/jacks-nutrients-grow-diary`
-- `/guides/house-and-garden-nutrients-grow-diary` — robots `index, follow`; sitemap yes; canonical `/guides/house-and-garden-nutrients-grow-diary`
-- `/guides/canna-nutrients-grow-diary` — robots `index, follow`; sitemap yes; canonical `/guides/canna-nutrients-grow-diary`
+- `/guides/nutrient-chart-grow-diary` — robots `index, follow`; sitemap yes; canonical `/guides/nutrient-chart-grow-diary`
 - `/guides/bud-rot-prevention-identification` — robots `index, follow`; sitemap yes; canonical `/guides/bud-rot-prevention-identification`
 - `/guides/cannabis-nutrient-schedule` — robots `index, follow`; sitemap yes; canonical `/guides/cannabis-nutrient-schedule`
 - `/guides/cannabis-grow-light-distance-and-schedule` — robots `index, follow`; sitemap yes; canonical `/guides/cannabis-grow-light-distance-and-schedule`

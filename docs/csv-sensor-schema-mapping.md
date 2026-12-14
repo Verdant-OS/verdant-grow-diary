@@ -62,6 +62,21 @@ analytics and debugging.
 - CSV imports are **not live data**. The freshness/`live` label is
   derived on read; CSV rows must never render as `live`.
 
+## Generic 1-minute air export
+
+A quoted four-column air export uses this header, UTF-8, no BOM, LF endings, every cell double-quoted:
+
+`"Timestamp","Temperature (°F)","Relative Humidity (%)","VPD (kPa)"`
+
+- Temperature unit is **°F from the header**. The importer does not ask the grower to pick a unit for this header.
+- `Timestamp` is wall-clock `YYYY-MM-DD HH:mm` with no offset. It needs a grower-confirmed zone and is never guessed. With no zone, every row stays unresolved (`needs_source_time_zone`) and nothing is written.
+- File VPD is kept with `vpd_source: csv` and is not re-derived while the cell is in range.
+- Cadence is 1 minute.
+- Imported rows are `source = csv` history and are never live.
+- Vendor identity is currently not detected for this header and a generic filename (`CsvImportVendorIdentity.detect` returns null).
+
+An excerpt fixture is `fixtures/sensor-csv/generic_1min_air_export_excerpt.csv`.
+
 ## Sample payloads
 
 A minimal EcoWitt-shaped CSV sample lives at

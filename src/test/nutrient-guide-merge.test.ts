@@ -2,8 +2,9 @@
  * nutrient-guide-merge.test.ts
  *
  * The five brand nutrient guides (Cronk, Athena, Jack's, House & Garden, Canna) shared about
- * 90% of their text, and Google indexed none of them (Search Console, 2026-12-13). They merged
- * into /guides/nutrient-chart-grow-diary. These checks keep the old addresses working and stop
+ * 90% of their text. Search Console listed the Cronk guide as crawled but not indexed
+ * (2026-12-13); the other four were not checked. They merged into
+ * /guides/nutrient-chart-grow-diary. These checks keep the old addresses working and stop
  * near-identical guides from coming back.
  */
 import { describe, expect, it } from "vitest";

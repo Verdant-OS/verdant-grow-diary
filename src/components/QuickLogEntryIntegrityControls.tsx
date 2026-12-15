@@ -14,7 +14,7 @@
  *   - Fixed copy; never echoes raw DB errors.
  */
 import { useId, useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { PencilLine, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTemperatureUnitPreference } from "@/hooks/useTemperatureUnitPreference";
@@ -43,7 +43,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
 import {
   QUICKLOG_CORRECT_DIALOG_BODY,
   QUICKLOG_CORRECT_DIALOG_TITLE,
@@ -64,6 +63,7 @@ import {
 import { quickLogCorrectionStructuredReadingsNote } from "@/lib/quickLogStructuredReadingRules";
 import type { QuickLogEntryHandle } from "@/lib/quickLogRevisionService";
 import { useQuickLogRevisionMutation } from "@/hooks/useQuickLogRevisionMutation";
+import { useQuickLogCorrectionPlantOptions } from "@/hooks/useQuickLogCorrectionPlantOptions";
 import { useAuth } from "@/store/auth";
 import {
   QUICKLOG_REVISION_INVALIDATION_KEY_CONTAINS,
@@ -81,35 +81,16 @@ export interface QuickLogEntryIntegrityControlsProps {
   correctionValues?: QuickLogCorrectionValueContext | null;
   /** Saved `details`; Environment checks get a note on readings the dialog has no field for. */
   environmentCheckDetails?: unknown;
-  /** Invalidation scope (best-effort; broad prefixes are used regardless). */
+  /**
+   * The entry's own plant, tent and grow. They scope cache invalidation
+   * (best-effort; broad prefixes are used regardless) and the Plant picker,
+   * which offers plants from the entry's own grow only.
+   */
   plantId?: string | null;
   tentId?: string | null;
   growId?: string | null;
   onChanged?: () => void;
   className?: string;
-}
-
-interface OwnedPlantOption {
-  id: string;
-  name: string;
-}
-
-function useOwnedPlantOptions(enabled: boolean, ownerId: string | null) {
-  return useQuery({
-    queryKey: ["quicklog_correction_plants", ownerId],
-    enabled: enabled && !!ownerId,
-    staleTime: 60_000,
-    queryFn: async (): Promise<OwnedPlantOption[]> => {
-      const { data, error } = await supabase
-        .from("plants")
-        .select("id, name, is_archived")
-        .eq("is_archived", false)
-        .order("name", { ascending: true })
-        .limit(200);
-      if (error) return [];
-      return (data ?? []).map((p) => ({ id: p.id, name: p.name }));
-    },
-  });
 }
 
 function draftSensor(
@@ -264,7 +245,12 @@ function RevisionControls({
   const [correctFailureReason, setCorrectFailureReason] = useState<string | null>(null);
   const [retractFailureReason, setRetractFailureReason] = useState<string | null>(null);
 
-  const plantsQuery = useOwnedPlantOptions(correctOpen, ownerId);
+  // Only plants in this entry's own grow: never the whole account's roster.
+  const plantsQuery = useQuickLogCorrectionPlantOptions(correctOpen, ownerId, {
+    growId,
+    tentId,
+    currentPlantId: currentPlantId ?? plantId,
+  });
 
   const hasHandle = !!handle.growEventId || !!handle.diaryEntryId;
   const invalidate = useMemo(

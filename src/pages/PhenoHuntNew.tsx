@@ -17,6 +17,7 @@ import {
   PHENO_TRACKER_PRO_REQUIRED_MESSAGE,
 } from "@/lib/phenoHuntService";
 import { buildGrowScopedPlantsOrFilter } from "@/lib/growAttributionRules";
+import { phenoHuntSetupDraftHasGrowerContent } from "@/lib/phenoHuntSetupDraftRules";
 
 import { useMyEntitlements } from "@/hooks/useMyEntitlements";
 import { canWriteFeatureData } from "@/lib/featureEntitlements";
@@ -173,6 +174,8 @@ export default function PhenoHuntNew() {
   const [saving, setSaving] = useState(false);
   const skipDraftPersist = useRef(false);
   const [draftRestored, setDraftRestored] = useState(false);
+  // The draft restored on this mount, kept until the grow's default name is known.
+  const restoredDraftToCheck = useRef<PhenoHuntSetupDraft | null>(null);
 
   const draftKey = user?.id && growId ? huntDraftKey(user.id, growId, tentId ?? null) : null;
 
@@ -202,12 +205,44 @@ export default function PhenoHuntNew() {
     setCurrentStep(resolvePhenoOnboardingResumeStep(draft.currentStep, goalsReviewedForResume));
     setSetupConfirmed(draft.setupConfirmed === true);
     setDraftRestored(true);
+    restoredDraftToCheck.current = draft;
   }, [draftKey]);
+
+  // The name this page fills in by itself. Null until the grow has loaded.
+  const defaultName = grow ? defaultHuntName(grow.name) : null;
+
+  // An older build stored the auto-filled name alone as a draft. That is not
+  // unsaved work: once the default name is known, drop such a draft, so the
+  // page does not claim to have resumed anything.
+  useEffect(() => {
+    const restored = restoredDraftToCheck.current;
+    if (defaultName === null || !restored) return;
+    restoredDraftToCheck.current = null;
+    const growerEntered = phenoHuntSetupDraftHasGrowerContent(
+      { name: restored.name, notes: restored.notes, selectedCount: restored.selected.length },
+      defaultName,
+    );
+    if (growerEntered) return;
+    try {
+      if (draftKey) window.localStorage.removeItem(draftKey);
+    } catch {
+      // best-effort
+    }
+    setDraftRestored(false);
+    setEvidenceGoals(defaultEvidenceGoalSelection());
+    setGoalsReviewed(false);
+    setSetupConfirmed(false);
+    setCurrentStep("basics");
+  }, [defaultName, draftKey]);
 
   // Persist the draft as the grower types (a reload must not lose setup).
   useEffect(() => {
     if (!draftKey || skipDraftPersist.current) return;
-    const hasContent = name.trim() !== "" || notes.trim() !== "" || selected.size > 0;
+    // The auto-filled default name alone is not unsaved work (no stale "Resumed" prompt).
+    const hasContent = phenoHuntSetupDraftHasGrowerContent(
+      { name, notes, selectedCount: selected.size },
+      defaultName,
+    );
     try {
       if (!hasContent) return;
       const draft: PhenoHuntSetupDraft = {
@@ -223,7 +258,17 @@ export default function PhenoHuntNew() {
     } catch {
       // Storage unavailable (private mode, quota) — the form still works.
     }
-  }, [draftKey, name, notes, selected, evidenceGoals, currentStep, goalsReviewed, setupConfirmed]);
+  }, [
+    draftKey,
+    name,
+    notes,
+    selected,
+    evidenceGoals,
+    currentStep,
+    goalsReviewed,
+    setupConfirmed,
+    defaultName,
+  ]);
 
   useEffect(() => {
     if (currentStep === "goals") setGoalsReviewed(true);

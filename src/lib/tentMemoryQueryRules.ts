@@ -94,7 +94,13 @@ export class TentMemoryQuery {
   static chipRows(entry: QuickLogTimelineEntry): TimelineMemoryItem[] {
     const rows: TimelineMemoryItem[] = [];
     const primary = TentMemoryQuery.chipItem(entry);
-    if (primary) rows.push(primary);
+    const cardKey =
+      entry.kind === "action" || entry.kind === "grouped"
+        ? `quicklog-card-${entry.action.id}`
+        : entry.kind === "environment"
+          ? `quicklog-card-${entry.environment.id}`
+          : primary?.key;
+    if (primary) rows.push(cardKey ? { ...primary, cardKey } : primary);
     if (entry.kind === "grouped" && entry.environment.id && entry.environmentCard) {
       const severity = entry.environmentCard.severity;
       if (severity === "warning" || severity === "invalid") {
@@ -103,6 +109,7 @@ export class TentMemoryQuery {
           key: `quicklog-grouped-snapshot-${entry.environment.id}`,
           occurredAt: entry.occurredAt,
           card: entry.environmentCard,
+          cardKey: cardKey ?? `quicklog-card-${entry.environment.id}`,
         });
       }
     }

@@ -533,6 +533,12 @@ describe("tent page Quick Log save", () => {
     await waitFor(() =>
       expect(screen.getByText("watered while the room was out of range")).toBeInTheDocument(),
     );
+    expect(chipCount("all")).toBe(renderedCards());
+    fireEvent.click(screen.getByTestId("timeline-filter-chip-watering"));
+    await waitFor(() =>
+      expect(screen.getByText("watered while the room was out of range")).toBeInTheDocument(),
+    );
+    expect(chipCount("watering")).toBe(renderedCards());
     fireEvent.click(screen.getByTestId("timeline-filter-chip-warnings"));
     await waitFor(() =>
       expect(screen.getByText("watered while the room was out of range")).toBeInTheDocument(),

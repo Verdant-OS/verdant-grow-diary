@@ -46,7 +46,7 @@ function cardStageVpd(sensor: Record<string, unknown>, stageSensor: Record<strin
   const chipSensor = projectSavedSensorEnvelope(sensor);
   const { sensorViewModel } = buildTimelineCardSensorSnapshotViewModel(
     { sensor: chipSensor, useManualValidation: false },
-    { validateManualCompatibility: true, temperatureUnit: "F" },
+    { validateManualCompatibility: true, temperatureUnit: "fahrenheit" },
   );
   const rawSource =
     typeof sensor.source === "string" && sensor.source.trim().length > 0 ? sensor.source : null;

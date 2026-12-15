@@ -134,7 +134,7 @@ export function useRequireAuth(
     // while the re-check runs: dropping back to "loading" swaps the whole page
     // for the Loading gate, unmounts every reader and aborts reads in flight.
     // The re-check's outcome still applies (redirect or revalidation_failed).
-    setStatus((current) => (current === "authenticated" ? current : "loading"));
+    setStatus("loading");
     armBound();
 
     void supabase.auth.getUser().then(

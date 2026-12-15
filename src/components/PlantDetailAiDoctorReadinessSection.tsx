@@ -119,6 +119,7 @@ export default function PlantDetailAiDoctorReadinessSection({
             tentId={tentId}
             stage={stage}
             hasPlantPhoto={hasPlantPhoto}
+            requestSensor={cSignal?.sensor ?? null}
             onReadinessSignal={onFSignal}
           />
           <PlantDetailAiDoctorContextReadinessMount

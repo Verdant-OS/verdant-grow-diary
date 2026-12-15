@@ -42,6 +42,7 @@ import {
   attachQuickLogCompanionSnapshots,
   type QuickLogCompanionSnapshotDiaryRow,
 } from "@/lib/quickLogCompanionSnapshotReadModel";
+import { attachQuickLogMemoryPhotos } from "@/lib/quickLogMemoryPhotoRules";
 
 export const QUICK_LOG_GROUPED_TIMELINE_DEFAULT_LIMIT = 200;
 
@@ -222,12 +223,16 @@ export function buildQuickLogGroupedTimelineQueryOptions(
         environmentRows,
         scope: vmScope,
       });
-      return attachQuickLogCompanionSnapshots(
+      const withSnapshots = attachQuickLogCompanionSnapshots(
         groupedEntries,
         companionRows,
         vmScope,
         companionParentActions,
       ).entries;
+      // The same companion rows name the photo saved with a Water or Note.
+      // Attaching the stored reference here adds no request; the presenter
+      // resolves it to a display URL through the owner-checked signing hook.
+      return attachQuickLogMemoryPhotos(withSnapshots, companionRows);
     },
   };
 }

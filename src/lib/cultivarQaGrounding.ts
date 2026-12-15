@@ -80,7 +80,9 @@ export function buildCultivarQaContext(cultivar: VerdantCultivarProfile): string
   }
 
   lines.push(
-    "Note: this is a sample/reference profile. Values are reported and not guaranteed for any specific plant.",
+    cultivar.verificationStatus === "verified"
+      ? "Note: this is a verified reference profile. Values are reported and not guaranteed for any specific plant."
+      : "Note: this is a sample/reference profile. Values are reported and not guaranteed for any specific plant.",
   );
   return lines.join("\n");
 }

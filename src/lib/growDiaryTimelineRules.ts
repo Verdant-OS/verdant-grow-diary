@@ -288,6 +288,12 @@ function normalizedToken(value: unknown): string | null {
  * issue subtype, and one supported observed sign. Generic or malformed rows
  * cannot promote arbitrary details into a trusted stage label.
  *
+ * Quick Log v2 waterings (zero-defect board D8) have the same gap: their RPC
+ * writes no stage column, so the sheet stamps the target's stage in
+ * `details.stage`. That key is read only when the row also carries the
+ * server-set watering identity (`event_type: "watering"` and
+ * `quick_log_version: 2`).
+ *
  * `normalizeDiaryEntry` preserves unknown detail keys under `details.extras`,
  * so this resolver understands both raw Supabase rows and normalized entries.
  */
@@ -310,6 +316,12 @@ export function resolveTimelineDiaryEntryStage(
     normalizedToken(details.event_type) ??
     normalizedToken(details.eventType) ??
     normalizedToken(details.declaredEventType);
+  // Zero-defect board D8: a Quick Log v2 watering keeps the target's stage at
+  // save time in details.stage, because its RPC writes no stage column. The
+  // server sets event_type and quick_log_version itself, over any caller copy.
+  if (eventType === "watering" && readDetail("quick_log_version") === 2) {
+    return normalizeQuickLogStage(readDetail("stage"));
+  }
   if (eventType !== "observation") return null;
   if (normalizedToken(readDetail("subtype")) !== "issue") return null;
   if (!findCannabisSymptomByObservedSign(readDetail("observedSign"))) return null;

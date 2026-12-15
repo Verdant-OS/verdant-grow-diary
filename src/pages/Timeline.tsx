@@ -120,6 +120,7 @@ import {
   buildTimelineGrowSwitcher,
   timelineGrowSwitchSearch,
 } from "@/lib/timelineGrowSwitcherRules";
+import { TimelineUrlTentScope } from "@/lib/timelineUrlTentScopeRules";
 import {
   actionDetailPath,
   alertDetailPath,
@@ -167,6 +168,7 @@ import {
   describeReadingAtSave,
   formatReadingAtSaveCaption,
   projectSavedSensorEnvelope,
+  resolveStageHintSensor,
   resolveTimelineReadingAtSave,
 } from "@/lib/timelineReadingAtSaveRules";
 import { mergeLinkedGrowEventVolume } from "@/lib/timelineLinkedGrowEventVolumeRules";
@@ -758,10 +760,10 @@ export default function Timeline() {
     setTentFilter("");
     setSearchParams(timelineGrowSwitchSearch(searchParams, growId));
   }
-  // Tent remains a one-shot continuity seed. Plant scope is canonical URL
-  // state and is mirrored below so source-summary links, filter edits, and
-  // clear actions stay in sync.
-  const [didSeedTentFilter, setDidSeedTentFilter] = useState(false);
+  // Tent follows the committed timeline URL. A one-shot seed captured the
+  // previous plant's tent while navigation was still pending (#3225 left
+  // that page mounted). The same URL tent does not clobber a dropdown edit.
+  const appliedUrlTentIdRef = useRef<string | null>(null);
   const [eventTypeFilter, setEventTypeFilter] = useState("");
   const [lightboxPhotoId, setLightboxPhotoId] = useState<string | null>(null);
   // Source filter state is mirrored to/from the `?sensorSources=` URL
@@ -902,12 +904,15 @@ export default function Timeline() {
   // One-shot seed of tent filter from URL params written by the Quick
   // Log → Timeline continuity link. Plant is canonical URL state above.
   useEffect(() => {
-    if (didSeedTentFilter) return;
-    const seededTent = searchParams.get("tentId");
-    if (seededTent && !tentFilter) setTentFilter(seededTent);
-    if (seededTent) setDidSeedTentFilter(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
+    const decision = TimelineUrlTentScope.resolve({
+      pathname,
+      urlTentId: searchParams.get("tentId"),
+      appliedUrlTentId: appliedUrlTentIdRef.current,
+      tentFilter,
+    });
+    appliedUrlTentIdRef.current = decision.appliedUrlTentId;
+    if (decision.tentFilter !== tentFilter) setTentFilter(decision.tentFilter);
+  }, [pathname, searchParams, tentFilter]);
 
   const load = useCallback(async () => {
     const requestId = ++readRequestIdRef.current;
@@ -3833,8 +3838,10 @@ export default function Timeline() {
                                           }),
                                         )
                                       : null;
+                                    // A source-less save envelope keeps its nested VPD
+                                    // out of the stage hint, as in the drawer and export.
                                     const stageVpd = resolveTimelineCardVpdStageValue({
-                                      sensor: chipSensor,
+                                      sensor: resolveStageHintSensor(sensor),
                                       useManualValidation,
                                       sensorViewModel,
                                       canAssessStage: sourceBadge.canAssessStage,

@@ -95,10 +95,13 @@ describe("resolveQuickLogV2SnapshotAttach", () => {
       input({ snapshot: snapshotAt("2026-12-09T07:40:00.000Z"), logTime: backdated }),
     );
     expect(near?.kind).toBe("attach");
+    // The loaded reading is the tent's latest and was taken long after the
+    // backdated log, so it cannot say what the tent had then: neither the
+    // reading nor a "no recent data" marker is written.
     const freshButFar = resolveQuickLogV2SnapshotAttach(
       input({ snapshot: snapshotAt("2026-12-09T11:55:00.000Z"), logTime: backdated }),
     );
-    expect(freshButFar?.kind).toBe("none");
+    expect(freshButFar).toBeNull();
   });
 
   it("does not depend on the machine's time zone, only on the instants", () => {

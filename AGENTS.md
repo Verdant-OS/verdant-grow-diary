@@ -1,6 +1,6 @@
 # Verdant Agent Constitution
 
-**Sentinel-Version: 2026-12-04.1**
+**Sentinel-Version: 2026-12-05.1**
 
 Sentinel block (read, do not restate): docs/agents/SENTINEL_BLOCK.md
 Start page (do not restate): docs/agents/START_HERE.md
@@ -569,6 +569,7 @@ snapshots can differ.
 
 ## 17. Changelog
 
+- **2026-12-05.1** — The merge-gate lines in `docs/agents/SENTINEL_BLOCK.md`, `docs/agents/HANDOFF_PROTOCOL.md` and `docs/agents/README.md` say all 39 required checks, not 35/35, to match the live count `CLAUDE.md` records; the parity script's pinned copies follow. No rule changes.
 - **2026-12-04.1** — `CLAUDE.md`'s merge-path section now lists the 39 contexts the two live rulesets require on `verdant-grow-diary` (35 from `ci.yml` in ruleset 24445196, 4 more in ruleset 26731444), says `Claude locked paths` is skipped outside `claude-slice/` branches, names the third active ruleset (27609146, the review and force-push rules), and says the queue's merge method is MERGE, not squash, as GitHub reports it. No rule changes.
 - **2026-12-03.1** — `CLAUDE.md` drops its directory map and `src/` layout tables, which `ls` reproduces, and a repeated lockfile sentence; the tables move to `docs/codebase-map.md` §0. No rule changes.
 - **2026-11-20.3** — The start page states that publish-gate, P1, then P2 outrank the milestone list, and that the stop-anywhere note is extra to the existing push, handoff entry, and `resume here` steps.

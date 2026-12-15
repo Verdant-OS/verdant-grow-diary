@@ -43,15 +43,15 @@ describe("CURRENT_STATE.md — Claude's standing grants", () => {
     expect(BLOCK).toContain("VER-216");
   });
 
-  it("limits bounded merge to the merge queue, squash, never the admin bypass", () => {
+  it("limits bounded merge to the merge queue, merge method MERGE, never the admin bypass", () => {
     expect(BOUNDED_MERGE).toContain("through the merge queue");
-    expect(BOUNDED_MERGE).toContain("squash; never the admin bypass");
+    expect(BOUNDED_MERGE).toContain("merge method MERGE; never the admin bypass");
   });
 
   it("requires every condition to hold at one exact head SHA", () => {
     expect(BOUNDED_MERGE).toContain("only when all hold at one exact head SHA");
     for (const condition of [
-      "35/35 required checks green",
+      "the 39 required checks green",
       "a clean review or PASS from Codex (not the PR's author or repairer) or from Matthew",
       "no open blocking review threads",
       "no merge conflict",

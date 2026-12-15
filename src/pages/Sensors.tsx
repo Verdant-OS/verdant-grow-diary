@@ -63,8 +63,7 @@ import { useEcowittIngestAuditProofRows } from "@/hooks/useEcowittIngestAuditPro
 import { isUsableGrowSensorReading } from "@/lib/growSensorEvidenceRules";
 import { useHasRole } from "@/hooks/useHasRole";
 import { useLiveSensorServerGate } from "@/hooks/useLiveSensorServerGate";
-import { canMountLiveSensorSetup } from "@/lib/entitlements/liveSensorSetupAccess";
-import { canShowSensorOperatorDiagnostics } from "@/lib/sensorOperatorAccessRules";
+import { SensorDevToolingAccess } from "@/lib/sensorDevToolingAccess";
 import {
   buildSensorsRequiredTentGate,
   buildSensorsTentRouteIntentKey,
@@ -167,17 +166,8 @@ export default function Sensors() {
     [quickLogManualQuery.data, clockedTentReadings],
   );
   const operatorRole = useHasRole("operator");
-  // Live-sensor setup surface: mounted only after the server-authoritative
-  // live-sensor-entitlement preflight allows it for this tent. That preflight
-  // resolves the same canonical subscription as mint-bridge-token and the
-  // ingest functions; the client entitlement hook's staff lift is not used.
   const liveSensorGate = useLiveSensorServerGate("live_sensor_stream", {
     tentId: activeTentId ?? null,
-  });
-  const canShowTestbench = canMountLiveSensorSetup({
-    serverGateState: liveSensorGate.state,
-    evaluatedTentId: liveSensorGate.evaluatedTentId,
-    activeTentId,
   });
 
   // Reconcile only after the authenticated tent query succeeds. A failed
@@ -431,9 +421,17 @@ export default function Sensors() {
       ? "error"
       : "success";
 
-  const operatorMode = canShowSensorOperatorDiagnostics({
-    requested: searchParams.get("operator") === "1",
+  const operatorRequested = searchParams.get("operator") === "1";
+  const operatorMode = SensorDevToolingAccess.canShow({
+    requested: operatorRequested,
     roleStatus: operatorRole.status,
+  });
+  const canShowTestbench = SensorDevToolingAccess.canShowTestbench({
+    requested: operatorRequested,
+    roleStatus: operatorRole.status,
+    serverGateState: liveSensorGate.state,
+    evaluatedTentId: liveSensorGate.evaluatedTentId,
+    activeTentId,
   });
   const ecowittIngestAuditProof = useEcowittIngestAuditProofRows({
     tentId: defaultManualTentId ?? null,
@@ -969,9 +967,9 @@ export default function Sensors() {
           sensorReadingsStatus={defaultManualTentId ? trendReadingsStatus : "success"}
         />
       </div>
-      {canShowTestbench && selectedTent && activeTentId && (
+      {canShowTestbench && activeTentId && (
         <div className="mt-4 max-w-2xl">
-          <SensorsTestbenchPanel tentId={activeTentId} tentName={selectedTent.name ?? null} />
+          <SensorsTestbenchPanel tentId={activeTentId} tentName={selectedTent?.name ?? null} />
         </div>
       )}
       {operatorMode && (

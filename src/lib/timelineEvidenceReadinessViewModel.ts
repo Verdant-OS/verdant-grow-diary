@@ -29,6 +29,8 @@ import { resolveSensorSourceLabel } from "@/lib/sensorSourceLabelRules";
 export interface TimelineEvidenceReadinessExtras {
   /** Recent photo count (last 14d). Caller resolves from gallery. */
   readonly recentPhotoCount?: number | null;
+  /** False while the photo window is unknown. Omitting it still means a count of zero is "no photo". */
+  readonly recentPhotoKnown?: boolean;
   /** Open alerts already loaded for this plant/tent. */
   readonly openAlertsCount?: number | null;
   /** Whether the plant's growing medium is known (soil, coco, hydro, …). */
@@ -144,7 +146,7 @@ export function buildTimelineEvidenceReadinessView(
   const hasTrustworthySensorSource = sourceBadges.some((b) => b.trustworthy);
 
   const missing: ReadinessMissingFlag[] = [];
-  if (recentPhotos === 0) {
+  if (extras.recentPhotoKnown !== false && recentPhotos === 0) {
     missing.push({
       code: "no_recent_photos",
       message: "No recent photos attached.",

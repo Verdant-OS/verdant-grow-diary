@@ -136,7 +136,7 @@ Preserved from the constitution as it stood before names moved here:
 - Durban Poison remains eligible when available.
 - Exclude every author and repairer, including after a task transfer.
 - Graft's exact-head pass counts only on Graft's existing low-risk allowlist, and only when Graft neither authored nor repaired the work. Governance, protected, or mixed scopes still need an eligible outside reviewer.
-- The merge gate is every required check in `config/required-status-checks.json` (the ruleset count at the time of writing is 35) plus an independent pass at the exact head, with no P1 or P2.
+- The merge gate is every required check (39 at the 2026-12-04 live read: the 35 that `config/required-status-checks.json` mirrors from ruleset 24445196 plus the 4 of ruleset 26731444; see the merge path in `CLAUDE.md`) plus an independent pass at the exact head, with no P1 or P2.
 - Security and Council Chair are retired roles. Historical receipts stay as history; their safety and quality checks remain in the assigned QA/review scope.
 - The preferred cross-role sequence is research, architecture, build, QA audit, founder approval. It is a path, not rank.
 - New branches for the Codex seat use `codex/<task-id>-<slug>`. Other seats preserve the branch they were given.

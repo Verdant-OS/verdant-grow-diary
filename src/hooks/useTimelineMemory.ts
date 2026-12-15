@@ -55,6 +55,7 @@ import {
   contextEvidenceReadStatus,
   type ContextEvidenceReadStatus,
 } from "@/lib/aiDoctorContextReadStateRules";
+import { TentMemoryQuery } from "@/lib/tentMemoryQueryRules";
 
 export const TIMELINE_MEMORY_DEFAULT_LIMIT = 100;
 
@@ -163,7 +164,10 @@ async function fetchRows(scope: TimelineMemoryScope, limit: number): Promise<Raw
       .select("id, plant_id, tent_id, entry_at, note, photo_url, stage, details");
     if (withRetractionFilter) q = q.is("retracted_at", null);
     q = scope.kind === "plant" ? q.eq("plant_id", scope.plantId) : q.eq("tent_id", scope.tentId);
-    return q.order("entry_at", { ascending: false }).limit(limit);
+    const ordered = q.order("entry_at", { ascending: false });
+    // Plant memory keeps its bound. Tent memory uses a wide page so a new
+    // Quick Log row cannot push an older tent card out of a 100-row window.
+    return ordered.limit(scope.kind === "tent" ? TentMemoryQuery.fetchLimit : limit);
   });
   if (error) throw error;
   if (!Array.isArray(data)) throw new Error("Timeline context is unavailable.");
@@ -361,12 +365,14 @@ export function useTimelineMemory(
         ? { rows: [] as RawGrowEventRow[], unavailable: false }
         : await fetchQuickLogParentRows(scope, linkedGrowEventIds);
       const displayItems: TimelineMemoryItem[] = [];
-      for (const row of rows) {
-        // Quick Log v1 companion rows duplicate a grow_event already
-        // rendered by QuickLogGroupedTimelineSection. Skip them here so
-        // the same event never appears twice on a page that mounts both
-        // sections. The grouped timeline renders the canonical event.
-        if (isQuickLogCompanionDiaryRow(row)) continue;
+      const memoryRows =
+        scope.kind === "tent" ? TentMemoryQuery.selectVisibleRows(rows, scope.tentId) : rows;
+      for (const row of memoryRows) {
+        // Quick Log companion rows duplicate a grow_event already rendered
+        // by QuickLogGroupedTimelineSection on a plant page. Skip them
+        // there. Tent memory keeps them: the tent page was dropping the
+        // saved note and photo, and a capped read was evicting older cards.
+        if (scope.kind !== "tent" && isQuickLogCompanionDiaryRow(row)) continue;
         const snap = rowToManualSnapshotItem(row);
         if (snap) {
           displayItems.push(snap);

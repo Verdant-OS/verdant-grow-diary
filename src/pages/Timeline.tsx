@@ -167,6 +167,7 @@ import {
   describeReadingAtSave,
   formatReadingAtSaveCaption,
   projectSavedSensorEnvelope,
+  resolveStageHintSensor,
   resolveTimelineReadingAtSave,
 } from "@/lib/timelineReadingAtSaveRules";
 import { mergeLinkedGrowEventVolume } from "@/lib/timelineLinkedGrowEventVolumeRules";
@@ -3833,8 +3834,10 @@ export default function Timeline() {
                                           }),
                                         )
                                       : null;
+                                    // A source-less save envelope keeps its nested VPD
+                                    // out of the stage hint, as in the drawer and export.
                                     const stageVpd = resolveTimelineCardVpdStageValue({
-                                      sensor: chipSensor,
+                                      sensor: resolveStageHintSensor(sensor),
                                       useManualValidation,
                                       sensorViewModel,
                                       canAssessStage: sourceBadge.canAssessStage,

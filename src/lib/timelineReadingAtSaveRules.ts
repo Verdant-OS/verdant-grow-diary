@@ -148,6 +148,22 @@ export function projectSavedSensorEnvelope<T extends Record<string, unknown> | u
   return (changed ? next : sensor) as T;
 }
 
+/**
+ * Sensor input for the card's VPD stage hint. A save envelope's nested metrics
+ * are lifted only when the envelope stores its own source; a source-less
+ * envelope (which the evidence drawer and the diary export classify as
+ * invalid) keeps its original shape, so its nested VPD gives no stage hint.
+ * Anything that is not a save envelope is returned unchanged (same reference).
+ */
+export function resolveStageHintSensor<T extends Record<string, unknown> | undefined>(
+  sensor: T,
+): T {
+  if (!sensor || !isSavedSensorEnvelope(sensor)) return sensor;
+  const stored = sensor.source;
+  if (typeof stored !== "string" || stored.trim().length === 0) return sensor;
+  return projectSavedSensorEnvelope(sensor);
+}
+
 export interface TimelineReadingAtSave {
   label: typeof READING_AT_SAVE_LABEL;
   description: typeof READING_AT_SAVE_DESCRIPTION;

@@ -163,11 +163,14 @@ async function fetchRows(scope: TimelineMemoryScope, limit: number): Promise<Raw
       .from("diary_entries")
       .select("id, plant_id, tent_id, entry_at, note, photo_url, stage, details");
     if (withRetractionFilter) q = q.is("retracted_at", null);
-    q = scope.kind === "plant" ? q.eq("plant_id", scope.plantId) : q.eq("tent_id", scope.tentId);
-    const ordered = q.order("entry_at", { ascending: false });
-    // Plant memory keeps its bound. Tent memory uses a wide page so a new
-    // Quick Log row cannot push an older tent card out of a 100-row window.
-    return ordered.limit(scope.kind === "tent" ? TentMemoryQuery.fetchLimit : limit);
+    if (scope.kind === "plant") {
+      q = q.eq("plant_id", scope.plantId);
+    } else {
+      // Tent page only. Companion mirrors are a second capped read. Leaving
+      // them in this page lets a hidden mirror evict a visible card.
+      q = q.eq("tent_id", scope.tentId).is("details->>linked_grow_event_id" as never, null);
+    }
+    return q.order("entry_at", { ascending: false }).limit(limit);
   });
   if (error) throw error;
   if (!Array.isArray(data)) throw new Error("Timeline context is unavailable.");
@@ -366,18 +369,39 @@ export function useTimelineMemory(
         : await fetchQuickLogParentRows(scope, linkedGrowEventIds);
       const displayItems: TimelineMemoryItem[] = [];
       const memoryRows =
-        scope.kind === "tent" ? TentMemoryQuery.selectVisibleRows(rows, scope.tentId) : rows;
+        scope.kind === "tent"
+          ? TentMemoryQuery.projectCards(
+              rows,
+              companionResult.rows.map((companion) => {
+                const source = companion as QuickLogCompanionSnapshotDiaryRow & {
+                  note?: string | null;
+                  photo_url?: string | null;
+                };
+                return {
+                  id: source.id,
+                  tent_id: source.tent_id,
+                  plant_id: source.plant_id,
+                  entry_at: source.entry_at,
+                  note: source.note ?? null,
+                  photo_url: source.photo_url ?? null,
+                  details: source.details,
+                };
+              }),
+              scope.tentId,
+            )
+          : rows;
       for (const row of memoryRows) {
-        // Quick Log companion rows duplicate a grow_event already rendered
-        // by QuickLogGroupedTimelineSection on a plant page. Skip them
-        // there. Tent memory keeps them: the tent page was dropping the
-        // saved note and photo, and a capped read was evicting older cards.
+        // Plant memory skips the diary mirror because the grouped timeline
+        // already renders that grow event. Tent memory renders the mirror
+        // once; the grouped section drops the twin.
         if (scope.kind !== "tent" && isQuickLogCompanionDiaryRow(row)) continue;
-        const snap = rowToManualSnapshotItem(row);
+        const photo = TentMemoryQuery.photoUrl(row);
+        const displayRow = photo === row.photo_url ? row : { ...row, photo_url: photo };
+        const snap = rowToManualSnapshotItem(displayRow);
         if (snap) {
           displayItems.push(snap);
         } else {
-          displayItems.push(diaryRowToDiaryItem(row));
+          displayItems.push(diaryRowToDiaryItem(displayRow));
         }
       }
 

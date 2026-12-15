@@ -4,26 +4,26 @@ why: On prod 67a3b637, a save from a tent toasted success and a plant-targeted n
 branch: cursor/tent-timeline-memory-3254-8713
 base: verdant-grow-diary
 checkout: git fetch origin cursor/tent-timeline-memory-3254-8713 verdant-grow-diary && git switch cursor/tent-timeline-memory-3254-8713
-pr: NOT_MEASURED until the pull request exists
-head_sha: NOT_MEASURED until the first push
-state: local only
-current_step: TentMemoryQuery keeps every tent diary row, newest first. The tent memory read uses fetchLimit 10000 and keeps Quick Log companion rows in the tent display.
-next_action: Push the branch, open the pull request against verdant-grow-diary with Fixes #3254, and read required checks.
-post_merge_check: On the tent page, save a whole-tent Quick Log photo and confirm Timeline memory shows it and All/Photos/Harvest evidence each increase by 1, with the previous oldest card still listed.
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3255
+head_sha: NOT_MEASURED until this follow-up push
+state: follow-up committed locally
+current_step: The tent diary read filters tent_id and details.linked_grow_event_id is null, then limit 100. Companion mirrors are a second tent-scoped page of 100. projectCards keeps one card per link. Grouped tent actions that share that link are omitted.
+next_action: Push this follow-up and confirm required checks are 38 pass and 1 skip.
+post_merge_check: On the tent page, save a whole-tent Quick Log photo and confirm Timeline memory shows it once, the previous oldest card stays, and the All chip increases by 1.
 active_writer: Grok (cursor cloud agent)
-decisions: The save path already writes tent_id for plant and tent targets in quicklog_save_manual_pre_logged_at and buildQuickLogPhotoDiaryEntryRow, so no migration or backfill. The defect is the tent diary read's newest-100 window plus skipping companion rows in the tent display. Plant scope still limits and still skips companions. pages/Timeline.tsx is left alone (#3252).
-tried_and_rejected: Returning the tent query without .limit() left the section test mocks unresolved, because those mocks settle on limit(). The wide fetchLimit call keeps that contract and stops the 100-row eviction.
+decisions: The tent filter was already in SQL before the cap (useTimelineMemory fetchRows). Other tents never entered the page. Companion mirrors for this tent did, and the display skipped them after the cap, so a newest-100 page of mirrors could evict the Oct 14 card while the new mirror never became a chip. fetchLimit 10000 is removed. Payload is two pages of 100 diary rows. Plant scope is unchanged. pages/Timeline.tsx is left alone.
+tried_and_rejected: A wide fetchLimit. A test that only seeded 101 plain rows. Showing every companion and the grouped grow-event card for the same link.
 commands: bunx vitest run src/test/tent-memory-query.test.ts --reporter=verbose
-files_touched: src/lib/tentMemoryQueryRules.ts, src/hooks/useTimelineMemory.ts, src/test/tent-memory-query.test.ts, docs/agents/handoffs/TENT-TIMELINE-MEMORY-3254.md
+files_touched: src/lib/tentMemoryQueryRules.ts, src/hooks/useTimelineMemory.ts, src/hooks/useQuickLogGroupedTimeline.ts, src/test/tent-memory-query.test.ts, docs/fixes/3254/tent-memory-before.png, docs/fixes/3254/tent-memory-after.png, docs/agents/handoffs/TENT-TIMELINE-MEMORY-3254.md
 files_remaining: none in this slice
 blockers: none
-open_questions: none
-gotchas: Do not edit migrations, auth, edge functions, lockfiles, workflows, or scorer-locked tests. Do not slice selectVisibleRows.
-links: https://github.com/Verdant-OS/verdant-grow-diary/issues/3254
-artifacts: src/test/tent-memory-query.test.ts
+open_questions: The live QA tent row mix was NOT_MEASURED. The connected Supabase project did not contain that tent.
+gotchas: Do not edit migrations, auth, edge functions, lockfiles, workflows, or scorer-locked tests. The tent query must still call .limit().
+links: https://github.com/Verdant-OS/verdant-grow-diary/issues/3254 https://github.com/Verdant-OS/verdant-grow-diary/pull/3255
+artifacts: src/test/tent-memory-query.test.ts docs/fixes/3254/tent-memory-before.png docs/fixes/3254/tent-memory-after.png
 reviewer_seat:
 reviewer_sha:
-session_state: cursor cloud agent on the tent memory slice
-claimed_by: Grok 2026-12-15 16:15 UTC
+session_state: cursor cloud agent on the tent memory follow-up
+claimed_by: Grok 2026-12-15 16:30 UTC
 owner: Grok
-last_updated: 2026-12-15 16:15 UTC, by Grok
+last_updated: 2026-12-15 16:30 UTC, by Grok

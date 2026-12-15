@@ -43,6 +43,7 @@ import {
   type QuickLogCompanionSnapshotDiaryRow,
 } from "@/lib/quickLogCompanionSnapshotReadModel";
 import { attachQuickLogMemoryPhotos } from "@/lib/quickLogMemoryPhotoRules";
+import { TentMemoryQuery } from "@/lib/tentMemoryQueryRules";
 
 export const QUICK_LOG_GROUPED_TIMELINE_DEFAULT_LIMIT = 200;
 
@@ -229,10 +230,16 @@ export function buildQuickLogGroupedTimelineQueryOptions(
         vmScope,
         companionParentActions,
       ).entries;
+      // Tent Timeline memory renders the diary mirror. Drop the matching
+      // grow-event card here so the tent page shows that save once.
+      const withoutTentTwins =
+        scope.kind === "tent"
+          ? TentMemoryQuery.omitLinkedActions(withSnapshots, companionRows)
+          : withSnapshots;
       // The same companion rows name the photo saved with a Water or Note.
       // Attaching the stored reference here adds no request; the presenter
       // resolves it to a display URL through the owner-checked signing hook.
-      return attachQuickLogMemoryPhotos(withSnapshots, companionRows);
+      return attachQuickLogMemoryPhotos(withoutTentTwins, companionRows);
     },
   };
 }

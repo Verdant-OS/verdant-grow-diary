@@ -234,7 +234,7 @@ test.describe("One-Tent Loop — authenticated UI golden path", () => {
     }. No login fabricated. No seed writes performed. No paid AI call made.`,
   );
 
-  test("walks Grow → Tent → Plant → Quick Log → Photo → Timeline → Sensor Snapshot → AI Doctor → Alert → approval-required Action Queue → Paddle sandbox", async ({
+  test("walks Grow → Tent → Plant → Quick Log → Photo → Timeline → Sensor Snapshot → AI Doctor → Alert → approval-required Action Queue → live Paddle disclosure", async ({
     page,
   }, testInfo) => {
     test.setTimeout(ONE_TENT_PROOF_RUNTIME_CONTRACT.proofTimeoutMs);
@@ -589,22 +589,26 @@ test.describe("One-Tent Loop — authenticated UI golden path", () => {
         await page.goto(`/tents?growId=${fixtureGrowId}`);
         const tentCard = page.getByTestId(`tents-card-${fixtureTentId}`);
         await expect(tentCard).toBeVisible();
-        await expect(page.getByTestId(`tents-list-sensor-source-${fixtureTentId}`)).toContainText(
-          "Manual",
-        );
-        await expect(page.getByTestId(`tents-list-metric-${fixtureTentId}-temp`)).toContainText(
-          /82(?:\.0)?\s*°?F/i,
-        );
-        await expect(page.getByTestId(`tents-list-metric-${fixtureTentId}-rh`)).toContainText(
-          /48(?:\.0)?\s*%/,
-        );
+        const source = page.getByTestId(`tents-list-sensor-source-${fixtureTentId}`);
+        const temp = page.getByTestId(`tents-list-metric-${fixtureTentId}-temp`);
+        const rh = page.getByTestId(`tents-list-metric-${fixtureTentId}-rh`);
+        await expect(source).toBeVisible();
+        await expect(source).toContainText("Manual", { useInnerText: true });
+        await expect(temp).toBeVisible();
+        await expect(temp).toContainText(/82(?:\.0)?\s*°?F/i, { useInnerText: true });
+        await expect(rh).toBeVisible();
+        await expect(rh).toContainText(/48(?:\.0)?\s*%/, { useInnerText: true });
         // This manual pair yields 1.94 kPa before any stored sensor row exists.
         const vpd = page.getByTestId(`tents-list-metric-${fixtureTentId}-vpd`);
-        await expect(vpd).toContainText(/VPD\s*1\.94\s*kPa/i);
+        await expect(vpd).toBeVisible();
+        await expect(vpd).toContainText(/VPD\s*1\.94\s*kPa/i, { useInnerText: true });
         await expect(vpd).toHaveAttribute("data-status", "ok");
         const origin = page.getByTestId(`tents-list-vpd-origin-${fixtureTentId}`);
+        await expect(origin).toBeVisible();
         await expect(origin).toHaveAttribute("data-vpd-origin", "calculated");
-        await expect(origin).toContainText("Calculated from temperature and RH");
+        await expect(origin).toContainText("Calculated from temperature and RH", {
+          useInnerText: true,
+        });
         await expect(tentCard).not.toContainText(/Live/i);
         await expect(tentCard).not.toContainText("No sensor data yet");
       });
@@ -931,10 +935,15 @@ test.describe("One-Tent Loop — authenticated UI golden path", () => {
         const checkoutTrust = page.getByTestId("pricing-checkout-trust");
         await expect(checkoutTrust).toBeVisible();
         await expect(checkoutTrust).toHaveAttribute("data-checkout-state", "live");
-        await expect(checkoutTrust).toContainText("Secure checkout by Paddle");
-        await expect(checkoutTrust).toContainText(
-          "Paddle processes your payment. You see the exact price and tax before you pay.",
-        );
+        await expect(
+          checkoutTrust.getByText("Secure checkout by Paddle", { exact: true }),
+        ).toBeVisible();
+        await expect(
+          checkoutTrust.getByText(
+            "Paddle processes your payment. You see the exact price and tax before you pay.",
+            { exact: true },
+          ),
+        ).toBeVisible();
         await expect(checkoutTrust).not.toContainText(/sandbox|test only|no real charges/i);
         const checkoutNote = page.getByTestId("sandbox-checkout-test-mode-note");
         await expect(checkoutNote).toHaveCount(0);

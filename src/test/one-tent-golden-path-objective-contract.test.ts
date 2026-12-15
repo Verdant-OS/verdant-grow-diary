@@ -310,7 +310,7 @@ describe("authenticated One-Tent proof covers the production objective", () => {
       "tents-list-vpd-origin-${fixtureTentId}",
       'toHaveAttribute("data-status", "ok")',
       'toHaveAttribute("data-vpd-origin", "calculated")',
-      'toContainText("Calculated from temperature and RH")',
+      '"Calculated from temperature and RH"',
       String.raw`/VPD\s*1\.94\s*kPa/i`,
     ]) {
       expect(SPEC.slice(manualTentStage, operatorSeed)).toContain(token);
@@ -322,6 +322,28 @@ describe("authenticated One-Tent proof covers the production objective", () => {
     expect(VpdFromTempRh.kpa(27.8, null)).toBeNull();
     expect(SPEC).toContain("No sensor data yet");
     expect(SPEC).toContain("expect(tentCard).not.toContainText(/Live/i)");
+  });
+
+  it("requires rendered evidence even when a sibling keeps the container visible", () => {
+    const manual = EXECUTABLE_SPEC.slice(
+      EXECUTABLE_SPEC.indexOf('await stage("quick_log_manual_tent_snapshot_verified"'),
+      EXECUTABLE_SPEC.indexOf('await stage("operator_sensor_evidence_seeded"'),
+    );
+    for (const name of ["source", "temp", "rh", "vpd", "origin"]) {
+      expect(manual).toContain(`await expect(${name}).toBeVisible()`);
+      expect(manual).toContain(`await expect(${name}).toContainText(`);
+    }
+    expect(manual.match(/useInnerText: true/g)).toHaveLength(5);
+
+    const pricing = EXECUTABLE_SPEC.slice(
+      EXECUTABLE_SPEC.indexOf('await stage("paddle_live_display_verified"'),
+      EXECUTABLE_SPEC.indexOf("expect(sawPasswordAuth)"),
+    ).replace(/\s+/g, "");
+    const live = buildCheckoutTrustCopy({ environment: "live", blocked: false });
+    for (const text of [live.label, live.summary]) {
+      const visible = `await expect(checkoutTrust.getByText(${JSON.stringify(text)}, { exact: true })).toBeVisible()`;
+      expect(pricing.replaceAll(",)", ")")).toContain(visible.replace(/\s+/g, ""));
+    }
   });
 
   it("requires AI Doctor to expose actual evidence, uncertainty, and missing context", () => {
@@ -529,7 +551,7 @@ describe("authenticated One-Tent proof covers the production objective", () => {
     expect(live.canCreateLiveCharge).toBe(true);
     expect(executablePaddle).toContain("pricing-checkout-trust");
     expect(executablePaddle).toContain('toHaveAttribute("data-checkout-state", "live")');
-    expect(executablePaddle).toContain('toContainText("' + live.label + '")');
+    expect(executablePaddle).toContain(JSON.stringify(live.label));
     expect(executablePaddle).toContain(JSON.stringify(live.summary));
     expect(executablePaddle).toContain('getByTestId("payments-unavailable-banner")');
     expect(executablePaddle).not.toMatch(/\.(?:click|press|dispatchEvent)\s*\(/);

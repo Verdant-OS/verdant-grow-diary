@@ -350,14 +350,14 @@ raw child output is not retained, and a teardown failure is never hidden.
 ### Required outcomes for a future browser walk
 
 The test profile must display Fahrenheit on the Tent and Timeline pages.
-This table describes acceptance requirements. Only a run-specific receipt proves a result.
+This table describes acceptance requirements. Only a run-specific receipt proves a result. A blocked sign-in earns no credit.
 Version 5 requires `paddle_live_display_verified`. A version 4 sandbox receipt cannot
 satisfy the production check. AI output is intercepted and the approval control is
 observed only, so this walk cannot attest to a live model call or a grower decision.
 
 | #   | Stage                                                                   | Required outcome                           |
 | --- | ----------------------------------------------------------------------- | ------------------------------------------ |
-| 1   | Auth restored and public deployment SHA matched                         | PASS / BLOCKED_BY_MANAGED_SESSION_INJECTOR |
+| 1   | Auth restored and public deployment SHA matched                         | PASS                                       |
 | 2   | Grow, Tent, and Plant created and refresh-persisted                     | PASS                                       |
 | 3   | Quick Log photo and exact 82°F / 48% manual snapshot persisted          | PASS                                       |
 | 4   | Zero `sensor_readings` before operator evidence                         | PASS                                       |

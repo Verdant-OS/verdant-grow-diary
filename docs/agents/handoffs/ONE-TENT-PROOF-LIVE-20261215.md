@@ -19,7 +19,7 @@ tried_and_rejected: Do not bypass fixtures, edit payment mode, substitute the re
 commands: bunx vitest run src/test/one-tent-golden-path-objective-contract.test.ts src/test/one-tent-browser-proof-receipt.test.ts src/test/one-tent-authenticated-proof-workflow.test.ts src/test/tents-list-canonical-vpd.test.tsx src/test/tents-list-stored-and-calculated-vpd.test.tsx
 commands: bun run typecheck && bun run lint && bunx vitest run
 files_touched: e2e/one-tent-loop-golden-path-ui.spec.ts, src/test/one-tent-golden-path-objective-contract.test.ts, e2e/helpers/oneTentBrowserProofReceipt.ts, scripts/e2e/verify-one-tent-browser-proof-log.mjs, src/test/one-tent-browser-proof-receipt.test.ts, docs/one-tent-loop-golden-path.md, docs/agents/handoffs/ONE-TENT-PROOF-LIVE-20261215.md
-review_followup: Require visible manual data and origin plus both pricing paragraphs. Hidden evidence must fail. Local assertion adapter 52 passed, simulated display cases 32 passed, receipt CLI 55 passed. Recheck the new remote head. No independent acceptance yet.
+review_followup: Require visible manual data and origin plus both pricing paragraphs. Hidden evidence must fail. Local assertion adapter 52 passed, simulated display cases 34 passed including uppercase manual badge and incorrect source, receipt CLI 55 passed. Recheck the new remote head. No independent acceptance yet.
 files_remaining: none planned pending findings
 blockers: Real CI and independent acceptance pending. Matthew owns test identity alignment and authorization for isolated production fixture creation, pending suggestion and cleanup. Do not run this walk on the owner or ordinary smoke accounts.
 open_questions: Which empty test identity is confirmed for this run? Do not include account values in the review.
@@ -31,5 +31,5 @@ reviewer_sha: NOT_MEASURED
 session_state: No running production jobs initiated. No publication or merge authorization.
 claimed_by: Codex, 2026-12-15 18:03 UTC
 owner: Codex
-last_updated: 2026-12-15 12:08 CT, by Codex
+last_updated: 2026-12-15 12:10 CT, by Codex
 ```

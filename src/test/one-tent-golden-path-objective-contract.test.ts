@@ -304,7 +304,7 @@ describe("authenticated One-Tent proof covers the production objective", () => {
       "tents-list-metric-${fixtureTentId}-temp",
       "tents-list-metric-${fixtureTentId}-rh",
       "tents-list-metric-${fixtureTentId}-vpd",
-      '"Manual"',
+      String.raw`expect(source).toContainText(/\bManual\b/i, { useInnerText: true })`,
       "/82(?:\\.0)?\\s*°?F/i",
       "/48(?:\\.0)?\\s*%/",
       "tents-list-vpd-origin-${fixtureTentId}",

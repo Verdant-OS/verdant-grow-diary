@@ -593,7 +593,8 @@ test.describe("One-Tent Loop — authenticated UI golden path", () => {
         const temp = page.getByTestId(`tents-list-metric-${fixtureTentId}-temp`);
         const rh = page.getByTestId(`tents-list-metric-${fixtureTentId}-rh`);
         await expect(source).toBeVisible();
-        await expect(source).toContainText("Manual", { useInnerText: true });
+        // The badge renders its source in uppercase via CSS.
+        await expect(source).toContainText(/\bManual\b/i, { useInnerText: true });
         await expect(temp).toBeVisible();
         await expect(temp).toContainText(/82(?:\.0)?\s*°?F/i, { useInnerText: true });
         await expect(rh).toBeVisible();

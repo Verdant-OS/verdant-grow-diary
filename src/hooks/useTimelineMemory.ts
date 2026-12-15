@@ -296,11 +296,6 @@ export interface UseTimelineMemoryResult {
    * Optional only so older test doubles remain source-compatible.
    */
   displayItems?: TimelineMemoryItem[];
-  /**
-   * Rows the filter chips count. On a tent this adds the grouped Quick Log
-   * card without rendering a second copy. Optional for older doubles.
-   */
-  filterItems?: TimelineMemoryItem[];
   /** Exact-linked manual companions, exposed for ownership-aware presenters. */
   companionItems?: TimelineManualSnapshotItem[];
   /** A linked row existed, but its companion/parent verification read failed. */
@@ -338,14 +333,17 @@ export function useTimelineMemory(
     enabled: false,
   });
   const query = useQuery({
-    queryKey: [
-      "timeline_memory",
-      scope?.kind ?? "none",
-      scope?.kind === "plant" ? scope.plantId : null,
-      scope?.kind === "plant" ? (scope.tentId ?? null) : null,
-      scope?.kind === "tent" ? scope.tentId : null,
-      limit,
-    ],
+    queryKey:
+      scope?.kind === "tent"
+        ? TentMemoryQuery.memoryListQueryKey(scope.tentId, limit)
+        : [
+            "timeline_memory",
+            scope?.kind ?? "none",
+            scope?.kind === "plant" ? scope.plantId : null,
+            scope?.kind === "plant" ? (scope.tentId ?? null) : null,
+            null,
+            limit,
+          ],
     enabled: scope !== null,
     queryFn: async (): Promise<{
       items: TimelineMemoryItem[];
@@ -373,9 +371,35 @@ export function useTimelineMemory(
         ? { rows: [] as RawGrowEventRow[], unavailable: false }
         : await fetchQuickLogParentRows(scope, linkedGrowEventIds);
       const displayItems: TimelineMemoryItem[] = [];
-      for (const row of rows) {
-        // The grouped section owns the Quick Log card, plant and tent.
-        if (isQuickLogCompanionDiaryRow(row)) continue;
+      const memoryRows =
+        scope.kind === "tent"
+          ? [
+              ...rows.filter((row) => !isQuickLogCompanionDiaryRow(row)),
+              ...TentMemoryQuery.projectCards(
+                [],
+                companionResult.rows.filter(isQuickLogCompanionDiaryRow).map((companion) => {
+                  const source = companion as QuickLogCompanionSnapshotDiaryRow & {
+                    note?: string | null;
+                    photo_url?: string | null;
+                  };
+                  return {
+                    id: source.id,
+                    tent_id: source.tent_id,
+                    plant_id: source.plant_id,
+                    entry_at: source.entry_at,
+                    note: source.note ?? null,
+                    photo_url: source.photo_url ?? null,
+                    details: source.details,
+                  };
+                }),
+                scope.tentId,
+              ),
+            ]
+          : rows;
+      for (const row of memoryRows) {
+        // Plant memory skips the mirror. Tent memory renders it, and the
+        // grouped section drops the twin.
+        if (scope.kind !== "tent" && isQuickLogCompanionDiaryRow(row)) continue;
         const photo = TentMemoryQuery.photoUrl(row);
         const displayRow = photo === row.photo_url ? row : { ...row, photo_url: photo };
         const snap = rowToManualSnapshotItem(displayRow);
@@ -454,10 +478,6 @@ export function useTimelineMemory(
   return {
     items: mergeTimelineMemoryItems([...(query.data?.items ?? []), ...groupedParentItems]),
     displayItems,
-    filterItems:
-      scope?.kind === "tent"
-        ? [...displayItems, ...TentMemoryQuery.groupedChipItems(groupedTimeline.data ?? [])]
-        : undefined,
     companionItems,
     companionEvidenceUnavailable: query.data?.companionEvidenceUnavailable ?? false,
     auditEvidenceUnavailable: query.data?.auditEvidenceUnavailable ?? false,

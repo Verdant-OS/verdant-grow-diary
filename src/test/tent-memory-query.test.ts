@@ -100,24 +100,18 @@ describe("TentMemoryQuery", () => {
 
     expect(before.map((entry) => entry.id)).toContain("oct-14-photo");
     expect(before.map((entry) => entry.id)).not.toContain("other-tent-newer");
-    expect(after.map((entry) => entry.id)).not.toContain("fresh-whole-tent-photo");
+    expect(after.map((entry) => entry.id)).toContain("fresh-whole-tent-photo");
     expect(after.map((entry) => entry.id)).toContain("oct-14-photo");
     expect(after.map((entry) => entry.id)).not.toContain("other-tent-newer");
-    expect(after).toHaveLength(before.length);
-    const chips = TentMemoryQuery.groupedChipItems([
-      {
-        kind: "action",
-        action: {
-          id: "grow-event-fresh",
-          kind: "note",
-          occurredAt: "2026-12-15T16:00:00.000Z",
-          noteText: "trichome check",
-          photo: { diaryEntryId: "fresh-whole-tent-photo", photoUrl: "photos/fresh-whole-tent.jpg" },
-        },
-      },
-    ]);
-    expect(chips).toHaveLength(1);
-    expect(chips[0]?.hasPhoto).toBe(true);
+    expect(after).toHaveLength(before.length + 1);
+    const stamped = TentMemoryQuery.stampCompanionDiaryIds(
+      [{ kind: "action", action: { id: "grow-event-fresh" } }],
+      [fresh],
+    );
+    expect(
+      TentMemoryQuery.withoutMemoryCards(stamped, new Set(["fresh-whole-tent-photo"])),
+    ).toHaveLength(0);
+    expect(TentMemoryQuery.withoutMemoryCards(stamped, new Set())).toHaveLength(1);
     expect(TentMemoryQuery.photoUrl(fresh)).toBe("photos/fresh-whole-tent.jpg");
   });
 

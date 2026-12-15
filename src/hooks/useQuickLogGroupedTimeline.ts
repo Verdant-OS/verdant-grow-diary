@@ -13,6 +13,7 @@
  *  - Grouping/pairing logic stays in the pure view-model.
  */
 import { useQuery } from "@tanstack/react-query";
+import { TentMemoryQuery } from "@/lib/tentMemoryQueryRules";
 import { supabase } from "@/integrations/supabase/client";
 import { selectWithRetractionCompat } from "@/lib/quick-log/retractionFilterCompat";
 import {
@@ -232,7 +233,10 @@ export function buildQuickLogGroupedTimelineQueryOptions(
       // The same companion rows name the photo saved with a Water or Note.
       // Attaching the stored reference here adds no request; the presenter
       // resolves it to a display URL through the owner-checked signing hook.
-      return attachQuickLogMemoryPhotos(withSnapshots, companionRows);
+      return TentMemoryQuery.stampCompanionDiaryIds(
+        attachQuickLogMemoryPhotos(withSnapshots, companionRows),
+        companionRows,
+      );
     },
   };
 }
@@ -242,6 +246,16 @@ export function useQuickLogGroupedTimeline(
   limit: number = QUICK_LOG_GROUPED_TIMELINE_DEFAULT_LIMIT,
 ): UseQuickLogGroupedTimelineResult {
   const query = useQuery(buildQuickLogGroupedTimelineQueryOptions(scope, limit));
+  // Same key Timeline memory writes. Read-only: this does not fetch. When
+  // that list already contains the Quick Log diary row, this section drops
+  // its twin so the tent page shows the save once.
+  const memoryList = useQuery({
+    queryKey: TentMemoryQuery.memoryListQueryKey(
+      scope?.kind === "tent" ? scope.tentId : null,
+    ),
+    enabled: false,
+    queryFn: async () => null as { displayItems?: { key: string }[] } | null,
+  });
 
   // Read-only diary evidence enrichment runs as a separate query so that:
   //  - the primary timeline still renders if diary enrichment fails;
@@ -284,8 +298,16 @@ export function useQuickLogGroupedTimeline(
           return enriched === entry.action ? entry : { ...entry, action: enriched };
         });
 
+  const memoryKeys = new Set(
+    (memoryList.data?.displayItems ?? []).map((item) => item.key),
+  );
+  const visibleEntries =
+    scope?.kind === "tent"
+      ? TentMemoryQuery.withoutMemoryCards(entries, memoryKeys)
+      : entries;
+
   return {
-    entries,
+    entries: visibleEntries,
     isLoading: query.isLoading,
     // The visible updating indicator tracks the primary grouped timeline
     // refetch only. Best-effort enrichment queries must not keep the section

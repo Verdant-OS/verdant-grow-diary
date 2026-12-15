@@ -330,7 +330,6 @@ export default function TimelineMemorySection(props: Props) {
   const {
     items,
     displayItems,
-    filterItems,
     companionEvidenceUnavailable,
     auditEvidenceUnavailable,
     readStatus,
@@ -339,16 +338,14 @@ export default function TimelineMemorySection(props: Props) {
     isError,
     refetch,
   } = useTimelineMemory(scope);
-  // `items` is the complete AI/readiness evidence feed. The visible timeline
-  // uses its explicit deduped projection so an exact-linked Quick Log
-  // companion is rendered once, by QuickLogGroupedTimelineSection.
+  // Chips and the list both read this projection. A chip count is the
+  // number of these rows that survive that chip.
   const timelineDisplayItems = displayItems ?? items;
   const [filter, setFilter] = useState<TimelineFilterKey>(TIMELINE_FILTER_RESET_KEY);
 
-  const chipSource = filterItems ?? timelineDisplayItems;
   const chips = useMemo(
-    () => buildTimelineFilterChips(chipSource, filter),
-    [chipSource, filter],
+    () => buildTimelineFilterChips(timelineDisplayItems, filter),
+    [timelineDisplayItems, filter],
   );
   const visible = useMemo(
     () => filterTimelineMemoryItems(timelineDisplayItems, filter),

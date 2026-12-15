@@ -1,11 +1,11 @@
 /**
  * One tent Quick Log save is one card on the tent page.
  *
- * QuickLogGroupedTimelineSection owns the card. Timeline memory keeps the
- * older diary row and counts the grouped card once.
+ * Timeline memory renders that card. The chips count the same list they
+ * filter. The grouped section drops its twin once memory has the row.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import QuickLogGroupedTimelineSection from "@/components/QuickLogGroupedTimelineSection";
@@ -137,15 +137,40 @@ describe("tent page Quick Log save", () => {
     ];
     renderPage();
 
-    await waitFor(() =>
-      expect(screen.getAllByTestId("quick-log-grouped-card")).toHaveLength(1),
-    );
-    expect(screen.getAllByText("trichomes cloudy")).toHaveLength(1);
+    await waitFor(() => expect(screen.getAllByText("trichomes cloudy")).toHaveLength(1));
+    expect(screen.queryAllByTestId("quick-log-grouped-card")).toHaveLength(0);
     expect(screen.getByText("Oct 14 canopy")).toBeInTheDocument();
-    expect(screen.getAllByTestId("timeline-memory-diary-item")).toHaveLength(1);
 
     await waitFor(() => expect(chipCount("all")).toBe(before.all + 1));
     expect(chipCount("photos")).toBe(before.photos + 1);
     expect(chipCount("harvest_evidence")).toBe(before.harvest + 1);
+
+    await expectChipEqualsRendered("all");
+    expect(screen.getAllByText("trichomes cloudy")).toHaveLength(1);
+
+    fireEvent.click(screen.getByTestId("timeline-filter-chip-photos"));
+    await waitFor(() => expect(screen.getAllByText("trichomes cloudy")).toHaveLength(1));
+    await expectChipEqualsRendered("photos");
+    expect(screen.getByText("Oct 14 canopy")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("timeline-filter-chip-harvest_evidence"));
+    await waitFor(() => expect(screen.getAllByText("trichomes cloudy")).toHaveLength(1));
+    expect(screen.queryByText("Oct 14 canopy")).not.toBeInTheDocument();
+    await expectChipEqualsRendered("harvest_evidence");
   });
 });
+
+function renderedCards(): number {
+  return (
+    screen.queryAllByTestId("timeline-memory-diary-item").length +
+    screen.queryAllByTestId("quick-log-grouped-card").length +
+    screen.queryAllByTestId("manual-snapshot-timeline-card").length +
+    screen.queryAllByTestId("timeline-memory-ai-doctor-evidence-audit").length
+  );
+}
+
+async function expectChipEqualsRendered(key: string): Promise<void> {
+  fireEvent.click(screen.getByTestId(`timeline-filter-chip-${key}`));
+  await waitFor(() => expect(chipCount(key)).toBe(renderedCards()));
+  expect(chipCount(key)).toBeGreaterThan(0);
+}

@@ -9,32 +9,10 @@
  * mirror is saved. The new mirror never becomes a chip.
  *
  * The visible read is two capped pages, both tent-scoped. Timeline memory
- * renders the non-mirror page. The grouped section renders the Quick Log
- * card. Chip counts add that grouped card once, so a save moves All,
- * Photos, and Harvest evidence by 1.
+ * renders both pages, one card per link. That same list is what the chips
+ * count and what a chip filters. The grouped section drops a card whose
+ * diary row is already in that list.
  */
-
-export interface TentMemoryGroupedAction {
-  id?: string;
-  kind?: string;
-  occurredAt?: string;
-  noteText?: string | null;
-  photo?: unknown;
-}
-
-export interface TentMemoryGroupedEntry {
-  kind: string;
-  action?: TentMemoryGroupedAction | null;
-}
-
-export interface TentMemoryChipItem {
-  kind: "diary";
-  key: string;
-  occurredAt: string;
-  eventType: string | null;
-  hasPhoto: boolean;
-  note: string | null;
-}
 export interface TentMemoryDiaryRow {
   id: string;
   tent_id: string | null;
@@ -116,46 +94,58 @@ export class TentMemoryQuery {
     return [...byKey.values()].sort(TentMemoryQuery.compareNewest);
   }
 
-  /** Diary rows Timeline memory renders. Mirrors stay off this list. */
+  /** Rows Timeline memory renders, and the rows its chips count. */
   static selectVisibleRows<T extends TentMemoryDiaryRow>(
     rows: readonly T[],
     tentId: string,
     pageSize: number,
   ): T[] {
-    return TentMemoryQuery.primaryPage(rows, tentId, pageSize);
+    return TentMemoryQuery.projectCards(
+      TentMemoryQuery.primaryPage(rows, tentId, pageSize),
+      TentMemoryQuery.companionPage(rows, tentId, pageSize),
+      tentId,
+    );
+  }
+
+  /** Query key of the tent Timeline memory list. Both sections share it. */
+  static memoryListQueryKey(tentId: string | null, limit: number = 100): readonly unknown[] {
+    return ["timeline_memory", "tent", null, null, tentId, limit];
   }
 
   /**
-   * One chip contribution per grouped Quick Log card. The card itself stays
-   * in the grouped section.
+   * Names the diary row each grouped action mirrors, so the grouped section
+   * can drop that action when Timeline memory already shows the row.
    */
-  static groupedChipItems(entries: readonly TentMemoryGroupedEntry[]): TentMemoryChipItem[] {
-    const byAction = new Map<string, TentMemoryChipItem>();
-    for (const entry of entries) {
-      if (entry.kind !== "action" && entry.kind !== "grouped") continue;
-      const action = entry.action;
-      const id = action?.id?.trim();
-      if (!id || byAction.has(id)) continue;
-      const occurredAt = action?.occurredAt?.trim() ?? "";
-      if (!occurredAt) continue;
-      byAction.set(id, {
-        kind: "diary",
-        key: `quicklog-grouped-${id}`,
-        occurredAt,
-        eventType: action?.kind === "water" ? "watering" : "observation",
-        hasPhoto: TentMemoryQuery.groupedActionHasPhoto(action?.photo),
-        note: action?.noteText ?? null,
-      });
+  static stampCompanionDiaryIds<
+    T extends {
+      kind: string;
+      action?: { id?: string; companionDiaryEntryId?: string | null } | null;
+    },
+  >(entries: readonly T[], companionRows: readonly { id: string; details: unknown }[]): T[] {
+    const byAction = new Map<string, string>();
+    for (const row of companionRows) {
+      const link = TentMemoryQuery.linkedGrowEventId(row.details);
+      if (link && !byAction.has(link)) byAction.set(link, row.id);
     }
-    return [...byAction.values()];
+    return entries.map((entry) => {
+      if (entry.kind !== "action" && entry.kind !== "grouped") return entry;
+      const actionId = entry.action?.id;
+      const diaryId = actionId ? byAction.get(actionId) : undefined;
+      if (!entry.action || !diaryId || entry.action.companionDiaryEntryId === diaryId) {
+        return entry;
+      }
+      return { ...entry, action: { ...entry.action, companionDiaryEntryId: diaryId } };
+    });
   }
 
-  private static groupedActionHasPhoto(photo: unknown): boolean {
-    if (!photo || typeof photo !== "object") return false;
-    const reference = photo as { diaryEntryId?: unknown; photoUrl?: unknown };
-    if (typeof reference.diaryEntryId === "string" && reference.diaryEntryId.trim().length > 0) {
-      return true;
-    }
-    return typeof reference.photoUrl === "string" && reference.photoUrl.trim().length > 0;
+  static withoutMemoryCards<
+    T extends { kind: string; action?: { companionDiaryEntryId?: string | null } | null },
+  >(entries: readonly T[], memoryKeys: ReadonlySet<string>): T[] {
+    if (memoryKeys.size === 0) return [...entries];
+    return entries.filter((entry) => {
+      if (entry.kind !== "action" && entry.kind !== "grouped") return true;
+      const diaryId = entry.action?.companionDiaryEntryId;
+      return typeof diaryId !== "string" || !memoryKeys.has(diaryId);
+    });
   }
 }

@@ -12,6 +12,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { buildCheckoutTrustCopy } from "../lib/checkoutTrustCopyRules";
+import { VpdFromTempRh, fahrenheitToCelsius } from "../lib/vpdCalculationRules";
 import * as browserProofContract from "../../e2e/helpers/oneTentBrowserProofReceipt";
 import { stripSourceComments } from "./utils/stripSourceComments";
 import { parseOneTentFixtureMarker } from "../../scripts/e2e/one-tent-golden-path-fixture-cleanup.mjs";
@@ -305,10 +307,19 @@ describe("authenticated One-Tent proof covers the production objective", () => {
       '"Manual"',
       "/82(?:\\.0)?\\s*°?F/i",
       "/48(?:\\.0)?\\s*%/",
-      '"—"',
+      "tents-list-vpd-origin-${fixtureTentId}",
+      'toHaveAttribute("data-status", "ok")',
+      'toHaveAttribute("data-vpd-origin", "calculated")',
+      'toContainText("Calculated from temperature and RH")',
+      String.raw`/VPD\s*1\.94\s*kPa/i`,
     ]) {
-      expect(SPEC).toContain(token);
+      expect(SPEC.slice(manualTentStage, operatorSeed)).toContain(token);
     }
+    // Both input units are supported by the dialog. Neither pair is missing VPD.
+    expect(VpdFromTempRh.kpa(fahrenheitToCelsius(82), 48)).toBe(1.94);
+    expect(VpdFromTempRh.kpa(27.8, 48)).toBe(1.94);
+    expect(VpdFromTempRh.kpa(null, 48)).toBeNull();
+    expect(VpdFromTempRh.kpa(27.8, null)).toBeNull();
     expect(SPEC).toContain("No sensor data yet");
     expect(SPEC).toContain("expect(tentCard).not.toContainText(/Live/i)");
   });
@@ -465,70 +476,77 @@ describe("authenticated One-Tent proof covers the production objective", () => {
     );
     const approvalBoundary = SPEC.slice(
       SPEC.indexOf('await stage("approval_boundary_verified"'),
-      SPEC.indexOf('await stage("paddle_sandbox_verified"'),
+      SPEC.indexOf('await stage("paddle_live_display_verified"'),
     );
     expect(approvalBoundary).toContain('event_type: "action_followup"');
     expect(approvalBoundary).toContain("expect(followUpRows).toHaveLength(0)");
   });
 
-  it("proves Paddle remains visibly sandboxed without opening checkout", () => {
+  it("requires the live pricing disclosure without ever opening checkout", () => {
     const paddleStage = SPEC.slice(
-      SPEC.indexOf('await stage("paddle_sandbox_verified"'),
+      SPEC.indexOf('await stage("paddle_live_display_verified"'),
       SPEC.indexOf("expect(sawPasswordAuth)"),
     );
     expect(paddleStage).toContain("sandbox-checkout-test-mode-note");
     const noteBeforeRole = paddleStage.slice(0, paddleStage.indexOf("has_role"));
     expect(noteBeforeRole).toContain("sandbox-checkout-test-mode-note");
-    expect(noteBeforeRole).toContain("await expect(checkoutNote).toBeVisible()");
+    expect(noteBeforeRole).toContain("await expect(checkoutNote).toHaveCount(0)");
     const operatorStart = paddleStage.indexOf("operatorGranted === true");
-    const operatorEnd = paddleStage.indexOf("} else if (operatorRoleError == null)");
+    const operatorEnd = paddleStage.indexOf(
+      "} else if (operatorRoleError == null && operatorGranted === false)",
+    );
     expect(operatorStart).toBeGreaterThanOrEqual(0);
     expect(operatorEnd).toBeGreaterThanOrEqual(0);
     const operatorBranch = paddleStage.slice(operatorStart, operatorEnd);
     expect(operatorBranch).toContain("payments-test-mode-banner");
-    expect(operatorBranch).toContain('data-payment-env", "sandbox"');
-    expect(operatorBranch).toContain("No real charges");
-    const nonOperatorStart = paddleStage.indexOf("} else if (operatorRoleError == null)");
+    expect(operatorBranch).toContain("await expect(testModeBanner).toHaveCount(0)");
+    const nonOperatorStart = operatorEnd;
     const nonOperatorEnd = paddleStage.indexOf("} else {", nonOperatorStart + 1);
     expect(nonOperatorStart).toBeGreaterThanOrEqual(0);
     expect(nonOperatorEnd).toBeGreaterThanOrEqual(0);
     const nonOperatorBranch = paddleStage.slice(nonOperatorStart, nonOperatorEnd);
     expect(nonOperatorBranch).toContain("toHaveCount(0)");
     const executablePaddle = EXECUTABLE_SPEC.slice(
-      EXECUTABLE_SPEC.indexOf('await stage("paddle_sandbox_verified"'),
+      EXECUTABLE_SPEC.indexOf('await stage("paddle_live_display_verified"'),
       EXECUTABLE_SPEC.indexOf("expect(sawPasswordAuth)"),
     );
-    expect(executablePaddle).toContain("await expect(checkoutNote).toBeVisible()");
+    expect(executablePaddle).toContain("await expect(checkoutNote).toHaveCount(0)");
     expect(executablePaddle).toMatch(
-      /if \(operatorRoleError == null && operatorGranted === true\) \{\s*paddleSandboxBranch = "operator";\s*const testModeBanner = page\.getByTestId\("payments-test-mode-banner"\);/,
+      /if \(operatorRoleError == null && operatorGranted === true\) \{\s*paddleDisplayBranch = "operator";\s*const testModeBanner = page\.getByTestId\("payments-test-mode-banner"\);/,
     );
     const errorBranch = executablePaddle.slice(executablePaddle.indexOf("} else {"));
-    expect(errorBranch).toContain('paddleSandboxBranch = "error"');
-    expect(errorBranch).not.toContain('stageOutcomes["paddle_sandbox_verified"] = "blocked"');
-    expect(errorBranch).not.toContain('proofBlockerReason ??= "paddle_sandbox_has_role_error"');
+    expect(errorBranch).toContain('paddleDisplayBranch = "error"');
+    expect(errorBranch).not.toContain('stageOutcomes["paddle_live_display_verified"] = "blocked"');
+    expect(errorBranch).not.toContain('proofBlockerReason ??= "paddle_display_has_role_error"');
     expect(EXECUTABLE_SPEC).toContain(
-      'let paddleSandboxBranch: "operator" | "non_operator" | "error" | "not_run" = "not_run";',
+      'let paddleDisplayBranch: "operator" | "non_operator" | "error" | "not_run" = "not_run";',
     );
-    expect(SPEC).toContain("ONE_TENT_PADDLE_SANDBOX_BRANCH=");
-    expect(SPEC).toContain("paddle_sandbox_verified");
+    expect(SPEC).toContain("ONE_TENT_PADDLE_DISPLAY_BRANCH=");
+    expect(SPEC).toContain("paddle_live_display_verified");
     expect(SPEC).toContain("payments-test-mode-banner");
-    expect(SPEC).toContain('data-payment-env", "sandbox"');
-    expect(SPEC).toContain("No real charges");
-    expect(SPEC).toContain("pricing-checkout-trust");
-    expect(SPEC).toContain('data-checkout-state", "sandbox"');
+    const live = buildCheckoutTrustCopy({ environment: "live", blocked: false });
+    expect(live.state).toBe("live");
+    expect(live.canCreateLiveCharge).toBe(true);
+    expect(executablePaddle).toContain("pricing-checkout-trust");
+    expect(executablePaddle).toContain('toHaveAttribute("data-checkout-state", "live")');
+    expect(executablePaddle).toContain('toContainText("' + live.label + '")');
+    expect(executablePaddle).toContain(JSON.stringify(live.summary));
+    expect(executablePaddle).toContain('getByTestId("payments-unavailable-banner")');
+    expect(executablePaddle).not.toMatch(/\.(?:click|press|dispatchEvent)\s*\(/);
+    expect(EXECUTABLE_SPEC).toContain("expect(sawPaddleCheckout).toBe(false)");
     expect(SPEC).not.toMatch(/pricing-(?:founder|pro)-(?:lifetime|monthly|annual)-cta"\)\.click/);
   });
 
   it("leaves an unreached paddle stage not_run and fails a role-check error as the stage failure", () => {
     expect(EXECUTABLE_SPEC).toContain(
-      'let paddleSandboxBranch: "operator" | "non_operator" | "error" | "not_run" = "not_run";',
+      'let paddleDisplayBranch: "operator" | "non_operator" | "error" | "not_run" = "not_run";',
     );
     const stageFn = EXECUTABLE_SPEC.slice(
       EXECUTABLE_SPEC.indexOf("async function stage"),
       EXECUTABLE_SPEC.indexOf('page.on("request"'),
     );
-    expect(stageFn).not.toContain("paddle_sandbox_has_role_error");
-    expect(stageFn).not.toContain("paddle_sandbox_verified");
+    expect(stageFn).not.toContain("paddle_display_has_role_error");
+    expect(stageFn).not.toContain("paddle_live_display_verified");
     expect(stageFn).toContain('stageOutcomes[name] = "fail"');
     expect(stageFn).toContain("proofBlockerReason ??= `${name}_failed`");
     expect(stageFn.match(/stageOutcomes\[name\] = "[^"]+"/g)).toEqual([
@@ -537,27 +555,27 @@ describe("authenticated One-Tent proof covers the production objective", () => {
     ]);
 
     const paddleStage = EXECUTABLE_SPEC.slice(
-      EXECUTABLE_SPEC.indexOf('await stage("paddle_sandbox_verified"'),
+      EXECUTABLE_SPEC.indexOf('await stage("paddle_live_display_verified"'),
       EXECUTABLE_SPEC.indexOf("expect(sawPasswordAuth)"),
     );
     const roleError = paddleStage.slice(paddleStage.indexOf("} else {"));
-    expect(roleError).toContain('paddleSandboxBranch = "error"');
-    expect(roleError).toContain('throw new Error("paddle_sandbox_has_role_error")');
-    expect(roleError).not.toContain('stageOutcomes["paddle_sandbox_verified"] = "blocked"');
-    expect(roleError).not.toContain('proofBlockerReason ??= "paddle_sandbox_has_role_error"');
+    expect(roleError).toContain('paddleDisplayBranch = "error"');
+    expect(roleError).toContain('throw new Error("paddle_display_has_role_error")');
+    expect(roleError).not.toContain('stageOutcomes["paddle_live_display_verified"] = "blocked"');
+    expect(roleError).not.toContain('proofBlockerReason ??= "paddle_display_has_role_error"');
   });
 
-  it("keeps earlier stage passes and records paddle_sandbox_verified_failed", () => {
+  it("keeps earlier stage passes and records paddle_live_display_verified_failed", () => {
     const stages: NonNullable<
       Parameters<typeof browserProofContract.buildOneTentBrowserProofReceipt>[0]["stages"]
     > = {};
     for (const stage of browserProofContract.ONE_TENT_PROOF_STAGES) {
-      stages[stage] = stage === "paddle_sandbox_verified" ? "fail" : "pass";
+      stages[stage] = stage === "paddle_live_display_verified" ? "fail" : "pass";
     }
     const receipt = browserProofContract.buildOneTentBrowserProofReceipt({
       restoreStrategy: "storage_session",
       seedStatus: "completed",
-      blockerReason: "paddle_sandbox_verified_failed",
+      blockerReason: "paddle_live_display_verified_failed",
       cleanupRequired: true,
       stages,
       duplicateFences: {
@@ -572,10 +590,10 @@ describe("authenticated One-Tent proof covers the production objective", () => {
       },
     });
     expect(receipt.status).toBe("fail");
-    expect(receipt.blocker_reason).toBe("paddle_sandbox_verified_failed");
-    expect(receipt.stages.paddle_sandbox_verified).toBe("fail");
+    expect(receipt.blocker_reason).toBe("paddle_live_display_verified_failed");
+    expect(receipt.stages.paddle_live_display_verified).toBe("fail");
     for (const stage of browserProofContract.ONE_TENT_PROOF_STAGES) {
-      if (stage === "paddle_sandbox_verified") continue;
+      if (stage === "paddle_live_display_verified") continue;
       expect(receipt.stages[stage]).toBe("pass");
     }
 
@@ -600,7 +618,7 @@ describe("authenticated One-Tent proof covers the production objective", () => {
       );
       expect(verified.status).not.toBe(0);
       expect(`${verified.stdout}${verified.stderr}`).toContain(
-        "playwright_failed:paddle_sandbox_verified_failed",
+        "playwright_failed:paddle_live_display_verified_failed",
       );
       expect(`${verified.stdout}${verified.stderr}`).not.toContain("unclassified");
     } finally {
@@ -619,7 +637,7 @@ describe("authenticated One-Tent proof covers the production objective", () => {
       "operator_sensor_evidence_seeded",
       "sensor_snapshot_verified",
       "approval_boundary_verified",
-      "paddle_sandbox_verified",
+      "paddle_live_display_verified",
     ]) {
       expect(browserProofContract.ONE_TENT_PROOF_STAGES).toContain(stage);
     }

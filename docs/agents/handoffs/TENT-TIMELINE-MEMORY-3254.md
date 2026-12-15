@@ -5,10 +5,10 @@ branch: cursor/tent-timeline-memory-3254-8713
 base: verdant-grow-diary
 checkout: git fetch origin cursor/tent-timeline-memory-3254-8713 verdant-grow-diary && git switch cursor/tent-timeline-memory-3254-8713
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3255
-head_sha: NOT_MEASURED until this follow-up push
+head_sha: 653b70ad4
 state: follow-up committed locally
 current_step: The grouped list follows the selected chip. A water save that also has a healthy snapshot stays off the Environment button. A diary manual snapshot stays on it. A filter that hides every grouped card shows the filter-empty copy and Show all, computed from the unfiltered grouped list. A grouped card whose snapshot is warning or invalid counts on Warnings and Manual sensor snapshots and still renders. A note or water action that has a photo counts in its action chip and in Photos. Note matching ignores case and surrounding whitespace. The edge mirror of timelineFilterRules.ts is updated with that classification.
-next_action: Push this follow-up and confirm required checks are 38 pass and 1 skip. Record the pushed SHA on head_sha.
+next_action: Push this follow-up and confirm required checks are 38 pass and 1 skip.
 post_merge_check: On the tent page, save a whole-tent Quick Log photo and confirm Timeline memory shows it once, the previous oldest card stays, and the All chip increases by 1.
 active_writer: Grok (cursor cloud agent)
 decisions: The tent filter was already in SQL before the cap (useTimelineMemory fetchRows). Other tents never entered the page. Companion mirrors for this tent did, and the display skipped them after the cap, so a newest-100 page of mirrors could evict the Oct 14 card while the new mirror never became a chip. fetchLimit 10000 is removed. Payload is two pages of 100 diary rows. Plant scope is unchanged. pages/Timeline.tsx is left alone.

@@ -1,28 +1,30 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   buildQuickLogCorrectionPlantOptionsQueryKey,
-  hasQuickLogCorrectionEntryScope,
-  type QuickLogCorrectionEntryScope,
+  hasQuickLogCorrectionEntryRef,
+  type QuickLogCorrectionEntryRef,
   type QuickLogCorrectionPlantOption,
 } from "@/lib/quickLogCorrectionPlantOptionRules";
 import { fetchQuickLogCorrectionPlantOptions } from "@/lib/quickLogCorrectionPlantOptionService";
 
 /**
  * Plants the "Correct this Quick Log entry" dialog may offer: active plants in
- * the entry's own grow. The key carries the entry's scope, so one entry's list
- * is never shown for an entry in another grow. An entry with no grow, tent or
- * plant is not read at all and gets no options.
+ * the grow saved on the entry's own row. The key carries the entry's own ids,
+ * so one entry's list is never shown for another entry. With no entry id
+ * nothing is read and there are no options.
  */
 export function useQuickLogCorrectionPlantOptions(
   enabled: boolean,
   ownerId: string | null,
-  scope: QuickLogCorrectionEntryScope,
+  entry: QuickLogCorrectionEntryRef,
 ) {
+  const growEventId = entry.growEventId ?? null;
+  const diaryEntryId = entry.diaryEntryId ?? null;
   return useQuery({
-    queryKey: buildQuickLogCorrectionPlantOptionsQueryKey(ownerId, scope),
-    enabled: enabled && !!ownerId && hasQuickLogCorrectionEntryScope(scope),
+    queryKey: buildQuickLogCorrectionPlantOptionsQueryKey(ownerId, { growEventId, diaryEntryId }),
+    enabled: enabled && !!ownerId && hasQuickLogCorrectionEntryRef({ growEventId, diaryEntryId }),
     staleTime: 60_000,
     queryFn: (): Promise<QuickLogCorrectionPlantOption[]> =>
-      fetchQuickLogCorrectionPlantOptions(scope),
+      fetchQuickLogCorrectionPlantOptions({ growEventId, diaryEntryId }),
   });
 }

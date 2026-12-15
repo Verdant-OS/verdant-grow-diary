@@ -17,7 +17,10 @@ import {
   PHENO_TRACKER_PRO_REQUIRED_MESSAGE,
 } from "@/lib/phenoHuntService";
 import { buildGrowScopedPlantsOrFilter } from "@/lib/growAttributionRules";
-import { phenoHuntSetupDraftHasGrowerContent } from "@/lib/phenoHuntSetupDraftRules";
+import {
+  phenoHuntEvidenceGoalsCustomized,
+  phenoHuntSetupDraftHasGrowerContent,
+} from "@/lib/phenoHuntSetupDraftRules";
 
 import { useMyEntitlements } from "@/hooks/useMyEntitlements";
 import { canWriteFeatureData } from "@/lib/featureEntitlements";
@@ -176,6 +179,8 @@ export default function PhenoHuntNew() {
   const [draftRestored, setDraftRestored] = useState(false);
   // The draft restored on this mount, kept until the grow's default name is known.
   const restoredDraftToCheck = useRef<PhenoHuntSetupDraft | null>(null);
+  // The draft key this mount last stored a draft under. Null until it stores one.
+  const storedDraftKey = useRef<string | null>(null);
 
   const draftKey = user?.id && growId ? huntDraftKey(user.id, growId, tentId ?? null) : null;
 
@@ -189,7 +194,12 @@ export default function PhenoHuntNew() {
     const draft = readHuntDraft(draftKey);
     if (!draft) return;
     const hasContent =
-      draft.name.trim() !== "" || draft.notes.trim() !== "" || draft.selected.length > 0;
+      draft.name.trim() !== "" ||
+      draft.notes.trim() !== "" ||
+      draft.selected.length > 0 ||
+      // A changed goal selection is the grower's work even with nothing else entered.
+      (draft.evidenceGoalsSpecified === true &&
+        phenoHuntEvidenceGoalsCustomized(draft.evidenceGoals, defaultEvidenceGoalSelection()));
     if (!hasContent) return;
     setName((prev) => (prev.trim() !== "" ? prev : draft.name));
     setNotes((prev) => (prev.trim() !== "" ? prev : draft.notes));
@@ -219,7 +229,15 @@ export default function PhenoHuntNew() {
     if (defaultName === null || !restored) return;
     restoredDraftToCheck.current = null;
     const growerEntered = phenoHuntSetupDraftHasGrowerContent(
-      { name: restored.name, notes: restored.notes, selectedCount: restored.selected.length },
+      {
+        name: restored.name,
+        notes: restored.notes,
+        selectedCount: restored.selected.length,
+        // Only a saved list is a choice the grower made; a missing or broken field is not.
+        evidenceGoalsCustomized:
+          restored.evidenceGoalsSpecified === true &&
+          phenoHuntEvidenceGoalsCustomized(restored.evidenceGoals, defaultEvidenceGoalSelection()),
+      },
       defaultName,
     );
     if (growerEntered) return;
@@ -240,11 +258,30 @@ export default function PhenoHuntNew() {
     if (!draftKey || skipDraftPersist.current) return;
     // The auto-filled default name alone is not unsaved work (no stale "Resumed" prompt).
     const hasContent = phenoHuntSetupDraftHasGrowerContent(
-      { name, notes, selectedCount: selected.size },
+      {
+        name,
+        notes,
+        selectedCount: selected.size,
+        evidenceGoalsCustomized: phenoHuntEvidenceGoalsCustomized(
+          evidenceGoals,
+          defaultEvidenceGoalSelection(),
+        ),
+      },
       defaultName,
     );
     try {
-      if (!hasContent) return;
+      if (!hasContent) {
+        // The grower removed what they had entered: the draft this mount stored
+        // is stale, so a reload must not bring it back. A draft this mount has
+        // not stored yet is left alone (the restore above may still be pending).
+        if (storedDraftKey.current === draftKey) {
+          storedDraftKey.current = null;
+          window.localStorage.removeItem(draftKey);
+          // Nothing is left to resume, so the "Resumed" line goes with it.
+          setDraftRestored(false);
+        }
+        return;
+      }
       const draft: PhenoHuntSetupDraft = {
         name,
         notes,
@@ -255,6 +292,7 @@ export default function PhenoHuntNew() {
         setupConfirmed,
       };
       window.localStorage.setItem(draftKey, JSON.stringify(draft));
+      storedDraftKey.current = draftKey;
     } catch {
       // Storage unavailable (private mode, quota) — the form still works.
     }

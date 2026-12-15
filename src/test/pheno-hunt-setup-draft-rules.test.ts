@@ -6,7 +6,10 @@
  * this device." when the grower had entered nothing.
  */
 import { describe, expect, it } from "vitest";
-import { phenoHuntSetupDraftHasGrowerContent } from "@/lib/phenoHuntSetupDraftRules";
+import {
+  phenoHuntEvidenceGoalsCustomized,
+  phenoHuntSetupDraftHasGrowerContent,
+} from "@/lib/phenoHuntSetupDraftRules";
 
 const DEFAULT_NAME = "QA-SYNTH Grow Pheno Hunt";
 
@@ -95,6 +98,79 @@ describe("phenoHuntSetupDraftHasGrowerContent", () => {
     ).toBe(false);
     expect(
       phenoHuntSetupDraftHasGrowerContent({ name: DEFAULT_NAME, selectedCount: -1 }, DEFAULT_NAME),
+    ).toBe(false);
+  });
+});
+
+describe("evidence goals as grower content (review finding on PR #3258)", () => {
+  const SUGGESTED = ["structure", "vigor", "aroma"];
+
+  it("an untouched suggested selection is not a change, in any order or with repeats", () => {
+    expect(phenoHuntEvidenceGoalsCustomized(SUGGESTED, SUGGESTED)).toBe(false);
+    expect(phenoHuntEvidenceGoalsCustomized(["aroma", "structure", "vigor"], SUGGESTED)).toBe(
+      false,
+    );
+    expect(
+      phenoHuntEvidenceGoalsCustomized(["vigor", "vigor", "structure", "aroma"], SUGGESTED),
+    ).toBe(false);
+  });
+
+  it("a removed goal, an added goal, a swapped goal and an emptied selection are changes", () => {
+    expect(phenoHuntEvidenceGoalsCustomized(["structure", "vigor"], SUGGESTED)).toBe(true);
+    expect(phenoHuntEvidenceGoalsCustomized([...SUGGESTED, "yield"], SUGGESTED)).toBe(true);
+    expect(phenoHuntEvidenceGoalsCustomized(["structure", "vigor", "yield"], SUGGESTED)).toBe(true);
+    expect(phenoHuntEvidenceGoalsCustomized([], SUGGESTED)).toBe(true);
+  });
+
+  it("a value that is not a list is not a selection the grower made", () => {
+    expect(phenoHuntEvidenceGoalsCustomized(null, SUGGESTED)).toBe(false);
+    expect(phenoHuntEvidenceGoalsCustomized(undefined, SUGGESTED)).toBe(false);
+    expect(
+      phenoHuntEvidenceGoalsCustomized("structure" as unknown as readonly string[], SUGGESTED),
+    ).toBe(false);
+  });
+
+  it("is null-safe on the suggested list", () => {
+    expect(phenoHuntEvidenceGoalsCustomized([], null)).toBe(false);
+    expect(phenoHuntEvidenceGoalsCustomized([], undefined)).toBe(false);
+    expect(phenoHuntEvidenceGoalsCustomized(["structure"], null)).toBe(true);
+  });
+
+  it("does not change the lists it was given", () => {
+    const goals = ["vigor", "structure"];
+    const suggested = [...SUGGESTED];
+    phenoHuntEvidenceGoalsCustomized(goals, suggested);
+    expect(goals).toEqual(["vigor", "structure"]);
+    expect(suggested).toEqual(SUGGESTED);
+  });
+
+  it("a changed goal selection is unsaved work even under the default name with nothing else", () => {
+    expect(
+      phenoHuntSetupDraftHasGrowerContent(
+        { name: DEFAULT_NAME, notes: "", selectedCount: 0, evidenceGoalsCustomized: true },
+        DEFAULT_NAME,
+      ),
+    ).toBe(true);
+    expect(
+      phenoHuntSetupDraftHasGrowerContent(
+        { name: "", notes: "", selectedCount: 0, evidenceGoalsCustomized: true },
+        DEFAULT_NAME,
+      ),
+    ).toBe(true);
+  });
+
+  it("an untouched or unknown goal selection adds nothing", () => {
+    expect(
+      phenoHuntSetupDraftHasGrowerContent(
+        { name: DEFAULT_NAME, notes: "", selectedCount: 0, evidenceGoalsCustomized: false },
+        DEFAULT_NAME,
+      ),
+    ).toBe(false);
+    expect(
+      phenoHuntSetupDraftHasGrowerContent(
+        { name: DEFAULT_NAME, notes: "", selectedCount: 0, evidenceGoalsCustomized: null },
+        DEFAULT_NAME,
+      ),
     ).toBe(false);
   });
 });

@@ -11,12 +11,18 @@
  *   - The picker offers active plants whose `grow_id` equals the ENTRY'S OWN
  *     grow, and nothing else. A plant with no `grow_id` is never offered: the
  *     server rejects it as a target, and its grow cannot be proven.
- *   - The entry's own grow is, in order: the grow id the caller read from the
- *     entry, else the grow of the entry's tent, else the grow of the plant the
- *     entry is on now. No grow → no options.
- *   - The entry's tent is used to FIND the grow, not to narrow the list. Plants
- *     move between tents during a grow (veg to flower), so a tent filter on the
- *     plant's current tent would hide the right plant for an older entry.
+ *   - The entry's own grow is the `grow_id` saved on the entry's own row
+ *     (`grow_events` for a grow event, `diary_entries` for a diary entry),
+ *     read by the entry's id. Nothing a screen passes in stands in for it:
+ *     the Timeline passes the ACTIVE grow for an entry whose loaded shape has
+ *     no grow (review finding on PR #3258), and history panels pass no grow at
+ *     all. A tent or a current plant is not used either: a tent can be
+ *     reused by a later grow and a plant can be rehomed after the entry was
+ *     saved.
+ *   - No readable entry row, or a row with no grow → no options.
+ *   - The entry's tent never narrows the list. Plants move between tents
+ *     during a grow (veg to flower), so a tent filter on the plant's current
+ *     tent would hide the right plant for an older entry.
  *
  * Read-only, pure logic. No React, no Supabase, no I/O, no clock, no writes.
  */
@@ -26,30 +32,28 @@ export const QUICKLOG_CORRECTION_PLANT_OPTIONS_QUERY_KEY = "quicklog_correction_
 
 export const QUICKLOG_CORRECTION_UNNAMED_PLANT_LABEL = "Unnamed plant";
 
-/** What the dialog knows about the entry being corrected. */
-export interface QuickLogCorrectionEntryScope {
-  /** The entry's own grow, when the caller read one from the entry. */
-  growId?: string | null;
-  /** The entry's tent, when it has one. */
-  tentId?: string | null;
-  /** The plant the entry is on now, when it has one. */
-  currentPlantId?: string | null;
+/** Which saved entry is being corrected. Same ids as the Quick Log entry handle. */
+export interface QuickLogCorrectionEntryRef {
+  growEventId?: string | null;
+  diaryEntryId?: string | null;
 }
 
-export interface NormalizedQuickLogCorrectionEntryScope {
-  growId: string | null;
-  tentId: string | null;
-  currentPlantId: string | null;
+export interface NormalizedQuickLogCorrectionEntryRef {
+  growEventId: string | null;
+  diaryEntryId: string | null;
 }
 
-/** Grow ids read for the entry. Each is null when unknown. */
-export interface QuickLogCorrectionGrowFacts {
-  /** From the entry itself. */
-  entryGrowId?: string | null;
-  /** The grow of the entry's tent. */
-  entryTentGrowId?: string | null;
-  /** The grow of the plant the entry is on now. */
-  currentPlantGrowId?: string | null;
+export type QuickLogCorrectionEntryTable = "grow_events" | "diary_entries";
+
+/** One read of the entry's own row. */
+export interface QuickLogCorrectionEntryLookup {
+  table: QuickLogCorrectionEntryTable;
+  id: string;
+}
+
+/** The part of the entry's own row the picker needs. */
+export interface QuickLogCorrectionEntryRow {
+  grow_id?: string | null;
 }
 
 export interface QuickLogCorrectionPlantCandidate {
@@ -73,38 +77,47 @@ function normalizeId(value: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-export function normalizeQuickLogCorrectionEntryScope(
-  scope: QuickLogCorrectionEntryScope | null | undefined,
-): NormalizedQuickLogCorrectionEntryScope {
+export function normalizeQuickLogCorrectionEntryRef(
+  ref: QuickLogCorrectionEntryRef | null | undefined,
+): NormalizedQuickLogCorrectionEntryRef {
   return {
-    growId: normalizeId(scope?.growId),
-    tentId: normalizeId(scope?.tentId),
-    currentPlantId: normalizeId(scope?.currentPlantId),
+    growEventId: normalizeId(ref?.growEventId),
+    diaryEntryId: normalizeId(ref?.diaryEntryId),
   };
 }
 
-/** False when the entry names no grow, tent or plant: there is nothing to scope by. */
-export function hasQuickLogCorrectionEntryScope(
-  scope: QuickLogCorrectionEntryScope | null | undefined,
+/** False when no saved entry is named: there is no row to read a grow from. */
+export function hasQuickLogCorrectionEntryRef(
+  ref: QuickLogCorrectionEntryRef | null | undefined,
 ): boolean {
-  const normalized = normalizeQuickLogCorrectionEntryScope(scope);
-  return (
-    normalized.growId !== null || normalized.tentId !== null || normalized.currentPlantId !== null
-  );
+  const normalized = normalizeQuickLogCorrectionEntryRef(ref);
+  return normalized.growEventId !== null || normalized.diaryEntryId !== null;
 }
 
 /**
- * The entry's own grow: the entry's grow id, else its tent's grow, else the
- * grow of the plant it is on. Null when none is known.
+ * The entry rows to read, in order: the grow event first, then the diary
+ * entry. The first row that exists gives the entry's grow.
  */
+export function listQuickLogCorrectionEntryLookups(
+  ref: QuickLogCorrectionEntryRef | null | undefined,
+): QuickLogCorrectionEntryLookup[] {
+  const normalized = normalizeQuickLogCorrectionEntryRef(ref);
+  const lookups: QuickLogCorrectionEntryLookup[] = [];
+  if (normalized.growEventId !== null) {
+    lookups.push({ table: "grow_events", id: normalized.growEventId });
+  }
+  if (normalized.diaryEntryId !== null) {
+    lookups.push({ table: "diary_entries", id: normalized.diaryEntryId });
+  }
+  return lookups;
+}
+
+/** The entry's own grow, from the entry's own row. Null when there is none. */
 export function resolveQuickLogCorrectionEntryGrowId(
-  facts: QuickLogCorrectionGrowFacts | null | undefined,
+  entryRow: QuickLogCorrectionEntryRow | null | undefined,
 ): string | null {
-  return (
-    normalizeId(facts?.entryGrowId) ??
-    normalizeId(facts?.entryTentGrowId) ??
-    normalizeId(facts?.currentPlantGrowId)
-  );
+  if (!entryRow || typeof entryRow !== "object") return null;
+  return normalizeId(entryRow.grow_id);
 }
 
 function optionLabel(name: unknown): string {
@@ -152,19 +165,18 @@ export function selectQuickLogCorrectionPlantOptions(
 }
 
 /**
- * React Query key for the picker. It carries the entry's scope, so a list read
- * for one entry is never reused for an entry in another grow.
+ * React Query key for the picker. It carries the entry's own ids, so a list
+ * read for one entry is never reused for another entry.
  */
 export function buildQuickLogCorrectionPlantOptionsQueryKey(
   ownerId: string | null | undefined,
-  scope: QuickLogCorrectionEntryScope | null | undefined,
-): readonly [string, string | null, string | null, string | null, string | null] {
-  const normalized = normalizeQuickLogCorrectionEntryScope(scope);
+  ref: QuickLogCorrectionEntryRef | null | undefined,
+): readonly [string, string | null, string | null, string | null] {
+  const normalized = normalizeQuickLogCorrectionEntryRef(ref);
   return [
     QUICKLOG_CORRECTION_PLANT_OPTIONS_QUERY_KEY,
     normalizeId(ownerId),
-    normalized.growId,
-    normalized.tentId,
-    normalized.currentPlantId,
+    normalized.growEventId,
+    normalized.diaryEntryId,
   ] as const;
 }

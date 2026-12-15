@@ -82,9 +82,9 @@ export interface QuickLogEntryIntegrityControlsProps {
   /** Saved `details`; Environment checks get a note on readings the dialog has no field for. */
   environmentCheckDetails?: unknown;
   /**
-   * The entry's own plant, tent and grow. They scope cache invalidation
-   * (best-effort; broad prefixes are used regardless) and the Plant picker,
-   * which offers plants from the entry's own grow only.
+   * Invalidation scope (best-effort; broad prefixes are used regardless).
+   * These come from the screen, which may pass the active grow. The Plant
+   * picker does not use them: it reads the entry's own row through `handle`.
    */
   plantId?: string | null;
   tentId?: string | null;
@@ -245,12 +245,9 @@ function RevisionControls({
   const [correctFailureReason, setCorrectFailureReason] = useState<string | null>(null);
   const [retractFailureReason, setRetractFailureReason] = useState<string | null>(null);
 
-  // Only plants in this entry's own grow: never the whole account's roster.
-  const plantsQuery = useQuickLogCorrectionPlantOptions(correctOpen, ownerId, {
-    growId,
-    tentId,
-    currentPlantId: currentPlantId ?? plantId,
-  });
+  // Only plants in the grow saved on this entry's own row: never the whole
+  // account's roster, and never the grow the screen happens to be showing.
+  const plantsQuery = useQuickLogCorrectionPlantOptions(correctOpen, ownerId, handle);
 
   const hasHandle = !!handle.growEventId || !!handle.diaryEntryId;
   const invalidate = useMemo(

@@ -2,80 +2,57 @@
  * Read path for the Plant picker in the "Correct this Quick Log entry" dialog.
  *
  * Reads only. RLS limits every read to the signed-in owner; no user id is sent
- * from the client. The grow filter is applied at the query AND again by the
- * pure rule, so a wider read can never widen the list.
+ * from the client. The entry's grow comes from the entry's own saved row, never
+ * from the screen that opened the dialog. The grow filter is applied at the
+ * query AND again by the pure rule, so a wider read can never widen the list.
  *
- * Any read error, or an entry whose grow cannot be found, returns no options:
- * the dialog then offers "Keep current plant" only.
+ * Any read error, or an entry whose own row or grow cannot be read, returns no
+ * options: the dialog then offers "Keep current plant" only.
  */
 import { supabase } from "@/integrations/supabase/client";
-import { getEffectivePlantGrowId } from "@/lib/plantGrowContextRules";
 import {
-  normalizeQuickLogCorrectionEntryScope,
+  listQuickLogCorrectionEntryLookups,
   resolveQuickLogCorrectionEntryGrowId,
   selectQuickLogCorrectionPlantOptions,
-  type QuickLogCorrectionEntryScope,
+  type QuickLogCorrectionEntryLookup,
+  type QuickLogCorrectionEntryRef,
+  type QuickLogCorrectionEntryRow,
   type QuickLogCorrectionPlantOption,
 } from "@/lib/quickLogCorrectionPlantOptionRules";
 
 /** One grow never holds this many active plants; the cap bounds the read. */
 export const QUICKLOG_CORRECTION_PLANT_OPTIONS_LIMIT = 200;
 
-type GrowLookup = { ok: true; growId: string | null } | { ok: false };
+type EntryRowRead = { ok: true; row: QuickLogCorrectionEntryRow | null } | { ok: false };
 
-async function readTentGrowId(tentId: string): Promise<GrowLookup> {
-  const { data, error } = await supabase
-    .from("tents")
-    .select("id, grow_id")
-    .eq("id", tentId)
-    .limit(1);
+async function readEntryRow(lookup: QuickLogCorrectionEntryLookup): Promise<EntryRowRead> {
+  const { data, error } =
+    lookup.table === "grow_events"
+      ? await supabase.from("grow_events").select("id, grow_id").eq("id", lookup.id).limit(1)
+      : await supabase.from("diary_entries").select("id, grow_id").eq("id", lookup.id).limit(1);
   if (error) return { ok: false };
-  return { ok: true, growId: data?.[0]?.grow_id ?? null };
+  return { ok: true, row: data?.[0] ?? null };
 }
 
-async function readPlantGrowId(plantId: string): Promise<GrowLookup> {
-  const { data, error } = await supabase
-    .from("plants")
-    .select("id, grow_id, tent_id")
-    .eq("id", plantId)
-    .limit(1);
-  if (error) return { ok: false };
-  const plant = data?.[0];
-  if (!plant) return { ok: true, growId: null };
-  if (plant.grow_id || !plant.tent_id) return { ok: true, growId: plant.grow_id ?? null };
-  // Older plants can sit in a tent with no grow of their own: use the tent's grow.
-  const tent = await readTentGrowId(plant.tent_id);
-  if (!tent.ok) return { ok: false };
-  return {
-    ok: true,
-    growId: getEffectivePlantGrowId(plant, [{ id: plant.tent_id, grow_id: tent.growId }]),
-  };
+/** The grow saved on the entry's own row. A failed read is not "no grow". */
+async function readEntryGrowId(
+  ref: QuickLogCorrectionEntryRef | null | undefined,
+): Promise<{ ok: true; growId: string | null } | { ok: false }> {
+  for (const lookup of listQuickLogCorrectionEntryLookups(ref)) {
+    const read = await readEntryRow(lookup);
+    if (!read.ok) return { ok: false };
+    // The first row that exists is the entry: its grow decides, even when empty.
+    if (read.row) return { ok: true, growId: resolveQuickLogCorrectionEntryGrowId(read.row) };
+  }
+  return { ok: true, growId: null };
 }
 
 export async function fetchQuickLogCorrectionPlantOptions(
-  scope: QuickLogCorrectionEntryScope | null | undefined,
+  ref: QuickLogCorrectionEntryRef | null | undefined,
 ): Promise<QuickLogCorrectionPlantOption[]> {
-  const entry = normalizeQuickLogCorrectionEntryScope(scope);
-  let entryTentGrowId: string | null = null;
-  let currentPlantGrowId: string | null = null;
-
-  if (entry.growId === null && entry.tentId !== null) {
-    const tent = await readTentGrowId(entry.tentId);
-    if (!tent.ok) return [];
-    entryTentGrowId = tent.growId;
-  }
-  if (entry.growId === null && entryTentGrowId === null && entry.currentPlantId !== null) {
-    const plant = await readPlantGrowId(entry.currentPlantId);
-    if (!plant.ok) return [];
-    currentPlantGrowId = plant.growId;
-  }
-
-  const growId = resolveQuickLogCorrectionEntryGrowId({
-    entryGrowId: entry.growId,
-    entryTentGrowId,
-    currentPlantGrowId,
-  });
-  if (growId === null) return [];
+  const entry = await readEntryGrowId(ref);
+  if (!entry.ok || entry.growId === null) return [];
+  const growId = entry.growId;
 
   const { data, error } = await supabase
     .from("plants")

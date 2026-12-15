@@ -5,6 +5,10 @@
  * Regression (2026-12-14 QA run, QA-SYNTH grow): the picker listed every active
  * plant on the account, so a test-grow entry could be moved onto a real plant.
  *
+ * Review findings on PR #3258: the grow the screen passes is not the entry's
+ * grow (the Timeline passes the ACTIVE grow for an entry whose loaded shape has
+ * no grow; history panels pass none). The picker reads the entry's own row.
+ *
  * The Supabase client is an in-memory fake that honors `.eq()` filters, so an
  * unscoped read returns every plant, as the real table would for its owner.
  */
@@ -15,7 +19,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 type Row = Record<string, unknown>;
 
 const db = vi.hoisted(() => ({
-  tents: [] as Record<string, unknown>[],
+  grow_events: [] as Record<string, unknown>[],
+  diary_entries: [] as Record<string, unknown>[],
   plants: [] as Record<string, unknown>[],
   reads: [] as string[],
   rpc: vi.fn(async () => ({
@@ -23,7 +28,7 @@ const db = vi.hoisted(() => ({
       ok: true,
       revision_id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
       revision_no: 2,
-      grow_event_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      grow_event_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       diary_entry_ids: [],
     },
     error: null,
@@ -48,7 +53,12 @@ vi.mock("@/integrations/supabase/client", () => ({
         },
         order: () => query,
         limit: async () => {
-          const source: Row[] = table === "tents" ? db.tents : db.plants;
+          const source: Row[] =
+            table === "grow_events"
+              ? db.grow_events
+              : table === "diary_entries"
+                ? db.diary_entries
+                : db.plants;
           return {
             data: source.filter((row) => filters.every(([column, value]) => row[column] === value)),
             error: null,
@@ -66,10 +76,22 @@ const TEST_GROW = "grow-qa-synth";
 const REAL_GROW = "grow-real";
 const KEEP_CURRENT = "Keep current plant";
 
+/** Entries. Each row carries the grow it was saved in. */
+const EVENT_IN_TEST_GROW = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const EVENT_IN_REAL_GROW = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const DIARY_IN_TEST_GROW = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const DIARY_IN_REAL_GROW = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const EVENT_NOT_SAVED = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+
 function seed() {
-  db.tents = [
-    { id: "tent-synth", grow_id: TEST_GROW },
-    { id: "tent-real", grow_id: REAL_GROW },
+  db.grow_events = [
+    { id: EVENT_IN_TEST_GROW, grow_id: TEST_GROW, tent_id: "tent-synth", plant_id: "synth-1" },
+    // A grow-level entry: no tent, no plant.
+    { id: EVENT_IN_REAL_GROW, grow_id: REAL_GROW, tent_id: null, plant_id: null },
+  ];
+  db.diary_entries = [
+    { id: DIARY_IN_TEST_GROW, grow_id: TEST_GROW, tent_id: null, plant_id: null },
+    { id: DIARY_IN_REAL_GROW, grow_id: REAL_GROW, tent_id: "tent-real", plant_id: "real-1" },
   ];
   db.plants = [
     {
@@ -110,20 +132,27 @@ function seed() {
   ];
 }
 
+const SYNTH_ONLY = [KEEP_CURRENT, "QA-SYNTH Plant A", "QA-SYNTH Plant B"];
+const REAL_ONLY = [KEEP_CURRENT, "Blue Dream #2", "Sour Diesel #1"];
+
 function newClient() {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } });
 }
 
-function openCorrectDialog(props: Record<string, unknown>, client: QueryClient = newClient()) {
-  const view = render(
+function mountControls(props: Record<string, unknown>, client: QueryClient = newClient()) {
+  return render(
     <QueryClientProvider client={client}>
       <QuickLogEntryIntegrityControls
-        handle={{ growEventId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" }}
+        handle={{ growEventId: EVENT_IN_TEST_GROW }}
         currentNote="watered"
         {...props}
       />
     </QueryClientProvider>,
   );
+}
+
+function openCorrectDialog(props: Record<string, unknown>, client: QueryClient = newClient()) {
+  const view = mountControls(props, client);
   fireEvent.click(screen.getByTestId("quicklog-entry-correct-button"));
   return view;
 }
@@ -143,13 +172,14 @@ describe("Correct dialog Plant picker scope", () => {
 
   it("a test-grow entry is offered that grow's plants and no real plants (the reported bug)", async () => {
     openCorrectDialog({
+      handle: { growEventId: EVENT_IN_TEST_GROW },
       currentPlantId: "synth-1",
       plantId: "synth-1",
       tentId: "tent-synth",
       growId: TEST_GROW,
     });
     await waitFor(() => expect(offeredPlants()).toContain("QA-SYNTH Plant B"));
-    expect(offeredPlants()).toEqual([KEEP_CURRENT, "QA-SYNTH Plant A", "QA-SYNTH Plant B"]);
+    expect(offeredPlants()).toEqual(SYNTH_ONLY);
     expect(offeredPlants()).not.toContain("Sour Diesel #1");
     expect(offeredPlants()).not.toContain("Blue Dream #2");
     expect(offeredPlants()).not.toContain("QA-SYNTH Archived");
@@ -157,67 +187,100 @@ describe("Correct dialog Plant picker scope", () => {
 
   it("a real-grow entry is offered that grow's plants and no test plants", async () => {
     openCorrectDialog({
+      handle: { diaryEntryId: DIARY_IN_REAL_GROW },
       currentPlantId: "real-1",
       plantId: "real-1",
       tentId: "tent-real",
       growId: REAL_GROW,
     });
     await waitFor(() => expect(offeredPlants()).toContain("Sour Diesel #1"));
-    expect(offeredPlants()).toEqual([KEEP_CURRENT, "Blue Dream #2", "Sour Diesel #1"]);
+    expect(offeredPlants()).toEqual(REAL_ONLY);
   });
 
-  it("history panels pass plant and tent but no grow: the tent still scopes the picker", async () => {
-    openCorrectDialog({ currentPlantId: "synth-2", plantId: "synth-2", tentId: "tent-synth" });
+  it("Timeline detail passes the ACTIVE grow for an entry saved in another grow: the entry's own grow still decides", async () => {
+    // Review finding (P1): an entry saved in the test grow, opened by permalink
+    // while the real grow is active. The screen passes the real grow.
+    openCorrectDialog({ handle: { diaryEntryId: DIARY_IN_TEST_GROW }, growId: REAL_GROW });
     await waitFor(() => expect(offeredPlants()).toContain("QA-SYNTH Plant A"));
-    expect(offeredPlants()).toEqual([KEEP_CURRENT, "QA-SYNTH Plant A", "QA-SYNTH Plant B"]);
+    expect(offeredPlants()).toEqual(SYNTH_ONLY);
+    expect(offeredPlants()).not.toContain("Sour Diesel #1");
+    expect(offeredPlants()).not.toContain("Blue Dream #2");
   });
 
-  it("an entry that only knows its grow is offered that grow's plants", async () => {
-    openCorrectDialog({ growId: TEST_GROW });
-    await waitFor(() => expect(offeredPlants()).toContain("QA-SYNTH Plant A"));
-    expect(offeredPlants()).toEqual([KEEP_CURRENT, "QA-SYNTH Plant A", "QA-SYNTH Plant B"]);
-  });
-
-  it("an entry that only knows its tent is offered the plants of that tent's grow", async () => {
-    openCorrectDialog({ tentId: "tent-real" });
+  it("the reverse: a real-grow entry opened while the test grow is active is offered real plants only", async () => {
+    openCorrectDialog({ handle: { growEventId: EVENT_IN_REAL_GROW }, growId: TEST_GROW });
     await waitFor(() => expect(offeredPlants()).toContain("Sour Diesel #1"));
-    expect(offeredPlants()).toEqual([KEEP_CURRENT, "Blue Dream #2", "Sour Diesel #1"]);
+    expect(offeredPlants()).toEqual(REAL_ONLY);
   });
 
-  it("the entry's own grow decides, even when the entry sits on another grow's plant", async () => {
-    openCorrectDialog({ currentPlantId: "real-1", plantId: "real-1", growId: TEST_GROW });
+  it("history panels pass plant and tent but no grow: the entry's own grow scopes the picker", async () => {
+    openCorrectDialog({
+      handle: { growEventId: EVENT_IN_TEST_GROW },
+      currentPlantId: "synth-2",
+      plantId: "synth-2",
+      tentId: "tent-synth",
+    });
     await waitFor(() => expect(offeredPlants()).toContain("QA-SYNTH Plant A"));
-    expect(offeredPlants()).toEqual([KEEP_CURRENT, "QA-SYNTH Plant A", "QA-SYNTH Plant B"]);
+    expect(offeredPlants()).toEqual(SYNTH_ONLY);
+  });
+
+  it("a grow-level entry with no plant, tent or grow passed in still gets its own grow's plants", async () => {
+    openCorrectDialog({ handle: { growEventId: EVENT_IN_REAL_GROW } });
+    await waitFor(() => expect(offeredPlants()).toContain("Sour Diesel #1"));
+    expect(offeredPlants()).toEqual(REAL_ONLY);
+  });
+
+  it("an entry whose plant now sits in another grow is still offered its own grow's plants", async () => {
+    // The screen passes the plant and tent the entry points at today (real grow).
+    openCorrectDialog({
+      handle: { growEventId: EVENT_IN_TEST_GROW },
+      currentPlantId: "real-1",
+      plantId: "real-1",
+      tentId: "tent-real",
+    });
+    await waitFor(() => expect(offeredPlants()).toContain("QA-SYNTH Plant A"));
+    expect(offeredPlants()).toEqual(SYNTH_ONLY);
     expect(offeredPlants()).not.toContain("Sour Diesel #1");
   });
 
-  it("an entry with no grow, tent or plant is offered no plants and reads nothing", async () => {
-    openCorrectDialog({});
-    expect(offeredPlants()).toEqual([KEEP_CURRENT]);
+  it("an entry whose own row cannot be read is offered no plants, whatever the screen passes", async () => {
+    openCorrectDialog({
+      handle: { growEventId: EVENT_NOT_SAVED },
+      currentPlantId: "real-1",
+      plantId: "real-1",
+      tentId: "tent-real",
+      growId: REAL_GROW,
+    });
+    await waitFor(() => expect(db.reads).toContain("grow_events"));
     await new Promise((resolve) => setTimeout(resolve, 25));
     expect(offeredPlants()).toEqual([KEEP_CURRENT]);
+    expect(db.reads).not.toContain("plants");
+  });
+
+  it("reads nothing until the Correct dialog is opened", async () => {
+    mountControls({ handle: { growEventId: EVENT_IN_TEST_GROW }, growId: TEST_GROW });
+    await new Promise((resolve) => setTimeout(resolve, 25));
     expect(db.reads).toEqual([]);
   });
 
   it("one entry's list is not reused for an entry in another grow (shared cache)", async () => {
     const client = newClient();
     const first = openCorrectDialog(
-      { currentPlantId: "real-1", plantId: "real-1", tentId: "tent-real", growId: REAL_GROW },
+      { handle: { diaryEntryId: DIARY_IN_REAL_GROW }, growId: REAL_GROW },
       client,
     );
     await waitFor(() => expect(offeredPlants()).toContain("Sour Diesel #1"));
     first.unmount();
 
-    openCorrectDialog(
-      { currentPlantId: "synth-1", plantId: "synth-1", tentId: "tent-synth", growId: TEST_GROW },
-      client,
-    );
+    // Same screen grow passed in, another entry: the cached real-grow list must not show.
+    openCorrectDialog({ handle: { diaryEntryId: DIARY_IN_TEST_GROW }, growId: REAL_GROW }, client);
     await waitFor(() => expect(offeredPlants()).toContain("QA-SYNTH Plant A"));
-    expect(offeredPlants()).toEqual([KEEP_CURRENT, "QA-SYNTH Plant A", "QA-SYNTH Plant B"]);
+    expect(offeredPlants()).toEqual(SYNTH_ONLY);
   });
 
   it("still moves the entry to a plant picked from the same grow", async () => {
     openCorrectDialog({
+      handle: { growEventId: EVENT_IN_TEST_GROW },
       currentPlantId: "synth-1",
       plantId: "synth-1",
       tentId: "tent-synth",

@@ -4,14 +4,16 @@
  * Regression: the 2026-12-14 QA run found the picker on a QA-SYNTH test grow
  * listing the account's real plants. The picker must offer plants from the
  * corrected entry's own grow only, and nothing when that grow is unknown.
+ * The entry's own grow is the one saved on the entry's own row.
  */
 import { describe, expect, it } from "vitest";
 import {
   QUICKLOG_CORRECTION_PLANT_OPTIONS_QUERY_KEY,
   QUICKLOG_CORRECTION_UNNAMED_PLANT_LABEL,
   buildQuickLogCorrectionPlantOptionsQueryKey,
-  hasQuickLogCorrectionEntryScope,
-  normalizeQuickLogCorrectionEntryScope,
+  hasQuickLogCorrectionEntryRef,
+  listQuickLogCorrectionEntryLookups,
+  normalizeQuickLogCorrectionEntryRef,
   resolveQuickLogCorrectionEntryGrowId,
   selectQuickLogCorrectionPlantOptions,
   type QuickLogCorrectionPlantCandidate,
@@ -149,85 +151,88 @@ describe("selectQuickLogCorrectionPlantOptions", () => {
 });
 
 describe("resolveQuickLogCorrectionEntryGrowId", () => {
-  it("uses the entry's own grow first", () => {
-    expect(
-      resolveQuickLogCorrectionEntryGrowId({
-        entryGrowId: TEST_GROW,
-        entryTentGrowId: REAL_GROW,
-        currentPlantGrowId: REAL_GROW,
-      }),
-    ).toBe(TEST_GROW);
+  it("is the grow saved on the entry's own row", () => {
+    expect(resolveQuickLogCorrectionEntryGrowId({ grow_id: TEST_GROW })).toBe(TEST_GROW);
+    expect(resolveQuickLogCorrectionEntryGrowId({ grow_id: ` ${REAL_GROW} ` })).toBe(REAL_GROW);
   });
 
-  it("falls back to the tent's grow, then to the current plant's grow", () => {
-    expect(
-      resolveQuickLogCorrectionEntryGrowId({
-        entryGrowId: null,
-        entryTentGrowId: TEST_GROW,
-        currentPlantGrowId: REAL_GROW,
-      }),
-    ).toBe(TEST_GROW);
-    expect(
-      resolveQuickLogCorrectionEntryGrowId({
-        entryGrowId: "  ",
-        entryTentGrowId: null,
-        currentPlantGrowId: REAL_GROW,
-      }),
-    ).toBe(REAL_GROW);
-  });
-
-  it("returns null when no grow is known (an entry with no grow or tent)", () => {
-    expect(resolveQuickLogCorrectionEntryGrowId({})).toBeNull();
+  it("is null when there is no row or the row has no grow (an entry with no grow)", () => {
     expect(resolveQuickLogCorrectionEntryGrowId(null)).toBeNull();
     expect(resolveQuickLogCorrectionEntryGrowId(undefined)).toBeNull();
-    expect(
-      resolveQuickLogCorrectionEntryGrowId({
-        entryGrowId: null,
-        entryTentGrowId: undefined,
-        currentPlantGrowId: "",
-      }),
-    ).toBeNull();
+    expect(resolveQuickLogCorrectionEntryGrowId({})).toBeNull();
+    expect(resolveQuickLogCorrectionEntryGrowId({ grow_id: null })).toBeNull();
+    expect(resolveQuickLogCorrectionEntryGrowId({ grow_id: "" })).toBeNull();
+    expect(resolveQuickLogCorrectionEntryGrowId({ grow_id: "   " })).toBeNull();
+  });
+
+  it("takes nothing but the row: there is no way to pass a screen's grow, tent or plant", () => {
+    // Review finding on PR #3258: the Timeline passes the ACTIVE grow for an
+    // entry whose loaded shape has no grow. The rule has one input, the row.
+    expect(resolveQuickLogCorrectionEntryGrowId.length).toBe(1);
+    const rowWithScreenFields = {
+      grow_id: null,
+      growId: REAL_GROW,
+      tent_id: "tent-real-flower",
+      plant_id: "real-1",
+    };
+    expect(resolveQuickLogCorrectionEntryGrowId(rowWithScreenFields)).toBeNull();
   });
 });
 
-describe("entry scope and query key", () => {
+describe("entry reference, lookups and query key", () => {
   it("normalizes blank and missing ids to null", () => {
-    expect(normalizeQuickLogCorrectionEntryScope(undefined)).toEqual({
-      growId: null,
-      tentId: null,
-      currentPlantId: null,
+    expect(normalizeQuickLogCorrectionEntryRef(undefined)).toEqual({
+      growEventId: null,
+      diaryEntryId: null,
     });
-    expect(
-      normalizeQuickLogCorrectionEntryScope({ growId: " g ", tentId: "", currentPlantId: null }),
-    ).toEqual({ growId: "g", tentId: null, currentPlantId: null });
+    expect(normalizeQuickLogCorrectionEntryRef({ growEventId: " ge ", diaryEntryId: "" })).toEqual({
+      growEventId: "ge",
+      diaryEntryId: null,
+    });
   });
 
-  it("says an entry with no grow, tent or plant has no scope", () => {
-    expect(hasQuickLogCorrectionEntryScope(undefined)).toBe(false);
-    expect(hasQuickLogCorrectionEntryScope({})).toBe(false);
-    expect(hasQuickLogCorrectionEntryScope({ growId: "", tentId: null })).toBe(false);
-    expect(hasQuickLogCorrectionEntryScope({ tentId: "tent-1" })).toBe(true);
-    expect(hasQuickLogCorrectionEntryScope({ currentPlantId: "plant-1" })).toBe(true);
-    expect(hasQuickLogCorrectionEntryScope({ growId: TEST_GROW })).toBe(true);
+  it("says a missing entry id means there is no entry to read", () => {
+    expect(hasQuickLogCorrectionEntryRef(undefined)).toBe(false);
+    expect(hasQuickLogCorrectionEntryRef(null)).toBe(false);
+    expect(hasQuickLogCorrectionEntryRef({})).toBe(false);
+    expect(hasQuickLogCorrectionEntryRef({ growEventId: " ", diaryEntryId: null })).toBe(false);
+    expect(hasQuickLogCorrectionEntryRef({ growEventId: "ge-1" })).toBe(true);
+    expect(hasQuickLogCorrectionEntryRef({ diaryEntryId: "de-1" })).toBe(true);
   });
 
-  it("keys the cached list by owner and by the entry's scope", () => {
-    const testKey = buildQuickLogCorrectionPlantOptionsQueryKey("owner-a", { growId: TEST_GROW });
-    const realKey = buildQuickLogCorrectionPlantOptionsQueryKey("owner-a", { growId: REAL_GROW });
-    const otherOwnerKey = buildQuickLogCorrectionPlantOptionsQueryKey("owner-b", {
-      growId: TEST_GROW,
-    });
-    expect(testKey).toEqual([
-      QUICKLOG_CORRECTION_PLANT_OPTIONS_QUERY_KEY,
-      "owner-a",
-      TEST_GROW,
-      null,
-      null,
+  it("reads the grow event first, then the diary entry, and nothing without an id", () => {
+    expect(listQuickLogCorrectionEntryLookups({ growEventId: "ge-1" })).toEqual([
+      { table: "grow_events", id: "ge-1" },
     ]);
-    expect(testKey).not.toEqual(realKey);
-    expect(testKey).not.toEqual(otherOwnerKey);
+    expect(listQuickLogCorrectionEntryLookups({ diaryEntryId: "de-1" })).toEqual([
+      { table: "diary_entries", id: "de-1" },
+    ]);
     expect(
-      buildQuickLogCorrectionPlantOptionsQueryKey("owner-a", { tentId: "tent-1" }),
-    ).not.toEqual(buildQuickLogCorrectionPlantOptionsQueryKey("owner-a", { tentId: "tent-2" }));
+      listQuickLogCorrectionEntryLookups({ diaryEntryId: "de-1", growEventId: "ge-1" }),
+    ).toEqual([
+      { table: "grow_events", id: "ge-1" },
+      { table: "diary_entries", id: "de-1" },
+    ]);
+    expect(listQuickLogCorrectionEntryLookups({})).toEqual([]);
+    expect(listQuickLogCorrectionEntryLookups(null)).toEqual([]);
+    expect(listQuickLogCorrectionEntryLookups({ growEventId: "", diaryEntryId: "  " })).toEqual([]);
+  });
+
+  it("keys the cached list by owner and by the entry's own ids", () => {
+    const first = buildQuickLogCorrectionPlantOptionsQueryKey("owner-a", { growEventId: "ge-1" });
+    const second = buildQuickLogCorrectionPlantOptionsQueryKey("owner-a", { growEventId: "ge-2" });
+    const otherOwner = buildQuickLogCorrectionPlantOptionsQueryKey("owner-b", {
+      growEventId: "ge-1",
+    });
+    expect(first).toEqual([QUICKLOG_CORRECTION_PLANT_OPTIONS_QUERY_KEY, "owner-a", "ge-1", null]);
+    expect(first).not.toEqual(second);
+    expect(first).not.toEqual(otherOwner);
+    expect(
+      buildQuickLogCorrectionPlantOptionsQueryKey("owner-a", { diaryEntryId: "de-1" }),
+    ).not.toEqual(buildQuickLogCorrectionPlantOptionsQueryKey("owner-a", { diaryEntryId: "de-2" }));
+    // A grow event and a diary entry that share an id text are still two entries.
+    expect(
+      buildQuickLogCorrectionPlantOptionsQueryKey("owner-a", { growEventId: "x" }),
+    ).not.toEqual(buildQuickLogCorrectionPlantOptionsQueryKey("owner-a", { diaryEntryId: "x" }));
   });
 });

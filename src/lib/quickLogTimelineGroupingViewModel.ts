@@ -75,6 +75,12 @@ export interface QuickLogActionEvent {
    * ordering, or pairing decisions. Absent when the action has no photo.
    */
   photo?: QuickLogActionPhotoReference | null;
+  /**
+   * Diary row id of the companion mirror for this action. Presenter-only,
+   * set when Timeline memory already shows that row so the grouped section
+   * can drop the twin. Never used for grouping or pairing.
+   */
+  companionDiaryEntryId?: string | null;
 }
 
 /**

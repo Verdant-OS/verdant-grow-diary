@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TIMELINE_MEMORY_DEFAULT_LIMIT } from "@/hooks/useTimelineMemory";
 import { TentMemoryQuery, type TentMemoryDiaryRow } from "@/lib/tentMemoryQueryRules";
+import type { QuickLogTimelineEntry } from "@/lib/quickLogTimelineGroupingViewModel";
 
 const TENT_ID = "bf057c45-60ae-4c60-8ce9-833eb326886a";
 const OTHER_TENT = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
@@ -104,10 +105,20 @@ describe("TentMemoryQuery", () => {
     expect(after.map((entry) => entry.id)).toContain("oct-14-photo");
     expect(after.map((entry) => entry.id)).not.toContain("other-tent-newer");
     expect(after).toHaveLength(before.length + 1);
-    const stamped = TentMemoryQuery.stampCompanionDiaryIds(
-      [{ kind: "action", action: { id: "grow-event-fresh" } }],
-      [fresh],
-    );
+    const actionEntry: QuickLogTimelineEntry = {
+      kind: "action",
+      occurredAt: "2026-12-15T16:00:00.000Z",
+      actionSourceLabel: "Manual",
+      action: {
+        id: "grow-event-fresh",
+        kind: "note",
+        source: "manual",
+        plantId: null,
+        tentId: TENT_ID,
+        occurredAt: "2026-12-15T16:00:00.000Z",
+      },
+    };
+    const stamped = TentMemoryQuery.stampCompanionDiaryIds([actionEntry], [fresh]);
     expect(
       TentMemoryQuery.withoutMemoryCards(stamped, new Set(["fresh-whole-tent-photo"])),
     ).toHaveLength(0);

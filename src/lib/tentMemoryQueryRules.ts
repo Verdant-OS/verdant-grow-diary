@@ -13,6 +13,8 @@
  * count and what a chip filters. The grouped section drops a card whose
  * diary row is already in that list.
  */
+import type { QuickLogTimelineEntry } from "@/lib/quickLogTimelineGroupingViewModel";
+
 export interface TentMemoryDiaryRow {
   id: string;
   tent_id: string | null;
@@ -116,35 +118,39 @@ export class TentMemoryQuery {
    * Names the diary row each grouped action mirrors, so the grouped section
    * can drop that action when Timeline memory already shows the row.
    */
-  static stampCompanionDiaryIds<
-    T extends {
-      kind: string;
-      action?: { id?: string; companionDiaryEntryId?: string | null } | null;
-    },
-  >(entries: readonly T[], companionRows: readonly { id: string; details: unknown }[]): T[] {
+  static stampCompanionDiaryIds<T extends QuickLogTimelineEntry>(
+    entries: readonly T[],
+    companionRows: readonly { id: string; details: unknown }[],
+  ): T[] {
     const byAction = new Map<string, string>();
     for (const row of companionRows) {
       const link = TentMemoryQuery.linkedGrowEventId(row.details);
       if (link && !byAction.has(link)) byAction.set(link, row.id);
     }
-    return entries.map((entry) => {
-      if (entry.kind !== "action" && entry.kind !== "grouped") return entry;
-      const actionId = entry.action?.id;
-      const diaryId = actionId ? byAction.get(actionId) : undefined;
-      if (!entry.action || !diaryId || entry.action.companionDiaryEntryId === diaryId) {
-        return entry;
+    const stamped: T[] = [];
+    for (const entry of entries) {
+      if (entry.kind === "environment") {
+        stamped.push(entry);
+        continue;
       }
-      return { ...entry, action: { ...entry.action, companionDiaryEntryId: diaryId } };
-    });
+      const diaryId = byAction.get(entry.action.id);
+      if (!diaryId || entry.action.companionDiaryEntryId === diaryId) {
+        stamped.push(entry);
+        continue;
+      }
+      stamped.push({ ...entry, action: { ...entry.action, companionDiaryEntryId: diaryId } });
+    }
+    return stamped;
   }
 
-  static withoutMemoryCards<
-    T extends { kind: string; action?: { companionDiaryEntryId?: string | null } | null },
-  >(entries: readonly T[], memoryKeys: ReadonlySet<string>): T[] {
+  static withoutMemoryCards<T extends QuickLogTimelineEntry>(
+    entries: readonly T[],
+    memoryKeys: ReadonlySet<string>,
+  ): T[] {
     if (memoryKeys.size === 0) return [...entries];
     return entries.filter((entry) => {
-      if (entry.kind !== "action" && entry.kind !== "grouped") return true;
-      const diaryId = entry.action?.companionDiaryEntryId;
+      if (entry.kind === "environment") return true;
+      const diaryId = entry.action.companionDiaryEntryId;
       return typeof diaryId !== "string" || !memoryKeys.has(diaryId);
     });
   }

@@ -30,6 +30,7 @@ import type {
 } from "@/lib/timelineFilterRules";
 import { deriveSensorEvidenceMode } from "@/lib/aiDoctorSessionPersistence";
 import { isQuickLogCompanionDiaryRow } from "@/lib/quick-log/quickLogDiaryCompanionRules";
+import { quickLogCompanionPhotoEvidence } from "@/lib/aiDoctorReadinessEffectiveSensorRules";
 import { buildEarlyStageTimelineViewModel } from "@/lib/earlyStageTimelineViewModel";
 import {
   attachQuickLogCompanionSnapshots,
@@ -93,20 +94,27 @@ function readPhotosArray(details: unknown): unknown {
   return undefined;
 }
 
+function withOwningPlant(item: TimelineDiaryItem, plantId: string | null): TimelineDiaryItem {
+  return Object.assign(item, { plantId });
+}
+
 function diaryRowToDiaryItem(row: RawRow): TimelineDiaryItem {
-  return {
-    kind: "diary",
-    key: row.id,
-    occurredAt: row.entry_at,
-    eventType: readEventType(row.details),
-    hasPhoto: !!row.photo_url,
-    note: row.note,
-    sensorSnapshot: readSensorSnapshot(row.details),
-    photoUrl: row.photo_url ?? null,
-    photos: readPhotosArray(row.details),
-    stage: readStage(row.stage, row.details),
-    earlyStage: buildEarlyStageTimelineViewModel(row.details),
-  };
+  return withOwningPlant(
+    {
+      kind: "diary",
+      key: row.id,
+      occurredAt: row.entry_at,
+      eventType: readEventType(row.details),
+      hasPhoto: !!row.photo_url,
+      note: row.note,
+      sensorSnapshot: readSensorSnapshot(row.details),
+      photoUrl: row.photo_url ?? null,
+      photos: readPhotosArray(row.details),
+      stage: readStage(row.stage, row.details),
+      earlyStage: buildEarlyStageTimelineViewModel(row.details),
+    },
+    typeof row.plant_id === "string" && row.plant_id.length > 0 ? row.plant_id : null,
+  );
 }
 
 function groupedParentToDiaryItem(entry: QuickLogTimelineEntry): TimelineDiaryItem | null {
@@ -371,7 +379,14 @@ export function useTimelineMemory(
         fetchAiDoctorAuditRows(scope, limit),
         fetchQuickLogCompanionRows(scope, limit),
       ]);
-      const linkedGrowEventIds = selectQuickLogCompanionLinkedGrowEventIds(companionResult.rows);
+      const linkedGrowEventIds = [
+        ...new Set([
+          ...selectQuickLogCompanionLinkedGrowEventIds(companionResult.rows),
+          ...quickLogCompanionPhotoEvidence(companionResult.rows)
+            .map((photo) => photo.linkedGrowEventId)
+            .filter((id): id is string => typeof id === "string" && id.length > 0),
+        ]),
+      ];
       const parentResult = companionResult.unavailable
         ? { rows: [] as RawGrowEventRow[], unavailable: false }
         : await fetchQuickLogParentRows(scope, linkedGrowEventIds);
@@ -425,10 +440,29 @@ export function useTimelineMemory(
           return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
         });
 
+      const parentActionIds = new Set(
+        actionEntries
+          .map((entry) => (entry.kind === "environment" ? null : entry.action.id))
+          .filter((id): id is string => typeof id === "string" && id.length > 0),
+      );
+      const photoByParent = new Map<string, string | null>();
+      for (const photo of quickLogCompanionPhotoEvidence(companionResult.rows)) {
+        const parentId = photo.linkedGrowEventId;
+        if (!parentId || !parentActionIds.has(parentId)) continue;
+        if (!photoByParent.has(parentId)) photoByParent.set(parentId, photo.plantId);
+      }
       const groupedParentItems: TimelineDiaryItem[] = [];
       for (const entry of actionEntries) {
         const parentItem = groupedParentToDiaryItem(entry);
-        if (parentItem) groupedParentItems.push(parentItem);
+        if (!parentItem) continue;
+        const actionId = entry.kind === "environment" ? null : entry.action.id;
+        const owner = actionId ? photoByParent.get(actionId) : undefined;
+        groupedParentItems.push(
+          withOwningPlant(
+            owner === undefined ? parentItem : { ...parentItem, hasPhoto: true },
+            owner === undefined ? null : owner,
+          ),
+        );
       }
 
       sortItems(displayItems);

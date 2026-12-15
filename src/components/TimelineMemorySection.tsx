@@ -330,6 +330,7 @@ export default function TimelineMemorySection(props: Props) {
   const {
     items,
     displayItems,
+    filterItems,
     companionEvidenceUnavailable,
     auditEvidenceUnavailable,
     readStatus,
@@ -344,9 +345,10 @@ export default function TimelineMemorySection(props: Props) {
   const timelineDisplayItems = displayItems ?? items;
   const [filter, setFilter] = useState<TimelineFilterKey>(TIMELINE_FILTER_RESET_KEY);
 
+  const chipSource = filterItems ?? timelineDisplayItems;
   const chips = useMemo(
-    () => buildTimelineFilterChips(timelineDisplayItems, filter),
-    [timelineDisplayItems, filter],
+    () => buildTimelineFilterChips(chipSource, filter),
+    [chipSource, filter],
   );
   const visible = useMemo(
     () => filterTimelineMemoryItems(timelineDisplayItems, filter),

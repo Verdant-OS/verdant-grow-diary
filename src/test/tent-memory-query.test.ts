@@ -100,13 +100,25 @@ describe("TentMemoryQuery", () => {
 
     expect(before.map((entry) => entry.id)).toContain("oct-14-photo");
     expect(before.map((entry) => entry.id)).not.toContain("other-tent-newer");
-    expect(after.map((entry) => entry.id)).toContain("fresh-whole-tent-photo");
+    expect(after.map((entry) => entry.id)).not.toContain("fresh-whole-tent-photo");
     expect(after.map((entry) => entry.id)).toContain("oct-14-photo");
     expect(after.map((entry) => entry.id)).not.toContain("other-tent-newer");
-    expect(after).toHaveLength(before.length + 1);
-    expect(
-      TentMemoryQuery.photoUrl(after.find((entry) => entry.id === "fresh-whole-tent-photo")!),
-    ).toBe("photos/fresh-whole-tent.jpg");
+    expect(after).toHaveLength(before.length);
+    const chips = TentMemoryQuery.groupedChipItems([
+      {
+        kind: "action",
+        action: {
+          id: "grow-event-fresh",
+          kind: "note",
+          occurredAt: "2026-12-15T16:00:00.000Z",
+          noteText: "trichome check",
+          photo: { diaryEntryId: "fresh-whole-tent-photo", photoUrl: "photos/fresh-whole-tent.jpg" },
+        },
+      },
+    ]);
+    expect(chips).toHaveLength(1);
+    expect(chips[0]?.hasPhoto).toBe(true);
+    expect(TentMemoryQuery.photoUrl(fresh)).toBe("photos/fresh-whole-tent.jpg");
   });
 
   it("returns one card when two rows share a linked grow event", () => {

@@ -296,6 +296,11 @@ export interface UseTimelineMemoryResult {
    * Optional only so older test doubles remain source-compatible.
    */
   displayItems?: TimelineMemoryItem[];
+  /**
+   * Rows the filter chips count. On a tent this adds the grouped Quick Log
+   * card without rendering a second copy. Optional for older doubles.
+   */
+  filterItems?: TimelineMemoryItem[];
   /** Exact-linked manual companions, exposed for ownership-aware presenters. */
   companionItems?: TimelineManualSnapshotItem[];
   /** A linked row existed, but its companion/parent verification read failed. */
@@ -368,33 +373,9 @@ export function useTimelineMemory(
         ? { rows: [] as RawGrowEventRow[], unavailable: false }
         : await fetchQuickLogParentRows(scope, linkedGrowEventIds);
       const displayItems: TimelineMemoryItem[] = [];
-      const memoryRows =
-        scope.kind === "tent"
-          ? TentMemoryQuery.projectCards(
-              rows,
-              companionResult.rows.map((companion) => {
-                const source = companion as QuickLogCompanionSnapshotDiaryRow & {
-                  note?: string | null;
-                  photo_url?: string | null;
-                };
-                return {
-                  id: source.id,
-                  tent_id: source.tent_id,
-                  plant_id: source.plant_id,
-                  entry_at: source.entry_at,
-                  note: source.note ?? null,
-                  photo_url: source.photo_url ?? null,
-                  details: source.details,
-                };
-              }),
-              scope.tentId,
-            )
-          : rows;
-      for (const row of memoryRows) {
-        // Plant memory skips the diary mirror because the grouped timeline
-        // already renders that grow event. Tent memory keeps one diary card
-        // per link. The grouped section still renders its own card.
-        if (scope.kind !== "tent" && isQuickLogCompanionDiaryRow(row)) continue;
+      for (const row of rows) {
+        // The grouped section owns the Quick Log card, plant and tent.
+        if (isQuickLogCompanionDiaryRow(row)) continue;
         const photo = TentMemoryQuery.photoUrl(row);
         const displayRow = photo === row.photo_url ? row : { ...row, photo_url: photo };
         const snap = rowToManualSnapshotItem(displayRow);
@@ -465,13 +446,18 @@ export function useTimelineMemory(
       if (parentItem) groupedParentItems.push(parentItem);
     }
   }
+  const displayItems = buildTimelineMemoryDisplayItems(
+    baseDisplayItems,
+    companionItems,
+    groupedTimeline.data ?? [],
+  );
   return {
     items: mergeTimelineMemoryItems([...(query.data?.items ?? []), ...groupedParentItems]),
-    displayItems: buildTimelineMemoryDisplayItems(
-      baseDisplayItems,
-      companionItems,
-      groupedTimeline.data ?? [],
-    ),
+    displayItems,
+    filterItems:
+      scope?.kind === "tent"
+        ? [...displayItems, ...TentMemoryQuery.groupedChipItems(groupedTimeline.data ?? [])]
+        : undefined,
     companionItems,
     companionEvidenceUnavailable: query.data?.companionEvidenceUnavailable ?? false,
     auditEvidenceUnavailable: query.data?.auditEvidenceUnavailable ?? false,

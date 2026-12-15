@@ -5,8 +5,8 @@ branch: cursor/tent-timeline-memory-3254-8713
 base: verdant-grow-diary
 checkout: git fetch origin cursor/tent-timeline-memory-3254-8713 verdant-grow-diary && git switch cursor/tent-timeline-memory-3254-8713
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3255
-head_sha: set to the local tip after this commit
-state: ready to push
+head_sha: 2073812161862514a2730e6ea9ce2cea89b6a120
+state: pushed
 current_step: All counts each grouped card once. A warning snapshot still counts on Warnings and Manual sensor snapshots. A water save with a photo counts on the Watering chip and on Photos from the tent chip rows. timelineFilterRules does not add watering for a photo, so AI Doctor still classifies that row as photos. A note with a photo still counts as a note. The edge mirror matches that classifier.
 next_action: Push this follow-up and confirm required checks are 38 pass and 1 skip.
 post_merge_check: On the tent page, save a whole-tent Quick Log photo and confirm Timeline memory shows it once, the previous oldest card stays, and the All chip increases by 1.

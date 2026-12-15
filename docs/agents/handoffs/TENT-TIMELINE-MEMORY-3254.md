@@ -7,7 +7,7 @@ checkout: git fetch origin cursor/tent-timeline-memory-3254-8713 verdant-grow-di
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3255
 head_sha: NOT_MEASURED until this follow-up push
 state: follow-up committed locally
-current_step: Timeline memory renders the tent Quick Log row in the same list the chips count and filter. The grouped section drops that twin once the memory list contains the diary id. Split 100-row reads stay.
+current_step: The grouped Quick Log card stays (volume, snapshot, signed photo, edit). Timeline memory does not render the companion mirror. Both sections share one chip, and the chip count includes the grouped cards that chip shows. Split 100-row reads stay. The grouped section no longer registers a fetcher on the memory query.
 next_action: Push this follow-up and confirm required checks are 38 pass and 1 skip.
 post_merge_check: On the tent page, save a whole-tent Quick Log photo and confirm Timeline memory shows it once, the previous oldest card stays, and the All chip increases by 1.
 active_writer: Grok (cursor cloud agent)

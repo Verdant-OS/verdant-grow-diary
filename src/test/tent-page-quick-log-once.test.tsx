@@ -10,6 +10,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import QuickLogGroupedTimelineSection from "@/components/QuickLogGroupedTimelineSection";
 import TimelineMemorySection from "@/components/TimelineMemorySection";
+import { TimelineMemoryFilterProvider } from "@/lib/timelineMemoryFilterContext";
+import { TentMemoryQuery } from "@/lib/tentMemoryQueryRules";
 
 const TENT = "bf057c45-60ae-4c60-8ce9-833eb326886a";
 
@@ -30,21 +32,59 @@ vi.mock("@/integrations/supabase/client", () => {
   }
   function makeQuery(table: string) {
     const keep: Array<(row: Record<string, unknown>) => boolean> = [];
-    const answer = () =>
-      Promise.resolve({
-        data: rowsFor(table).filter((row) => keep.every((test) => test(row))),
-        error: null,
-      });
+    let orderColumn = "";
+    let ascending = false;
+    let cap = Number.POSITIVE_INFINITY;
+    const linkedId = (row: Record<string, unknown>) => {
+      const details = row.details;
+      if (!details || typeof details !== "object") return null;
+      const value = (details as { linked_grow_event_id?: unknown }).linked_grow_event_id;
+      return typeof value === "string" && value.length > 0 ? value : null;
+    };
+    const answer = () => {
+      const rows = rowsFor(table)
+        .filter((row) => keep.every((test) => test(row)))
+        .sort((a, b) => {
+          const left = String(a[orderColumn] ?? "");
+          const right = String(b[orderColumn] ?? "");
+          return ascending ? left.localeCompare(right) : right.localeCompare(left);
+        })
+        .slice(0, cap);
+      return Promise.resolve({ data: rows, error: null });
+    };
     const q: Record<string, unknown> = {};
-    for (const method of ["select", "neq", "not", "in", "or", "order", "eq"]) {
+    for (const method of ["select", "neq", "in", "or"]) {
       q[method] = () => q;
     }
+    q.eq = (column: string, value: unknown) => {
+      if (column === "tent_id" || column === "plant_id") {
+        keep.push((row) => row[column] === value);
+      }
+      return q;
+    };
     q.is = (column: string, value: unknown) => {
       if (column === "retracted_at") keep.push((row) => (row.retracted_at ?? null) === value);
       if (column === "is_deleted") keep.push((row) => (row.is_deleted ?? false) === value);
+      if (String(column).includes("linked_grow_event_id")) {
+        keep.push((row) => linkedId(row) === null);
+      }
       return q;
     };
-    q.limit = () => answer();
+    q.not = (column: string) => {
+      if (String(column).includes("linked_grow_event_id")) {
+        keep.push((row) => linkedId(row) !== null);
+      }
+      return q;
+    };
+    q.order = (column: string, options?: { ascending?: boolean }) => {
+      orderColumn = column;
+      ascending = options?.ascending === true;
+      return q;
+    };
+    q.limit = (count: number) => {
+      cap = count;
+      return answer();
+    };
     q.then = (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
       answer().then(resolve, reject);
     return q;
@@ -55,7 +95,13 @@ vi.mock("@/integrations/supabase/client", () => {
       rpc: async () => ({ data: null, error: null }),
       storage: {
         from: () => ({
-          createSignedUrls: async () => ({ data: [], error: null }),
+          createSignedUrls: async (paths: string[]) => ({
+            data: paths.map((path) => ({
+              path,
+              signedUrl: `https://signed.example/${path}`,
+            })),
+            error: null,
+          }),
         }),
       },
     },
@@ -79,8 +125,10 @@ function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <QuickLogGroupedTimelineSection scope="tent" tentId={TENT} />
-      <TimelineMemorySection scope="tent" tentId={TENT} />
+      <TimelineMemoryFilterProvider>
+        <QuickLogGroupedTimelineSection scope="tent" tentId={TENT} />
+        <TimelineMemorySection scope="tent" tentId={TENT} />
+      </TimelineMemoryFilterProvider>
     </QueryClientProvider>,
   );
 }
@@ -119,8 +167,19 @@ describe("tent page Quick Log save", () => {
         is_deleted: false,
       },
     ];
+    const newerMirrors = Array.from({ length: 100 }, (_, index) => ({
+      id: `mirror-${index}`,
+      plant_id: null,
+      tent_id: TENT,
+      entry_at: `2026-12-14T${String(index % 24).padStart(2, "0")}:00:00.000Z`,
+      note: `mirror ${index}`,
+      photo_url: null,
+      retracted_at: null,
+      details: { linked_grow_event_id: `other-event-${index}` },
+    }));
     backend.diaryRows = [
       oct14(),
+      ...newerMirrors,
       {
         id: "fresh-mirror",
         plant_id: null,
@@ -138,8 +197,11 @@ describe("tent page Quick Log save", () => {
     renderPage();
 
     await waitFor(() => expect(screen.getAllByText("trichomes cloudy")).toHaveLength(1));
-    expect(screen.queryAllByTestId("quick-log-grouped-card")).toHaveLength(0);
+    expect(screen.getAllByTestId("quick-log-grouped-card")).toHaveLength(1);
     expect(screen.getByText("Oct 14 canopy")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(document.querySelector("img[src^='https://signed.example/']")).not.toBeNull(),
+    );
 
     await waitFor(() => expect(chipCount("all")).toBe(before.all + 1));
     expect(chipCount("photos")).toBe(before.photos + 1);
@@ -157,6 +219,46 @@ describe("tent page Quick Log save", () => {
     await waitFor(() => expect(screen.getAllByText("trichomes cloudy")).toHaveLength(1));
     expect(screen.queryByText("Oct 14 canopy")).not.toBeInTheDocument();
     await expectChipEqualsRendered("harvest_evidence");
+  });
+
+  it("keeps a water save's volume on the grouped card", async () => {
+    backend.growEvents = [
+      {
+        id: "grow-event-water",
+        plant_id: null,
+        tent_id: TENT,
+        occurred_at: "2026-12-15T16:00:00.000Z",
+        event_type: "watering",
+        source: "manual",
+        note: "watered the tent",
+        is_deleted: false,
+        watering_events: [{ volume_ml: 250 }],
+      },
+    ];
+    backend.diaryRows = [oct14()];
+    renderPage();
+    await waitFor(() => expect(screen.getByText("250 ml")).toBeInTheDocument());
+    expect(screen.getAllByText("250 ml")).toHaveLength(1);
+    expect(screen.getAllByTestId("quick-log-grouped-card")).toHaveLength(1);
+  });
+
+  it("does not replace the timeline memory fetcher from the grouped section", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const key = TentMemoryQuery.memoryListQueryKey(TENT);
+    const cached = { displayItems: [{ key: "oct-14-photo" }] };
+    client.setQueryData(key, cached);
+    const view = render(
+      <QueryClientProvider client={client}>
+        <QuickLogGroupedTimelineSection scope="tent" tentId={TENT} />
+      </QueryClientProvider>,
+    );
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <QuickLogGroupedTimelineSection scope="tent" tentId={TENT} />
+      </QueryClientProvider>,
+    );
+    await client.invalidateQueries({ queryKey: [...key] });
+    expect(client.getQueryData(key)).toEqual(cached);
   });
 });
 

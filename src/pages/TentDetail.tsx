@@ -41,6 +41,7 @@ import { useTentManualDiarySnapshots } from "@/hooks/useTentManualDiarySnapshots
 import { buildTentManualHistoryRead } from "@/lib/tentManualEnvironmentEventRules";
 import ManualSnapshotTimelineSection from "@/components/ManualSnapshotTimelineSection";
 import TimelineMemorySection from "@/components/TimelineMemorySection";
+import { TimelineMemoryFilterProvider } from "@/lib/timelineMemoryFilterContext";
 import QuickLogGroupedTimelineSection from "@/components/QuickLogGroupedTimelineSection";
 
 import ImportedSensorHistoryPanel from "@/components/ImportedSensorHistoryPanel";
@@ -1187,9 +1188,10 @@ export default function TentDetail() {
 
       <ManualSnapshotTimelineSection scope="tent" tentId={id ?? null} />
 
-      <QuickLogGroupedTimelineSection scope="tent" tentId={id ?? null} />
-
-      <TimelineMemorySection scope="tent" tentId={id ?? null} />
+      <TimelineMemoryFilterProvider>
+        <QuickLogGroupedTimelineSection scope="tent" tentId={id ?? null} />
+        <TimelineMemorySection scope="tent" tentId={id ?? null} />
+      </TimelineMemoryFilterProvider>
 
       <ImportedSensorHistoryPanel
         tentId={id ?? null}

@@ -101,10 +101,10 @@ describe("TentMemoryQuery", () => {
 
     expect(before.map((entry) => entry.id)).toContain("oct-14-photo");
     expect(before.map((entry) => entry.id)).not.toContain("other-tent-newer");
-    expect(after.map((entry) => entry.id)).toContain("fresh-whole-tent-photo");
+    expect(after.map((entry) => entry.id)).not.toContain("fresh-whole-tent-photo");
     expect(after.map((entry) => entry.id)).toContain("oct-14-photo");
     expect(after.map((entry) => entry.id)).not.toContain("other-tent-newer");
-    expect(after).toHaveLength(before.length + 1);
+    expect(after).toHaveLength(before.length);
     const actionEntry: QuickLogTimelineEntry = {
       kind: "action",
       occurredAt: "2026-12-15T16:00:00.000Z",
@@ -116,13 +116,20 @@ describe("TentMemoryQuery", () => {
         plantId: null,
         tentId: TENT_ID,
         occurredAt: "2026-12-15T16:00:00.000Z",
+        noteText: "trichome check",
+        photo: {
+          diaryEntryId: "fresh-whole-tent-photo",
+          entryAt: "2026-12-15T16:00:00.000Z",
+          photoUrl: "photos/fresh-whole-tent.jpg",
+          detailsPhotoUrl: "photos/fresh-whole-tent.jpg",
+        },
       },
     };
-    const stamped = TentMemoryQuery.stampCompanionDiaryIds([actionEntry], [fresh]);
-    expect(
-      TentMemoryQuery.withoutMemoryCards(stamped, new Set(["fresh-whole-tent-photo"])),
-    ).toHaveLength(0);
-    expect(TentMemoryQuery.withoutMemoryCards(stamped, new Set())).toHaveLength(1);
+    const chips = TentMemoryQuery.chipItems([actionEntry]);
+    expect(chips).toHaveLength(1);
+    expect(chips[0]?.hasPhoto).toBe(true);
+    expect(TentMemoryQuery.entriesForFilter([actionEntry], "photos")).toHaveLength(1);
+    expect(TentMemoryQuery.entriesForFilter([actionEntry], "watering")).toHaveLength(0);
     expect(TentMemoryQuery.photoUrl(fresh)).toBe("photos/fresh-whole-tent.jpg");
   });
 

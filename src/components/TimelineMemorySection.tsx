@@ -11,6 +11,7 @@
  *  - Empty filtered state copy is exactly: "No events match this filter."
  */
 import { useMemo, useState } from "react";
+import { useTimelineMemoryFilter } from "@/lib/timelineMemoryFilterContext";
 import { History, ChevronRight } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -330,6 +331,7 @@ export default function TimelineMemorySection(props: Props) {
   const {
     items,
     displayItems,
+    filterItems,
     companionEvidenceUnavailable,
     auditEvidenceUnavailable,
     readStatus,
@@ -338,14 +340,19 @@ export default function TimelineMemorySection(props: Props) {
     isError,
     refetch,
   } = useTimelineMemory(scope);
-  // Chips and the list both read this projection. A chip count is the
-  // number of these rows that survive that chip.
+  // Memory renders `timelineDisplayItems`. On a tent the chips also count
+  // the grouped Quick Log cards, and that section shows a card only when
+  // the same chip keeps it.
   const timelineDisplayItems = displayItems ?? items;
-  const [filter, setFilter] = useState<TimelineFilterKey>(TIMELINE_FILTER_RESET_KEY);
+  const chipSource = filterItems ?? timelineDisplayItems;
+  const sharedFilter = useTimelineMemoryFilter();
+  const [ownFilter, setOwnFilter] = useState<TimelineFilterKey>(TIMELINE_FILTER_RESET_KEY);
+  const filter = sharedFilter?.filter ?? ownFilter;
+  const setFilter = sharedFilter?.setFilter ?? setOwnFilter;
 
   const chips = useMemo(
-    () => buildTimelineFilterChips(timelineDisplayItems, filter),
-    [timelineDisplayItems, filter],
+    () => buildTimelineFilterChips(chipSource, filter),
+    [chipSource, filter],
   );
   const visible = useMemo(
     () => filterTimelineMemoryItems(timelineDisplayItems, filter),

@@ -14,6 +14,11 @@
  * diary row is already in that list.
  */
 import type { QuickLogTimelineEntry } from "@/lib/quickLogTimelineGroupingViewModel";
+import {
+  filterTimelineMemoryItems,
+  type TimelineDiaryItem,
+  type TimelineFilterKey,
+} from "@/lib/timelineFilterRules";
 
 export interface TentMemoryDiaryRow {
   id: string;
@@ -96,17 +101,13 @@ export class TentMemoryQuery {
     return [...byKey.values()].sort(TentMemoryQuery.compareNewest);
   }
 
-  /** Rows Timeline memory renders, and the rows its chips count. */
+  /** Diary rows Timeline memory itself renders. Mirrors stay on the grouped card. */
   static selectVisibleRows<T extends TentMemoryDiaryRow>(
     rows: readonly T[],
     tentId: string,
     pageSize: number,
   ): T[] {
-    return TentMemoryQuery.projectCards(
-      TentMemoryQuery.primaryPage(rows, tentId, pageSize),
-      TentMemoryQuery.companionPage(rows, tentId, pageSize),
-      tentId,
-    );
+    return TentMemoryQuery.primaryPage(rows, tentId, pageSize);
   }
 
   /** Query key of the tent Timeline memory list. Both sections share it. */
@@ -115,43 +116,47 @@ export class TentMemoryQuery {
   }
 
   /**
-   * Names the diary row each grouped action mirrors, so the grouped section
-   * can drop that action when Timeline memory already shows the row.
+   * One chip row per grouped card. The card stays in the grouped section,
+   * and that section shows a card only when this same row survives the chip.
    */
-  static stampCompanionDiaryIds<T extends QuickLogTimelineEntry>(
-    entries: readonly T[],
-    companionRows: readonly { id: string; details: unknown }[],
-  ): T[] {
-    const byAction = new Map<string, string>();
-    for (const row of companionRows) {
-      const link = TentMemoryQuery.linkedGrowEventId(row.details);
-      if (link && !byAction.has(link)) byAction.set(link, row.id);
-    }
-    const stamped: T[] = [];
-    for (const entry of entries) {
-      if (entry.kind === "environment") {
-        stamped.push(entry);
-        continue;
-      }
-      const diaryId = byAction.get(entry.action.id);
-      if (!diaryId || entry.action.companionDiaryEntryId === diaryId) {
-        stamped.push(entry);
-        continue;
-      }
-      stamped.push({ ...entry, action: { ...entry.action, companionDiaryEntryId: diaryId } });
-    }
-    return stamped;
+  static chipItem(entry: QuickLogTimelineEntry): TimelineDiaryItem | null {
+    if (entry.kind !== "action" && entry.kind !== "grouped") return null;
+    const action = entry.action;
+    if (!action.id || !action.occurredAt) return null;
+    const photo = action.photo;
+    const hasPhoto = Boolean(
+      (photo?.diaryEntryId && photo.diaryEntryId.trim()) ||
+        (photo?.photoUrl && photo.photoUrl.trim()),
+    );
+    return {
+      kind: "diary",
+      key: `quicklog-grouped-${action.id}`,
+      occurredAt: action.occurredAt,
+      eventType: action.kind === "water" ? "watering" : "observation",
+      hasPhoto,
+      note: action.noteText ?? null,
+    };
   }
 
-  static withoutMemoryCards<T extends QuickLogTimelineEntry>(
+  static chipItems(entries: readonly QuickLogTimelineEntry[]): TimelineDiaryItem[] {
+    const items: TimelineDiaryItem[] = [];
+    for (const entry of entries) {
+      const item = TentMemoryQuery.chipItem(entry);
+      if (item) items.push(item);
+    }
+    return items;
+  }
+
+  static entriesForFilter<T extends QuickLogTimelineEntry>(
     entries: readonly T[],
-    memoryKeys: ReadonlySet<string>,
+    filter: TimelineFilterKey,
   ): T[] {
-    if (memoryKeys.size === 0) return [...entries];
+    const visible = new Set(
+      filterTimelineMemoryItems(TentMemoryQuery.chipItems(entries), filter).map((item) => item.key),
+    );
     return entries.filter((entry) => {
-      if (entry.kind === "environment") return true;
-      const diaryId = entry.action.companionDiaryEntryId;
-      return typeof diaryId !== "string" || !memoryKeys.has(diaryId);
+      const item = TentMemoryQuery.chipItem(entry);
+      return item !== null && visible.has(item.key);
     });
   }
 }

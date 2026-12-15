@@ -172,8 +172,10 @@ describe("Sensors page — EcoWitt testbench server-gate wiring (behavioral)", (
 
   it("follows the server decision, not the client capability map", () => {
     // Client capability false, server allowed: the server is the authority.
+    // D14: the dev surface also needs operator mode.
+    operatorRoleState.status = "granted";
     serverGate.state = "allowed";
-    renderAt("/sensors");
+    renderAt("/sensors?operator=1");
     expect(screen.getByTestId("sensors-testbench-panel")).toBeInTheDocument();
   });
 });

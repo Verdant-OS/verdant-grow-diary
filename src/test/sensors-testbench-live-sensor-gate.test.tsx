@@ -203,9 +203,10 @@ describe("Sensors page — EcoWitt testbench panel entitlement gate", () => {
   });
 
   it("shows the testbench panel when the server preflight allows the active tent", () => {
+    operatorRoleState.status = "granted";
     serverGate.state = "allowed";
     serverGate.result = ALLOWED_RESULT;
-    renderAt("/sensors");
+    renderAt("/sensors?operator=1");
     expect(screen.getByTestId("sensors-testbench-panel")).toBeInTheDocument();
   });
 });

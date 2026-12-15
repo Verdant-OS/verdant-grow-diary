@@ -392,8 +392,8 @@ export function useTimelineMemory(
           : rows;
       for (const row of memoryRows) {
         // Plant memory skips the diary mirror because the grouped timeline
-        // already renders that grow event. Tent memory renders the mirror
-        // once; the grouped section drops the twin.
+        // already renders that grow event. Tent memory keeps one diary card
+        // per link. The grouped section still renders its own card.
         if (scope.kind !== "tent" && isQuickLogCompanionDiaryRow(row)) continue;
         const photo = TentMemoryQuery.photoUrl(row);
         const displayRow = photo === row.photo_url ? row : { ...row, photo_url: photo };

@@ -7,7 +7,7 @@ checkout: git fetch origin cursor/tent-timeline-memory-3254-8713 verdant-grow-di
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3255
 head_sha: NOT_MEASURED until this follow-up push
 state: follow-up committed locally
-current_step: The tent diary read filters tent_id and details.linked_grow_event_id is null, then limit 100. Companion mirrors are a second tent-scoped page of 100. projectCards keeps one card per link. Grouped tent actions that share that link are omitted.
+current_step: The tent diary read filters tent_id and details.linked_grow_event_id is null, then limit 100. Companion mirrors are a second tent-scoped page of 100. projectCards keeps one diary card per link. The grouped section still renders its own card.
 next_action: Push this follow-up and confirm required checks are 38 pass and 1 skip.
 post_merge_check: On the tent page, save a whole-tent Quick Log photo and confirm Timeline memory shows it once, the previous oldest card stays, and the All chip increases by 1.
 active_writer: Grok (cursor cloud agent)

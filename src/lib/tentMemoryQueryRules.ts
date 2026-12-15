@@ -93,26 +93,6 @@ export class TentMemoryQuery {
     return [...byKey.values()].sort(TentMemoryQuery.compareNewest);
   }
 
-  /**
-   * Drop grouped Quick Log cards whose grow event is already the diary
-   * mirror rendered in tent Timeline memory.
-   */
-  static omitLinkedActions<T extends { kind: string; action?: { id?: string } | null }>(
-    entries: readonly T[],
-    companionRows: readonly { details: unknown }[],
-  ): T[] {
-    const links = new Set(
-      companionRows
-        .map((row) => TentMemoryQuery.linkedGrowEventId(row.details))
-        .filter((id): id is string => id !== null),
-    );
-    return entries.filter((entry) => {
-      if (entry.kind !== "action" && entry.kind !== "grouped") return true;
-      const id = entry.action?.id;
-      return typeof id !== "string" || !links.has(id);
-    });
-  }
-
   static selectVisibleRows<T extends TentMemoryDiaryRow>(
     rows: readonly T[],
     tentId: string,

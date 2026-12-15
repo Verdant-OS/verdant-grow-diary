@@ -11,6 +11,7 @@
  *  - Empty filtered state copy is exactly: "No events match this filter."
  */
 import { useMemo, useState } from "react";
+import { TentMemoryQuery } from "@/lib/tentMemoryQueryRules";
 import { useTimelineMemoryFilter } from "@/lib/timelineMemoryFilterContext";
 import { History, ChevronRight } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -350,13 +351,16 @@ export default function TimelineMemorySection(props: Props) {
   const filter = sharedFilter?.filter ?? ownFilter;
   const setFilter = sharedFilter?.setFilter ?? setOwnFilter;
 
-  const chips = useMemo(
-    () => buildTimelineFilterChips(chipSource, filter),
-    [chipSource, filter],
-  );
+  const chips = useMemo(() => buildTimelineFilterChips(chipSource, filter), [chipSource, filter]);
   const visible = useMemo(
-    () => filterTimelineMemoryItems(timelineDisplayItems, filter),
-    [timelineDisplayItems, filter],
+    () =>
+      filterTimelineMemoryItems(
+        timelineDisplayItems.filter((item) =>
+          TentMemoryQuery.memoryMatchesGrouped(item, sharedFilter?.groupedFilter ?? "all"),
+        ),
+        filter,
+      ),
+    [timelineDisplayItems, filter, sharedFilter?.groupedFilter],
   );
   const dayGroups = useMemo(() => buildTimelineDayGroups(visible), [visible]);
 

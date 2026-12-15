@@ -380,7 +380,7 @@ export function useTimelineMemory(
         // The grouped section owns the Quick Log card, including its photo,
         // volume, snapshot, and edit controls. Memory does not render the mirror.
         if (isQuickLogCompanionDiaryRow(row)) continue;
-        const photo = TentMemoryQuery.photoUrl(row);
+        const photo = TentMemoryQuery.scopePhotoUrl(row, scope.kind);
         const displayRow = photo === row.photo_url ? row : { ...row, photo_url: photo };
         const snap = rowToManualSnapshotItem(displayRow);
         if (snap) {

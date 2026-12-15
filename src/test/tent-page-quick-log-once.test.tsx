@@ -108,6 +108,19 @@ vi.mock("@/integrations/supabase/client", () => {
   };
 });
 
+function plainNote() {
+  return {
+    id: "plain-note",
+    plant_id: null,
+    tent_id: TENT,
+    entry_at: "2026-10-01T12:00:00.000Z",
+    note: "plain tent note",
+    photo_url: null,
+    details: {},
+    retracted_at: null,
+  };
+}
+
 function oct14() {
   return {
     id: "oct-14-photo",
@@ -142,7 +155,7 @@ function chipCount(key: string): number {
 describe("tent page Quick Log save", () => {
   beforeEach(() => {
     backend.growEvents = [];
-    backend.diaryRows = [oct14()];
+    backend.diaryRows = [oct14(), plainNote()];
   });
 
   it("renders one card for the save and raises All, Photos, and Harvest evidence by 1", async () => {
@@ -179,6 +192,7 @@ describe("tent page Quick Log save", () => {
     }));
     backend.diaryRows = [
       oct14(),
+      plainNote(),
       ...newerMirrors,
       {
         id: "fresh-mirror",
@@ -210,6 +224,12 @@ describe("tent page Quick Log save", () => {
     await expectChipEqualsRendered("all");
     expect(screen.getAllByText("trichomes cloudy")).toHaveLength(1);
 
+    fireEvent.click(screen.getByTestId("timeline-filter-chip-notes"));
+    await waitFor(() => expect(screen.queryByText("trichomes cloudy")).not.toBeInTheDocument());
+    expect(screen.queryAllByTestId("quick-log-grouped-card")).toHaveLength(0);
+    expect(screen.getByText("plain tent note")).toBeInTheDocument();
+    await expectChipEqualsRendered("notes");
+
     fireEvent.click(screen.getByTestId("timeline-filter-chip-photos"));
     await waitFor(() => expect(screen.getAllByText("trichomes cloudy")).toHaveLength(1));
     await expectChipEqualsRendered("photos");
@@ -219,6 +239,68 @@ describe("tent page Quick Log save", () => {
     await waitFor(() => expect(screen.getAllByText("trichomes cloudy")).toHaveLength(1));
     expect(screen.queryByText("Oct 14 canopy")).not.toBeInTheDocument();
     await expectChipEqualsRendered("harvest_evidence");
+  });
+
+  it("local Water then Photos keeps the count equal to the list, and Show all resets", async () => {
+    backend.growEvents = [
+      {
+        id: "grow-event-water",
+        plant_id: null,
+        tent_id: TENT,
+        occurred_at: "2026-12-15T15:00:00.000Z",
+        event_type: "watering",
+        source: "manual",
+        note: "watered the tent",
+        is_deleted: false,
+        watering_events: [{ volume_ml: 250 }],
+      },
+      {
+        id: "grow-event-fresh",
+        plant_id: null,
+        tent_id: TENT,
+        occurred_at: "2026-12-15T16:00:00.000Z",
+        event_type: "observation",
+        source: "manual",
+        note: "trichomes cloudy",
+        is_deleted: false,
+      },
+    ];
+    backend.diaryRows = [
+      ...backend.diaryRows,
+      {
+        id: "fresh-mirror",
+        plant_id: null,
+        tent_id: TENT,
+        entry_at: "2026-12-15T16:00:00.000Z",
+        note: "trichomes cloudy",
+        photo_url: null,
+        retracted_at: null,
+        details: {
+          linked_grow_event_id: "grow-event-fresh",
+          photo_url: "owner-1/grow-1/fresh.jpg",
+        },
+      },
+    ];
+    renderPage();
+    await waitFor(() => expect(screen.getByText("250 ml")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("quick-log-grouped-timeline-filter-water"));
+    await waitFor(() => expect(screen.queryByText("trichomes cloudy")).not.toBeInTheDocument());
+    expect(screen.getByText("250 ml")).toBeInTheDocument();
+    await expectChipEqualsRendered("watering");
+
+    fireEvent.click(screen.getByTestId("timeline-filter-chip-photos"));
+    await waitFor(() => expect(screen.getAllByText("trichomes cloudy")).toHaveLength(1));
+    expect(screen.queryByText("250 ml")).not.toBeInTheDocument();
+    await expectChipEqualsRendered("photos");
+
+    fireEvent.click(screen.getByTestId("timeline-filter-chip-all"));
+    await waitFor(() => expect(screen.getByText("250 ml")).toBeInTheDocument());
+    expect(screen.getByText("trichomes cloudy")).toBeInTheDocument();
+    expect(screen.getByTestId("quick-log-grouped-timeline-filter-all")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expectChipEqualsRendered("all");
   });
 
   it("keeps a water save's volume on the grouped card", async () => {

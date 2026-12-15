@@ -9,6 +9,7 @@ import ManualSnapshotTimelineCard from "@/components/ManualSnapshotTimelineCard"
 import { MISSING_SNAPSHOT_NOTE_LABEL } from "@/lib/manualSensorSnapshotViewModel";
 import QuickLogV2Sheet from "@/components/QuickLogV2Sheet";
 import { useQuickLogGroupedTimeline } from "@/hooks/useQuickLogGroupedTimeline";
+import { useTimelineMemoryFilter } from "@/lib/timelineMemoryFilterContext";
 import { correctionValuesForTimelineAction } from "@/lib/quick-log/quickLogRevisionRules";
 import type {
   QuickLogActionEvent,
@@ -567,7 +568,10 @@ export const QUICK_LOG_GROUPED_TIMELINE_UPDATING_LABEL = "Updating QuickLog time
 export default function QuickLogGroupedTimelineSection(props: Props) {
   const scope = toScope(props);
   const { entries, isLoading, isFetching, isError } = useQuickLogGroupedTimeline(scope);
-  const [filter, setFilter] = useState<QuickLogGroupedTimelineFilter>("all");
+  const [ownFilter, setOwnFilter] = useState<QuickLogGroupedTimelineFilter>("all");
+  const sharedFilter = useTimelineMemoryFilter();
+  const filter = sharedFilter?.groupedFilter ?? ownFilter;
+  const setFilter = sharedFilter?.setGroupedFilter ?? setOwnFilter;
   const [quickLogOpen, setQuickLogOpen] = useState(false);
 
   type Wrapped = { entry: QuickLogTimelineEntry; demoVariant?: "demo" | "sample" };
@@ -581,8 +585,11 @@ export default function QuickLogGroupedTimelineSection(props: Props) {
   }, [entries, props.demoEntries]);
 
   const filteredWrapped = useMemo(
-    () => wrapped.filter((w) => filterQuickLogGroupedTimelineEntries([w.entry], filter).length > 0),
-    [wrapped, filter],
+    () =>
+      sharedFilter
+        ? wrapped
+        : wrapped.filter((w) => filterQuickLogGroupedTimelineEntries([w.entry], filter).length > 0),
+    [wrapped, filter, sharedFilter],
   );
 
   // "edited" badge data (issue #786) for the real (non-demo) action cards.

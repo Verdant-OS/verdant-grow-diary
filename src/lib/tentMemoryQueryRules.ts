@@ -1,23 +1,20 @@
 /**
  * Tent Timeline memory selection.
  *
- * The diary read is already `tent_id = this tent`, then newest-first, then
- * a page cap. That page still contains Quick Log companion mirrors
- * (`details.linked_grow_event_id`). The display used to skip those mirrors
- * after the cap, so a tent whose chips show a handful of cards can still
- * fill the page with mirrors and drop the oldest visible card when a new
- * mirror is saved. The new mirror never becomes a chip.
- *
- * The visible read is two capped pages, both tent-scoped. Timeline memory
- * renders both pages, one card per link. That same list is what the chips
- * count and what a chip filters. The grouped section drops a card whose
- * diary row is already in that list.
+ * The diary read is tent-scoped, newest-first, and capped. Companion mirrors
+ * (`details.linked_grow_event_id`) are excluded in that query so they cannot
+ * evict an older card. Timeline memory renders the non-mirror rows. The
+ * grouped section renders the Quick Log card, including a standalone manual
+ * Environment entry. Both sections share one chip: the chip count is the
+ * rows that chip shows.
  */
+import type { QuickLogGroupedTimelineFilter } from "@/lib/quickLogGroupedTimelineFilterViewModel";
 import type { QuickLogTimelineEntry } from "@/lib/quickLogTimelineGroupingViewModel";
 import {
+  classifyTimelineMemoryItem,
   filterTimelineMemoryItems,
-  type TimelineDiaryItem,
   type TimelineFilterKey,
+  type TimelineMemoryItem,
 } from "@/lib/timelineFilterRules";
 
 export interface TentMemoryDiaryRow {
@@ -31,18 +28,6 @@ export interface TentMemoryDiaryRow {
 }
 
 export class TentMemoryQuery {
-  static linkedGrowEventId(details: unknown): string | null {
-    if (!details || typeof details !== "object") return null;
-    const value = (details as Record<string, unknown>).linked_grow_event_id;
-    if (typeof value !== "string") return null;
-    const trimmed = value.trim();
-    return trimmed.length > 0 ? trimmed : null;
-  }
-
-  static isCompanion(row: TentMemoryDiaryRow): boolean {
-    return TentMemoryQuery.linkedGrowEventId(row.details) !== null;
-  }
-
   /** Photo stored on the diary column or, for a Quick Log mirror, in details. */
   static photoUrl(row: TentMemoryDiaryRow): string | null {
     if (typeof row.photo_url === "string" && row.photo_url.trim().length > 0) return row.photo_url;
@@ -51,63 +36,17 @@ export class TentMemoryQuery {
     return typeof value === "string" && value.trim().length > 0 ? value : null;
   }
 
-  static compareNewest<T extends TentMemoryDiaryRow>(a: T, b: T): number {
-    if (a.entry_at > b.entry_at) return -1;
-    if (a.entry_at < b.entry_at) return 1;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-  }
-
-  static primaryPage<T extends TentMemoryDiaryRow>(
-    rows: readonly T[],
-    tentId: string,
-    pageSize: number,
-  ): T[] {
-    return rows
-      .filter((row) => row.tent_id === tentId && !TentMemoryQuery.isCompanion(row))
-      .sort(TentMemoryQuery.compareNewest)
-      .slice(0, pageSize);
-  }
-
-  static companionPage<T extends TentMemoryDiaryRow>(
-    rows: readonly T[],
-    tentId: string,
-    pageSize: number,
-  ): T[] {
-    return rows
-      .filter((row) => row.tent_id === tentId && TentMemoryQuery.isCompanion(row))
-      .sort(TentMemoryQuery.compareNewest)
-      .slice(0, pageSize);
-  }
-
   /**
-   * One card per saved entry. Two rows that name the same
-   * `linked_grow_event_id` collapse to the newest. Rows from other tents
-   * are left out.
+   * Photo the timeline row shows. Tent scope also reads `details.photo_url`
+   * (Quick Log mirrors). Plant scope uses the column only.
    */
-  static projectCards<T extends TentMemoryDiaryRow>(
-    primary: readonly T[],
-    companions: readonly T[],
-    tentId: string,
-  ): T[] {
-    const sorted = [...primary, ...companions]
-      .filter((row) => row.tent_id === tentId)
-      .sort(TentMemoryQuery.compareNewest);
-    const byKey = new Map<string, T>();
-    for (const row of sorted) {
-      const link = TentMemoryQuery.linkedGrowEventId(row.details);
-      const key = link ? `link:${link}` : `row:${row.id}`;
-      if (!byKey.has(key)) byKey.set(key, row);
+  static scopePhotoUrl(row: TentMemoryDiaryRow, scopeKind: "tent" | "plant"): string | null {
+    if (scopeKind !== "tent") {
+      return typeof row.photo_url === "string" && row.photo_url.trim().length > 0
+        ? row.photo_url
+        : null;
     }
-    return [...byKey.values()].sort(TentMemoryQuery.compareNewest);
-  }
-
-  /** Diary rows Timeline memory itself renders. Mirrors stay on the grouped card. */
-  static selectVisibleRows<T extends TentMemoryDiaryRow>(
-    rows: readonly T[],
-    tentId: string,
-    pageSize: number,
-  ): T[] {
-    return TentMemoryQuery.primaryPage(rows, tentId, pageSize);
+    return TentMemoryQuery.photoUrl(row);
   }
 
   /** Query key of the tent Timeline memory list. Both sections share it. */
@@ -119,14 +58,23 @@ export class TentMemoryQuery {
    * One chip row per grouped card. The card stays in the grouped section,
    * and that section shows a card only when this same row survives the chip.
    */
-  static chipItem(entry: QuickLogTimelineEntry): TimelineDiaryItem | null {
+  static chipItem(entry: QuickLogTimelineEntry): TimelineMemoryItem | null {
+    if (entry.kind === "environment") {
+      if (!entry.environment.id) return null;
+      return {
+        kind: "manual_sensor_snapshot",
+        key: `quicklog-grouped-${entry.environment.id}`,
+        occurredAt: entry.occurredAt,
+        card: entry.environmentCard,
+      };
+    }
     if (entry.kind !== "action" && entry.kind !== "grouped") return null;
     const action = entry.action;
     if (!action.id || !action.occurredAt) return null;
     const photo = action.photo;
     const hasPhoto = Boolean(
       (photo?.diaryEntryId && photo.diaryEntryId.trim()) ||
-        (photo?.photoUrl && photo.photoUrl.trim()),
+      (photo?.photoUrl && photo.photoUrl.trim()),
     );
     return {
       kind: "diary",
@@ -138,8 +86,8 @@ export class TentMemoryQuery {
     };
   }
 
-  static chipItems(entries: readonly QuickLogTimelineEntry[]): TimelineDiaryItem[] {
-    const items: TimelineDiaryItem[] = [];
+  static chipItems(entries: readonly QuickLogTimelineEntry[]): TimelineMemoryItem[] {
+    const items: TimelineMemoryItem[] = [];
     for (const entry of entries) {
       const item = TentMemoryQuery.chipItem(entry);
       if (item) items.push(item);
@@ -156,7 +104,26 @@ export class TentMemoryQuery {
     );
     return entries.filter((entry) => {
       const item = TentMemoryQuery.chipItem(entry);
-      return item !== null && visible.has(item.key);
+      if (item === null) return filter === "all";
+      return visible.has(item.key);
     });
+  }
+
+  /** Memory rows that survive the grouped section's button, when one is on. */
+  static memoryMatchesGrouped(
+    item: TimelineMemoryItem,
+    groupedFilter: QuickLogGroupedTimelineFilter,
+  ): boolean {
+    if (groupedFilter === "all") return true;
+    if (groupedFilter === "environment") return false;
+    if (groupedFilter === "ai-doctor-evidence") {
+      return item.kind === "ai_doctor_sensor_evidence_audit";
+    }
+    if (item.kind !== "diary") return false;
+    const buckets = classifyTimelineMemoryItem(item);
+    if (groupedFilter === "water") return buckets.has("watering");
+    if (groupedFilter === "note") return buckets.has("notes");
+    const unreachable: never = groupedFilter;
+    return unreachable;
   }
 }

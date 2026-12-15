@@ -13,6 +13,7 @@
  *  - Grouping/pairing logic stays in the pure view-model.
  */
 import { useQuery } from "@tanstack/react-query";
+import { filterQuickLogGroupedTimelineEntries } from "@/lib/quickLogGroupedTimelineFilterViewModel";
 import { TentMemoryQuery } from "@/lib/tentMemoryQueryRules";
 import { useTimelineMemoryFilter } from "@/lib/timelineMemoryFilterContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -289,7 +290,12 @@ export function useQuickLogGroupedTimeline(
 
   const visibleEntries =
     scope?.kind === "tent" && sharedFilter
-      ? TentMemoryQuery.entriesForFilter(entries, sharedFilter.filter)
+      ? TentMemoryQuery.entriesForFilter(
+          sharedFilter.groupedFilter === "all"
+            ? entries
+            : filterQuickLogGroupedTimelineEntries(entries, sharedFilter.groupedFilter),
+          sharedFilter.filter,
+        )
       : entries;
 
   return {

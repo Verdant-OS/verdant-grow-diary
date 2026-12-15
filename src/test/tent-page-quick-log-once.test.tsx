@@ -385,6 +385,53 @@ describe("tent page Quick Log save", () => {
         is_deleted: false,
         environment_events: { temperature_c: 24, humidity_pct: 55, vpd_kpa: null },
       },
+      {
+        id: "grow-event-water-snap",
+        plant_id: null,
+        tent_id: TENT,
+        occurred_at: "2026-12-15T13:00:00.000Z",
+        event_type: "watering",
+        source: "manual",
+        note: "watered with a snapshot",
+        is_deleted: false,
+        watering_events: [{ volume_ml: 100 }],
+      },
+    ];
+    backend.diaryRows = [
+      ...backend.diaryRows,
+      {
+        id: "water-snapshot",
+        plant_id: null,
+        tent_id: TENT,
+        entry_at: "2026-12-15T13:00:00.000Z",
+        note: null,
+        photo_url: null,
+        retracted_at: null,
+        details: {
+          linked_grow_event_id: "grow-event-water-snap",
+          sensor_snapshot: {
+            source: "manual",
+            captured_at: "2026-12-15T13:00:00.000Z",
+            metrics: { temperature_c: 24, humidity_pct: 55, vpd_kpa: 1.1 },
+          },
+        },
+      },
+      {
+        id: "memory-room-reading",
+        plant_id: null,
+        tent_id: TENT,
+        entry_at: "2026-12-15T11:00:00.000Z",
+        note: "tent room reading",
+        photo_url: null,
+        retracted_at: null,
+        details: {
+          manual_sensor_snapshot: {
+            source: "manual",
+            temp_f: 75,
+            humidity_percent: 50,
+          },
+        },
+      },
     ];
     renderPage();
     await waitFor(() =>
@@ -396,6 +443,8 @@ describe("tent page Quick Log save", () => {
 
     fireEvent.click(screen.getByTestId("quick-log-grouped-timeline-filter-environment"));
     await waitFor(() => expect(screen.queryByText("plain tent note")).not.toBeInTheDocument());
+    expect(screen.queryByText("watered with a snapshot")).not.toBeInTheDocument();
+    expect(screen.getByText("tent room reading")).toBeInTheDocument();
     expect(screen.getAllByTestId("manual-snapshot-timeline-card").length).toBeGreaterThan(0);
     expect(screen.getByTestId("quick-log-grouped-timeline-filter-environment")).toHaveAttribute(
       "aria-pressed",
@@ -415,6 +464,86 @@ describe("tent page Quick Log save", () => {
       "true",
     );
     expect(chipCount("all")).toBe(renderedCards());
+  });
+
+  it("shows the filter-empty state when a chip hides every card", async () => {
+    backend.growEvents = [
+      {
+        id: "grow-event-plain-water",
+        plant_id: null,
+        tent_id: TENT,
+        occurred_at: "2026-12-15T15:00:00.000Z",
+        event_type: "watering",
+        source: "manual",
+        note: "plain water with no snapshot",
+        is_deleted: false,
+        watering_events: [{ volume_ml: 50 }],
+      },
+    ];
+    renderPage();
+    await waitFor(() =>
+      expect(screen.getByText("plain water with no snapshot")).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByTestId("quick-log-grouped-timeline-filter-environment"));
+    const empty = await screen.findByTestId("quick-log-grouped-timeline-empty-filtered");
+    expect(empty).toHaveTextContent("No QuickLog entries match this filter.");
+    expect(screen.queryByTestId("quick-log-grouped-timeline-empty-title")).toBeNull();
+    expect(screen.queryByTestId("quick-log-grouped-timeline-create-button")).toBeNull();
+    fireEvent.click(screen.getByTestId("quick-log-grouped-timeline-show-all"));
+    await waitFor(() =>
+      expect(screen.getByText("plain water with no snapshot")).toBeInTheDocument(),
+    );
+  });
+
+  it("counts a grouped out-of-range snapshot on Warnings and Manual sensor snapshots", async () => {
+    backend.growEvents = [
+      {
+        id: "grow-event-hot",
+        plant_id: null,
+        tent_id: TENT,
+        occurred_at: "2026-12-15T14:00:00.000Z",
+        event_type: "watering",
+        source: "manual",
+        note: "watered while the room was out of range",
+        is_deleted: false,
+        watering_events: [{ volume_ml: 100 }],
+      },
+    ];
+    backend.diaryRows = [
+      ...backend.diaryRows,
+      {
+        id: "hot-snapshot",
+        plant_id: null,
+        tent_id: TENT,
+        entry_at: "2026-12-15T14:00:00.000Z",
+        note: null,
+        photo_url: null,
+        retracted_at: null,
+        details: {
+          linked_grow_event_id: "grow-event-hot",
+          sensor_snapshot: {
+            source: "manual",
+            captured_at: "2026-12-15T14:00:00.000Z",
+            metrics: { temperature_c: 24, humidity_pct: 150, vpd_kpa: null },
+          },
+        },
+      },
+    ];
+    renderPage();
+    await waitFor(() =>
+      expect(screen.getByText("watered while the room was out of range")).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByTestId("timeline-filter-chip-warnings"));
+    await waitFor(() =>
+      expect(screen.getByText("watered while the room was out of range")).toBeInTheDocument(),
+    );
+    expect(screen.queryByText("plain tent note")).not.toBeInTheDocument();
+    expect(chipCount("warnings")).toBe(renderedCards());
+    fireEvent.click(screen.getByTestId("timeline-filter-chip-manual_sensor_snapshot"));
+    await waitFor(() =>
+      expect(screen.getByText("watered while the room was out of range")).toBeInTheDocument(),
+    );
+    expect(chipCount("manual_sensor_snapshot")).toBe(renderedCards());
   });
 
   it("keeps a water save's volume on the grouped card", async () => {

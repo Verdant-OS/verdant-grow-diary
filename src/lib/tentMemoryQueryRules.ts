@@ -86,11 +86,33 @@ export class TentMemoryQuery {
     };
   }
 
+  /**
+   * Every chip row one grouped card contributes. A warning or invalid
+   * snapshot on the card is its own manual-snapshot row so Warnings and
+   * Manual sensor snapshots count the same card the list renders.
+   */
+  static chipRows(entry: QuickLogTimelineEntry): TimelineMemoryItem[] {
+    const rows: TimelineMemoryItem[] = [];
+    const primary = TentMemoryQuery.chipItem(entry);
+    if (primary) rows.push(primary);
+    if (entry.kind === "grouped" && entry.environment.id && entry.environmentCard) {
+      const severity = entry.environmentCard.severity;
+      if (severity === "warning" || severity === "invalid") {
+        rows.push({
+          kind: "manual_sensor_snapshot",
+          key: `quicklog-grouped-snapshot-${entry.environment.id}`,
+          occurredAt: entry.occurredAt,
+          card: entry.environmentCard,
+        });
+      }
+    }
+    return rows;
+  }
+
   static chipItems(entries: readonly QuickLogTimelineEntry[]): TimelineMemoryItem[] {
     const items: TimelineMemoryItem[] = [];
     for (const entry of entries) {
-      const item = TentMemoryQuery.chipItem(entry);
-      if (item) items.push(item);
+      items.push(...TentMemoryQuery.chipRows(entry));
     }
     return items;
   }
@@ -103,9 +125,9 @@ export class TentMemoryQuery {
       filterTimelineMemoryItems(TentMemoryQuery.chipItems(entries), filter).map((item) => item.key),
     );
     return entries.filter((entry) => {
-      const item = TentMemoryQuery.chipItem(entry);
-      if (item === null) return filter === "all";
-      return visible.has(item.key);
+      const rows = TentMemoryQuery.chipRows(entry);
+      if (rows.length === 0) return filter === "all";
+      return rows.some((item) => visible.has(item.key));
     });
   }
 

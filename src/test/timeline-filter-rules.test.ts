@@ -71,6 +71,25 @@ describe("classifyTimelineMemoryItem", () => {
     expect(buckets.has("photos")).toBe(true);
   });
 
+  it("keeps a note that has a photo in notes and photos", () => {
+    const buckets = classifyTimelineMemoryItem(diary({ hasPhoto: true, eventType: "note" }));
+    expect(buckets.has("notes")).toBe(true);
+    expect(buckets.has("photos")).toBe(true);
+  });
+
+  it("matches note regardless of case and surrounding whitespace", () => {
+    const buckets = classifyTimelineMemoryItem(diary({ hasPhoto: true, eventType: "  Note  " }));
+    expect(buckets.has("notes")).toBe(true);
+    expect(buckets.has("photos")).toBe(true);
+  });
+
+  it("keeps a water save that has a photo in watering and photos", () => {
+    const buckets = classifyTimelineMemoryItem(diary({ hasPhoto: true, eventType: " Watering " }));
+    expect(buckets.has("watering")).toBe(true);
+    expect(buckets.has("photos")).toBe(true);
+    expect(buckets.has("notes")).toBe(false);
+  });
+
   it("falls back to notes for unknown / null event types", () => {
     const buckets = classifyTimelineMemoryItem(diary({ eventType: "weird-unknown" }));
     expect(buckets.has("notes")).toBe(true);

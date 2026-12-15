@@ -13,7 +13,6 @@
  *  - Grouping/pairing logic stays in the pure view-model.
  */
 import { useQuery } from "@tanstack/react-query";
-import { filterQuickLogGroupedTimelineEntries } from "@/lib/quickLogGroupedTimelineFilterViewModel";
 import { TentMemoryQuery } from "@/lib/tentMemoryQueryRules";
 import { useTimelineMemoryFilter } from "@/lib/timelineMemoryFilterContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -188,6 +187,7 @@ async function fetchQuickLogCompanionParentRows(
 
 export interface UseQuickLogGroupedTimelineResult {
   entries: QuickLogTimelineEntry[];
+  allEntries: QuickLogTimelineEntry[];
   isLoading: boolean;
   isFetching: boolean;
   isError: boolean;
@@ -290,13 +290,12 @@ export function useQuickLogGroupedTimeline(
 
   const visibleEntries =
     scope?.kind === "tent" && sharedFilter
-      ? sharedFilter.groupedFilter === "all"
-        ? TentMemoryQuery.entriesForFilter(entries, sharedFilter.filter)
-        : filterQuickLogGroupedTimelineEntries(entries, sharedFilter.groupedFilter)
+      ? TentMemoryQuery.entriesForFilter(entries, sharedFilter.filter)
       : entries;
 
   return {
     entries: visibleEntries,
+    allEntries: entries,
     isLoading: query.isLoading,
     // The visible updating indicator tracks the primary grouped timeline
     // refetch only. Best-effort enrichment queries must not keep the section

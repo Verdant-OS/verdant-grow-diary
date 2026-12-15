@@ -155,7 +155,12 @@ export function classifyTimelineMemoryItem(
   if (cat === "photos") buckets.add("photos");
   if (cat === "watering") buckets.add("watering");
   if (cat === "feeding") buckets.add("feeding");
-  if (cat === "notes" || item.eventType === "note") buckets.add("notes");
+  // A photo wins the primary category, and a note or water action that
+  // carries a photo still belongs to its action chip. Matching ignores case
+  // and surrounding whitespace so " Note " and "WATER" stay with the chip.
+  const eventToken = (item.eventType ?? "").trim().toLowerCase();
+  if (cat === "notes" || eventToken === "note") buckets.add("notes");
+  if (eventToken === "water" || eventToken === "watering") buckets.add("watering");
   // Other categories (symptoms/training/measurement/transplant/harvest/
   // reminder) are not exposed as top-level chips in this slice — they
   // still appear under "all". Unknown types fell through to "notes".

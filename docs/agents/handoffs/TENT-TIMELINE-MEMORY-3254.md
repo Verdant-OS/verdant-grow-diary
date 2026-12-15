@@ -7,14 +7,14 @@ checkout: git fetch origin cursor/tent-timeline-memory-3254-8713 verdant-grow-di
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3255
 head_sha: NOT_MEASURED until this follow-up push
 state: follow-up committed locally
-current_step: The grouped Quick Log card stays. Timeline memory skips companion mirrors. Water, Note, and Environment buttons select the existing Watering, Diary/notes, and Manual sensor snapshots chips. The tent page drops the AI Doctor evidence button because no chip matches it. A Note that has a photo stays under Note. Show all clears both. A standalone Environment entry stays visible at All. details.photo_url is tent-only. Split 100-row reads stay. The grouped section does not register a fetcher on the memory query.
-next_action: Push this follow-up and confirm required checks are 38 pass and 1 skip.
+current_step: The grouped list follows the selected chip. A water save that also has a healthy snapshot stays off the Environment button. A diary manual snapshot stays on it. A filter that hides every grouped card shows the filter-empty copy and Show all, computed from the unfiltered grouped list. A grouped card whose snapshot is warning or invalid counts on Warnings and Manual sensor snapshots and still renders. A note or water action that has a photo counts in its action chip and in Photos. Note matching ignores case and surrounding whitespace. The edge mirror of timelineFilterRules.ts is updated with that classification.
+next_action: Push this follow-up and confirm required checks are 38 pass and 1 skip. Record the pushed SHA on head_sha.
 post_merge_check: On the tent page, save a whole-tent Quick Log photo and confirm Timeline memory shows it once, the previous oldest card stays, and the All chip increases by 1.
 active_writer: Grok (cursor cloud agent)
 decisions: The tent filter was already in SQL before the cap (useTimelineMemory fetchRows). Other tents never entered the page. Companion mirrors for this tent did, and the display skipped them after the cap, so a newest-100 page of mirrors could evict the Oct 14 card while the new mirror never became a chip. fetchLimit 10000 is removed. Payload is two pages of 100 diary rows. Plant scope is unchanged. pages/Timeline.tsx is left alone.
 tried_and_rejected: A wide fetchLimit. A test that only seeded 101 plain rows. Showing every companion and the grouped grow-event card for the same link.
 commands: bunx vitest run src/test/tent-memory-query.test.ts --reporter=verbose
-files_touched: src/lib/tentMemoryQueryRules.ts, src/hooks/useTimelineMemory.ts, src/hooks/useQuickLogGroupedTimeline.ts, src/test/tent-memory-query.test.ts, docs/fixes/3254/tent-memory-before.png, docs/fixes/3254/tent-memory-after.png, docs/agents/handoffs/TENT-TIMELINE-MEMORY-3254.md
+files_touched: src/lib/tentMemoryQueryRules.ts, src/lib/timelineFilterRules.ts, src/hooks/useQuickLogGroupedTimeline.ts, src/components/QuickLogGroupedTimelineSection.tsx, src/test/tent-page-quick-log-once.test.tsx, src/test/timeline-filter-rules.test.ts, supabase/functions/_shared/lib/lib/timelineFilterRules.ts, supabase/functions/_shared/lib/.sync-manifest.json, docs/agents/handoffs/TENT-TIMELINE-MEMORY-3254.md
 files_remaining: none in this slice
 blockers: none
 open_questions: The live QA tent row mix was NOT_MEASURED. The connected Supabase project did not contain that tent.
@@ -26,4 +26,4 @@ reviewer_sha:
 session_state: cursor cloud agent on the tent memory follow-up
 claimed_by: Grok 2026-12-15 16:30 UTC
 owner: Grok
-last_updated: 2026-12-15 16:30 UTC, by Grok
+last_updated: 2026-12-15 19:48 UTC, by Grok

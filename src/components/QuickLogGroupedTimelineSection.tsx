@@ -10,6 +10,7 @@ import { MISSING_SNAPSHOT_NOTE_LABEL } from "@/lib/manualSensorSnapshotViewModel
 import QuickLogV2Sheet from "@/components/QuickLogV2Sheet";
 import { useQuickLogGroupedTimeline } from "@/hooks/useQuickLogGroupedTimeline";
 import { useTimelineMemoryFilter } from "@/lib/timelineMemoryFilterContext";
+import { TIMELINE_FILTER_RESET_KEY } from "@/lib/timelineFilterViewModel";
 import { correctionValuesForTimelineAction } from "@/lib/quick-log/quickLogRevisionRules";
 import type {
   QuickLogActionEvent,
@@ -567,7 +568,13 @@ export const QUICK_LOG_GROUPED_TIMELINE_UPDATING_LABEL = "Updating QuickLog time
 
 export default function QuickLogGroupedTimelineSection(props: Props) {
   const scope = toScope(props);
-  const { entries, isLoading, isFetching, isError } = useQuickLogGroupedTimeline(scope);
+  const {
+    entries,
+    allEntries = entries,
+    isLoading,
+    isFetching,
+    isError,
+  } = useQuickLogGroupedTimeline(scope);
   const [ownFilter, setOwnFilter] = useState<QuickLogGroupedTimelineFilter>("all");
   const sharedFilter = useTimelineMemoryFilter();
   const filter = sharedFilter?.groupedFilter ?? ownFilter;
@@ -636,7 +643,7 @@ export default function QuickLogGroupedTimelineSection(props: Props) {
   const [lightboxPhotoId, setLightboxPhotoId] = useState<string | null>(null);
   const lightboxIndex = findTimelinePhotoIndexById(photoItems, lightboxPhotoId);
 
-  const hasAnyEntries = wrapped.length > 0;
+  const hasAnyEntries = allEntries.length > 0 || (props.demoEntries?.length ?? 0) > 0;
   const aiDoctorResultsHref = aiDoctorResultsHrefFor(props);
   const isAiDoctorEvidenceFilter = filter === "ai-doctor-evidence";
 
@@ -767,12 +774,26 @@ export default function QuickLogGroupedTimelineSection(props: Props) {
             </Button>
           </div>
         ) : filteredWrapped.length === 0 ? (
-          <p
-            className="text-sm text-muted-foreground"
-            data-testid="quick-log-grouped-timeline-empty-filtered"
-          >
-            {QUICK_LOG_GROUPED_TIMELINE_EMPTY_FILTERED_TEXT}
-          </p>
+          <div className="space-y-3">
+            <p
+              className="text-sm text-muted-foreground"
+              data-testid="quick-log-grouped-timeline-empty-filtered"
+            >
+              {QUICK_LOG_GROUPED_TIMELINE_EMPTY_FILTERED_TEXT}
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              data-testid="quick-log-grouped-timeline-show-all"
+              onClick={() => {
+                if (sharedFilter) sharedFilter.setFilter(TIMELINE_FILTER_RESET_KEY);
+                else setOwnFilter("all");
+              }}
+            >
+              Show all
+            </Button>
+          </div>
         ) : (
           <>
             {revisionLedgerUnread ? (

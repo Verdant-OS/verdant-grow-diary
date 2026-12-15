@@ -5,9 +5,9 @@ why: Since #3225 the auth gate no longer unmounts the outlet on in-app navigatio
 branch: cursor/timeline-tent-scope-cc65
 base: verdant-grow-diary
 checkout: git fetch origin cursor/timeline-tent-scope-cc65 verdant-grow-diary && git switch cursor/timeline-tent-scope-cc65
-pr: NOT_MEASURED until the draft PR exists
-head_sha: NOT_MEASURED until push
-state: local only
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3252
+head_sha: 0d03067ec43d5d387b4634e71e44eba58b2cb185
+state: pushed draft
 current_step: tent scope follows the committed timeline URL via TimelineUrlTentScope
 next_action: push the branch, open the draft PR with Fixes #3251, run scorer-lock, and confirm required CI plus the native save/retrieve job
 post_merge_check: native save/retrieve (local backend) 23/23 on the merged SHA

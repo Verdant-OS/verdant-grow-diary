@@ -41,7 +41,13 @@ Replays are safe. The server keys each row on bridge, tent, device, metric and
 1. Sign in to the SensorPush Gateway Cloud Dashboard once and accept its API
    terms. API access stays off until this is done.
 2. Create a `pi-ingest-readings` bridge credential allowed for the target tent
-   only. This is a production write.
+   only. This is a production write. Once the `issue-pi-ingest-bridge-credential`
+   Edge Function is deployed and `PI_INGEST_SECRET_KEY_V1` (32 random bytes,
+   base64 or 64 hex characters) is set in the Edge Function secrets, a signed-in
+   owner POSTs `{"tent_id": "<tent UUID>"}` to it with their own session token.
+   The response holds `bridge_id` and `secret`, shown once. Keep them only in
+   step 3's environment variables. To revoke the credential, set `is_active` to
+   false on its row.
 3. On the machine that will run the bridge, set these environment variables.
    Never commit them, paste them into chat, or put them in a prompt.
 

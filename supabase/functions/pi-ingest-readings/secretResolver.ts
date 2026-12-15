@@ -34,7 +34,14 @@ import type {
  */
 export type PiIngestSecretKeyProvider = (version: number) => string | Uint8Array | null | undefined;
 
-const KNOWN_KEY_VERSIONS: ReadonlySet<number> = new Set([1, 2]);
+/**
+ * Key versions this resolver can decrypt. The credential issuer
+ * (supabase/functions/issue-pi-ingest-bridge-credential) encrypts with the
+ * highest of these whose key is set, so both sides read one list.
+ */
+export const PI_INGEST_KNOWN_KEY_VERSIONS: readonly number[] = [1, 2];
+
+const KNOWN_KEY_VERSIONS: ReadonlySet<number> = new Set(PI_INGEST_KNOWN_KEY_VERSIONS);
 
 function envKeyNameForVersion(version: number): string | null {
   if (!Number.isInteger(version) || version < 1) return null;
@@ -75,18 +82,31 @@ function base64ToBytes(b64: string): Uint8Array | null {
   }
 }
 
+function hexToBytes(hex: string): Uint8Array | null {
+  if (hex.length === 0 || hex.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(hex)) return null;
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
 function coerceInputBytes(value: Uint8Array | string | null | undefined): Uint8Array | null {
   if (value == null) return null;
   if (value instanceof Uint8Array) return value.byteLength > 0 ? value : null;
   if (typeof value === "string") {
     if (value.length === 0) return null;
+    // PostgREST (supabase-js) returns a bytea column as Postgres hex text,
+    // "\x0a1b...". The service-role lookup reads the row that way, so the
+    // stored ciphertext and nonce arrive in this form in production.
+    if (value.startsWith("\\x")) return hexToBytes(value.slice(2));
     const bytes = base64ToBytes(value);
     return bytes && bytes.byteLength > 0 ? bytes : null;
   }
   return null;
 }
 
-function normalizeKeyBytes(raw: string | Uint8Array | null | undefined): Uint8Array | null {
+export function normalizeKeyBytes(raw: string | Uint8Array | null | undefined): Uint8Array | null {
   if (raw == null) return null;
   if (raw instanceof Uint8Array) {
     return raw.byteLength === 32 ? raw : null;

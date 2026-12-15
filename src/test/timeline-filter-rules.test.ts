@@ -3,6 +3,7 @@
  */
 import { describe, it, expect } from "vitest";
 
+import { timelineItemsToAiDoctorContextSources } from "@/lib/aiDoctorContextViewModel";
 import { validateManualSnapshot } from "@/lib/manualSensorSnapshotRules";
 import {
   buildManualSnapshotTimelineCard,
@@ -83,11 +84,17 @@ describe("classifyTimelineMemoryItem", () => {
     expect(buckets.has("photos")).toBe(true);
   });
 
-  it("keeps a water save that has a photo in watering and photos", () => {
-    const buckets = classifyTimelineMemoryItem(diary({ hasPhoto: true, eventType: " Watering " }));
-    expect(buckets.has("watering")).toBe(true);
+  it("keeps a water save that has a photo as photos for AI Doctor", () => {
+    const item = diary({ hasPhoto: true, eventType: "watering" });
+    const buckets = classifyTimelineMemoryItem(item);
     expect(buckets.has("photos")).toBe(true);
-    expect(buckets.has("notes")).toBe(false);
+    expect(buckets.has("watering")).toBe(false);
+    const spaced = classifyTimelineMemoryItem(diary({ hasPhoto: true, eventType: " Watering " }));
+    expect(spaced.has("watering")).toBe(false);
+    expect(spaced.has("photos")).toBe(true);
+    expect(
+      timelineItemsToAiDoctorContextSources([item]).events.map((event) => event.category),
+    ).toEqual(["photos"]);
   });
 
   it("falls back to notes for unknown / null event types", () => {

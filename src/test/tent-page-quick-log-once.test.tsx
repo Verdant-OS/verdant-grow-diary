@@ -372,6 +372,48 @@ describe("tent page Quick Log save", () => {
     expect(chipCount("notes")).toBe(renderedCards());
   });
 
+  it("counts a water save that has a photo on Watering and Photos", async () => {
+    backend.growEvents = [
+      {
+        id: "grow-event-water-photo",
+        plant_id: null,
+        tent_id: TENT,
+        occurred_at: "2026-12-15T16:00:00.000Z",
+        event_type: "watering",
+        source: "manual",
+        note: "watered with a photo",
+        is_deleted: false,
+        watering_events: [{ volume_ml: 100 }],
+      },
+    ];
+    backend.diaryRows = [
+      ...backend.diaryRows,
+      {
+        id: "water-photo",
+        plant_id: null,
+        tent_id: TENT,
+        entry_at: "2026-12-15T16:00:00.000Z",
+        note: "watered with a photo",
+        photo_url: null,
+        retracted_at: null,
+        details: {
+          linked_grow_event_id: "grow-event-water-photo",
+          photo_url: "owner-1/grow-1/water.jpg",
+        },
+      },
+    ];
+    renderPage();
+    await waitFor(() => expect(screen.getByText("watered with a photo")).toBeInTheDocument());
+    expect(chipCount("all")).toBe(renderedCards());
+    fireEvent.click(screen.getByTestId("quick-log-grouped-timeline-filter-water"));
+    await waitFor(() => expect(screen.getByText("watered with a photo")).toBeInTheDocument());
+    expect(screen.queryByText("Oct 14 canopy")).not.toBeInTheDocument();
+    expect(chipCount("watering")).toBe(renderedCards());
+    fireEvent.click(screen.getByTestId("timeline-filter-chip-photos"));
+    await waitFor(() => expect(screen.getByText("watered with a photo")).toBeInTheDocument());
+    expect(chipCount("photos")).toBe(renderedCards());
+  });
+
   it("shows a standalone Environment entry at All and under the Environment button", async () => {
     backend.growEvents = [
       {

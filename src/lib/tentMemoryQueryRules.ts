@@ -101,6 +101,20 @@ export class TentMemoryQuery {
           ? `quicklog-card-${entry.environment.id}`
           : primary?.key;
     if (primary) rows.push(cardKey ? { ...primary, cardKey } : primary);
+    // A water save with a photo classifies as photos. The Watering chip
+    // still counts that one card, without adding watering ahead of photos
+    // for AI Doctor.
+    if (primary?.kind === "diary" && primary.hasPhoto) {
+      const token = (primary.eventType ?? "").trim().toLowerCase();
+      if (token === "water" || token === "watering") {
+        rows.push({
+          ...primary,
+          key: `${primary.key}-watering`,
+          hasPhoto: false,
+          cardKey: cardKey ?? primary.key,
+        });
+      }
+    }
     if (entry.kind === "grouped" && entry.environment.id && entry.environmentCard) {
       const severity = entry.environmentCard.severity;
       if (severity === "warning" || severity === "invalid") {

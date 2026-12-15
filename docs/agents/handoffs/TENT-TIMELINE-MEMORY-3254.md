@@ -1,4 +1,4 @@
-TASK TENT-TIMELINE-MEMORY-3254  priority: P2  status: OPEN
+TASK TENT-TIMELINE-MEMORY-3254 priority: P2 status: OPEN
 goal: Tent Timeline memory lists Quick Log entries saved from that tent, and adding one raises the chip counts instead of dropping an older card.
 why: On prod 67a3b637, a save from a tent toasted success and a plant-targeted note showed on the plant Timeline, but the tent memory never listed the new row. All/Photos/Harvest evidence counts each fell by 1 and an Oct 14 photo card disappeared. Issue #3254. Not the #3252 URL tentId seed.
 branch: cursor/tent-timeline-memory-3254-8713
@@ -7,7 +7,7 @@ checkout: git fetch origin cursor/tent-timeline-memory-3254-8713 verdant-grow-di
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3255
 head_sha: NOT_MEASURED until this follow-up push
 state: follow-up committed locally
-current_step: The grouped Quick Log card stays. Timeline memory skips companion mirrors. One shared chip owns both lists; a grouped Water or Note button selects that same chip, and Show all clears both. A standalone Environment entry stays visible at All. details.photo_url is tent-only. Split 100-row reads stay. The grouped section does not register a fetcher on the memory query.
+current_step: The grouped Quick Log card stays. Timeline memory skips companion mirrors. Water, Note, and Environment buttons select the existing Watering, Diary/notes, and Manual sensor snapshots chips. The tent page drops the AI Doctor evidence button because no chip matches it. A Note that has a photo stays under Note. Show all clears both. A standalone Environment entry stays visible at All. details.photo_url is tent-only. Split 100-row reads stay. The grouped section does not register a fetcher on the memory query.
 next_action: Push this follow-up and confirm required checks are 38 pass and 1 skip.
 post_merge_check: On the tent page, save a whole-tent Quick Log photo and confirm Timeline memory shows it once, the previous oldest card stays, and the All chip increases by 1.
 active_writer: Grok (cursor cloud agent)

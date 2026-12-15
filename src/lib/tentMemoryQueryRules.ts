@@ -80,7 +80,7 @@ export class TentMemoryQuery {
       kind: "diary",
       key: `quicklog-grouped-${action.id}`,
       occurredAt: action.occurredAt,
-      eventType: action.kind === "water" ? "watering" : "observation",
+      eventType: action.kind === "water" ? "watering" : "note",
       hasPhoto,
       note: action.noteText ?? null,
     };
@@ -115,7 +115,7 @@ export class TentMemoryQuery {
     groupedFilter: QuickLogGroupedTimelineFilter,
   ): boolean {
     if (groupedFilter === "all") return true;
-    if (groupedFilter === "environment") return false;
+    if (groupedFilter === "environment") return item.kind === "manual_sensor_snapshot";
     if (groupedFilter === "ai-doctor-evidence") {
       return item.kind === "ai_doctor_sensor_evidence_audit";
     }

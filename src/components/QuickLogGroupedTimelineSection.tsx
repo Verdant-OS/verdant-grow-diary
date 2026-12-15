@@ -659,7 +659,9 @@ export default function QuickLogGroupedTimelineSection(props: Props) {
           aria-label="QuickLog timeline filter"
           data-testid="quick-log-grouped-timeline-filters"
         >
-          {QUICK_LOG_GROUPED_TIMELINE_FILTERS.map((f) => {
+          {QUICK_LOG_GROUPED_TIMELINE_FILTERS.filter(
+            (f) => f !== "ai-doctor-evidence" || !sharedFilter,
+          ).map((f) => {
             const active = filter === f;
             return (
               <button

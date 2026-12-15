@@ -159,6 +159,19 @@ describe("tent page Quick Log save", () => {
   });
 
   it("renders one card for the save and raises All, Photos, and Harvest evidence by 1", async () => {
+    backend.growEvents = [
+      {
+        id: "grow-event-water",
+        plant_id: null,
+        tent_id: TENT,
+        occurred_at: "2026-12-15T15:00:00.000Z",
+        event_type: "watering",
+        source: "manual",
+        note: "watered the tent",
+        is_deleted: false,
+        watering_events: { volume_ml: 100, method: "top_dress" },
+      },
+    ];
     renderPage();
     await waitFor(() => expect(screen.getByText("Oct 14 canopy")).toBeInTheDocument());
     const before = {
@@ -169,6 +182,7 @@ describe("tent page Quick Log save", () => {
     cleanup();
 
     backend.growEvents = [
+      ...backend.growEvents,
       {
         id: "grow-event-fresh",
         plant_id: null,
@@ -211,7 +225,7 @@ describe("tent page Quick Log save", () => {
     renderPage();
 
     await waitFor(() => expect(screen.getAllByText("trichomes cloudy")).toHaveLength(1));
-    expect(screen.getAllByTestId("quick-log-grouped-card")).toHaveLength(1);
+    expect(screen.getAllByTestId("quick-log-grouped-card")).toHaveLength(2);
     expect(screen.getByText("Oct 14 canopy")).toBeInTheDocument();
     await waitFor(() =>
       expect(document.querySelector("img[src^='https://signed.example/']")).not.toBeNull(),
@@ -224,11 +238,12 @@ describe("tent page Quick Log save", () => {
     await expectChipEqualsRendered("all");
     expect(screen.getAllByText("trichomes cloudy")).toHaveLength(1);
 
-    fireEvent.click(screen.getByTestId("timeline-filter-chip-notes"));
+    fireEvent.click(screen.getByTestId("timeline-filter-chip-watering"));
     await waitFor(() => expect(screen.queryByText("trichomes cloudy")).not.toBeInTheDocument());
-    expect(screen.queryAllByTestId("quick-log-grouped-card")).toHaveLength(0);
-    expect(screen.getByText("plain tent note")).toBeInTheDocument();
-    await expectChipEqualsRendered("notes");
+    expect(screen.getAllByTestId("quick-log-grouped-card")).toHaveLength(1);
+    expect(screen.queryByText("plain tent note")).not.toBeInTheDocument();
+    expect(screen.getByText("watered the tent")).toBeInTheDocument();
+    await expectChipEqualsRendered("watering");
 
     fireEvent.click(screen.getByTestId("timeline-filter-chip-photos"));
     await waitFor(() => expect(screen.getAllByText("trichomes cloudy")).toHaveLength(1));
@@ -286,21 +301,120 @@ describe("tent page Quick Log save", () => {
     fireEvent.click(screen.getByTestId("quick-log-grouped-timeline-filter-water"));
     await waitFor(() => expect(screen.queryByText("trichomes cloudy")).not.toBeInTheDocument());
     expect(screen.getByText("250 ml")).toBeInTheDocument();
-    await expectChipEqualsRendered("watering");
+    expect(screen.getByTestId("quick-log-grouped-timeline-filter-water")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByTestId("timeline-filter-chip-watering")).toHaveAttribute(
+      "data-selected",
+      "true",
+    );
+    expect(chipCount("watering")).toBe(renderedCards());
 
     fireEvent.click(screen.getByTestId("timeline-filter-chip-photos"));
     await waitFor(() => expect(screen.getAllByText("trichomes cloudy")).toHaveLength(1));
     expect(screen.queryByText("250 ml")).not.toBeInTheDocument();
-    await expectChipEqualsRendered("photos");
+    expect(chipCount("photos")).toBe(renderedCards());
 
-    fireEvent.click(screen.getByTestId("timeline-filter-chip-all"));
+    fireEvent.click(screen.getByTestId("timeline-filter-reset"));
     await waitFor(() => expect(screen.getByText("250 ml")).toBeInTheDocument());
     expect(screen.getByText("trichomes cloudy")).toBeInTheDocument();
     expect(screen.getByTestId("quick-log-grouped-timeline-filter-all")).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    await expectChipEqualsRendered("all");
+    expect(screen.queryByTestId("timeline-filter-reset")).not.toBeInTheDocument();
+    expect(chipCount("all")).toBe(renderedCards());
+  });
+
+  it("keeps a Note that has a photo under the Note button", async () => {
+    backend.growEvents = [
+      {
+        id: "grow-event-fresh",
+        plant_id: null,
+        tent_id: TENT,
+        occurred_at: "2026-12-15T16:00:00.000Z",
+        event_type: "observation",
+        source: "manual",
+        note: "trichomes cloudy",
+        is_deleted: false,
+      },
+    ];
+    backend.diaryRows = [
+      ...backend.diaryRows,
+      {
+        id: "fresh-mirror",
+        plant_id: null,
+        tent_id: TENT,
+        entry_at: "2026-12-15T16:00:00.000Z",
+        note: "trichomes cloudy",
+        photo_url: null,
+        retracted_at: null,
+        details: {
+          linked_grow_event_id: "grow-event-fresh",
+          photo_url: "owner-1/grow-1/fresh.jpg",
+        },
+      },
+    ];
+    renderPage();
+    await waitFor(() => expect(screen.getByText("trichomes cloudy")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("quick-log-grouped-timeline-filter-note"));
+    await waitFor(() => expect(screen.getByText("trichomes cloudy")).toBeInTheDocument());
+    expect(screen.queryByText("Oct 14 canopy")).not.toBeInTheDocument();
+    expect(screen.getByTestId("quick-log-grouped-timeline-filter-note")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByTestId("timeline-filter-chip-notes")).toHaveAttribute(
+      "data-selected",
+      "true",
+    );
+    expect(chipCount("notes")).toBe(renderedCards());
+  });
+
+  it("shows a standalone Environment entry at All and under the Environment button", async () => {
+    backend.growEvents = [
+      {
+        id: "env-1",
+        plant_id: null,
+        tent_id: TENT,
+        occurred_at: "2026-12-15T12:00:00.000Z",
+        event_type: "environment",
+        source: "manual",
+        note: null,
+        is_deleted: false,
+        environment_events: { temperature_c: 24, humidity_pct: 55, vpd_kpa: null },
+      },
+    ];
+    renderPage();
+    await waitFor(() =>
+      expect(screen.getAllByTestId("manual-snapshot-timeline-card").length).toBeGreaterThan(0),
+    );
+    expect(screen.getByText("plain tent note")).toBeInTheDocument();
+    expect(chipCount("all")).toBe(renderedCards());
+    expect(screen.queryByTestId("quick-log-grouped-timeline-filter-ai-doctor-evidence")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("quick-log-grouped-timeline-filter-environment"));
+    await waitFor(() => expect(screen.queryByText("plain tent note")).not.toBeInTheDocument());
+    expect(screen.getAllByTestId("manual-snapshot-timeline-card").length).toBeGreaterThan(0);
+    expect(screen.getByTestId("quick-log-grouped-timeline-filter-environment")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByTestId("timeline-filter-chip-manual_sensor_snapshot")).toHaveAttribute(
+      "data-selected",
+      "true",
+    );
+    expect(chipCount("manual_sensor_snapshot")).toBe(renderedCards());
+
+    fireEvent.click(screen.getByTestId("timeline-filter-reset"));
+    await waitFor(() => expect(screen.getByText("plain tent note")).toBeInTheDocument());
+    expect(screen.getAllByTestId("manual-snapshot-timeline-card").length).toBeGreaterThan(0);
+    expect(screen.getByTestId("quick-log-grouped-timeline-filter-all")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(chipCount("all")).toBe(renderedCards());
   });
 
   it("keeps a water save's volume on the grouped card", async () => {
@@ -345,10 +459,14 @@ describe("tent page Quick Log save", () => {
 });
 
 function renderedCards(): number {
+  const nestedInGrouped = (element: Element) =>
+    element.closest("[data-testid='quick-log-grouped-card']") !== null;
   return (
     screen.queryAllByTestId("timeline-memory-diary-item").length +
     screen.queryAllByTestId("quick-log-grouped-card").length +
-    screen.queryAllByTestId("manual-snapshot-timeline-card").length +
+    screen
+      .queryAllByTestId("manual-snapshot-timeline-card")
+      .filter((element) => !nestedInGrouped(element)).length +
     screen.queryAllByTestId("timeline-memory-ai-doctor-evidence-audit").length
   );
 }

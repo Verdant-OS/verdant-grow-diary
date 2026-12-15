@@ -155,7 +155,7 @@ export function classifyTimelineMemoryItem(
   if (cat === "photos") buckets.add("photos");
   if (cat === "watering") buckets.add("watering");
   if (cat === "feeding") buckets.add("feeding");
-  if (cat === "notes") buckets.add("notes");
+  if (cat === "notes" || item.eventType === "note") buckets.add("notes");
   // Other categories (symptoms/training/measurement/transplant/harvest/
   // reminder) are not exposed as top-level chips in this slice — they
   // still appear under "all". Unknown types fell through to "notes".

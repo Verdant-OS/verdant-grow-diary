@@ -22,6 +22,7 @@ const GROUPED_TO_TIMELINE: Partial<Record<QuickLogGroupedTimelineFilter, Timelin
   all: "all",
   water: "watering",
   note: "notes",
+  environment: "manual_sensor_snapshot",
 };
 
 export function TimelineMemoryFilterProvider({ children }: { children: ReactNode }) {
@@ -36,9 +37,11 @@ export function TimelineMemoryFilterProvider({ children }: { children: ReactNode
         setGroupedState("all");
       },
       setGroupedFilter: (next) => {
-        setGroupedState(next);
         const mapped = GROUPED_TO_TIMELINE[next];
-        if (mapped) setFilterState(mapped);
+        // A button with no chip must not narrow the list while All stays selected.
+        if (!mapped) return;
+        setGroupedState(next);
+        setFilterState(mapped);
       },
     }),
     [filter, groupedFilter],

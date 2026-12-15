@@ -354,12 +354,11 @@ export default function TimelineMemorySection(props: Props) {
   const chips = useMemo(() => buildTimelineFilterChips(chipSource, filter), [chipSource, filter]);
   const visible = useMemo(
     () =>
-      filterTimelineMemoryItems(
-        timelineDisplayItems.filter((item) =>
-          TentMemoryQuery.memoryMatchesGrouped(item, sharedFilter?.groupedFilter ?? "all"),
-        ),
-        filter,
-      ),
+      (sharedFilter?.groupedFilter ?? "all") === "all"
+        ? filterTimelineMemoryItems(timelineDisplayItems, filter)
+        : timelineDisplayItems.filter((item) =>
+            TentMemoryQuery.memoryMatchesGrouped(item, sharedFilter?.groupedFilter ?? "all"),
+          ),
     [timelineDisplayItems, filter, sharedFilter?.groupedFilter],
   );
   const dayGroups = useMemo(() => buildTimelineDayGroups(visible), [visible]);

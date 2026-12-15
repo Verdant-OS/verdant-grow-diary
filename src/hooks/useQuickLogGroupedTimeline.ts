@@ -290,12 +290,9 @@ export function useQuickLogGroupedTimeline(
 
   const visibleEntries =
     scope?.kind === "tent" && sharedFilter
-      ? TentMemoryQuery.entriesForFilter(
-          sharedFilter.groupedFilter === "all"
-            ? entries
-            : filterQuickLogGroupedTimelineEntries(entries, sharedFilter.groupedFilter),
-          sharedFilter.filter,
-        )
+      ? sharedFilter.groupedFilter === "all"
+        ? TentMemoryQuery.entriesForFilter(entries, sharedFilter.filter)
+        : filterQuickLogGroupedTimelineEntries(entries, sharedFilter.groupedFilter)
       : entries;
 
   return {

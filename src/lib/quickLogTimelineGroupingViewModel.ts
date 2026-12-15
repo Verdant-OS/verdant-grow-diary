@@ -69,6 +69,28 @@ export interface QuickLogActionEvent {
   } | null;
   /** Read-only, evidence-only Pheno receipt from the matching diary row. */
   phenoEvidenceReceipt?: ParsedPhenoEvidenceReceipt | null;
+  /**
+   * Read-only reference to the photo saved with this action, attached by
+   * `attachQuickLogMemoryPhotos`. Presenter-only; never used for grouping,
+   * ordering, or pairing decisions. Absent when the action has no photo.
+   */
+  photo?: QuickLogActionPhotoReference | null;
+}
+
+/**
+ * The persisted photo reference of the diary row that names an action's id.
+ * These are stored references, never display URLs: a presenter resolves them
+ * through the owner-checked signing hook before rendering an image.
+ */
+export interface QuickLogActionPhotoReference {
+  /** diary_entries.id of the row that holds the photo. */
+  diaryEntryId: string;
+  /** diary_entries.entry_at (ISO-8601) of that row, when present. */
+  entryAt: string | null;
+  /** diary_entries.photo_url as stored, or null. */
+  photoUrl: string | null;
+  /** diary_entries.details.photo_url as stored, or null. */
+  detailsPhotoUrl: string | null;
 }
 
 export type QuickLogTimelineEntry =

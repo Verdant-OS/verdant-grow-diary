@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   buildQuickLogCorrectionPlantOptionsQueryKey,
@@ -10,19 +11,23 @@ import { fetchQuickLogCorrectionPlantOptions } from "@/lib/quickLogCorrectionPla
 export interface QuickLogCorrectionPlantOptionsResult {
   /** The plants to offer. Undefined until a read made for this opening has succeeded. */
   data: QuickLogCorrectionPlantOption[] | undefined;
-  isFetching: boolean;
 }
+
+/** Numbers the openings of every Correct dialog on the page; never reused. */
+let openingSequence = 0;
 
 /**
  * Plants the "Correct this Quick Log entry" dialog may offer: active plants in
- * the grow saved on the entry's own row. The key carries the entry's own ids,
- * so one entry's list is never shown for another entry. With no entry id
- * nothing is read and there are no options.
+ * the grow saved on the entry's own row. With no entry id nothing is read and
+ * there are no options.
  *
- * The list is read again every time the dialog opens, and a list from an
- * earlier opening is never offered while that read is under way: a plant can
- * move to another grow between two openings, and no plant-move path refreshes
- * this list (review finding on PR #3258).
+ * Every opening of the dialog is its own read. Each opening gets a number no
+ * earlier opening used, and that number is part of the cache key, so nothing an
+ * earlier opening read, cached or still has in flight can fill this one: a
+ * plant can move to another grow between two openings, and no plant-move path
+ * refreshes this list (review findings on PR #3258). Until this opening's own
+ * read has succeeded, and whenever that list is being read again, no plants
+ * are offered. Offline, the read waits and nothing is offered meanwhile.
  */
 export function useQuickLogCorrectionPlantOptions(
   enabled: boolean,
@@ -33,11 +38,23 @@ export function useQuickLogCorrectionPlantOptions(
   const diaryEntryId = entry.diaryEntryId ?? null;
   const active =
     enabled && !!ownerId && hasQuickLogCorrectionEntryRef({ growEventId, diaryEntryId });
+  const [opening, setOpening] = useState<number | null>(null);
+  useEffect(() => {
+    if (!active) return;
+    openingSequence += 1;
+    setOpening(openingSequence);
+    return () => setOpening(null);
+  }, [active, ownerId, growEventId, diaryEntryId]);
+  const reading = active && opening !== null;
   const query = useQuery({
-    queryKey: buildQuickLogCorrectionPlantOptionsQueryKey(ownerId, { growEventId, diaryEntryId }),
-    enabled: active,
-    // Always stale: every opening reads the entry's grow and its plants again.
-    staleTime: 0,
+    queryKey: buildQuickLogCorrectionPlantOptionsQueryKey(
+      ownerId,
+      { growEventId, diaryEntryId },
+      opening,
+    ),
+    enabled: reading,
+    // A finished opening's list is dropped; no later opening could use it.
+    gcTime: 0,
     // One read per opening: the list a grower is choosing from does not
     // change under them while the dialog stays open.
     refetchOnWindowFocus: false,
@@ -45,6 +62,6 @@ export function useQuickLogCorrectionPlantOptions(
     queryFn: (): Promise<QuickLogCorrectionPlantOption[]> =>
       fetchQuickLogCorrectionPlantOptions({ growEventId, diaryEntryId }),
   });
-  const fresh = active && query.isSuccess && !query.isFetching;
-  return { data: fresh ? query.data : undefined, isFetching: query.isFetching };
+  const fresh = reading && query.isSuccess && query.fetchStatus === "idle";
+  return { data: fresh ? query.data : undefined };
 }

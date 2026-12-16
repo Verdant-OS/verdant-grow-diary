@@ -171,12 +171,43 @@ export function selectQuickLogCorrectionPlantOptions(
 export function buildQuickLogCorrectionPlantOptionsQueryKey(
   ownerId: string | null | undefined,
   ref: QuickLogCorrectionEntryRef | null | undefined,
-): readonly [string, string | null, string | null, string | null] {
+  opening: number | null = null,
+): readonly [string, string | null, string | null, string | null, number | null] {
   const normalized = normalizeQuickLogCorrectionEntryRef(ref);
   return [
     QUICKLOG_CORRECTION_PLANT_OPTIONS_QUERY_KEY,
     normalizeId(ownerId),
     normalized.growEventId,
     normalized.diaryEntryId,
+    typeof opening === "number" && Number.isFinite(opening) ? opening : null,
   ] as const;
+}
+
+/** Shown when a picked plant is not in the list the dialog currently offers. */
+export const QUICKLOG_CORRECTION_PLANT_NOT_OFFERED_COPY =
+  "The plant list changed. Pick the plant again.";
+
+export type QuickLogCorrectionPlantPick =
+  { kind: "keep_current" } | { kind: "move"; plantId: string } | { kind: "not_offered" };
+
+/**
+ * What a submitted plant pick means. Nothing picked, or the entry's current
+ * plant, keeps the plant. Any other plant is a move only when it is in the
+ * list the dialog offers right now; otherwise it is "not_offered" and must not
+ * be sent (no list, a list still being read, or a list that no longer has it).
+ */
+export function resolveQuickLogCorrectionPlantPick(input: {
+  pickedPlantId: string | null | undefined;
+  currentPlantId: string | null | undefined;
+  offered: readonly { id?: string | null }[] | null | undefined;
+}): QuickLogCorrectionPlantPick {
+  const picked = normalizeId(input.pickedPlantId);
+  if (picked === null || picked === normalizeId(input.currentPlantId)) {
+    return { kind: "keep_current" };
+  }
+  const offered = Array.isArray(input.offered) ? input.offered : [];
+  for (const option of offered) {
+    if (option && normalizeId(option.id) === picked) return { kind: "move", plantId: picked };
+  }
+  return { kind: "not_offered" };
 }

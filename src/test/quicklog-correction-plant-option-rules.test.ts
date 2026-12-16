@@ -15,6 +15,7 @@ import {
   listQuickLogCorrectionEntryLookups,
   normalizeQuickLogCorrectionEntryRef,
   resolveQuickLogCorrectionEntryGrowId,
+  resolveQuickLogCorrectionPlantPick,
   selectQuickLogCorrectionPlantOptions,
   type QuickLogCorrectionPlantCandidate,
 } from "@/lib/quickLogCorrectionPlantOptionRules";
@@ -224,7 +225,13 @@ describe("entry reference, lookups and query key", () => {
     const otherOwner = buildQuickLogCorrectionPlantOptionsQueryKey("owner-b", {
       growEventId: "ge-1",
     });
-    expect(first).toEqual([QUICKLOG_CORRECTION_PLANT_OPTIONS_QUERY_KEY, "owner-a", "ge-1", null]);
+    expect(first).toEqual([
+      QUICKLOG_CORRECTION_PLANT_OPTIONS_QUERY_KEY,
+      "owner-a",
+      "ge-1",
+      null,
+      null,
+    ]);
     expect(first).not.toEqual(second);
     expect(first).not.toEqual(otherOwner);
     expect(
@@ -234,5 +241,90 @@ describe("entry reference, lookups and query key", () => {
     expect(
       buildQuickLogCorrectionPlantOptionsQueryKey("owner-a", { growEventId: "x" }),
     ).not.toEqual(buildQuickLogCorrectionPlantOptionsQueryKey("owner-a", { diaryEntryId: "x" }));
+  });
+
+  it("keys each opening of the dialog apart, so one opening's read never fills another", () => {
+    const ref = { growEventId: "ge-1" };
+    const first = buildQuickLogCorrectionPlantOptionsQueryKey("owner-a", ref, 1);
+    const second = buildQuickLogCorrectionPlantOptionsQueryKey("owner-a", ref, 2);
+    expect(first).toEqual([
+      QUICKLOG_CORRECTION_PLANT_OPTIONS_QUERY_KEY,
+      "owner-a",
+      "ge-1",
+      null,
+      1,
+    ]);
+    expect(first).not.toEqual(second);
+    // No opening, or a number that is not one, is the closed state.
+    expect(buildQuickLogCorrectionPlantOptionsQueryKey("owner-a", ref, null).at(-1)).toBeNull();
+    expect(
+      buildQuickLogCorrectionPlantOptionsQueryKey("owner-a", ref, Number.NaN).at(-1),
+    ).toBeNull();
+    expect(buildQuickLogCorrectionPlantOptionsQueryKey("owner-a", ref).at(-1)).toBeNull();
+  });
+});
+
+describe("resolveQuickLogCorrectionPlantPick", () => {
+  const offered = [{ id: "plant-a" }, { id: "plant-b" }];
+
+  it("keeps the current plant when nothing is picked", () => {
+    for (const pickedPlantId of ["", "   ", null, undefined]) {
+      expect(
+        resolveQuickLogCorrectionPlantPick({ pickedPlantId, currentPlantId: "plant-a", offered }),
+      ).toEqual({ kind: "keep_current" });
+    }
+  });
+
+  it("keeps the current plant when the pick is the entry's current plant, offered or not", () => {
+    expect(
+      resolveQuickLogCorrectionPlantPick({
+        pickedPlantId: "plant-a",
+        currentPlantId: "plant-a",
+        offered,
+      }),
+    ).toEqual({ kind: "keep_current" });
+    expect(
+      resolveQuickLogCorrectionPlantPick({
+        pickedPlantId: "plant-z",
+        currentPlantId: "plant-z",
+        offered: undefined,
+      }),
+    ).toEqual({ kind: "keep_current" });
+  });
+
+  it("moves to a picked plant only when the current list offers it", () => {
+    expect(
+      resolveQuickLogCorrectionPlantPick({
+        pickedPlantId: "plant-b",
+        currentPlantId: "plant-a",
+        offered,
+      }),
+    ).toEqual({ kind: "move", plantId: "plant-b" });
+    expect(
+      resolveQuickLogCorrectionPlantPick({
+        pickedPlantId: "plant-b",
+        currentPlantId: null,
+        offered,
+      }),
+    ).toEqual({ kind: "move", plantId: "plant-b" });
+  });
+
+  it("refuses a picked plant the current list does not offer", () => {
+    const cases: Array<readonly { id?: string | null }[] | null | undefined> = [
+      [{ id: "plant-a" }],
+      [],
+      undefined,
+      null,
+      [{ id: null }, {}],
+    ];
+    for (const list of cases) {
+      expect(
+        resolveQuickLogCorrectionPlantPick({
+          pickedPlantId: "plant-b",
+          currentPlantId: "plant-a",
+          offered: list,
+        }),
+      ).toEqual({ kind: "not_offered" });
+    }
   });
 });

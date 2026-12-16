@@ -13,7 +13,12 @@
  * unscoped read returns every plant, as the real table would for its owner.
  */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  focusManager,
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type Row = Record<string, unknown>;
@@ -23,6 +28,8 @@ const db = vi.hoisted(() => ({
   diary_entries: [] as Record<string, unknown>[],
   plants: [] as Record<string, unknown>[],
   reads: [] as string[],
+  /** While set, a plant read answers only after it settles, with the rows as they were when it was made. */
+  plantReadGate: null as Promise<void> | null,
   rpc: vi.fn(async () => ({
     data: {
       ok: true,
@@ -38,7 +45,8 @@ const db = vi.hoisted(() => ({
 vi.mock("@/store/auth", () => ({
   useAuth: () => ({ user: { id: "owner-a" } }),
 }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: toastError } }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     rpc: db.rpc,
@@ -59,10 +67,11 @@ vi.mock("@/integrations/supabase/client", () => ({
               : table === "diary_entries"
                 ? db.diary_entries
                 : db.plants;
-          return {
-            data: source.filter((row) => filters.every(([column, value]) => row[column] === value)),
-            error: null,
-          };
+          const data = source.filter((row) =>
+            filters.every(([column, value]) => row[column] === value),
+          );
+          if (table === "plants" && db.plantReadGate) await db.plantReadGate;
+          return { data, error: null };
         },
       };
       return query;
@@ -157,6 +166,31 @@ function openCorrectDialog(props: Record<string, unknown>, client: QueryClient =
   return view;
 }
 
+/** Plant B leaves the test grow, as a move in another screen or on another device would do. */
+function movePlantBToRealGrow() {
+  db.plants = db.plants.map((plant) =>
+    plant.id === "synth-2" ? { ...plant, grow_id: REAL_GROW, tent_id: "tent-real" } : plant,
+  );
+}
+
+function holdPlantReads(): () => void {
+  let release: () => void = () => {};
+  db.plantReadGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return () => {
+    db.plantReadGate = null;
+    release();
+  };
+}
+
+function closeCorrectDialog() {
+  fireEvent.keyDown(screen.getByTestId("quicklog-correct-plant-select"), {
+    key: "Escape",
+    code: "Escape",
+  });
+}
+
 function offeredPlants(): string[] {
   const select = screen.getByTestId("quicklog-correct-plant-select") as HTMLSelectElement;
   return Array.from(select.querySelectorAll("option")).map((option) => option.textContent ?? "");
@@ -167,7 +201,10 @@ describe("Correct dialog Plant picker scope", () => {
     cleanup();
     seed();
     db.reads = [];
+    db.plantReadGate = null;
     db.rpc.mockClear();
+    toastError.mockClear();
+    onlineManager.setOnline(true);
   });
 
   it("a test-grow entry is offered that grow's plants and no real plants (the reported bug)", async () => {
@@ -286,9 +323,7 @@ describe("Correct dialog Plant picker scope", () => {
     first.unmount();
 
     // Plant B is rehomed to the real grow between the two openings.
-    db.plants = db.plants.map((plant) =>
-      plant.id === "synth-2" ? { ...plant, grow_id: REAL_GROW, tent_id: "tent-real" } : plant,
-    );
+    movePlantBToRealGrow();
     db.reads = [];
 
     openCorrectDialog({ handle: { growEventId: EVENT_IN_TEST_GROW } }, client);
@@ -308,9 +343,7 @@ describe("Correct dialog Plant picker scope", () => {
     });
     await waitFor(() => expect(screen.queryByTestId("quicklog-correct-plant-select")).toBeNull());
 
-    db.plants = db.plants.map((plant) =>
-      plant.id === "synth-2" ? { ...plant, grow_id: REAL_GROW, tent_id: "tent-real" } : plant,
-    );
+    movePlantBToRealGrow();
     db.reads = [];
 
     fireEvent.click(screen.getByTestId("quicklog-entry-correct-button"));
@@ -333,6 +366,121 @@ describe("Correct dialog Plant picker scope", () => {
     } finally {
       focusManager.setFocused(undefined);
     }
+  });
+
+  it("reopening offline offers nothing from the earlier opening, and the right list once back online", async () => {
+    // Reviewer C P1-1 / review comment 4938884364 on PR #3258.
+    const client = newClient();
+    const first = openCorrectDialog({ handle: { growEventId: EVENT_IN_TEST_GROW } }, client);
+    await waitFor(() => expect(offeredPlants()).toEqual(SYNTH_ONLY));
+    first.unmount();
+    movePlantBToRealGrow();
+    db.reads = [];
+
+    onlineManager.setOnline(false);
+    try {
+      openCorrectDialog({ handle: { growEventId: EVENT_IN_TEST_GROW } }, client);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(offeredPlants()).toEqual([KEEP_CURRENT]);
+      expect(db.reads).toEqual([]);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+    await waitFor(() => expect(offeredPlants()).toContain("QA-SYNTH Plant A"));
+    expect(offeredPlants()).toEqual([KEEP_CURRENT, "QA-SYNTH Plant A"]);
+  });
+
+  it("closing and reopening offline in one mount offers nothing from the earlier opening", async () => {
+    openCorrectDialog({ handle: { growEventId: EVENT_IN_TEST_GROW } });
+    await waitFor(() => expect(offeredPlants()).toEqual(SYNTH_ONLY));
+    closeCorrectDialog();
+    await waitFor(() => expect(screen.queryByTestId("quicklog-correct-plant-select")).toBeNull());
+    movePlantBToRealGrow();
+
+    onlineManager.setOnline(false);
+    try {
+      fireEvent.click(screen.getByTestId("quicklog-entry-correct-button"));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(offeredPlants()).toEqual([KEEP_CURRENT]);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+    await waitFor(() => expect(offeredPlants()).toEqual([KEEP_CURRENT, "QA-SYNTH Plant A"]));
+  });
+
+  it("reopening while the first read is still under way starts a new read and never shows the old answer", async () => {
+    // Reviewer C P2-1 / review comment 4938884312 on PR #3258.
+    const releaseFirstRead = holdPlantReads();
+    openCorrectDialog({ handle: { growEventId: EVENT_IN_TEST_GROW } });
+    await waitFor(() => expect(db.reads).toEqual(["grow_events", "plants"]));
+    closeCorrectDialog();
+    await waitFor(() => expect(screen.queryByTestId("quicklog-correct-plant-select")).toBeNull());
+
+    // The first read was made while Plant B was still in the test grow.
+    movePlantBToRealGrow();
+    db.reads = [];
+    db.plantReadGate = null;
+    fireEvent.click(screen.getByTestId("quicklog-entry-correct-button"));
+    await waitFor(() => expect(db.reads).toEqual(["grow_events", "plants"]));
+    releaseFirstRead();
+
+    await waitFor(() => expect(offeredPlants()).toContain("QA-SYNTH Plant A"));
+    expect(offeredPlants()).toEqual([KEEP_CURRENT, "QA-SYNTH Plant A"]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(offeredPlants()).toEqual([KEEP_CURRENT, "QA-SYNTH Plant A"]);
+  });
+
+  it("while the open list is being read again, no plants are offered", async () => {
+    const client = newClient();
+    openCorrectDialog({ handle: { growEventId: EVENT_IN_TEST_GROW } }, client);
+    await waitFor(() => expect(offeredPlants()).toEqual(SYNTH_ONLY));
+
+    const release = holdPlantReads();
+    void client.invalidateQueries();
+    await waitFor(() => expect(offeredPlants()).toEqual([KEEP_CURRENT]));
+    release();
+    await waitFor(() => expect(offeredPlants()).toEqual(SYNTH_ONLY));
+  });
+
+  it("a picked plant that the list no longer offers is not sent, and the grower is told", async () => {
+    // Reviewer C P1-1, second half: the select showed "Keep current plant"
+    // while the moved plant was still held and sent.
+    const client = newClient();
+    openCorrectDialog(
+      {
+        handle: { growEventId: EVENT_IN_TEST_GROW },
+        currentPlantId: "synth-1",
+        plantId: "synth-1",
+      },
+      client,
+    );
+    await waitFor(() => expect(offeredPlants()).toContain("QA-SYNTH Plant B"));
+    fireEvent.click(screen.getByTestId("quicklog-correct-reason-wrong_plant"));
+    fireEvent.change(screen.getByTestId("quicklog-correct-plant-select"), {
+      target: { value: "synth-2" },
+    });
+
+    movePlantBToRealGrow();
+    await client.invalidateQueries();
+    await waitFor(() => expect(offeredPlants()).toEqual([KEEP_CURRENT, "QA-SYNTH Plant A"]));
+
+    fireEvent.click(screen.getByTestId("quicklog-correct-save"));
+    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
+    expect(toastError).toHaveBeenCalledWith("The plant list changed. Pick the plant again.");
+    expect(db.rpc).not.toHaveBeenCalled();
+    const select = screen.getByTestId("quicklog-correct-plant-select") as HTMLSelectElement;
+    expect(select.value).toBe("synth-1");
+
+    // Saving again now sends no plant change, which is what the select shows.
+    fireEvent.change(screen.getByTestId("quicklog-correct-note-input"), {
+      target: { value: "watered, corrected" },
+    });
+    fireEvent.click(screen.getByTestId("quicklog-correct-save"));
+    await waitFor(() => expect(db.rpc).toHaveBeenCalledTimes(1));
+    const call = db.rpc.mock.calls.at(-1) as unknown as
+      [string, { p_changes?: Record<string, unknown> }] | undefined;
+    expect(call?.[1]?.p_changes).not.toHaveProperty("target_id");
+    expect(call?.[1]?.p_changes).not.toHaveProperty("target_type");
   });
 
   it("still moves the entry to a plant picked from the same grow", async () => {

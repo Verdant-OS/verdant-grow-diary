@@ -64,6 +64,10 @@ import { quickLogCorrectionStructuredReadingsNote } from "@/lib/quickLogStructur
 import type { QuickLogEntryHandle } from "@/lib/quickLogRevisionService";
 import { useQuickLogRevisionMutation } from "@/hooks/useQuickLogRevisionMutation";
 import { useQuickLogCorrectionPlantOptions } from "@/hooks/useQuickLogCorrectionPlantOptions";
+import {
+  QUICKLOG_CORRECTION_PLANT_NOT_OFFERED_COPY,
+  resolveQuickLogCorrectionPlantPick,
+} from "@/lib/quickLogCorrectionPlantOptionRules";
 import { useAuth } from "@/store/auth";
 import {
   QUICKLOG_REVISION_INVALIDATION_KEY_CONTAINS,
@@ -328,9 +332,21 @@ function RevisionControls({
       const parsed = new Date(timeDraft);
       if (!Number.isNaN(parsed.getTime())) changes.occurredAt = parsed.toISOString();
     }
-    if (plantDraft && plantDraft !== (currentPlantId ?? "")) {
+    const plantPick = resolveQuickLogCorrectionPlantPick({
+      pickedPlantId: plantDraft,
+      currentPlantId,
+      offered: plantsQuery.data,
+    });
+    if (plantPick.kind === "not_offered") {
+      // The list was read again, or is being read, since the pick was made.
+      // Nothing is sent; the select goes back to what it now shows.
+      setPlantDraft(currentPlantId ?? "");
+      toast.error(QUICKLOG_CORRECTION_PLANT_NOT_OFFERED_COPY);
+      return;
+    }
+    if (plantPick.kind === "move") {
       changes.targetType = "plant";
-      changes.targetId = plantDraft;
+      changes.targetId = plantPick.plantId;
     }
     if (
       correctionValues?.kind === "watering" ||

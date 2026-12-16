@@ -13,7 +13,7 @@
  * unscoped read returns every plant, as the real table would for its owner.
  */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type Row = Record<string, unknown>;
@@ -276,6 +276,63 @@ describe("Correct dialog Plant picker scope", () => {
     openCorrectDialog({ handle: { diaryEntryId: DIARY_IN_TEST_GROW }, growId: REAL_GROW }, client);
     await waitFor(() => expect(offeredPlants()).toContain("QA-SYNTH Plant A"));
     expect(offeredPlants()).toEqual(SYNTH_ONLY);
+  });
+
+  it("reopening Correct reads again: a plant that left the grow since the last opening is not offered", async () => {
+    // Review finding on PR #3258: no plant-move path refreshes this list.
+    const client = newClient();
+    const first = openCorrectDialog({ handle: { growEventId: EVENT_IN_TEST_GROW } }, client);
+    await waitFor(() => expect(offeredPlants()).toEqual(SYNTH_ONLY));
+    first.unmount();
+
+    // Plant B is rehomed to the real grow between the two openings.
+    db.plants = db.plants.map((plant) =>
+      plant.id === "synth-2" ? { ...plant, grow_id: REAL_GROW, tent_id: "tent-real" } : plant,
+    );
+    db.reads = [];
+
+    openCorrectDialog({ handle: { growEventId: EVENT_IN_TEST_GROW } }, client);
+    // The earlier list is withheld while the new read is under way.
+    expect(offeredPlants()).toEqual([KEEP_CURRENT]);
+    await waitFor(() => expect(offeredPlants()).toContain("QA-SYNTH Plant A"));
+    expect(offeredPlants()).toEqual([KEEP_CURRENT, "QA-SYNTH Plant A"]);
+    expect(db.reads).toEqual(["grow_events", "plants"]);
+  });
+
+  it("closing and reopening the same dialog reads again and never shows the earlier list meanwhile", async () => {
+    openCorrectDialog({ handle: { growEventId: EVENT_IN_TEST_GROW } });
+    await waitFor(() => expect(offeredPlants()).toEqual(SYNTH_ONLY));
+    fireEvent.keyDown(screen.getByTestId("quicklog-correct-plant-select"), {
+      key: "Escape",
+      code: "Escape",
+    });
+    await waitFor(() => expect(screen.queryByTestId("quicklog-correct-plant-select")).toBeNull());
+
+    db.plants = db.plants.map((plant) =>
+      plant.id === "synth-2" ? { ...plant, grow_id: REAL_GROW, tent_id: "tent-real" } : plant,
+    );
+    db.reads = [];
+
+    fireEvent.click(screen.getByTestId("quicklog-entry-correct-button"));
+    expect(offeredPlants()).not.toContain("QA-SYNTH Plant B");
+    await waitFor(() => expect(offeredPlants()).toContain("QA-SYNTH Plant A"));
+    expect(offeredPlants()).toEqual([KEEP_CURRENT, "QA-SYNTH Plant A"]);
+    expect(db.reads).toEqual(["grow_events", "plants"]);
+  });
+
+  it("the list is read once per opening: coming back to the window does not change it under the grower", async () => {
+    openCorrectDialog({ handle: { growEventId: EVENT_IN_TEST_GROW } });
+    await waitFor(() => expect(offeredPlants()).toEqual(SYNTH_ONLY));
+    db.reads = [];
+    try {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(db.reads).toEqual([]);
+      expect(offeredPlants()).toEqual(SYNTH_ONLY);
+    } finally {
+      focusManager.setFocused(undefined);
+    }
   });
 
   it("still moves the entry to a plant picked from the same grow", async () => {

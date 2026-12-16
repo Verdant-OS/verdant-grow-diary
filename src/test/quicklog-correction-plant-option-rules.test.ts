@@ -327,4 +327,47 @@ describe("resolveQuickLogCorrectionPlantPick", () => {
       ).toEqual({ kind: "not_offered" });
     }
   });
+
+  it("never judges the pick on a retry of an unconfirmed change: the first request is replayed", () => {
+    const lists: Array<readonly { id?: string | null }[] | null | undefined> = [
+      offered,
+      [{ id: "plant-a" }],
+      [],
+      undefined,
+      null,
+    ];
+    for (const list of lists) {
+      for (const pickedPlantId of ["plant-b", "plant-a", "", null, undefined]) {
+        expect(
+          resolveQuickLogCorrectionPlantPick({
+            pickedPlantId,
+            currentPlantId: "plant-a",
+            offered: list,
+            retryingUnconfirmed: true,
+          }),
+        ).toEqual({ kind: "replay_unconfirmed" });
+      }
+    }
+  });
+
+  it("judges the pick as usual when the unconfirmed flag is false, null or absent", () => {
+    for (const retryingUnconfirmed of [false, null, undefined]) {
+      expect(
+        resolveQuickLogCorrectionPlantPick({
+          pickedPlantId: "plant-b",
+          currentPlantId: "plant-a",
+          offered: [],
+          retryingUnconfirmed,
+        }),
+      ).toEqual({ kind: "not_offered" });
+      expect(
+        resolveQuickLogCorrectionPlantPick({
+          pickedPlantId: "plant-b",
+          currentPlantId: "plant-a",
+          offered,
+          retryingUnconfirmed,
+        }),
+      ).toEqual({ kind: "move", plantId: "plant-b" });
+    }
+  });
 });

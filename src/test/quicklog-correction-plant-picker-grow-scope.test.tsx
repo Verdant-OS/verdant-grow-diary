@@ -80,6 +80,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 
 import QuickLogEntryIntegrityControls from "@/components/QuickLogEntryIntegrityControls";
+import { QUICKLOG_CORRECTION_PLANT_NOT_OFFERED_COPY } from "@/lib/quickLogCorrectionPlantOptionRules";
 
 const TEST_GROW = "grow-qa-synth";
 const REAL_GROW = "grow-real";
@@ -481,6 +482,76 @@ describe("Correct dialog Plant picker scope", () => {
       [string, { p_changes?: Record<string, unknown> }] | undefined;
     expect(call?.[1]?.p_changes).not.toHaveProperty("target_id");
     expect(call?.[1]?.p_changes).not.toHaveProperty("target_type");
+  });
+
+  it("retrying a change that could not be confirmed replays it as first sent, even before the reopened list is read", async () => {
+    // Copilot on 9adcafe3: after an ambiguous save the form is frozen and the
+    // retry replays the first request. The pick check ran first, saw no list
+    // yet on the reopened dialog, refused the retry and reset the frozen pick.
+    openCorrectDialog({
+      handle: { growEventId: EVENT_IN_TEST_GROW },
+      currentPlantId: "synth-1",
+      plantId: "synth-1",
+    });
+    await waitFor(() => expect(offeredPlants()).toContain("QA-SYNTH Plant B"));
+    fireEvent.click(screen.getByTestId("quicklog-correct-reason-wrong_plant"));
+    fireEvent.change(screen.getByTestId("quicklog-correct-plant-select"), {
+      target: { value: "synth-2" },
+    });
+
+    db.rpc.mockRejectedValueOnce(new Error("connection lost"));
+    fireEvent.click(screen.getByTestId("quicklog-correct-save"));
+    await waitFor(() => expect(screen.getByRole("status")).toBeTruthy());
+    expect(db.rpc).toHaveBeenCalledTimes(1);
+    const first = db.rpc.mock.calls[0] as unknown as [string, Record<string, unknown>];
+    expect(first[1].p_changes).toEqual(
+      expect.objectContaining({ target_type: "plant", target_id: "synth-2" }),
+    );
+    toastError.mockClear();
+
+    fireEvent.click(screen.getByTestId("quicklog-correct-cancel"));
+    const release = holdPlantReads();
+    fireEvent.click(screen.getByTestId("quicklog-entry-correct-button"));
+    await waitFor(() => expect(offeredPlants()).toEqual([KEEP_CURRENT]));
+
+    fireEvent.click(screen.getByTestId("quicklog-correct-save"));
+    await waitFor(() => expect(db.rpc).toHaveBeenCalledTimes(2));
+    const second = db.rpc.mock.calls[1] as unknown as [string, Record<string, unknown>];
+    expect(second[0]).toBe(first[0]);
+    expect(second[1]).toEqual(first[1]);
+    expect(toastError).not.toHaveBeenCalledWith(QUICKLOG_CORRECTION_PLANT_NOT_OFFERED_COPY);
+    release();
+  });
+
+  it("the retry still replays the first request when the picked plant has left the grow meanwhile", async () => {
+    // The first request may already be saved. Only the same request, with the
+    // same key, can confirm it; the frozen form offers no other way forward.
+    openCorrectDialog({
+      handle: { growEventId: EVENT_IN_TEST_GROW },
+      currentPlantId: "synth-1",
+      plantId: "synth-1",
+    });
+    await waitFor(() => expect(offeredPlants()).toContain("QA-SYNTH Plant B"));
+    fireEvent.click(screen.getByTestId("quicklog-correct-reason-wrong_plant"));
+    fireEvent.change(screen.getByTestId("quicklog-correct-plant-select"), {
+      target: { value: "synth-2" },
+    });
+    db.rpc.mockRejectedValueOnce(new Error("connection lost"));
+    fireEvent.click(screen.getByTestId("quicklog-correct-save"));
+    await waitFor(() => expect(screen.getByRole("status")).toBeTruthy());
+    const first = db.rpc.mock.calls[0] as unknown as [string, Record<string, unknown>];
+    toastError.mockClear();
+
+    fireEvent.click(screen.getByTestId("quicklog-correct-cancel"));
+    movePlantBToRealGrow();
+    fireEvent.click(screen.getByTestId("quicklog-entry-correct-button"));
+    await waitFor(() => expect(offeredPlants()).toEqual([KEEP_CURRENT, "QA-SYNTH Plant A"]));
+
+    fireEvent.click(screen.getByTestId("quicklog-correct-save"));
+    await waitFor(() => expect(db.rpc).toHaveBeenCalledTimes(2));
+    const second = db.rpc.mock.calls[1] as unknown as [string, Record<string, unknown>];
+    expect(second[1]).toEqual(first[1]);
+    expect(toastError).not.toHaveBeenCalledWith(QUICKLOG_CORRECTION_PLANT_NOT_OFFERED_COPY);
   });
 
   it("still moves the entry to a plant picked from the same grow", async () => {

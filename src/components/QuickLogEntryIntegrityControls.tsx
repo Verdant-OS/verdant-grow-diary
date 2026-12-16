@@ -336,6 +336,8 @@ function RevisionControls({
       pickedPlantId: plantDraft,
       currentPlantId,
       offered: plantsQuery.data,
+      // An unconfirmed change is frozen and replayed as first sent.
+      retryingUnconfirmed: unconfirmed,
     });
     if (plantPick.kind === "not_offered") {
       // The list was read again, or is being read, since the pick was made.

@@ -35,7 +35,7 @@ describe("SensorPush OAuth simulated lifecycle", () => {
   it("runs connect -> callback -> bind -> sync status -> disconnect with simulated labels", async () => {
     const env = connected();
     expect(env.harness.inspectConnection("session-a", env.connectionId).ok).toBe(true);
-    const listed = env.harness.listSensors("session-a", env.connectionId);
+    const listed = await env.harness.listSensors("session-a", env.connectionId);
     expect(listed.ok && listed.sensors).toEqual([SENSOR]);
 
     const bound = env.harness.bind({
@@ -77,13 +77,13 @@ describe("SensorPush OAuth simulated lifecycle", () => {
     expect(after.ok && after.status.status).toBe("disconnected");
   });
 
-  it("rejects sensor discovery after disconnect without calling the provider", () => {
+  it("rejects sensor discovery after disconnect without calling the provider", async () => {
     const env = connected();
-    expect(env.harness.listSensors("session-a", env.connectionId).ok).toBe(true);
+    expect((await env.harness.listSensors("session-a", env.connectionId)).ok).toBe(true);
     const callsAfterDiscovery = env.provider.listCalls;
     expect(env.harness.disconnect("session-a", env.connectionId).ok).toBe(true);
     env.clock.advanceMs(SENSORPUSH_MIN_REQUEST_INTERVAL_MS);
-    const listed = env.harness.listSensors("session-a", env.connectionId);
+    const listed = await env.harness.listSensors("session-a", env.connectionId);
     expect(listed.ok).toBe(false);
     if (!listed.ok) expect(listed.error).toMatch(/disconnected/);
     expect(env.provider.listCalls).toBe(callsAfterDiscovery);

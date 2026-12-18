@@ -194,7 +194,7 @@ export class SensorPushInMemoryStore {
   readonly oauthStates = new Map<string, OauthState>();
   readonly connections = new Map<string, Conn>();
   readonly tokens = new Map<string, Tokens>();
-  readonly rateLimits = new Map<string, { lastCallAtMs: number; backoffUntilMs: number }>();
+  readonly rateLimits = new Map<string, { lastCallAtMs: number | null; backoffUntilMs: number }>();
   readonly discoveredSensors = new Map<string, string[]>();
   readonly readings: SensorPushPersistedReading[] = [];
   readonly readingKeys = new Set<string>();
@@ -438,10 +438,14 @@ export class SensorPushMockOAuthHarness {
     if (!connection) return this.fail("connection missing after callback");
     return SensorPushSimulated.ok({ connection: this.pub(connection) });
   }
-  listSensors(sessionId: string, connectionId: string) {
+  async listSensors(sessionId: string, connectionId: string) {
     const owned = this.owned(sessionId, connectionId);
     if (!owned.ok) return owned;
+    const entitled = this.entitled(owned.connection.userId);
+    if (!entitled.ok) return entitled;
     if (owned.connection.status === "disconnected") return this.fail("connection is disconnected");
+    const tokens = await this.ensureAccessToken(owned.connection);
+    if (!tokens.ok) return tokens;
     const rate = this.consumeRate(owned.connection.providerAccountId);
     if (!rate.ok) return rate;
     const listed = this.provider.listSensors(owned.connection.providerAccountId);
@@ -529,6 +533,7 @@ export class SensorPushMockOAuthHarness {
     if (!owned.ok) return owned;
     const entitled = this.entitled(owned.connection.userId);
     if (!entitled.ok) return entitled;
+    if (owned.connection.status === "disconnected") return this.fail("connection is disconnected");
     return this.ensureAccessToken(owned.connection);
   }
   async poll(sessionId: string, connectionId: string, workerId = "worker-1") {
@@ -693,10 +698,13 @@ export class SensorPushMockOAuthHarness {
   }
   private consumeRate(accountId: string) {
     const now = this.clock.nowMs();
-    const state = this.store.rateLimits.get(accountId) ?? { lastCallAtMs: 0, backoffUntilMs: 0 };
+    const state = this.store.rateLimits.get(accountId) ?? {
+      lastCallAtMs: null,
+      backoffUntilMs: 0,
+    };
     if (
       now < state.backoffUntilMs ||
-      (state.lastCallAtMs > 0 && now < state.lastCallAtMs + SENSORPUSH_MIN_REQUEST_INTERVAL_MS)
+      (state.lastCallAtMs !== null && now < state.lastCallAtMs + SENSORPUSH_MIN_REQUEST_INTERVAL_MS)
     ) {
       return this.fail("shared provider account rate limit");
     }

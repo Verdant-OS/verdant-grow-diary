@@ -18,7 +18,7 @@ class PollingFixtures {
     return new Date(clock.nowMs() + offsetMs).toISOString();
   }
 
-  static connectBound(input: {
+  static async connectBound(input: {
     harness: SensorPushMockOAuthHarness;
     provider: SensorPushFakeProvider;
     clock: SensorPushDeterministicClock;
@@ -27,7 +27,7 @@ class PollingFixtures {
     accountId: string;
     sensorId: string;
     tentId: string;
-  }): string {
+  }): Promise<string> {
     input.provider.seedAccount(input.accountId, [input.sensorId]);
     input.harness.seedUser(input.userId, input.sessionId, [input.tentId]);
     const started = input.harness.connect(
@@ -47,7 +47,7 @@ class PollingFixtures {
       authorized.callbackQuery,
     );
     if (!callback.ok) throw new Error(callback.error);
-    const listed = input.harness.listSensors(input.sessionId, callback.connection.id);
+    const listed = await input.harness.listSensors(input.sessionId, callback.connection.id);
     if (!listed.ok) throw new Error(listed.error);
     const bound = input.harness.bind({
       sessionId: input.sessionId,
@@ -64,9 +64,9 @@ class PollingFixtures {
 const connectBound = PollingFixtures.connectBound;
 const iso = PollingFixtures.iso;
 
-function bound(accountId = "acct-a", sensorId = "sensor-a") {
+async function bound(accountId = "acct-a", sensorId = "sensor-a") {
   const env = SensorPushMockOAuthHarnessFactory.createShared();
-  const connectionId = connectBound({
+  const connectionId = await connectBound({
     harness: env.harness,
     provider: env.provider,
     clock: env.clock,
@@ -81,7 +81,7 @@ function bound(accountId = "acct-a", sensorId = "sensor-a") {
 
 describe("SensorPush OAuth simulated polling, rate limits, and sample truth", () => {
   it("enforces a 5-minute default poll cadence", async () => {
-    const env = bound();
+    const env = await bound();
     env.provider.addSample("acct-a", "sensor-a", {
       observed: iso(env.clock),
       temperature: 77,
@@ -97,7 +97,7 @@ describe("SensorPush OAuth simulated polling, rate limits, and sample truth", ()
   });
 
   it("shares a 61-second minimum per provider account across workers", async () => {
-    const env = bound();
+    const env = await bound();
     const started = env.harness.connect(
       "session-a",
       "https://verdantgrowdiary.com/sensors/sensorpush/callback",
@@ -136,7 +136,7 @@ describe("SensorPush OAuth simulated polling, rate limits, and sample truth", ()
   });
 
   it("honors HTTP 429 Retry-After while never going below the 61-second account minimum", async () => {
-    const env = bound();
+    const env = await bound();
     env.provider.addSample("acct-a", "sensor-a", {
       observed: iso(env.clock),
       temperature: 77,
@@ -164,7 +164,7 @@ describe("SensorPush OAuth simulated polling, rate limits, and sample truth", ()
   });
 
   it("recovers from a transient error and a truncated page using the last committed cursor", async () => {
-    const env = bound();
+    const env = await bound();
     const t1 = new Date(env.clock.nowMs() - 120_000).toISOString();
     const t2 = new Date(env.clock.nowMs() - 60_000).toISOString();
     env.provider.addSample("acct-a", "sensor-a", { observed: t1, temperature: 70, humidity: 50 });
@@ -186,7 +186,7 @@ describe("SensorPush OAuth simulated polling, rate limits, and sample truth", ()
   });
 
   it("does not advance a truncated cursor past a rejected future sample", async () => {
-    const env = bound();
+    const env = await bound();
     const future = new Date(env.clock.nowMs() + 10 * 60_000).toISOString();
     const laterValid = new Date(env.clock.nowMs() + 60_000).toISOString();
     env.provider.addSample("acct-a", "sensor-a", {
@@ -215,7 +215,7 @@ describe("SensorPush OAuth simulated polling, rate limits, and sample truth", ()
   });
 
   it("keeps an in-flight poll owning the connection until it finishes", async () => {
-    const env = bound();
+    const env = await bound();
     env.provider.addSample("acct-a", "sensor-a", {
       observed: iso(env.clock),
       temperature: 77,
@@ -258,7 +258,7 @@ describe("SensorPush OAuth simulated polling, rate limits, and sample truth", ()
       authorized.callbackQuery,
     );
     if (!callback.ok) throw new Error(callback.error);
-    expect(env.harness.listSensors("session-a", callback.connection.id).ok).toBe(true);
+    expect((await env.harness.listSensors("session-a", callback.connection.id)).ok).toBe(true);
     expect(
       env.harness.bind({
         sessionId: "session-a",
@@ -299,7 +299,7 @@ describe("SensorPush OAuth simulated polling, rate limits, and sample truth", ()
   });
 
   it("is idempotent when the same sample is replayed", async () => {
-    const env = bound();
+    const env = await bound();
     const observed = iso(env.clock);
     env.provider.addSample("acct-a", "sensor-a", { observed, temperature: 77, humidity: 55 });
     env.provider.replayPage = true;
@@ -313,7 +313,7 @@ describe("SensorPush OAuth simulated polling, rate limits, and sample truth", ()
   });
 
   it("stores captured_at from the sensor observed time and drops invalid or far-future samples", async () => {
-    const env = bound();
+    const env = await bound();
     const observed = iso(env.clock, -90_000);
     env.provider.addSample("acct-a", "sensor-a", { observed, temperature: 77, humidity: 55 });
     env.provider.addSample("acct-a", "sensor-a", {
@@ -339,7 +339,7 @@ describe("SensorPush OAuth simulated polling, rate limits, and sample truth", ()
   });
 
   it("converts Fahrenheit, drops implausible air temps, and never coerces missing values to 0", async () => {
-    const env = bound();
+    const env = await bound();
     const observed = iso(env.clock);
     env.provider.addSample("acct-a", "sensor-a", { observed, temperature: 77, humidity: 55 });
     env.provider.addSample("acct-a", "sensor-a", {
@@ -369,7 +369,7 @@ describe("SensorPush OAuth simulated polling, rate limits, and sample truth", ()
   });
 
   it("drops humidity outside 0..100 and keeps exact 0% or 100% as degraded", async () => {
-    const env = bound();
+    const env = await bound();
     const rail0 = iso(env.clock, -90_000);
     const rail100 = iso(env.clock, -60_000);
     const bad = iso(env.clock, -30_000);
@@ -399,7 +399,7 @@ describe("SensorPush OAuth simulated polling, rate limits, and sample truth", ()
   });
 
   it("derives VPD from the canonical formula and ignores vendor VPD", async () => {
-    const env = bound();
+    const env = await bound();
     const observed = iso(env.clock);
     env.provider.addSample("acct-a", "sensor-a", {
       observed,
@@ -447,8 +447,8 @@ describe("SensorPush OAuth simulated polling, rate limits, and sample truth", ()
       authorized.callbackQuery,
     );
     if (!callback.ok) throw new Error(callback.error);
-    expect(env.harness.listSensors("session-a", callback.connection.id).ok).toBe(true);
-    const secondDiscovery = env.harness.listSensors("session-a", callback.connection.id);
+    expect((await env.harness.listSensors("session-a", callback.connection.id)).ok).toBe(true);
+    const secondDiscovery = await env.harness.listSensors("session-a", callback.connection.id);
     expect(secondDiscovery.ok).toBe(false);
     if (!secondDiscovery.ok) expect(secondDiscovery.error).toMatch(/rate limit/);
     const bound = env.harness.bind({
@@ -486,7 +486,7 @@ describe("SensorPush OAuth simulated polling, rate limits, and sample truth", ()
       authorized.callbackQuery,
     );
     if (!callback.ok) throw new Error(callback.error);
-    expect(env.harness.listSensors("session-a", callback.connection.id).ok).toBe(true);
+    expect((await env.harness.listSensors("session-a", callback.connection.id)).ok).toBe(true);
     const bound = env.harness.bind({
       sessionId: "session-a",
       connectionId: callback.connection.id,
@@ -508,7 +508,7 @@ describe("SensorPush OAuth simulated polling, rate limits, and sample truth", ()
     expect((await env.harness.poll("session-a", callback.connection.id)).ok).toBe(true);
   });
 
-  it("does not let bind issue an unmetered provider discovery call", () => {
+  it("does not let bind issue an unmetered provider discovery call", async () => {
     const env = SensorPushMockOAuthHarnessFactory.create();
     env.provider.seedAccount("acct-a", ["sensor-a"]);
     env.harness.seedUser("user-a", "session-a", ["tent-a"]);
@@ -526,7 +526,7 @@ describe("SensorPush OAuth simulated polling, rate limits, and sample truth", ()
       authorized.callbackQuery,
     );
     if (!callback.ok) throw new Error(callback.error);
-    expect(env.harness.listSensors("session-a", callback.connection.id).ok).toBe(true);
+    expect((await env.harness.listSensors("session-a", callback.connection.id)).ok).toBe(true);
     const callsAfterDiscovery = env.provider.listCalls;
     expect(callsAfterDiscovery).toBe(1);
     const bound = env.harness.bind({
@@ -548,8 +548,33 @@ describe("SensorPush OAuth simulated polling, rate limits, and sample truth", ()
     expect(env.provider.listCalls).toBe(callsAfterDiscovery);
   });
 
-  it("exposes no device-command, write-control, or Action Queue surface", () => {
-    const env = bound();
+  it("enforces the shared 61-second limiter when the deterministic clock starts at epoch 0", async () => {
+    const env = SensorPushMockOAuthHarnessFactory.create(0);
+    env.provider.seedAccount("acct-a", ["sensor-a"]);
+    env.harness.seedUser("user-a", "session-a", ["tent-a"]);
+    const started = env.harness.connect("session-a", SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI);
+    if (!started.ok) throw new Error(started.error);
+    const authorized = env.harness.simulateProviderAuthorize({
+      accountId: "acct-a",
+      redirectUri: SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI,
+      state: started.state,
+    });
+    if (!authorized.ok) throw new Error(authorized.error);
+    const callback = env.harness.handleCallback(
+      "session-a",
+      SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI,
+      authorized.callbackQuery,
+    );
+    if (!callback.ok) throw new Error(callback.error);
+    expect((await env.harness.listSensors("session-a", callback.connection.id)).ok).toBe(true);
+    const secondDiscovery = await env.harness.listSensors("session-a", callback.connection.id);
+    expect(secondDiscovery.ok).toBe(false);
+    if (!secondDiscovery.ok) expect(secondDiscovery.error).toMatch(/rate limit/);
+    expect(env.provider.listCalls).toBe(1);
+  });
+
+  it("exposes no device-command, write-control, or Action Queue surface", async () => {
+    const env = await bound();
     const proto = Object.getOwnPropertyNames(Object.getPrototypeOf(env.harness));
     expect(proto.some((name) => /command|actuat|actionQueue|setDevice/i.test(name))).toBe(false);
     expect(env.harness).not.toHaveProperty("sendCommand");

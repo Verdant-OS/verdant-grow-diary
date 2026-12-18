@@ -17,7 +17,7 @@ class SecurityFixtures {
     return new Date(clock.nowMs() + offsetMs).toISOString();
   }
 
-  static connectBound(input: {
+  static async connectBound(input: {
     harness: SensorPushMockOAuthHarness;
     provider: SensorPushFakeProvider;
     clock: SensorPushDeterministicClock;
@@ -26,7 +26,7 @@ class SecurityFixtures {
     accountId: string;
     sensorId: string;
     tentId: string;
-  }): string {
+  }): Promise<string> {
     input.provider.seedAccount(input.accountId, [input.sensorId]);
     input.harness.seedUser(input.userId, input.sessionId, [input.tentId]);
     const started = input.harness.connect(
@@ -46,7 +46,7 @@ class SecurityFixtures {
       authorized.callbackQuery,
     );
     if (!callback.ok) throw new Error(callback.error);
-    const listed = input.harness.listSensors(input.sessionId, callback.connection.id);
+    const listed = await input.harness.listSensors(input.sessionId, callback.connection.id);
     if (!listed.ok) throw new Error(listed.error);
     const bound = input.harness.bind({
       sessionId: input.sessionId,
@@ -74,7 +74,7 @@ describe("SensorPush OAuth simulated security and isolation", () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
     const env = SensorPushMockOAuthHarnessFactory.createShared();
-    const connectionId = connectBound({
+    const connectionId = await connectBound({
       harness: env.harness,
       provider: env.provider,
       clock: env.clock,
@@ -192,7 +192,7 @@ describe("SensorPush OAuth simulated security and isolation", () => {
 
   it("isolates two users from inspecting, binding, polling, reading, or disconnecting each other", async () => {
     const env = SensorPushMockOAuthHarnessFactory.createShared();
-    const connA = connectBound({
+    const connA = await connectBound({
       harness: env.harness,
       provider: env.provider,
       clock: env.clock,
@@ -205,7 +205,7 @@ describe("SensorPush OAuth simulated security and isolation", () => {
     env.provider.seedAccount("acct-b", ["sensor-b"]);
     env.workerB.seedUser("user-b", "session-b", ["tent-b"]);
     expect(env.workerB.inspectConnection("session-b", connA).ok).toBe(false);
-    expect(env.workerB.listSensors("session-b", connA).ok).toBe(false);
+    expect((await env.workerB.listSensors("session-b", connA)).ok).toBe(false);
     expect(
       env.workerB.bind({
         sessionId: "session-b",
@@ -221,7 +221,7 @@ describe("SensorPush OAuth simulated security and isolation", () => {
     expect(env.harness.inspectConnection("session-a", connA).ok).toBe(true);
   });
 
-  it("rejects foreign sensors and foreign tents", () => {
+  it("rejects foreign sensors and foreign tents", async () => {
     const env = SensorPushMockOAuthHarnessFactory.create();
     env.provider.seedAccount("acct-a", ["sensor-a"]);
     env.provider.seedAccount("acct-b", ["sensor-b"]);
@@ -237,7 +237,7 @@ describe("SensorPush OAuth simulated security and isolation", () => {
     if (!authorized.ok) throw new Error("authorize failed");
     const callback = env.harness.handleCallback("session-a", URI, authorized.callbackQuery);
     if (!callback.ok) throw new Error("callback failed");
-    expect(env.harness.listSensors("session-a", callback.connection.id).ok).toBe(true);
+    expect((await env.harness.listSensors("session-a", callback.connection.id)).ok).toBe(true);
     expect(
       env.harness.bind({
         sessionId: "session-a",
@@ -258,7 +258,7 @@ describe("SensorPush OAuth simulated security and isolation", () => {
 
   it("blocks connect, bind, and poll after entitlement loss without leaking secrets", async () => {
     const env = SensorPushMockOAuthHarnessFactory.create();
-    const connectionId = connectBound({
+    const connectionId = await connectBound({
       harness: env.harness,
       provider: env.provider,
       clock: env.clock,
@@ -292,7 +292,7 @@ describe("SensorPush OAuth simulated security and isolation", () => {
 
   it("redacts tokens, codes, state, and client secrets from logs, errors, status, and readings", async () => {
     const env = SensorPushMockOAuthHarnessFactory.create();
-    const connectionId = connectBound({
+    const connectionId = await connectBound({
       harness: env.harness,
       provider: env.provider,
       clock: env.clock,
@@ -328,7 +328,7 @@ describe("SensorPush OAuth simulated security and isolation", () => {
 
   it("coalesces concurrent expired-token refreshes onto a single fake-provider call", async () => {
     const env = SensorPushMockOAuthHarnessFactory.createShared();
-    const connectionId = connectBound({
+    const connectionId = await connectBound({
       harness: env.harness,
       provider: env.provider,
       clock: env.clock,
@@ -353,7 +353,7 @@ describe("SensorPush OAuth simulated security and isolation", () => {
 
   it("returns simulated refresh failure to every coalesced caller", async () => {
     const env = SensorPushMockOAuthHarnessFactory.createShared();
-    const connectionId = connectBound({
+    const connectionId = await connectBound({
       harness: env.harness,
       provider: env.provider,
       clock: env.clock,
@@ -380,7 +380,7 @@ describe("SensorPush OAuth simulated security and isolation", () => {
 
   it("drops in-flight poll writes when disconnect happens before persist", async () => {
     const env = SensorPushMockOAuthHarnessFactory.create();
-    const connectionId = connectBound({
+    const connectionId = await connectBound({
       harness: env.harness,
       provider: env.provider,
       clock: env.clock,
@@ -411,5 +411,104 @@ describe("SensorPush OAuth simulated security and isolation", () => {
     expect(status.ok && status.status.status).toBe("disconnected");
     const inspect = env.harness.inspectConnection("session-a", connectionId);
     expect(inspect.ok && inspect.connection.status).toBe("disconnected");
+  });
+
+  it("rejects sensor discovery after entitlement loss without calling the provider", async () => {
+    const env = SensorPushMockOAuthHarnessFactory.create();
+    env.provider.seedAccount("acct-a", ["sensor-a"]);
+    env.harness.seedUser("user-a", "session-a", ["tent-a"]);
+    const started = env.harness.connect("session-a", SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI);
+    if (!started.ok) throw new Error(started.error);
+    const authorized = env.harness.simulateProviderAuthorize({
+      accountId: "acct-a",
+      redirectUri: SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI,
+      state: started.state,
+    });
+    if (!authorized.ok) throw new Error(authorized.error);
+    const callback = env.harness.handleCallback(
+      "session-a",
+      SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI,
+      authorized.callbackQuery,
+    );
+    if (!callback.ok) throw new Error(callback.error);
+    expect((await env.harness.listSensors("session-a", callback.connection.id)).ok).toBe(true);
+    const callsAfterDiscovery = env.provider.listCalls;
+    env.harness.setEntitled("user-a", false);
+    env.clock.advanceMs(SENSORPUSH_MIN_REQUEST_INTERVAL_MS);
+    const listed = await env.harness.listSensors("session-a", callback.connection.id);
+    expect(listed.ok).toBe(false);
+    if (!listed.ok) expect(listed.error).toMatch(/entitlement/);
+    expect(env.provider.listCalls).toBe(callsAfterDiscovery);
+  });
+
+  it("refreshes an expired access token before sensor discovery", async () => {
+    const env = SensorPushMockOAuthHarnessFactory.create();
+    env.provider.seedAccount("acct-a", ["sensor-a"]);
+    env.harness.seedUser("user-a", "session-a", ["tent-a"]);
+    const started = env.harness.connect("session-a", SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI);
+    if (!started.ok) throw new Error(started.error);
+    const authorized = env.harness.simulateProviderAuthorize({
+      accountId: "acct-a",
+      redirectUri: SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI,
+      state: started.state,
+    });
+    if (!authorized.ok) throw new Error(authorized.error);
+    const callback = env.harness.handleCallback(
+      "session-a",
+      SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI,
+      authorized.callbackQuery,
+    );
+    if (!callback.ok) throw new Error(callback.error);
+    expect((await env.harness.listSensors("session-a", callback.connection.id)).ok).toBe(true);
+    env.clock.advanceMs(SENSORPUSH_OAUTH_ACCESS_TTL_MS);
+    const before = env.provider.refreshCalls;
+    const listed = await env.harness.listSensors("session-a", callback.connection.id);
+    expect(listed.ok).toBe(true);
+    expect(env.provider.refreshCalls - before).toBe(1);
+    env.clock.advanceMs(SENSORPUSH_OAUTH_ACCESS_TTL_MS);
+    env.provider.refreshTokens.clear();
+    const callsBeforeFailure = env.provider.listCalls;
+    const failed = await env.harness.listSensors("session-a", callback.connection.id);
+    expect(failed.ok).toBe(false);
+    if (!failed.ok) expect(failed.error).toMatch(/refresh token|refresh failed/);
+    expect(env.provider.listCalls).toBe(callsBeforeFailure);
+  });
+
+  it("rejects token refresh on a disconnected connection while a sibling keeps the account", async () => {
+    const env = SensorPushMockOAuthHarnessFactory.create();
+    env.provider.seedAccount("acct-a", ["sensor-a"]);
+    env.harness.seedUser("user-a", "session-a", ["tent-a"]);
+    const connectOnce = () => {
+      const started = env.harness.connect("session-a", SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI);
+      if (!started.ok) throw new Error(started.error);
+      const authorized = env.harness.simulateProviderAuthorize({
+        accountId: "acct-a",
+        redirectUri: SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI,
+        state: started.state,
+      });
+      if (!authorized.ok) throw new Error(authorized.error);
+      const callback = env.harness.handleCallback(
+        "session-a",
+        SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI,
+        authorized.callbackQuery,
+      );
+      if (!callback.ok) throw new Error(callback.error);
+      return callback.connection.id;
+    };
+    const firstId = connectOnce();
+    const secondId = connectOnce();
+    expect(env.harness.disconnect("session-a", firstId).ok).toBe(true);
+    expect(env.store.tokens.has("acct-a")).toBe(true);
+    env.clock.advanceMs(SENSORPUSH_OAUTH_ACCESS_TTL_MS);
+    const before = env.provider.refreshCalls;
+    const tokenBefore = env.store.tokens.get("acct-a")?.accessToken;
+    const refreshed = await env.harness.refreshIfExpired("session-a", firstId);
+    expect(refreshed.ok).toBe(false);
+    if (!refreshed.ok) expect(refreshed.error).toMatch(/disconnected/);
+    expect(env.provider.refreshCalls).toBe(before);
+    expect(env.store.tokens.get("acct-a")?.accessToken).toBe(tokenBefore);
+    const sibling = await env.harness.refreshIfExpired("session-a", secondId);
+    expect(sibling.ok).toBe(true);
+    expect(env.provider.refreshCalls - before).toBe(1);
   });
 });

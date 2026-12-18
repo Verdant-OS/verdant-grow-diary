@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   owner: "owner-a" as string | null,
   success: vi.fn(),
   error: vi.fn(),
-  plants: [{ id: "plant-a", name: "Plant A" }],
+  plants: [{ id: "plant-a", name: "Plant A", grow_id: "grow-1" }],
 }));
 vi.mock("@/store/auth", () => ({
   useAuth: () => ({ user: mocks.owner ? { id: mocks.owner } : null }),
@@ -94,7 +94,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.rpc.mockReset();
   mocks.owner = "owner-a";
-  mocks.plants = [{ id: "plant-a", name: "Plant A" }];
+  mocks.plants = [{ id: "plant-a", name: "Plant A", grow_id: "grow-1" }];
 });
 async function cleanupRevisionFixture() {
   await act(async () => {
@@ -134,7 +134,7 @@ describe("revision confirmation recovery", () => {
     fireEvent.click(screen.getByTestId("quicklog-entry-correct-button"));
     await screen.findByRole("option", { name: "Plant A" });
     mocks.owner = "owner-b";
-    mocks.plants = [{ id: "plant-b", name: "Plant B" }];
+    mocks.plants = [{ id: "plant-b", name: "Plant B", grow_id: "grow-1" }];
     view.refresh();
     fireEvent.click(screen.getByTestId("quicklog-entry-correct-button"));
     await screen.findByRole("option", { name: "Plant B" });

@@ -199,6 +199,7 @@ export class SensorPushInMemoryStore {
   readonly connections = new Map<string, Conn>();
   readonly tokens = new Map<string, Tokens>();
   readonly rateLimits = new Map<string, { lastCallAtMs: number; backoffUntilMs: number }>();
+  readonly discoveredSensors = new Map<string, string[]>();
   readonly readings: SensorPushPersistedReading[] = [];
   readonly readingKeys = new Set<string>();
   readonly audit: string[] = [];
@@ -217,6 +218,7 @@ export class SensorPushFakeProvider {
   readonly codes = new Map<string, { accountId: string; redirectUri: string; used: boolean }>();
   readonly refreshTokens = new Map<string, { accountId: string }>();
   refreshCalls = 0;
+  listCalls = 0;
   nextHttpStatus: number | null = null;
   nextRetryAfterSeconds: number | null = null;
   samplesGate: Promise<void> | null = null;
@@ -250,17 +252,15 @@ export class SensorPushFakeProvider {
     if (!row) return { ok: false as const, error: "invalid refresh token" };
     return this.mint(row.accountId, nowMs);
   }
-  listSensors(accountId: string): string[] {
-    return [...(this.accounts.get(accountId)?.keys() ?? [])];
+  listSensors(accountId: string) {
+    this.listCalls += 1;
+    const sensors = [...(this.accounts.get(accountId)?.keys() ?? [])];
+    return this.take429() ?? { ok: true as const, sensors };
   }
   async fetchSamples(input: { accountId: string; sensorId: string; startTime: string }) {
     if (this.samplesGate) await this.samplesGate;
-    if (this.nextHttpStatus === 429) {
-      const retry = this.nextRetryAfterSeconds;
-      this.nextHttpStatus = null;
-      this.nextRetryAfterSeconds = null;
-      return { ok: false as const, status: 429, retryAfterSeconds: retry };
-    }
+    const limited = this.take429();
+    if (limited) return limited;
     if (this.failSamplesOnce) {
       this.failSamplesOnce = false;
       return { ok: false as const, status: 503, retryAfterSeconds: null };
@@ -293,6 +293,12 @@ export class SensorPushFakeProvider {
         sensors: { [input.sensorId]: this.replayPage ? [...samples, ...samples] : samples },
       },
     };
+  }
+  private take429() {
+    if (this.nextHttpStatus !== 429) return null;
+    const retryAfterSeconds = this.nextRetryAfterSeconds;
+    this.nextHttpStatus = this.nextRetryAfterSeconds = null;
+    return { ok: false as const, status: 429 as const, retryAfterSeconds };
   }
   private mint(accountId: string, nowMs: number) {
     const n = this.refreshTokens.size + 1;
@@ -442,9 +448,15 @@ export class SensorPushMockOAuthHarness {
   listSensors(sessionId: string, connectionId: string) {
     const owned = this.owned(sessionId, connectionId);
     if (!owned.ok) return owned;
-    return SensorPushSimulated.ok({
-      sensors: this.provider.listSensors(owned.connection.providerAccountId),
-    });
+    const rate = this.consumeRate(owned.connection.providerAccountId);
+    if (!rate.ok) return rate;
+    const listed = this.provider.listSensors(owned.connection.providerAccountId);
+    if (!listed.ok) {
+      this.apply429(owned.connection.providerAccountId, listed.retryAfterSeconds);
+      return this.fail("provider rate limited");
+    }
+    this.store.discoveredSensors.set(owned.connection.providerAccountId, listed.sensors);
+    return SensorPushSimulated.ok({ sensors: listed.sensors });
   }
   inspectConnection(sessionId: string, connectionId: string) {
     const owned = this.owned(sessionId, connectionId);
@@ -457,9 +469,10 @@ export class SensorPushMockOAuthHarness {
     const entitled = this.entitled(owned.connection.userId);
     if (!entitled.ok) return entitled;
     if (owned.connection.status === "disconnected") return this.fail("connection is disconnected");
-    if (!this.provider.listSensors(owned.connection.providerAccountId).includes(input.sensorId)) {
+    const discovered = this.store.discoveredSensors.get(owned.connection.providerAccountId);
+    if (!discovered) return this.fail("sensor discovery required");
+    if (!discovered.includes(input.sensorId))
       return this.fail("sensor is not owned by the connected provider account");
-    }
     if (!this.store.users.get(owned.connection.userId)?.tents.has(input.tentId)) {
       return this.fail("tent is not owned by the user");
     }

@@ -21,6 +21,7 @@ class PollingFixtures {
   static connectBound(input: {
     harness: SensorPushMockOAuthHarness;
     provider: SensorPushFakeProvider;
+    clock: SensorPushDeterministicClock;
     userId: string;
     sessionId: string;
     accountId: string;
@@ -46,6 +47,8 @@ class PollingFixtures {
       authorized.callbackQuery,
     );
     if (!callback.ok) throw new Error(callback.error);
+    const listed = input.harness.listSensors(input.sessionId, callback.connection.id);
+    if (!listed.ok) throw new Error(listed.error);
     const bound = input.harness.bind({
       sessionId: input.sessionId,
       connectionId: callback.connection.id,
@@ -53,6 +56,7 @@ class PollingFixtures {
       tentId: input.tentId,
     });
     if (!bound.ok) throw new Error(bound.error);
+    input.clock.advanceMs(SENSORPUSH_MIN_REQUEST_INTERVAL_MS);
     return callback.connection.id;
   }
 }
@@ -65,6 +69,7 @@ function bound(accountId = "acct-a", sensorId = "sensor-a") {
   const connectionId = connectBound({
     harness: env.harness,
     provider: env.provider,
+    clock: env.clock,
     userId: "user-a",
     sessionId: "session-a",
     accountId,
@@ -309,6 +314,125 @@ describe("SensorPush OAuth simulated polling, rate limits, and sample truth", ()
     expect(readings.readings.some((r) => r.capturedAt === missing && r.metric === "vpd_kpa")).toBe(
       false,
     );
+  });
+
+  it("rate-limits discovery followed immediately by another discovery or a poll", async () => {
+    const env = SensorPushMockOAuthHarnessFactory.create();
+    env.provider.seedAccount("acct-a", ["sensor-a"]);
+    env.harness.seedUser("user-a", "session-a", ["tent-a"]);
+    const started = env.harness.connect("session-a", SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI);
+    if (!started.ok) throw new Error(started.error);
+    const authorized = env.harness.simulateProviderAuthorize({
+      accountId: "acct-a",
+      redirectUri: SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI,
+      state: started.state,
+    });
+    if (!authorized.ok) throw new Error(authorized.error);
+    const callback = env.harness.handleCallback(
+      "session-a",
+      SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI,
+      authorized.callbackQuery,
+    );
+    if (!callback.ok) throw new Error(callback.error);
+    expect(env.harness.listSensors("session-a", callback.connection.id).ok).toBe(true);
+    const secondDiscovery = env.harness.listSensors("session-a", callback.connection.id);
+    expect(secondDiscovery.ok).toBe(false);
+    if (!secondDiscovery.ok) expect(secondDiscovery.error).toMatch(/rate limit/);
+    const bound = env.harness.bind({
+      sessionId: "session-a",
+      connectionId: callback.connection.id,
+      sensorId: "sensor-a",
+      tentId: "tent-a",
+    });
+    expect(bound.ok).toBe(true);
+    env.provider.addSample("acct-a", "sensor-a", {
+      observed: iso(env.clock),
+      temperature: 77,
+      humidity: 55,
+    });
+    const earlyPoll = await env.harness.poll("session-a", callback.connection.id);
+    expect(earlyPoll.ok).toBe(false);
+    if (!earlyPoll.ok) expect(earlyPoll.error).toMatch(/rate limit/);
+  });
+
+  it("covers discovery -> binding -> polling with 60,999 ms rejection and 61,000 ms acceptance", async () => {
+    const env = SensorPushMockOAuthHarnessFactory.create();
+    env.provider.seedAccount("acct-a", ["sensor-a"]);
+    env.harness.seedUser("user-a", "session-a", ["tent-a"]);
+    const started = env.harness.connect("session-a", SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI);
+    if (!started.ok) throw new Error(started.error);
+    const authorized = env.harness.simulateProviderAuthorize({
+      accountId: "acct-a",
+      redirectUri: SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI,
+      state: started.state,
+    });
+    if (!authorized.ok) throw new Error(authorized.error);
+    const callback = env.harness.handleCallback(
+      "session-a",
+      SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI,
+      authorized.callbackQuery,
+    );
+    if (!callback.ok) throw new Error(callback.error);
+    expect(env.harness.listSensors("session-a", callback.connection.id).ok).toBe(true);
+    const bound = env.harness.bind({
+      sessionId: "session-a",
+      connectionId: callback.connection.id,
+      sensorId: "sensor-a",
+      tentId: "tent-a",
+    });
+    expect(bound.ok).toBe(true);
+    env.provider.addSample("acct-a", "sensor-a", {
+      observed: iso(env.clock),
+      temperature: 77,
+      humidity: 55,
+    });
+    expect(SENSORPUSH_MIN_REQUEST_INTERVAL_MS).toBe(61_000);
+    env.clock.advanceMs(60_999);
+    const tooSoon = await env.harness.poll("session-a", callback.connection.id);
+    expect(tooSoon.ok).toBe(false);
+    if (!tooSoon.ok) expect(tooSoon.error).toMatch(/rate limit/);
+    env.clock.advanceMs(1);
+    expect((await env.harness.poll("session-a", callback.connection.id)).ok).toBe(true);
+  });
+
+  it("does not let bind issue an unmetered provider discovery call", () => {
+    const env = SensorPushMockOAuthHarnessFactory.create();
+    env.provider.seedAccount("acct-a", ["sensor-a"]);
+    env.harness.seedUser("user-a", "session-a", ["tent-a"]);
+    const started = env.harness.connect("session-a", SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI);
+    if (!started.ok) throw new Error(started.error);
+    const authorized = env.harness.simulateProviderAuthorize({
+      accountId: "acct-a",
+      redirectUri: SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI,
+      state: started.state,
+    });
+    if (!authorized.ok) throw new Error(authorized.error);
+    const callback = env.harness.handleCallback(
+      "session-a",
+      SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI,
+      authorized.callbackQuery,
+    );
+    if (!callback.ok) throw new Error(callback.error);
+    expect(env.harness.listSensors("session-a", callback.connection.id).ok).toBe(true);
+    const callsAfterDiscovery = env.provider.listCalls;
+    expect(callsAfterDiscovery).toBe(1);
+    const bound = env.harness.bind({
+      sessionId: "session-a",
+      connectionId: callback.connection.id,
+      sensorId: "sensor-a",
+      tentId: "tent-a",
+    });
+    expect(bound.ok).toBe(true);
+    expect(env.provider.listCalls).toBe(callsAfterDiscovery);
+    expect(
+      env.harness.bind({
+        sessionId: "session-a",
+        connectionId: callback.connection.id,
+        sensorId: "sensor-foreign",
+        tentId: "tent-a",
+      }).ok,
+    ).toBe(false);
+    expect(env.provider.listCalls).toBe(callsAfterDiscovery);
   });
 
   it("exposes no device-command, write-control, or Action Queue surface", () => {

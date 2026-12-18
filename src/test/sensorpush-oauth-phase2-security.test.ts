@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { SENSORPUSH_MIN_REQUEST_INTERVAL_MS } from "@/lib/sensorPushSampleRules";
 import {
   SENSORPUSH_OAUTH_ACCESS_TTL_MS,
   SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI,
@@ -19,6 +20,7 @@ class SecurityFixtures {
   static connectBound(input: {
     harness: SensorPushMockOAuthHarness;
     provider: SensorPushFakeProvider;
+    clock: SensorPushDeterministicClock;
     userId: string;
     sessionId: string;
     accountId: string;
@@ -44,6 +46,8 @@ class SecurityFixtures {
       authorized.callbackQuery,
     );
     if (!callback.ok) throw new Error(callback.error);
+    const listed = input.harness.listSensors(input.sessionId, callback.connection.id);
+    if (!listed.ok) throw new Error(listed.error);
     const bound = input.harness.bind({
       sessionId: input.sessionId,
       connectionId: callback.connection.id,
@@ -51,6 +55,7 @@ class SecurityFixtures {
       tentId: input.tentId,
     });
     if (!bound.ok) throw new Error(bound.error);
+    input.clock.advanceMs(SENSORPUSH_MIN_REQUEST_INTERVAL_MS);
     return callback.connection.id;
   }
 }
@@ -72,6 +77,7 @@ describe("SensorPush OAuth simulated security and isolation", () => {
     const connectionId = connectBound({
       harness: env.harness,
       provider: env.provider,
+      clock: env.clock,
       userId: "user-a",
       sessionId: "session-a",
       accountId: "acct-a",
@@ -168,6 +174,7 @@ describe("SensorPush OAuth simulated security and isolation", () => {
     const connA = connectBound({
       harness: env.harness,
       provider: env.provider,
+      clock: env.clock,
       userId: "user-a",
       sessionId: "session-a",
       accountId: "acct-a",
@@ -209,6 +216,7 @@ describe("SensorPush OAuth simulated security and isolation", () => {
     if (!authorized.ok) throw new Error("authorize failed");
     const callback = env.harness.handleCallback("session-a", URI, authorized.callbackQuery);
     if (!callback.ok) throw new Error("callback failed");
+    expect(env.harness.listSensors("session-a", callback.connection.id).ok).toBe(true);
     expect(
       env.harness.bind({
         sessionId: "session-a",
@@ -232,6 +240,7 @@ describe("SensorPush OAuth simulated security and isolation", () => {
     const connectionId = connectBound({
       harness: env.harness,
       provider: env.provider,
+      clock: env.clock,
       userId: "user-a",
       sessionId: "session-a",
       accountId: "acct-a",
@@ -265,6 +274,7 @@ describe("SensorPush OAuth simulated security and isolation", () => {
     const connectionId = connectBound({
       harness: env.harness,
       provider: env.provider,
+      clock: env.clock,
       userId: "user-a",
       sessionId: "session-a",
       accountId: "acct-a",
@@ -300,6 +310,7 @@ describe("SensorPush OAuth simulated security and isolation", () => {
     const connectionId = connectBound({
       harness: env.harness,
       provider: env.provider,
+      clock: env.clock,
       userId: "user-a",
       sessionId: "session-a",
       accountId: "acct-a",
@@ -324,6 +335,7 @@ describe("SensorPush OAuth simulated security and isolation", () => {
     const connectionId = connectBound({
       harness: env.harness,
       provider: env.provider,
+      clock: env.clock,
       userId: "user-a",
       sessionId: "session-a",
       accountId: "acct-a",

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { SENSORPUSH_MIN_REQUEST_INTERVAL_MS } from "@/lib/sensorPushSampleRules";
 import {
   SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI,
   SensorPushMockOAuthHarnessFactory,
@@ -55,6 +56,7 @@ describe("SensorPush OAuth simulated lifecycle", () => {
       humidity: 60,
       vpd: 9.99,
     });
+    env.clock.advanceMs(SENSORPUSH_MIN_REQUEST_INTERVAL_MS);
     const polled = await env.harness.poll("session-a", env.connectionId);
     expect(polled.ok).toBe(true);
 

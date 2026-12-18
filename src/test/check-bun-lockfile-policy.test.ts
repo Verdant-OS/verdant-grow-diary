@@ -315,6 +315,11 @@ describe("evaluatePolicy", () => {
     ["undici", "6.28.0"],
     // Floors carried over from the retired package-lock.json check.
     ["vite", "6.4.2"],
+    // GHSA-p4f5-76q4-ffq7: vite >=8.3.0 <8.3.7. 8.3.3 patched the prior advisory only.
+    ["vite", "8.3.3"],
+    ["vite", "8.3.4"],
+    ["vite", "8.3.5"],
+    ["vite", "8.3.6"],
     ["postcss", "8.5.6"],
     ["postcss", "8.5.18-rc.0"],
     ["fast-uri", "3.1.5"],
@@ -332,6 +337,11 @@ describe("evaluatePolicy", () => {
       );
     },
   );
+
+  it("accepts the patched vite security floor 8.3.7", () => {
+    const files = withBunPackage("vite", "vite@8.3.7");
+    expect(evaluate(files).errors.join(" ")).not.toContain("bun.lock security floor for vite");
+  });
 
   it.each(["1.1.18", "1.1.20", "2.1.4", "2.1.6", "3.0.6", "3.0.8", "4.0.1", "5.0.9", "5.0.11"])(
     "fails when root brace-expansion regresses to vulnerable release %s",

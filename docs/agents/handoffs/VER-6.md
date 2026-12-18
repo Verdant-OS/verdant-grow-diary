@@ -4,11 +4,11 @@ goal: SensorPush OAuth Phase 2 isolated mock connection harness and synthetic re
 why: Assigned by UK Cheese on Cheek card t2334s11629. Prove simulated OAuth lifecycle, callback URI guards, isolation, redaction, polling truth, and receive-only behavior with zero network and zero production UI.
 branch: cursor/ver-6-sensorpush-oauth-phase2-mock-tests-d13b
 base: verdant-grow-diary
-pr: pending draft PR
-head_sha: pending first push
-state: tests passing locally; draft PR not yet opened
-current_step: commit, push, open draft PR
-next_action: push branch and open draft PR against verdant-grow-diary; leave DRAFT
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3259 (draft)
+head_sha: 7e5e0296003bba92f2137e5c13b1dee406675372
+state: draft PR open; tests passing locally; not reviewed, not merged
+current_step: leave DRAFT; independent review at exact head
+next_action: reviewer inspects draft PR #3259; do not mark ready, merge, enqueue, or deploy
 post_merge_check: NOT_APPLICABLE until merge; this slice has no live/hosted verification
 active_writer: Sour Tangie · Sensors Builder
 decisions: (1) Harness lives only under src/test/. (2) Import existing pure helpers from sensorPushSampleRules.ts and vpdRules.ts without modifying those files. (3) All public state labeled simulated. (4) Fake provider never calls fetch. (5) Tokens keyed by provider account so concurrent refresh coalesces. (6) Wrong-session callback does not consume the initiator state nonce.

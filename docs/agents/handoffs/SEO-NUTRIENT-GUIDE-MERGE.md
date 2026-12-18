@@ -8,8 +8,8 @@ why: Search Console (2026-12-13) lists /guides/cronk-nutrients-grow-diary under 
 branch: claude/merge-nutrient-guides
 base: verdant-grow-diary @ 22c15640c5b7d164bb1be952c48879df599a378b
 checkout: git fetch origin claude/merge-nutrient-guides verdant-grow-diary && git switch claude/merge-nutrient-guides
-pr: draft PR from claude/merge-nutrient-guides (see GitHub)
-head_sha: see the PR (live head; not pinned here)
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3246
+head_sha: b8987d0d1954a5475c1ffbb570d732dd93e286db (remote checkpoint observed 2026-12-18; reverify before resuming)
 state: Draft PR. New guide /guides/nutrient-chart-grow-diary keeps Cronk as the first brand-specific case study and names all five brands without any feeding chart or dose. All five old addresses 308 to it; the merged guide links to /guides/athena-feed-chart-log. Sitemap 72 -> 68 URLs. The five v1 roadmap records are routeStatus consolidated (state added in #3247, merged into this branch); the merged guide is post-v1 cohort PV1-NUTRIENT-CHART-GROW-DIARY-GUIDE.
 current_step: Waiting on Matthew's yes for the locked test pin changes, naming each file and the head SHA.
 next_action: After his yes, run full CI at the head and route an exact-head review to an eligible seat that did not author this.

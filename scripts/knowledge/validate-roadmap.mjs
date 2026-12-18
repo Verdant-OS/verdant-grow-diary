@@ -86,7 +86,9 @@ const ALLOWED_PAGE_FAMILIES = new Set([
 ]);
 const ALLOWED_INTENTS = new Set(["learn", "implement", "solve", "research", "compare"]);
 const ALLOWED_FUNNEL_STAGES = new Set(["awareness", "consideration", "activation", "retention"]);
-const ALLOWED_ROUTE_STATUSES = new Set(["live", "planned"]);
+// "consolidated": a route that was live and now permanently redirects into another published
+// guide. Its record keeps the lifecycle fields it had while live; see wasPublishedRoute.
+const ALLOWED_ROUTE_STATUSES = new Set(["live", "planned", "consolidated"]);
 const ALLOWED_LIBRARY_READINESS = new Set(["backlog", "unassessed", "blocked_parent"]);
 const ALLOWED_INTENT_STATUSES = new Set(["provisional", "validated"]);
 const ALLOWED_BRIEF_STATUSES = new Set(["needs_editorial_brief", "draft", "reviewed"]);
@@ -472,18 +474,24 @@ function jaccard(left, right) {
   return union ? intersection / union : 0;
 }
 
+// A consolidated record was published and keeps the derived fields it had while live, so the
+// immutable baseline is never rewritten to pretend the page was not published.
+function wasPublishedRoute(page) {
+  return page.routeStatus === "live" || page.routeStatus === "consolidated";
+}
+
 function expectedOrderingGroup(page) {
   if (page.pageFamily === "pillar") return 0;
-  if (page.routeStatus === "live" && page.claimRiskClass === "R2") return 1;
+  if (wasPublishedRoute(page) && page.claimRiskClass === "R2") return 1;
   if (page.routeStatus === "planned" && page.claimRiskClass === "R3") return 2;
-  if (page.routeStatus === "live") return 3;
+  if (wasPublishedRoute(page)) return 3;
   return 4;
 }
 
 function expectedPriorityLane(page) {
   if (page.pageFamily === "pillar") return "foundation";
   if (page.claimRiskClass === "R3") return "high_consequence_safety";
-  if (page.routeStatus === "live") return "current_route_remediation";
+  if (wasPublishedRoute(page)) return "current_route_remediation";
   return "core_coverage";
 }
 
@@ -493,7 +501,7 @@ function expectedProductTruthScope(page) {
   // behavior pages that have neither signal. Everything else must stay product-claim-free until
   // this contract is deliberately updated alongside current code or test evidence.
   return page.primaryCta !== null ||
-    page.routeStatus === "live" ||
+    wasPublishedRoute(page) ||
     EXPLICIT_SHIPPED_BEHAVIOR_PAGE_IDS.has(page.id)
     ? "shipped_behavior"
     : "none";
@@ -1081,6 +1089,9 @@ export function validateRoadmap(
     if (page.intentStatus !== "provisional") {
       fail(`${page.id} v1 intentStatus must remain provisional`);
     }
+    if (page.pageFamily === "pillar" && page.routeStatus === "consolidated") {
+      fail(`${page.id} pillar records cannot be consolidated`);
+    }
     const expectedBase = page.pageFamily === "entity" ? "/cultivars/" : "/guides/";
     if (page.path !== `${expectedBase}${page.slug}`) fail(`${page.id} path/pageFamily mismatch`);
 
@@ -1092,7 +1103,7 @@ export function validateRoadmap(
     if (page.priorityLane !== expectedPriorityLane(page)) {
       fail(`${page.id} priorityLane must be ${expectedPriorityLane(page)}`);
     }
-    if ((page.routeStatus === "live" || page.claimRiskClass === "R3") && page.wave !== 1) {
+    if ((wasPublishedRoute(page) || page.claimRiskClass === "R3") && page.wave !== 1) {
       fail(`${page.id} live and R3 records must remain in Wave 1`);
     }
 
@@ -1534,6 +1545,26 @@ export function validateRoadmap(
   if (inventedLive.length) {
     fail(`roadmap marks non-registry routes live: ${inventedLive.join(", ")}`);
   }
+  for (const page of pages) {
+    if (page.routeStatus !== "consolidated" && page.consolidatedInto !== undefined) {
+      fail(`${page.id} consolidatedInto is only allowed on consolidated records`);
+    }
+  }
+  const consolidatedPages = pages.filter((page) => page.routeStatus === "consolidated");
+  for (const page of consolidatedPages) {
+    if (
+      typeof page.consolidatedInto !== "string" ||
+      !page.consolidatedInto.startsWith("/guides/")
+    ) {
+      fail(`${page.id} consolidated record requires a consolidatedInto guide path`);
+    }
+    if (page.consolidatedInto === page.path) {
+      fail(`${page.id} cannot be consolidated into itself`);
+    }
+    if (!publishedPaths.has(page.consolidatedInto)) {
+      fail(`${page.id} consolidatedInto must be a published guide: ${page.consolidatedInto}`);
+    }
+  }
 
   if (
     roadmap.stableIdentityDigest !== STABLE_IDENTITY_DIGEST ||
@@ -1560,7 +1591,8 @@ export function validateRoadmap(
     liveCount: publishedPaths.size,
     v1LiveCount: roadmapLivePaths.size,
     postV1PublicRouteCount: postV1RegistryPaths.size,
-    plannedCount: pages.length - roadmapLivePaths.size,
+    plannedCount: pages.filter((page) => page.routeStatus === "planned").length,
+    consolidatedCount: consolidatedPages.length,
     routeStatuses: Object.fromEntries(countBy(pages, "routeStatus")),
     libraryReadiness: Object.fromEntries(countBy(pages, "libraryReadiness")),
     blockedParentCount: warnings.length,

@@ -5,8 +5,8 @@ why: Assigned by UK Cheese on Cheek card t2334s11629. Prove simulated OAuth life
 branch: cursor/ver-6-sensorpush-oauth-phase2-mock-tests-d13b
 base: verdant-grow-diary
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3259
-head_sha: pending this review-fix commit; after push, compare the PR head to the full SHA in the resume comment
-verified_local: 2026-12-18T09:52Z; 4 files, 43 passed; typecheck PASS; eslint PASS; prettier PASS; scorer-lock PASS
+head_sha: read the PR head after push; verified code commit ba8be985a7bd1c95f7e43acefc5ccb84ac176477
+verified_local: 2026-12-18T09:52Z on ba8be985a7bd1c95f7e43acefc5ccb84ac176477; 4 files, 43 passed; typecheck PASS; eslint PASS; prettier PASS; scorer-lock PASS
 state: PR open; founder marked ready and approved abc19c8fb15de56270e3b208cc9d15590f92bcc6; this follow-up fixes verified harness review findings; not merged; do not rebase until gated vite fix PR #3261 merges
 current_step: push review fixes; independent review must cover the new head SHA
 next_action: reviewer inspects PR #3259 at the new head; do not merge, enqueue, rebase, force-push, or deploy

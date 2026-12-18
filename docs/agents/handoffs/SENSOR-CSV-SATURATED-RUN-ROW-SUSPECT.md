@@ -6,7 +6,7 @@ branch: cursor/saturated-run-row-suspect-c39b
 base: verdant-grow-diary
 checkout: git fetch origin cursor/saturated-run-row-suspect-c39b verdant-grow-diary && git switch cursor/saturated-run-row-suspect-c39b && git merge --ff-only origin/cursor/saturated-run-row-suspect-c39b
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3198 ready for review, Fixes #3194
-head_sha: the review-fix commit on origin/cursor/saturated-run-row-suspect-c39b that contains this file. It supersedes 11c7eeb87cfd1e2bb99e5ee0bd81af5fabb66951 and dd4ea2dbba01583ece03e58ce302c798da9d96db. Read it with git rev-parse origin/cursor/saturated-run-row-suspect-c39b. The pull request body names that same SHA.
+head_sha: 24e02ecddc827795894b5509777f0233f41a7642 (remote PR head observed 2026-12-04; re-verify before resuming). The PR body's CI receipt covers the earlier 11c7eeb87cfd1e2bb99e5ee0bd81af5fabb66951, not this revision; current-head CI is NOT_MEASURED in this handoff.
 state: ready for review
 current_step: review-fix commit pushed; required CI is the post-push evidence
 next_action: Cheek posts his own file-scoped [UNLOCK] for src/test/saturated-reading-run-review-gate.test.tsx at the pushed SHA, then an independent reviewer reviews that exact head

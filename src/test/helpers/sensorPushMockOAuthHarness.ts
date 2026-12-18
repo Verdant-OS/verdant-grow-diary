@@ -444,8 +444,10 @@ export class SensorPushMockOAuthHarness {
     const entitled = this.entitled(owned.connection.userId);
     if (!entitled.ok) return entitled;
     if (owned.connection.status === "disconnected") return this.fail("connection is disconnected");
+    const generation = owned.connection.generation;
     const tokens = await this.ensureAccessToken(owned.connection);
     if (!tokens.ok) return tokens;
+    if (!this.active(owned.connection, generation)) return this.fail("connection is disconnected");
     const rate = this.consumeRate(owned.connection.providerAccountId);
     if (!rate.ok) return rate;
     const listed = this.provider.listSensors(owned.connection.providerAccountId);
@@ -534,7 +536,11 @@ export class SensorPushMockOAuthHarness {
     const entitled = this.entitled(owned.connection.userId);
     if (!entitled.ok) return entitled;
     if (owned.connection.status === "disconnected") return this.fail("connection is disconnected");
-    return this.ensureAccessToken(owned.connection);
+    const generation = owned.connection.generation;
+    const tokens = await this.ensureAccessToken(owned.connection);
+    if (!tokens.ok) return tokens;
+    if (!this.active(owned.connection, generation)) return this.fail("connection is disconnected");
+    return tokens;
   }
   async poll(sessionId: string, connectionId: string, workerId = "worker-1") {
     void workerId;

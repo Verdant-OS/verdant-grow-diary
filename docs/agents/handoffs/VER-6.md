@@ -5,7 +5,7 @@ why: Assigned by UK Cheese on Cheek card t2334s11629. Prove simulated OAuth life
 branch: cursor/ver-6-sensorpush-oauth-phase2-mock-tests-d13b
 base: verdant-grow-diary
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3259 (draft)
-head_sha: 7e5e0296003bba92f2137e5c13b1dee406675372
+head_sha: read the current draft PR head; implementation commit 7e5e0296003bba92f2137e5c13b1dee406675372, handoff record a73fae65d6f12f3bbc9a859dc4edad41c89eb158
 state: draft PR open; tests passing locally; not reviewed, not merged
 current_step: leave DRAFT; independent review at exact head
 next_action: reviewer inspects draft PR #3259; do not mark ready, merge, enqueue, or deploy

@@ -13,6 +13,8 @@
  *  - Grouping/pairing logic stays in the pure view-model.
  */
 import { useQuery } from "@tanstack/react-query";
+import { TentMemoryQuery } from "@/lib/tentMemoryQueryRules";
+import { useTimelineMemoryFilter } from "@/lib/timelineMemoryFilterContext";
 import { supabase } from "@/integrations/supabase/client";
 import { selectWithRetractionCompat } from "@/lib/quick-log/retractionFilterCompat";
 import {
@@ -185,6 +187,7 @@ async function fetchQuickLogCompanionParentRows(
 
 export interface UseQuickLogGroupedTimelineResult {
   entries: QuickLogTimelineEntry[];
+  allEntries: QuickLogTimelineEntry[];
   isLoading: boolean;
   isFetching: boolean;
   isError: boolean;
@@ -242,6 +245,7 @@ export function useQuickLogGroupedTimeline(
   limit: number = QUICK_LOG_GROUPED_TIMELINE_DEFAULT_LIMIT,
 ): UseQuickLogGroupedTimelineResult {
   const query = useQuery(buildQuickLogGroupedTimelineQueryOptions(scope, limit));
+  const sharedFilter = useTimelineMemoryFilter();
 
   // Read-only diary evidence enrichment runs as a separate query so that:
   //  - the primary timeline still renders if diary enrichment fails;
@@ -284,8 +288,14 @@ export function useQuickLogGroupedTimeline(
           return enriched === entry.action ? entry : { ...entry, action: enriched };
         });
 
+  const visibleEntries =
+    scope?.kind === "tent" && sharedFilter
+      ? TentMemoryQuery.entriesForFilter(entries, sharedFilter.filter)
+      : entries;
+
   return {
-    entries,
+    entries: visibleEntries,
+    allEntries: entries,
     isLoading: query.isLoading,
     // The visible updating indicator tracks the primary grouped timeline
     // refetch only. Best-effort enrichment queries must not keep the section

@@ -9,6 +9,8 @@ import ManualSnapshotTimelineCard from "@/components/ManualSnapshotTimelineCard"
 import { MISSING_SNAPSHOT_NOTE_LABEL } from "@/lib/manualSensorSnapshotViewModel";
 import QuickLogV2Sheet from "@/components/QuickLogV2Sheet";
 import { useQuickLogGroupedTimeline } from "@/hooks/useQuickLogGroupedTimeline";
+import { useTimelineMemoryFilter } from "@/lib/timelineMemoryFilterContext";
+import { TIMELINE_FILTER_RESET_KEY } from "@/lib/timelineFilterViewModel";
 import { correctionValuesForTimelineAction } from "@/lib/quick-log/quickLogRevisionRules";
 import type {
   QuickLogActionEvent,
@@ -566,8 +568,17 @@ export const QUICK_LOG_GROUPED_TIMELINE_UPDATING_LABEL = "Updating QuickLog time
 
 export default function QuickLogGroupedTimelineSection(props: Props) {
   const scope = toScope(props);
-  const { entries, isLoading, isFetching, isError } = useQuickLogGroupedTimeline(scope);
-  const [filter, setFilter] = useState<QuickLogGroupedTimelineFilter>("all");
+  const {
+    entries,
+    allEntries = entries,
+    isLoading,
+    isFetching,
+    isError,
+  } = useQuickLogGroupedTimeline(scope);
+  const [ownFilter, setOwnFilter] = useState<QuickLogGroupedTimelineFilter>("all");
+  const sharedFilter = useTimelineMemoryFilter();
+  const filter = sharedFilter?.groupedFilter ?? ownFilter;
+  const setFilter = sharedFilter?.setGroupedFilter ?? setOwnFilter;
   const [quickLogOpen, setQuickLogOpen] = useState(false);
 
   type Wrapped = { entry: QuickLogTimelineEntry; demoVariant?: "demo" | "sample" };
@@ -581,8 +592,11 @@ export default function QuickLogGroupedTimelineSection(props: Props) {
   }, [entries, props.demoEntries]);
 
   const filteredWrapped = useMemo(
-    () => wrapped.filter((w) => filterQuickLogGroupedTimelineEntries([w.entry], filter).length > 0),
-    [wrapped, filter],
+    () =>
+      sharedFilter
+        ? wrapped
+        : wrapped.filter((w) => filterQuickLogGroupedTimelineEntries([w.entry], filter).length > 0),
+    [wrapped, filter, sharedFilter],
   );
 
   // "edited" badge data (issue #786) for the real (non-demo) action cards.
@@ -629,7 +643,7 @@ export default function QuickLogGroupedTimelineSection(props: Props) {
   const [lightboxPhotoId, setLightboxPhotoId] = useState<string | null>(null);
   const lightboxIndex = findTimelinePhotoIndexById(photoItems, lightboxPhotoId);
 
-  const hasAnyEntries = wrapped.length > 0;
+  const hasAnyEntries = allEntries.length > 0 || (props.demoEntries?.length ?? 0) > 0;
   const aiDoctorResultsHref = aiDoctorResultsHrefFor(props);
   const isAiDoctorEvidenceFilter = filter === "ai-doctor-evidence";
 
@@ -652,7 +666,9 @@ export default function QuickLogGroupedTimelineSection(props: Props) {
           aria-label="QuickLog timeline filter"
           data-testid="quick-log-grouped-timeline-filters"
         >
-          {QUICK_LOG_GROUPED_TIMELINE_FILTERS.map((f) => {
+          {QUICK_LOG_GROUPED_TIMELINE_FILTERS.filter(
+            (f) => f !== "ai-doctor-evidence" || !sharedFilter,
+          ).map((f) => {
             const active = filter === f;
             return (
               <button
@@ -758,12 +774,26 @@ export default function QuickLogGroupedTimelineSection(props: Props) {
             </Button>
           </div>
         ) : filteredWrapped.length === 0 ? (
-          <p
-            className="text-sm text-muted-foreground"
-            data-testid="quick-log-grouped-timeline-empty-filtered"
-          >
-            {QUICK_LOG_GROUPED_TIMELINE_EMPTY_FILTERED_TEXT}
-          </p>
+          <div className="space-y-3">
+            <p
+              className="text-sm text-muted-foreground"
+              data-testid="quick-log-grouped-timeline-empty-filtered"
+            >
+              {QUICK_LOG_GROUPED_TIMELINE_EMPTY_FILTERED_TEXT}
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              data-testid="quick-log-grouped-timeline-show-all"
+              onClick={() => {
+                if (sharedFilter) sharedFilter.setFilter(TIMELINE_FILTER_RESET_KEY);
+                else setOwnFilter("all");
+              }}
+            >
+              Show all
+            </Button>
+          </div>
         ) : (
           <>
             {revisionLedgerUnread ? (

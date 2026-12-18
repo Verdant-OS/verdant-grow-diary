@@ -31,8 +31,13 @@ export interface TimelineFilterChip {
 export function countTimelineFilterBuckets(
   items: ReadonlyArray<TimelineMemoryItem>,
 ): Record<TimelineFilterKey, number> {
+  const seenAll = new Set<string>();
+  const seenBucket = new Map<TimelineFilterKey, Set<string>>();
+  for (const key of TIMELINE_FILTER_KEYS) {
+    if (key !== "all") seenBucket.set(key, new Set());
+  }
   const counts: Record<TimelineFilterKey, number> = {
-    all: items.length,
+    all: 0,
     notes: 0,
     watering: 0,
     feeding: 0,
@@ -42,11 +47,18 @@ export function countTimelineFilterBuckets(
     harvest_evidence: 0,
   };
   for (const item of items) {
+    const cardId = item.cardKey ?? item.key;
+    seenAll.add(cardId);
     const buckets = classifyTimelineMemoryItem(item);
     for (const k of TIMELINE_FILTER_KEYS) {
       if (k === "all") continue;
-      if (buckets.has(k)) counts[k] += 1;
+      if (buckets.has(k)) seenBucket.get(k)?.add(cardId);
     }
+  }
+  counts.all = seenAll.size;
+  for (const key of TIMELINE_FILTER_KEYS) {
+    if (key === "all") continue;
+    counts[key] = seenBucket.get(key)?.size ?? 0;
   }
   return counts;
 }

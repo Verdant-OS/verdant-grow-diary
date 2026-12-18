@@ -56,6 +56,7 @@ import {
   contextEvidenceReadStatus,
   type ContextEvidenceReadStatus,
 } from "@/lib/aiDoctorContextReadStateRules";
+import { TentMemoryQuery } from "@/lib/tentMemoryQueryRules";
 
 export const TIMELINE_MEMORY_DEFAULT_LIMIT = 100;
 
@@ -170,7 +171,13 @@ async function fetchRows(scope: TimelineMemoryScope, limit: number): Promise<Raw
       .from("diary_entries")
       .select("id, plant_id, tent_id, entry_at, note, photo_url, stage, details");
     if (withRetractionFilter) q = q.is("retracted_at", null);
-    q = scope.kind === "plant" ? q.eq("plant_id", scope.plantId) : q.eq("tent_id", scope.tentId);
+    if (scope.kind === "plant") {
+      q = q.eq("plant_id", scope.plantId);
+    } else {
+      // Tent page only. Companion mirrors are a second capped read. Leaving
+      // them in this page lets a hidden mirror evict a visible card.
+      q = q.eq("tent_id", scope.tentId).is("details->>linked_grow_event_id" as never, null);
+    }
     return q.order("entry_at", { ascending: false }).limit(limit);
   });
   if (error) throw error;
@@ -297,6 +304,11 @@ export interface UseTimelineMemoryResult {
    * Optional only so older test doubles remain source-compatible.
    */
   displayItems?: TimelineMemoryItem[];
+  /**
+   * Rows the chips count. On a tent this adds the grouped Quick Log card.
+   * That card is rendered by the grouped section, which uses the same chip.
+   */
+  filterItems?: TimelineMemoryItem[];
   /** Exact-linked manual companions, exposed for ownership-aware presenters. */
   companionItems?: TimelineManualSnapshotItem[];
   /** A linked row existed, but its companion/parent verification read failed. */
@@ -334,14 +346,17 @@ export function useTimelineMemory(
     enabled: false,
   });
   const query = useQuery({
-    queryKey: [
-      "timeline_memory",
-      scope?.kind ?? "none",
-      scope?.kind === "plant" ? scope.plantId : null,
-      scope?.kind === "plant" ? (scope.tentId ?? null) : null,
-      scope?.kind === "tent" ? scope.tentId : null,
-      limit,
-    ],
+    queryKey:
+      scope?.kind === "tent"
+        ? TentMemoryQuery.memoryListQueryKey(scope.tentId, limit)
+        : [
+            "timeline_memory",
+            scope?.kind ?? "none",
+            scope?.kind === "plant" ? scope.plantId : null,
+            scope?.kind === "plant" ? (scope.tentId ?? null) : null,
+            null,
+            limit,
+          ],
     enabled: scope !== null,
     queryFn: async (): Promise<{
       items: TimelineMemoryItem[];
@@ -377,16 +392,16 @@ export function useTimelineMemory(
         : await fetchQuickLogParentRows(scope, linkedGrowEventIds);
       const displayItems: TimelineMemoryItem[] = [];
       for (const row of rows) {
-        // Quick Log v1 companion rows duplicate a grow_event already
-        // rendered by QuickLogGroupedTimelineSection. Skip them here so
-        // the same event never appears twice on a page that mounts both
-        // sections. The grouped timeline renders the canonical event.
+        // The grouped section owns the Quick Log card, including its photo,
+        // volume, snapshot, and edit controls. Memory does not render the mirror.
         if (isQuickLogCompanionDiaryRow(row)) continue;
-        const snap = rowToManualSnapshotItem(row);
+        const photo = TentMemoryQuery.scopePhotoUrl(row, scope.kind);
+        const displayRow = photo === row.photo_url ? row : { ...row, photo_url: photo };
+        const snap = rowToManualSnapshotItem(displayRow);
         if (snap) {
           displayItems.push(snap);
         } else {
-          displayItems.push(diaryRowToDiaryItem(row));
+          displayItems.push(diaryRowToDiaryItem(displayRow));
         }
       }
 
@@ -469,13 +484,18 @@ export function useTimelineMemory(
       if (parentItem) groupedParentItems.push(parentItem);
     }
   }
+  const displayItems = buildTimelineMemoryDisplayItems(
+    baseDisplayItems,
+    companionItems,
+    groupedTimeline.data ?? [],
+  );
   return {
     items: mergeTimelineMemoryItems([...(query.data?.items ?? []), ...groupedParentItems]),
-    displayItems: buildTimelineMemoryDisplayItems(
-      baseDisplayItems,
-      companionItems,
-      groupedTimeline.data ?? [],
-    ),
+    displayItems,
+    filterItems:
+      scope?.kind === "tent"
+        ? [...displayItems, ...TentMemoryQuery.chipItems(groupedTimeline.data ?? [])]
+        : undefined,
     companionItems,
     companionEvidenceUnavailable: query.data?.companionEvidenceUnavailable ?? false,
     auditEvidenceUnavailable: query.data?.auditEvidenceUnavailable ?? false,

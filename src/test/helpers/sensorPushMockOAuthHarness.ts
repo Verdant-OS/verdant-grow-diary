@@ -199,7 +199,7 @@ export class SensorPushInMemoryStore {
   readonly readings: SensorPushPersistedReading[] = [];
   readonly readingKeys = new Set<string>();
   readonly audit: string[] = [];
-  readonly refreshInFlight = new Map<string, Promise<Tokens>>();
+  readonly refreshInFlight = new Map<string, { refreshToken: string; promise: Promise<Tokens> }>();
   nextId = 1;
   log(message: string): void {
     this.audit.push(message);
@@ -677,8 +677,8 @@ export class SensorPushMockOAuthHarness {
       return SensorPushSimulated.ok({ accessToken: tokens.accessToken });
     }
     const existing = this.store.refreshInFlight.get(connection.providerAccountId);
-    if (existing)
-      return existing.then(
+    if (existing?.refreshToken === tokens.refreshToken)
+      return existing.promise.then(
         (tokens) => SensorPushSimulated.ok({ accessToken: tokens.accessToken }),
         (err: unknown) => this.fail(err instanceof Error ? err.message : "refresh failed"),
       );
@@ -700,13 +700,18 @@ export class SensorPushMockOAuthHarness {
       this.store.tokens.set(connection.providerAccountId, next);
       return next;
     });
-    this.store.refreshInFlight.set(connection.providerAccountId, pending);
+    this.store.refreshInFlight.set(connection.providerAccountId, {
+      refreshToken: tokens.refreshToken,
+      promise: pending,
+    });
     try {
       return SensorPushSimulated.ok({ accessToken: (await pending).accessToken });
     } catch (err) {
       return this.fail(err instanceof Error ? err.message : "refresh failed");
     } finally {
-      this.store.refreshInFlight.delete(connection.providerAccountId);
+      if (this.store.refreshInFlight.get(connection.providerAccountId)?.promise === pending) {
+        this.store.refreshInFlight.delete(connection.providerAccountId);
+      }
     }
   }
   private consumeRate(accountId: string) {

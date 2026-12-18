@@ -636,4 +636,49 @@ describe("SensorPush OAuth simulated security and isolation", () => {
     expect(env.store.tokens.has("acct-a")).toBe(false);
     env.provider.refreshGate = null;
   });
+
+  it("refreshes a replaced token record instead of joining a stale in-flight refresh", async () => {
+    const env = SensorPushMockOAuthHarnessFactory.create();
+    env.provider.seedAccount("acct-a", ["sensor-a"]);
+    env.harness.seedUser("user-a", "session-a", ["tent-a"]);
+    const connectOnce = () => {
+      const started = env.harness.connect("session-a", SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI);
+      if (!started.ok) throw new Error(started.error);
+      const authorized = env.harness.simulateProviderAuthorize({
+        accountId: "acct-a",
+        redirectUri: SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI,
+        state: started.state,
+      });
+      if (!authorized.ok) throw new Error(authorized.error);
+      const callback = env.harness.handleCallback(
+        "session-a",
+        SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI,
+        authorized.callbackQuery,
+      );
+      if (!callback.ok) throw new Error(callback.error);
+      return callback.connection.id;
+    };
+    const firstId = connectOnce();
+    env.clock.advanceMs(SENSORPUSH_OAUTH_ACCESS_TTL_MS);
+    let release: () => void = () => undefined;
+    env.provider.refreshGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const refreshBefore = env.provider.refreshCalls;
+    const stale = env.harness.refreshIfExpired("session-a", firstId);
+    await expect.poll(() => env.provider.refreshCalls).toBe(refreshBefore + 1);
+    const secondId = connectOnce();
+    const replacedRefresh = env.store.tokens.get("acct-a")?.refreshToken;
+    expect(replacedRefresh).toBeTruthy();
+    env.clock.advanceMs(SENSORPUSH_OAUTH_ACCESS_TTL_MS);
+    const replacement = env.harness.refreshIfExpired("session-a", secondId);
+    release();
+    const refreshed = await replacement;
+    expect(refreshed.ok).toBe(true);
+    expect(env.store.tokens.has("acct-a")).toBe(true);
+    expect(env.store.tokens.get("acct-a")?.refreshToken).not.toBe(replacedRefresh);
+    await stale;
+    expect(env.store.tokens.has("acct-a")).toBe(true);
+    env.provider.refreshGate = null;
+  });
 });

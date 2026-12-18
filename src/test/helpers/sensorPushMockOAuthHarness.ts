@@ -685,8 +685,13 @@ export class SensorPushMockOAuthHarness {
     const pending = Promise.resolve().then(async () => {
       const current = this.store.tokens.get(connection.providerAccountId);
       if (!current) throw new Error("tokens missing");
-      const refreshed = await this.provider.refresh(current.refreshToken, this.clock.nowMs());
+      const startedRefreshToken = current.refreshToken;
+      const refreshed = await this.provider.refresh(startedRefreshToken, this.clock.nowMs());
       if (!refreshed.ok) throw new Error(refreshed.error);
+      const latest = this.store.tokens.get(connection.providerAccountId);
+      if (!latest || latest.refreshToken !== startedRefreshToken) {
+        throw new Error("tokens missing");
+      }
       const next = {
         accessToken: refreshed.accessToken,
         refreshToken: refreshed.refreshToken,

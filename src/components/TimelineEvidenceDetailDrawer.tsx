@@ -47,10 +47,10 @@ interface Props {
 /**
  * Display-only sensor temperature. `tempC` is canonical Celsius from the
  * persisted snapshot; conversion happens exactly once, here. The celsius
- * preference renders the legacy string unchanged.
+ * preference rounds to one decimal for display only.
  */
 function fmtChipTemp(tempC: number, unit: TemperatureUnitPreference): string {
-  if (unit === "celsius") return `${tempC}°C`;
+  if (unit === "celsius") return `${Math.round(tempC * 10) / 10}°C`;
   return `${celsiusToFahrenheit(tempC).toFixed(1)}°F`;
 }
 
@@ -300,7 +300,25 @@ export default function TimelineEvidenceDetailDrawer({
                   <SensorSourceLegendTooltip testIdSuffix="drawer" />
                 </div>
                 <div className="mb-1.5">
-                  <TimelineSensorSourceBadge badge={sourceBadge} className="mr-1" />
+                  {vm.sensor.readingAtSave ? (
+                    <span
+                      className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border font-medium bg-muted/40 border-border text-muted-foreground mr-1"
+                      data-testid="timeline-evidence-drawer-reading-at-save-badge"
+                      title={vm.sensor.readingAtSave.description}
+                    >
+                      {vm.sensor.readingAtSave.label}
+                    </span>
+                  ) : (
+                    <TimelineSensorSourceBadge badge={sourceBadge} className="mr-1" />
+                  )}
+                  {vm.sensor.readingAtSaveCaption && (
+                    <span
+                      className="text-[11px] text-muted-foreground"
+                      data-testid="timeline-evidence-drawer-reading-at-save-caption"
+                    >
+                      {vm.sensor.readingAtSaveCaption}
+                    </span>
+                  )}
                 </div>
                 {vm.sensor.warnings.length > 0 && (
                   <ul

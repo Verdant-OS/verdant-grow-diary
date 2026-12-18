@@ -120,6 +120,7 @@ import {
   buildTimelineGrowSwitcher,
   timelineGrowSwitchSearch,
 } from "@/lib/timelineGrowSwitcherRules";
+import { TimelineUrlTentScope } from "@/lib/timelineUrlTentScopeRules";
 import {
   actionDetailPath,
   alertDetailPath,
@@ -163,6 +164,13 @@ import {
   timelineManualSnapshotHistoryNotice,
 } from "@/lib/timelineManualSensorMeasurementRules";
 import { TimelineQuickLogEnvironmentSnapshotReadback } from "@/lib/timelineQuickLogEnvironmentSnapshotReadback";
+import {
+  describeReadingAtSave,
+  formatReadingAtSaveCaption,
+  projectSavedSensorEnvelope,
+  resolveStageHintSensor,
+  resolveTimelineReadingAtSave,
+} from "@/lib/timelineReadingAtSaveRules";
 import { mergeLinkedGrowEventVolume } from "@/lib/timelineLinkedGrowEventVolumeRules";
 import {
   applyTimelineInitialSignedPhoto,
@@ -752,10 +760,10 @@ export default function Timeline() {
     setTentFilter("");
     setSearchParams(timelineGrowSwitchSearch(searchParams, growId));
   }
-  // Tent remains a one-shot continuity seed. Plant scope is canonical URL
-  // state and is mirrored below so source-summary links, filter edits, and
-  // clear actions stay in sync.
-  const [didSeedTentFilter, setDidSeedTentFilter] = useState(false);
+  // Tent follows the committed timeline URL. A one-shot seed captured the
+  // previous plant's tent while navigation was still pending (#3225 left
+  // that page mounted). The same URL tent does not clobber a dropdown edit.
+  const appliedUrlTentIdRef = useRef<string | null>(null);
   const [eventTypeFilter, setEventTypeFilter] = useState("");
   const [lightboxPhotoId, setLightboxPhotoId] = useState<string | null>(null);
   // Source filter state is mirrored to/from the `?sensorSources=` URL
@@ -896,12 +904,15 @@ export default function Timeline() {
   // One-shot seed of tent filter from URL params written by the Quick
   // Log → Timeline continuity link. Plant is canonical URL state above.
   useEffect(() => {
-    if (didSeedTentFilter) return;
-    const seededTent = searchParams.get("tentId");
-    if (seededTent && !tentFilter) setTentFilter(seededTent);
-    if (seededTent) setDidSeedTentFilter(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
+    const decision = TimelineUrlTentScope.resolve({
+      pathname,
+      urlTentId: searchParams.get("tentId"),
+      appliedUrlTentId: appliedUrlTentIdRef.current,
+      tentFilter,
+    });
+    appliedUrlTentIdRef.current = decision.appliedUrlTentId;
+    if (decision.tentFilter !== tentFilter) setTentFilter(decision.tentFilter);
+  }, [pathname, searchParams, tentFilter]);
 
   const load = useCallback(async () => {
     const requestId = ++readRequestIdRef.current;
@@ -3441,9 +3452,12 @@ export default function Timeline() {
                             resolveTimelineCardSensorResolution(
                               (e.details as Record<string, unknown> | null | undefined) ?? null,
                             );
+                          // A reading saved with the note keeps its metrics
+                          // nested under `metrics`; lift them for the chips only.
+                          const chipSensor = projectSavedSensorEnvelope(sensor);
                           const { sensorViewModel, reviewMessage, warningMessage } =
                             buildTimelineCardSensorSnapshotViewModel(
-                              { sensor, useManualValidation },
+                              { sensor: chipSensor, useManualValidation },
                               { validateManualCompatibility: true, temperatureUnit },
                             );
                           const rawSource =
@@ -3812,8 +3826,22 @@ export default function Timeline() {
                                       fallback: "manual",
                                       context: "persisted_snapshot",
                                     });
-                                    const stageVpd = resolveTimelineCardVpdStageValue({
+                                    const readingAtSave = resolveTimelineReadingAtSave({
                                       sensor,
+                                      sourceKind: sourceBadge.kind,
+                                    });
+                                    const readingAtSaveCaption = readingAtSave
+                                      ? formatReadingAtSaveCaption(
+                                          describeReadingAtSave({
+                                            sensor,
+                                            noteAt: e.entry_at ?? null,
+                                          }),
+                                        )
+                                      : null;
+                                    // A source-less save envelope keeps its nested VPD
+                                    // out of the stage hint, as in the drawer and export.
+                                    const stageVpd = resolveTimelineCardVpdStageValue({
+                                      sensor: resolveStageHintSensor(sensor),
                                       useManualValidation,
                                       sensorViewModel,
                                       canAssessStage: sourceBadge.canAssessStage,
@@ -3839,16 +3867,37 @@ export default function Timeline() {
                                       >
                                         <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300">
                                           <Gauge className="h-3 w-3" />
-                                          {/* Manual stays "Manual snapshot"; an import or a
-                                              sensor reading is not labelled manual. The
-                                              source badge beside it carries the trust verdict. */}
-                                          {sourceBadge.kind === "manual"
-                                            ? "Manual snapshot"
-                                            : sourceBadge.kind === "csv"
-                                              ? "Imported snapshot"
-                                              : "Sensor snapshot"}
+                                          {/* A reading saved with the note reads "Sensor reading".
+                                              Manual stays "Manual snapshot"; an import or another
+                                              sensor reading is not labelled manual. The source
+                                              badge beside it carries the trust verdict. */}
+                                          {readingAtSave
+                                            ? "Sensor reading"
+                                            : sourceBadge.kind === "manual"
+                                              ? "Manual snapshot"
+                                              : sourceBadge.kind === "csv"
+                                                ? "Imported snapshot"
+                                                : "Sensor snapshot"}
                                         </span>
-                                        <TimelineSensorSourceBadge badge={sourceBadge} />
+                                        {readingAtSave ? (
+                                          <span
+                                            className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border font-medium bg-muted/40 border-border text-muted-foreground"
+                                            data-testid="timeline-reading-at-save-badge"
+                                            title={readingAtSave.description}
+                                          >
+                                            {readingAtSave.label}
+                                          </span>
+                                        ) : (
+                                          <TimelineSensorSourceBadge badge={sourceBadge} />
+                                        )}
+                                        {readingAtSaveCaption && (
+                                          <span
+                                            className="text-[11px] text-muted-foreground"
+                                            data-testid="timeline-reading-at-save-caption"
+                                          >
+                                            {readingAtSaveCaption}
+                                          </span>
+                                        )}
                                         {manualHistoryNotice && (
                                           <span
                                             className="text-[11px] text-muted-foreground"

@@ -27,19 +27,22 @@ import type { AiDoctorContextReadiness } from "@/lib/aiDoctorContextRules";
 import {
   AI_DOCTOR_REVIEW_PACKET_CSV_ROW_CAP,
   AI_DOCTOR_REVIEW_PACKET_ROOT_ZONE_CAP,
-  buildAiDoctorReviewRequestPacket,
   type AiDoctorReviewRequestPacket,
 } from "@/lib/aiDoctorReviewRequestPacket";
+import { buildGuardedAiDoctorReviewRequestPacket } from "@/lib/aiDoctorReviewPacketGuard";
 import {
   AI_DOCTOR_CURRENT_SENSOR_ROW_CAP,
   AI_DOCTOR_CURRENT_SENSOR_SOURCES,
   AI_DOCTOR_MANUAL_SENSOR_SOURCES,
   classifyAiDoctorCurrentSensorEvidence,
-  currentSensorEvidenceIsFreshLive,
-  buildAiDoctorCurrentSensorSnapshot,
   mergeAiDoctorCurrentSensorWindows,
 } from "@/lib/aiDoctorCurrentSensorSnapshotRules";
 import type { ReadinessCSignal } from "@/lib/aiDoctorReadinessSummaryRules";
+import {
+  diaryPhotoCandidatesFromTimeline,
+  plantPhotoCountsForReadiness,
+  readinessSensorFromReviewSnapshot,
+} from "@/lib/aiDoctorReadinessEffectiveSensorRules";
 import { useAiDoctorLiveReview } from "@/hooks/useAiDoctorLiveReview";
 import {
   AI_DOCTOR_LIVE_REVIEW_STOP_COPY,
@@ -291,16 +294,32 @@ function PlantDetailAiDoctorLiveReviewScope({
     currentSensorPending || queryHistoryRecovery.blocksReview || queryRootZoneRecovery.blocksReview;
 
   const evaluateContext = useCallback(
-    (now?: number) =>
-      evaluateAiDoctorContextFromSources({
-        plant,
+    (now?: number) => {
+      const nowMs = typeof now === "number" && Number.isFinite(now) ? now : Date.now();
+      const profilePhoto =
+        plant?.hasPlantPhoto === true ||
+        (typeof plant?.photo === "string" && plant.photo.trim().length > 0);
+      const reviewPlant = plant
+        ? {
+            ...plant,
+            hasPlantPhoto: plantPhotoCountsForReadiness({
+              hasProfilePhoto: profilePhoto,
+              plantId: plant.id ?? plantId,
+              photos: diaryPhotoCandidatesFromTimeline(evidenceItems),
+              nowMs,
+            }),
+          }
+        : plant;
+      return evaluateAiDoctorContextFromSources({
+        plant: reviewPlant,
         timelineItems: evidenceItems,
         rootZoneObservations: queryRootZoneObservations,
         currentSensorRows,
         tentId,
-        now,
-      }),
-    [plant, evidenceItems, queryRootZoneObservations, currentSensorRows, tentId],
+        now: nowMs,
+      });
+    },
+    [plant, plantId, evidenceItems, queryRootZoneObservations, currentSensorRows, tentId],
   );
   const context = evaluateContext();
 
@@ -323,7 +342,7 @@ function PlantDetailAiDoctorLiveReviewScope({
       // Grade the current reading against the plant's own stage targets so
       // an out-of-target reading never reaches the model as "ok" (BUG-008).
       applyStageTargetSeverityToPacket(
-        buildAiDoctorReviewRequestPacket({
+        buildGuardedAiDoctorReviewRequestPacket({
           plant,
           timelineItems: evidenceItems,
           context: reviewContext,
@@ -331,9 +350,6 @@ function PlantDetailAiDoctorLiveReviewScope({
           currentSensorRows,
           rootZoneObservations: queryRootZoneObservations,
           now,
-          hasFreshLiveSensorReadings: currentSensorEvidenceIsFreshLive(currentSensorRows, {
-            now,
-          }),
         }),
       ),
     [
@@ -383,8 +399,19 @@ function PlantDetailAiDoctorLiveReviewScope({
     acceptedReviewRequest?.scopeKey === historyScopeKey ? acceptedReviewRequest : null;
 
   const readinessSignalSnapshot = useMemo(
-    () => buildAiDoctorCurrentSensorSnapshot(currentSensorRows),
-    [currentSensorRows],
+    () =>
+      readinessSensorFromReviewSnapshot(
+        candidatePacket.recentSensorSnapshot,
+        candidatePacket.recentSensorSnapshotAnnotation,
+        { tentId, plantId },
+        Date.now(),
+      ),
+    [
+      candidatePacket.recentSensorSnapshot,
+      candidatePacket.recentSensorSnapshotAnnotation,
+      tentId,
+      plantId,
+    ],
   );
   const readinessSignalHold: ReadinessCSignal["hold"] = currentSensorPending
     ? "pending"
@@ -392,9 +419,12 @@ function PlantDetailAiDoctorLiveReviewScope({
       ? "recovery"
       : "none";
   const readinessSignalMissingKey = context.missing.join("|");
-  const readinessSignalSource = readinessSignalSnapshot?.annotation.source ?? null;
+  const readinessSignalSource = readinessSignalSnapshot?.source ?? null;
   const readinessSignalCapturedAt = readinessSignalSnapshot?.capturedAt ?? null;
-  const readinessSignalStale = readinessSignalSnapshot?.annotation.stale ?? null;
+  const readinessSignalStale = readinessSignalSnapshot?.stale ?? null;
+  const readinessSignalSeverity = readinessSignalSnapshot?.severity ?? null;
+  const readinessSignalTrust = readinessSignalSnapshot?.trust ?? null;
+  const readinessSignalCardLine = readinessSignalSnapshot?.cardLine ?? null;
   const readinessSignalHasSensor = readinessSignalSnapshot !== null;
   useEffect(() => {
     if (!onReadinessSignal) return;
@@ -408,6 +438,9 @@ function PlantDetailAiDoctorLiveReviewScope({
             source: readinessSignalSource,
             capturedAt: readinessSignalCapturedAt,
             stale: readinessSignalStale,
+            severity: readinessSignalSeverity,
+            trust: readinessSignalTrust,
+            cardLine: readinessSignalCardLine,
           }
         : null,
     });
@@ -420,6 +453,9 @@ function PlantDetailAiDoctorLiveReviewScope({
     readinessSignalSource,
     readinessSignalCapturedAt,
     readinessSignalStale,
+    readinessSignalSeverity,
+    readinessSignalTrust,
+    readinessSignalCardLine,
     readinessSignalHasSensor,
   ]);
   const buildEvidenceAcceptanceForPacket = useCallback(

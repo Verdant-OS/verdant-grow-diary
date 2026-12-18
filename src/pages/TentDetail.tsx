@@ -9,6 +9,8 @@ import { CaptureFreshness } from "@/lib/captureFreshnessRules";
 import { computeEnvironmentStability } from "@/lib/environmentStabilityRules";
 import { formatTentHeaderDescription, formatTentLightLine } from "@/lib/tentDetailBlankFieldRules";
 import { useParams, Link, useSearchParams } from "@/lib/react-router-compat";
+import { useHasRole } from "@/hooks/useHasRole";
+import { SensorDevToolingAccess } from "@/lib/sensorDevToolingAccess";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { useAuth } from "@/store/auth";
 import { useNowTick } from "@/hooks/useNowTick";
@@ -39,6 +41,7 @@ import { useTentManualDiarySnapshots } from "@/hooks/useTentManualDiarySnapshots
 import { buildTentManualHistoryRead } from "@/lib/tentManualEnvironmentEventRules";
 import ManualSnapshotTimelineSection from "@/components/ManualSnapshotTimelineSection";
 import TimelineMemorySection from "@/components/TimelineMemorySection";
+import { TimelineMemoryFilterProvider } from "@/lib/timelineMemoryFilterContext";
 import QuickLogGroupedTimelineSection from "@/components/QuickLogGroupedTimelineSection";
 
 import ImportedSensorHistoryPanel from "@/components/ImportedSensorHistoryPanel";
@@ -176,6 +179,11 @@ export default function TentDetail() {
     writeTentPlantRosterIncludeArchived(id ?? null, next);
   };
   const [searchParams, setSearchParams] = useSearchParams();
+  const operatorRole = useHasRole("operator");
+  const customerSurface = SensorDevToolingAccess.isCustomerSurface({
+    requested: searchParams.get("operator") === "1",
+    roleStatus: operatorRole.status,
+  });
   const [selectedPlantTabId, setSelectedPlantTabIdState] = useState<string | null>(
     () => readTentPlantTabsUrlPlantId(searchParams) ?? readTentPlantTabsSelectedPlantId(id ?? null),
   );
@@ -1180,9 +1188,10 @@ export default function TentDetail() {
 
       <ManualSnapshotTimelineSection scope="tent" tentId={id ?? null} />
 
-      <QuickLogGroupedTimelineSection scope="tent" tentId={id ?? null} />
-
-      <TimelineMemorySection scope="tent" tentId={id ?? null} />
+      <TimelineMemoryFilterProvider>
+        <QuickLogGroupedTimelineSection scope="tent" tentId={id ?? null} />
+        <TimelineMemorySection scope="tent" tentId={id ?? null} />
+      </TimelineMemoryFilterProvider>
 
       <ImportedSensorHistoryPanel
         tentId={id ?? null}
@@ -1212,8 +1221,8 @@ export default function TentDetail() {
         }}
       />
 
-      {id && <TentSensorWebhookSettingsCard tentId={id} />}
-      {id && <TentBridgeTokensCard tentId={id} />}
+      {id && !customerSurface && <TentSensorWebhookSettingsCard tentId={id} />}
+      {id && !customerSurface && <TentBridgeTokensCard tentId={id} />}
       {id && <TentSensorSourceHealthCard tentId={id} />}
 
       <TentAiDoctorSessionsPanel tentId={id ?? null} />

@@ -76,4 +76,16 @@ describe("SensorPush OAuth simulated lifecycle", () => {
     const after = env.harness.syncStatus("session-a", env.connectionId);
     expect(after.ok && after.status.status).toBe("disconnected");
   });
+
+  it("rejects sensor discovery after disconnect without calling the provider", () => {
+    const env = connected();
+    expect(env.harness.listSensors("session-a", env.connectionId).ok).toBe(true);
+    const callsAfterDiscovery = env.provider.listCalls;
+    expect(env.harness.disconnect("session-a", env.connectionId).ok).toBe(true);
+    env.clock.advanceMs(SENSORPUSH_MIN_REQUEST_INTERVAL_MS);
+    const listed = env.harness.listSensors("session-a", env.connectionId);
+    expect(listed.ok).toBe(false);
+    if (!listed.ok) expect(listed.error).toMatch(/disconnected/);
+    expect(env.provider.listCalls).toBe(callsAfterDiscovery);
+  });
 });

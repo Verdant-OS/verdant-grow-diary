@@ -1,8 +1,4 @@
-/**
- * Isolated SensorPush OAuth Phase 2 test harness.
- * Zero network, fetch, Supabase, production UI, or routes. Receive-only.
- * Every public state is labeled simulated.
- */
+/** Isolated SensorPush OAuth Phase 2 test harness. Zero network. Receive-only. Simulated. */
 import {
   SENSORPUSH_AIR_TEMP_MAX_C,
   SENSORPUSH_AIR_TEMP_MIN_C,
@@ -411,10 +407,7 @@ export class SensorPushMockOAuthHarness {
     }
     if (stored.redirectUri !== callbackUri) return this.fail("oauth callback uri mismatch");
     stored.used = true;
-    if (error) {
-      this.store.log(`simulated oauth denial: ${error}`);
-      return this.fail(`oauth denied: ${error}`);
-    }
+    if (error) return this.fail(`oauth denied: ${error}`);
     const entitled = this.entitled(session.userId);
     if (!entitled.ok) return entitled;
     const code = params.get("code");
@@ -448,6 +441,7 @@ export class SensorPushMockOAuthHarness {
   listSensors(sessionId: string, connectionId: string) {
     const owned = this.owned(sessionId, connectionId);
     if (!owned.ok) return owned;
+    if (owned.connection.status === "disconnected") return this.fail("connection is disconnected");
     const rate = this.consumeRate(owned.connection.providerAccountId);
     if (!rate.ok) return rate;
     const listed = this.provider.listSensors(owned.connection.providerAccountId);
@@ -469,6 +463,7 @@ export class SensorPushMockOAuthHarness {
     const entitled = this.entitled(owned.connection.userId);
     if (!entitled.ok) return entitled;
     if (owned.connection.status === "disconnected") return this.fail("connection is disconnected");
+    if (owned.connection.pollInFlight) return this.fail("poll already in flight");
     const discovered = this.store.discoveredSensors.get(owned.connection.providerAccountId);
     if (!discovered) return this.fail("sensor discovery required");
     if (!discovered.includes(input.sensorId))
@@ -545,6 +540,7 @@ export class SensorPushMockOAuthHarness {
     const c = owned.connection;
     if (c.status !== "bound" || !c.sensorId || !c.tentId)
       return this.fail("connection is not bound");
+    if (c.pollInFlight) return this.fail("poll already in flight");
     const now = this.clock.nowMs();
     if (c.lastPollAtMs !== null && now - c.lastPollAtMs < SENSORPUSH_DEFAULT_POLL_INTERVAL_MS) {
       return this.fail("poll cadence not elapsed");
@@ -587,9 +583,8 @@ export class SensorPushMockOAuthHarness {
       c.cursor = nextSensorPushCursor({
         previous: c.cursor ?? startTime,
         parsed: parsed.value,
-        now: this.clock.now(),
+        now: new Date(now),
       });
-      if (parsed.value.truncated && parsed.value.lastTime) c.cursor = parsed.value.lastTime;
       c.lastPollAtMs = this.clock.nowMs();
       this.store.log(`simulated poll wrote ${written} readings`);
       return SensorPushSimulated.ok({ written, skipped: plan.skipped.length });
@@ -669,7 +664,11 @@ export class SensorPushMockOAuthHarness {
       return SensorPushSimulated.ok({ accessToken: tokens.accessToken });
     }
     const existing = this.store.refreshInFlight.get(connection.providerAccountId);
-    if (existing) return SensorPushSimulated.ok({ accessToken: (await existing).accessToken });
+    if (existing)
+      return existing.then(
+        (tokens) => SensorPushSimulated.ok({ accessToken: tokens.accessToken }),
+        (err: unknown) => this.fail(err instanceof Error ? err.message : "refresh failed"),
+      );
     const pending = Promise.resolve().then(() => {
       const current = this.store.tokens.get(connection.providerAccountId);
       if (!current) throw new Error("tokens missing");

@@ -185,6 +185,119 @@ describe("SensorPush OAuth simulated polling, rate limits, and sample truth", ()
     expect(afterSecond.ok && afterSecond.readings.some((r) => r.capturedAt === t2)).toBe(true);
   });
 
+  it("does not advance a truncated cursor past a rejected future sample", async () => {
+    const env = bound();
+    const future = new Date(env.clock.nowMs() + 10 * 60_000).toISOString();
+    const laterValid = new Date(env.clock.nowMs() + 60_000).toISOString();
+    env.provider.addSample("acct-a", "sensor-a", {
+      observed: future,
+      temperature: 70,
+      humidity: 50,
+    });
+    env.provider.addSample("acct-a", "sensor-a", {
+      observed: new Date(env.clock.nowMs() - 30_000).toISOString(),
+      temperature: 71,
+      humidity: 51,
+    });
+    env.provider.truncatedOnce = true;
+    expect((await env.harness.poll("session-a", env.connectionId)).ok).toBe(true);
+    const status = env.harness.syncStatus("session-a", env.connectionId);
+    expect(status.ok && status.status.cursor).not.toBe(future);
+    env.provider.addSample("acct-a", "sensor-a", {
+      observed: laterValid,
+      temperature: 72,
+      humidity: 52,
+    });
+    env.clock.advanceMs(SENSORPUSH_DEFAULT_POLL_INTERVAL_MS);
+    expect((await env.harness.poll("session-a", env.connectionId)).ok).toBe(true);
+    const readings = env.harness.readingsFor("session-a", env.connectionId);
+    expect(readings.ok && readings.readings.some((r) => r.capturedAt === laterValid)).toBe(true);
+  });
+
+  it("keeps an in-flight poll owning the connection until it finishes", async () => {
+    const env = bound();
+    env.provider.addSample("acct-a", "sensor-a", {
+      observed: iso(env.clock),
+      temperature: 77,
+      humidity: 55,
+    });
+    let release: () => void = () => undefined;
+    env.provider.samplesGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const pending = env.harness.poll("session-a", env.connectionId);
+    await Promise.resolve();
+    const overlapping = await env.harness.poll("session-a", env.connectionId);
+    expect(overlapping.ok).toBe(false);
+    if (!overlapping.ok) expect(overlapping.error).toMatch(/in flight/);
+    const during = env.harness.syncStatus("session-a", env.connectionId);
+    expect(during.ok && during.status.status).toBe("polling");
+    env.clock.advanceMs(SENSORPUSH_MIN_REQUEST_INTERVAL_MS);
+    const afterWindow = await env.harness.poll("session-a", env.connectionId);
+    expect(afterWindow.ok).toBe(false);
+    if (!afterWindow.ok) expect(afterWindow.error).toMatch(/in flight/);
+    release();
+    expect((await pending).ok).toBe(true);
+  });
+
+  it("rejects rebinding while a poll is in flight and keeps the original binding", async () => {
+    const env = SensorPushMockOAuthHarnessFactory.create();
+    env.provider.seedAccount("acct-a", ["sensor-a", "sensor-b"]);
+    env.harness.seedUser("user-a", "session-a", ["tent-a", "tent-b"]);
+    const started = env.harness.connect("session-a", SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI);
+    if (!started.ok) throw new Error(started.error);
+    const authorized = env.harness.simulateProviderAuthorize({
+      accountId: "acct-a",
+      redirectUri: SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI,
+      state: started.state,
+    });
+    if (!authorized.ok) throw new Error(authorized.error);
+    const callback = env.harness.handleCallback(
+      "session-a",
+      SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI,
+      authorized.callbackQuery,
+    );
+    if (!callback.ok) throw new Error(callback.error);
+    expect(env.harness.listSensors("session-a", callback.connection.id).ok).toBe(true);
+    expect(
+      env.harness.bind({
+        sessionId: "session-a",
+        connectionId: callback.connection.id,
+        sensorId: "sensor-a",
+        tentId: "tent-a",
+      }).ok,
+    ).toBe(true);
+    env.clock.advanceMs(SENSORPUSH_MIN_REQUEST_INTERVAL_MS);
+    env.provider.addSample("acct-a", "sensor-a", {
+      observed: iso(env.clock),
+      temperature: 77,
+      humidity: 55,
+    });
+    let release: () => void = () => undefined;
+    env.provider.samplesGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const pending = env.harness.poll("session-a", callback.connection.id);
+    await Promise.resolve();
+    const rebound = env.harness.bind({
+      sessionId: "session-a",
+      connectionId: callback.connection.id,
+      sensorId: "sensor-b",
+      tentId: "tent-b",
+    });
+    expect(rebound.ok).toBe(false);
+    if (!rebound.ok) expect(rebound.error).toMatch(/in flight/);
+    release();
+    expect((await pending).ok).toBe(true);
+    const readings = env.harness.readingsFor("session-a", callback.connection.id);
+    expect(readings.ok).toBe(true);
+    if (!readings.ok) return;
+    expect(readings.readings.length).toBeGreaterThan(0);
+    expect(readings.readings.every((r) => r.sensorId === "sensor-a" && r.tentId === "tent-a")).toBe(
+      true,
+    );
+  });
+
   it("is idempotent when the same sample is replayed", async () => {
     const env = bound();
     const observed = iso(env.clock);

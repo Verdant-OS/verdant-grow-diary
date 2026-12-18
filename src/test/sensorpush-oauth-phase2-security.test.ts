@@ -114,6 +114,27 @@ describe("SensorPush OAuth simulated security and isolation", () => {
     expect(env.store.connections.size).toBe(0);
   });
 
+  it("redacts a secret-bearing OAuth denial from the returned error and public audit", () => {
+    const env = SensorPushMockOAuthHarnessFactory.create();
+    env.provider.seedAccount("acct-a", ["sensor-a"]);
+    env.harness.seedUser("user-a", "session-a", ["tent-a"]);
+    const started = env.harness.connect("session-a", URI);
+    if (!started.ok) throw new Error("connect failed");
+    const denied = env.harness.simulateProviderAuthorize({
+      accountId: "acct-a",
+      redirectUri: URI,
+      state: started.state,
+      deny: env.harness.clientSecret,
+    });
+    if (!denied.ok) throw new Error("deny failed");
+    const callback = env.harness.handleCallback("session-a", URI, denied.callbackQuery);
+    expect(callback.ok).toBe(false);
+    if (callback.ok) return;
+    const surfaces = `${callback.error}\n${env.harness.dumpPublic()}\n${env.store.audit.join("\n")}`;
+    expect(surfaces).not.toContain(env.harness.clientSecret);
+    expect(SensorPushSecretRedaction.containsSecret(surfaces, env.harness.secrets())).toBe(false);
+  });
+
   it("rejects expired and replayed single-use state nonces", () => {
     const env = SensorPushMockOAuthHarnessFactory.create();
     env.provider.seedAccount("acct-a", ["sensor-a"]);
@@ -328,6 +349,33 @@ describe("SensorPush OAuth simulated security and isolation", () => {
     const tokens = env.store.tokens.get("acct-a");
     expect(tokens?.accessToken).toBeTruthy();
     if (a.ok && b.ok) expect(a.accessToken).toBe(b.accessToken);
+  });
+
+  it("returns simulated refresh failure to every coalesced caller", async () => {
+    const env = SensorPushMockOAuthHarnessFactory.createShared();
+    const connectionId = connectBound({
+      harness: env.harness,
+      provider: env.provider,
+      clock: env.clock,
+      userId: "user-a",
+      sessionId: "session-a",
+      accountId: "acct-a",
+      sensorId: "sensor-a",
+      tentId: "tent-a",
+    });
+    env.clock.advanceMs(SENSORPUSH_OAUTH_ACCESS_TTL_MS);
+    env.provider.refreshTokens.clear();
+    const settled = await Promise.allSettled([
+      env.harness.refreshIfExpired("session-a", connectionId),
+      env.workerB.refreshIfExpired("session-a", connectionId),
+    ]);
+    expect(settled.every((row) => row.status === "fulfilled")).toBe(true);
+    for (const row of settled) {
+      expect(row.status).toBe("fulfilled");
+      if (row.status !== "fulfilled") continue;
+      expect(row.value.ok).toBe(false);
+      if (!row.value.ok) expect(row.value.error).toMatch(/refresh token|refresh failed/);
+    }
   });
 
   it("drops in-flight poll writes when disconnect happens before persist", async () => {

@@ -218,6 +218,7 @@ export class SensorPushFakeProvider {
   nextHttpStatus: number | null = null;
   nextRetryAfterSeconds: number | null = null;
   samplesGate: Promise<void> | null = null;
+  refreshGate: Promise<void> | null = null;
   truncatedOnce = false;
   failSamplesOnce = false;
   replayPage = false;
@@ -242,8 +243,9 @@ export class SensorPushFakeProvider {
     row.used = true;
     return this.mint(row.accountId, nowMs);
   }
-  refresh(refreshToken: string, nowMs: number) {
+  async refresh(refreshToken: string, nowMs: number) {
     this.refreshCalls += 1;
+    if (this.refreshGate) await this.refreshGate;
     const row = this.refreshTokens.get(refreshToken);
     if (!row) return { ok: false as const, error: "invalid refresh token" };
     return this.mint(row.accountId, nowMs);
@@ -680,10 +682,10 @@ export class SensorPushMockOAuthHarness {
         (tokens) => SensorPushSimulated.ok({ accessToken: tokens.accessToken }),
         (err: unknown) => this.fail(err instanceof Error ? err.message : "refresh failed"),
       );
-    const pending = Promise.resolve().then(() => {
+    const pending = Promise.resolve().then(async () => {
       const current = this.store.tokens.get(connection.providerAccountId);
       if (!current) throw new Error("tokens missing");
-      const refreshed = this.provider.refresh(current.refreshToken, this.clock.nowMs());
+      const refreshed = await this.provider.refresh(current.refreshToken, this.clock.nowMs());
       if (!refreshed.ok) throw new Error(refreshed.error);
       const next = {
         accessToken: refreshed.accessToken,

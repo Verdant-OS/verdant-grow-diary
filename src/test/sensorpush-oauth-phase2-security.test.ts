@@ -537,14 +537,23 @@ describe("SensorPush OAuth simulated security and isolation", () => {
     const secondId = connectOnce();
     expect((await env.harness.listSensors("session-a", firstId)).ok).toBe(true);
     env.clock.advanceMs(SENSORPUSH_OAUTH_ACCESS_TTL_MS);
+    let release: () => void = () => undefined;
+    env.provider.refreshGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const refreshBefore = env.provider.refreshCalls;
     const callsBefore = env.provider.listCalls;
     const pending = env.harness.listSensors("session-a", firstId);
+    await expect.poll(() => env.provider.refreshCalls).toBe(refreshBefore + 1);
     expect(env.harness.disconnect("session-a", firstId).ok).toBe(true);
     expect(env.store.tokens.has("acct-a")).toBe(true);
+    release();
     const listed = await pending;
     expect(listed.ok).toBe(false);
     if (!listed.ok) expect(listed.error).toMatch(/disconnected/);
+    expect(env.provider.refreshCalls).toBe(refreshBefore + 1);
     expect(env.provider.listCalls).toBe(callsBefore);
+    env.provider.refreshGate = null;
     const sibling = await env.harness.listSensors("session-a", secondId);
     expect(sibling.ok).toBe(true);
   });
@@ -573,12 +582,21 @@ describe("SensorPush OAuth simulated security and isolation", () => {
     const firstId = connectOnce();
     const secondId = connectOnce();
     env.clock.advanceMs(SENSORPUSH_OAUTH_ACCESS_TTL_MS);
+    let release: () => void = () => undefined;
+    env.provider.refreshGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const refreshBefore = env.provider.refreshCalls;
     const pending = env.harness.refreshIfExpired("session-a", firstId);
+    await expect.poll(() => env.provider.refreshCalls).toBe(refreshBefore + 1);
     expect(env.harness.disconnect("session-a", firstId).ok).toBe(true);
     expect(env.store.tokens.has("acct-a")).toBe(true);
+    release();
     const refreshed = await pending;
     expect(refreshed.ok).toBe(false);
     if (!refreshed.ok) expect(refreshed.error).toMatch(/disconnected/);
+    expect(env.provider.refreshCalls).toBe(refreshBefore + 1);
+    env.provider.refreshGate = null;
     const sibling = await env.harness.refreshIfExpired("session-a", secondId);
     expect(sibling.ok).toBe(true);
   });

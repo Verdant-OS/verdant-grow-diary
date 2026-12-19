@@ -73,9 +73,9 @@ const ROUTES = [
     canonical: `${ORIGIN}/hardware-integrations`,
   },
   {
-    path: "/guides/cronk-nutrients-grow-diary",
-    expectTitle: /Using Cronk Nutrients with a grow diary/,
-    canonical: `${ORIGIN}/guides/cronk-nutrients-grow-diary`,
+    path: "/guides/nutrient-chart-grow-diary",
+    expectTitle: /Nutrient chart grow diary/,
+    canonical: `${ORIGIN}/guides/nutrient-chart-grow-diary`,
   },
   // /pheno-comparison intentionally keeps the sitewide default title + no canonical.
   { path: "/pheno-comparison", expectTitle: /Verdant Grow Diary/, canonical: null },

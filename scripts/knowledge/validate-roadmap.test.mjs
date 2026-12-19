@@ -29,6 +29,16 @@ const siteMapPillarPaths = collectCanonicalSiteMapPillarPaths(root);
 const v1LivePaths = new Set(
   baseline.pages.filter((target) => target.routeStatus === "live").map((target) => target.path),
 );
+// v1 records that were live and now redirect into another published guide (PR #3246).
+const consolidatedV1Paths = new Set([
+  "/guides/athena-nutrients-grow-diary",
+  "/guides/canna-nutrients-grow-diary",
+  "/guides/cronk-nutrients-grow-diary",
+  "/guides/house-and-garden-nutrients-grow-diary",
+  "/guides/jacks-nutrients-grow-diary",
+]);
+const wasPublishedRoute = (target) =>
+  target.routeStatus === "live" || target.routeStatus === "consolidated";
 const symptomGuidePaths = [
   "/guides/ac-infinity-app-vs-grow-diary",
   "/guides/cannabis-burnt-crispy-leaf-tips",
@@ -37,6 +47,7 @@ const symptomGuidePaths = [
   "/guides/cannabis-leaves-turning-yellow",
   "/guides/grow-log-without-spreadsheets",
   "/guides/import-grow-sensor-csv",
+  "/guides/nutrient-chart-grow-diary",
 ];
 
 function cloneRoadmap() {
@@ -110,7 +121,7 @@ test("the 500-page roadmap separates metadata backlog from authored seed briefs"
   assert.equal(report.liveCount, registryPaths.size);
   assert.equal(
     report.plannedCount,
-    500 - baseline.pages.filter((target) => target.routeStatus === "live").length,
+    500 - v1LivePaths.size - consolidatedV1Paths.size,
   );
   assert.equal(report.postV1PublicRouteCount, postV1RegistryPaths.size);
   assert.deepEqual([...postV1RegistryPaths].sort(), symptomGuidePaths);
@@ -129,7 +140,8 @@ test("the 500-page roadmap separates metadata backlog from authored seed briefs"
   assert.deepEqual(report.intentStatuses, { provisional: 500 });
   assert.deepEqual(report.routeStatuses, {
     live: v1LivePaths.size,
-    planned: 500 - v1LivePaths.size,
+    planned: 500 - v1LivePaths.size - consolidatedV1Paths.size,
+    consolidated: consolidatedV1Paths.size,
   });
   assert.deepEqual(report.libraryReadiness, {
     unassessed: 11,
@@ -138,9 +150,9 @@ test("the 500-page roadmap separates metadata backlog from authored seed briefs"
   });
   assert.deepEqual(report.priorityLanes, {
     foundation: 10,
-    current_route_remediation: v1LivePaths.size - 3,
+    current_route_remediation: v1LivePaths.size + consolidatedV1Paths.size - 3,
     high_consequence_safety: 12,
-    core_coverage: 500 - 10 - (v1LivePaths.size - 3) - 12,
+    core_coverage: 500 - 10 - (v1LivePaths.size + consolidatedV1Paths.size - 3) - 12,
   });
   assert.deepEqual(report.pageFamilies, {
     pillar: 10,
@@ -231,7 +243,7 @@ test("uses canonical page families and removes the overloaded legacy fields", ()
 test("product behavior scope is explicit and backed by current code or test evidence", () => {
   for (const target of baseline.pages) {
     const expectedScope =
-      target.primaryCta !== null || target.routeStatus === "live" || target.id === "KL-210"
+      target.primaryCta !== null || wasPublishedRoute(target) || target.id === "KL-210"
         ? "shipped_behavior"
         : "none";
     assert.equal(target.productTruthScope, expectedScope, target.id);
@@ -520,9 +532,9 @@ test("the immutable digest covers exact v1 identity and allocation fields", () =
 test("orders foundations, current-route remediation, high-consequence safety, live routes, then backlog", () => {
   const category = (target) => {
     if (target.pageFamily === "pillar") return 0;
-    if (target.routeStatus === "live" && target.claimRiskClass === "R2") return 1;
+    if (wasPublishedRoute(target) && target.claimRiskClass === "R2") return 1;
     if (target.routeStatus === "planned" && target.claimRiskClass === "R3") return 2;
-    if (target.routeStatus === "live") return 3;
+    if (wasPublishedRoute(target)) return 3;
     return 4;
   };
   const categories = baseline.pages.map(category);
@@ -531,9 +543,7 @@ test("orders foundations, current-route remediation, high-consequence safety, li
     [...categories].sort((left, right) => left - right),
   );
   assert.ok(
-    baseline.pages
-      .filter((target) => target.routeStatus === "live")
-      .every((target) => target.wave === 1),
+    baseline.pages.filter(wasPublishedRoute).every((target) => target.wave === 1),
   );
   assert.ok(
     baseline.pages
@@ -558,7 +568,11 @@ test("route status exactly mirrors the current registry", () => {
   for (const target of baseline.pages) {
     assert.equal(
       target.routeStatus,
-      registryPaths.has(target.path) ? "live" : "planned",
+      registryPaths.has(target.path)
+        ? "live"
+        : consolidatedV1Paths.has(target.path)
+          ? "consolidated"
+          : "planned",
       target.id,
     );
   }

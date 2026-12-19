@@ -45,6 +45,13 @@ export interface LandingRealRunPhoto {
   /** Default source, also the largest in `srcSet`. */
   readonly src: string;
   readonly srcSet: string;
+  /**
+   * How wide the photo is drawn, so a phone picks the 640w file. Follows the
+   * homepage layout: the hero section's `px-6` (24px a side), the panel's
+   * `max-w-2xl` (672px), and the card's 1px border with `p-4` (16px a side)
+   * below 640px or `sm:p-6` (24px a side) from 640px.
+   */
+  readonly sizes: string;
   /** Intrinsic size of `src`, so the layout reserves the space. */
   readonly width: number;
   readonly height: number;
@@ -69,6 +76,7 @@ export const LANDING_REAL_RUN_HERO: LandingRealRunHeroCopy = {
     src: "/landing/skunk-gas-run-flower-day-41-1280.webp",
     srcSet:
       "/landing/skunk-gas-run-flower-day-41-640.webp 640w, /landing/skunk-gas-run-flower-day-41-1280.webp 1280w",
+    sizes: "(min-width: 720px) 622px, (min-width: 640px) calc(100vw - 98px), calc(100vw - 82px)",
     width: 1280,
     height: 720,
     alt: "Flowering canopy under a trellis net in the grow tent.",

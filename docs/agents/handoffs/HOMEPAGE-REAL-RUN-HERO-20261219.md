@@ -1,7 +1,7 @@
 # HOMEPAGE-REAL-RUN-HERO-20261219
 
 ```text
-TASK HOMEPAGE-REAL-RUN-HERO-20261219  priority: P2  status: OPEN
+TASK HOMEPAGE-REAL-RUN-HERO-20261219  priority: P2  status: CLOSED
 goal: the public homepage hero shows five recorded lines from one real grow run, so a signed-out visitor sees what a plant timeline looks like before reading any claim
 why: an outside homepage audit Matthew pasted on 2026-12-19 said the hero gives a visitor nothing to look at; the only image above the fold is the logo. Matthew picked the run (Skunk Gas Run) and said "Open the draft PR" for these five lines on 2026-12-19 08:15 UTC
 scope: the hero panel (one new copy file, one new presenter, one mount line plus a comment in Landing.tsx, two new tests) and, from the third commit, the hero headline and the line under it (verdantPositioningCopy.ts, the h1 in Landing.tsx, the headline assertions in two unlocked tests). From the fifth commit, one photo at the top of the panel (two WebP files under public/landing/, photo fields in the copy file, an img plus caption in the presenter, photo checks in the two new tests). No beta-line change, no AI Plant Check rename, no app screenshot in the branch (Matthew picked "Photo only"), no meta description change, no schema, RLS, edge function, auth, billing or route change
@@ -9,7 +9,8 @@ branch: claude/project-thread-y47rxt
 base: verdant-grow-diary at 4e9de5782ad883b1d67b505c137d41d9d5137be8
 pr: #3266 (draft)
 head_sha: the commit that carries this update (fifth commit on the branch); the four before it are fdda85182506d91abd2b5c2c827543db0294ff9a (panel tests, RED), 42ae0e967360be1c15019830fbb31536485fa767 (panel), 6966a7964fb3cb52e887fb59f005f85b10889020 (headline) and d28da01ef852e4de92c60aabcaf1d2c2174e0065 (photo tests, RED)
-state: draft. Not ready for review, not queued, not merged, not live
+state: MERGED. #3266 squash-merged into verdant-grow-diary as 7533b21015fbb40e037da8dd77f851da548301b0 on 2026-12-19 10:26:29 UTC (merged_by cheekhimself); last reviewed head b4312c6dce2a5055dab84ffcb8fa39943339cf43 (Reviewer C PASS 0/0/0, review 6422794483; Seat A PASS 0/0/0; ci.yml run 50469586722, 36 of 36 success)
+closed: 2026-12-19, by Claude. Reason: merged and live. final_sha: 7533b21015fbb40e037da8dd77f851da548301b0. Post-merge check, signed out, 2026-12-19 11:42 UTC: /version.json reported e4fb5fd834822c4f98a265454ff7d73f8fc1f94e (#3267 merged on top); the homepage showed the new headline, the three CTAs, the safety line and the panel with the day 41 photo, its caption, the five lines, the manual-reading chip and the recorded-not-live caption, at 1280x900 and 500x900 (390 px not measured: the browser minimum width is 500). Consent banner check NOT_MEASURED here (no banner appeared; Seat A reported the CTAs clear it at 390 px). Follow-up: the photo sizes hint is fixed in HOMEPAGE-HERO-PHOTO-SIZES-20261219
 next_action: read the dispatched ci.yml run at the new head; one independent exact-head review (Seat A); Matthew's approval of the exact image and words and his yes naming the PR and full SHA; he takes the PR out of draft; the Merge Steward queues. Nobody has seen the built hero yet, so the first person who can run the branch should look at it at 390 px and 1280 px before that yes
 post_merge_check: once /version.json reports the merge SHA, the signed-out homepage at 390 px and 1280 px shows the Skunk Gas Run panel under the three hero CTAs, the flower day 41 canopy photo at the top of the panel with "Nov 24 · Flower day 41" under it, the caption "From a real run in the founder's tent. Recorded, not live." and the chip "76.1°F · 56% RH · VPD 1.36 kPa · manual reading"; the three hero CTAs still clear the consent banner on a 390×844 first paint. NOT_MEASURED until then
 active_writer: Claude session 13e03887-1fc7-54a2-a674-3a5c1909af25 (thread "Show a real run on the homepage hero")
@@ -28,5 +29,5 @@ reviewer_sha: none yet
 session_state: this session holds the branch and will subscribe to the PR. No routines. No paused workflows. Pending human decisions are the open_questions above
 claimed_by: Claude session 13e03887-1fc7-54a2-a674-3a5c1909af25, 2026-12-19 (assigned by Matthew)
 owner: Claude
-last_updated: 2026-12-19, by Claude
+last_updated: 2026-12-19 (closed), by Claude
 ```

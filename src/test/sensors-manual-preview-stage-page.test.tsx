@@ -158,6 +158,24 @@ describe("Sensors page manual-reading preview stage (#3125)", () => {
     expect(preview).not.toHaveTextContent(STAGE_UNKNOWN);
   });
 
+  it("uses only the plant stage when the tent and grow stages are unset", async () => {
+    tentsState.data = [
+      { id: VEG_TENT, name: "Veg Tent", growId: GROW_ID, stage: "veg" },
+      { id: UNSET_TENT, name: "Unset Tent", growId: GROW_ID, stage: null },
+    ];
+    growsState.grows = [{ id: GROW_ID, stage: null }];
+    plantsState.data = [{ tent_id: UNSET_TENT, grow_id: GROW_ID, stage: "flowering" }];
+    renderSensors(UNSET_TENT);
+    await enterAirTempAndHumidity();
+    const preview = screen.getByTestId("manual-reading-derived-vpd");
+    expect(preview).toHaveAttribute("data-stage", "flower");
+    expect(preview).not.toHaveAttribute("data-classification", "stage_unknown");
+    expect(preview).toHaveAttribute("data-classification", "unverified");
+    expect(screen.getByTestId("manual-reading-derived-vpd-status")).not.toHaveTextContent(
+      STAGE_UNKNOWN,
+    );
+  });
+
   it("lets a Flower plant outrank a Veg tent for the preview stage", async () => {
     plantsState.data = [{ tent_id: VEG_TENT, grow_id: GROW_ID, stage: "flower" }];
     growsState.grows = [{ id: GROW_ID, stage: "veg" }];

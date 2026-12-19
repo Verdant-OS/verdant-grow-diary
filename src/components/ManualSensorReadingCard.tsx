@@ -74,6 +74,7 @@ import ManualSensorSnapshotReviewPanel from "@/components/ManualSensorSnapshotRe
 import { reviewManualSensorSnapshot } from "@/lib/sensorSnapshotReviewRules";
 import { reviewManualSensorCorrection } from "@/lib/manualSensorCorrectionReviewRules";
 import DerivedVpdStatus from "@/components/DerivedVpdStatus";
+import { normalizeVpdStage } from "@/lib/vpdStageTargetRules";
 import {
   validateManualSensorSnapshotFields,
   VPD_CONFLICT_THRESHOLD_KPA,
@@ -210,6 +211,11 @@ export default function ManualSensorReadingCard({
     : { status: "none" as const };
   const tentId = draft?.tentId ?? initialTentId;
   const selectedTentStage = tents.find((t) => t.id === tentId)?.stage ?? null;
+  // Tent Detail and Alerts classify aliases such as "vegetative" through
+  // normalizeVpdStage. The derived-VPD evaluator accepts only strict stage ids,
+  // so the preview passes the normalized id and keeps unrecognized values as-is.
+  const normalizedTentStage = normalizeVpdStage(selectedTentStage);
+  const previewStage = normalizedTentStage === "unknown" ? selectedTentStage : normalizedTentStage;
   // A restored reading carries its explicit unit; preference resolution must
   // not reinterpret the same numeric string after a protected-shell remount.
   const airTempUnit = values.tempUnitOverride ?? form.airTempUnit ?? preferredUnit;
@@ -985,7 +991,7 @@ export default function ManualSensorReadingCard({
               testId="manual-reading-derived-vpd"
               airTempF={airTempFBridge}
               humidityPct={form.humidityPct as string}
-              stage={selectedTentStage}
+              stage={previewStage}
             />
             {advisor.derivedVpdKpa !== null && (
               <p

@@ -51,6 +51,21 @@ describe("ManualSensorReadingCard preview stage target check (#3125)", () => {
     expect(preview).not.toHaveTextContent(STAGE_UNKNOWN);
   });
 
+  it.each([
+    ["vegetative", "veg"],
+    ["flowering", "flower"],
+  ] as const)("treats the %s alias as the %s stage target", (stage, normalized) => {
+    renderCard([{ id: "tent-1", name: `${stage} tent`, stage }]);
+    enterAirTempAndHumidity();
+    const preview = screen.getByTestId("manual-reading-derived-vpd");
+    expect(preview).toHaveAttribute("data-classification", "unverified");
+    expect(preview).toHaveAttribute("data-stage", normalized);
+    expect(screen.getByTestId("manual-reading-derived-vpd-status")).toHaveTextContent(
+      CALIBRATION_REQUIRED,
+    );
+    expect(preview).not.toHaveTextContent(STAGE_UNKNOWN);
+  });
+
   it("keeps the unknown-stage fallback when the tent has no stage", () => {
     renderCard([{ id: "tent-1", name: "Unset tent", stage: null }]);
     enterAirTempAndHumidity();

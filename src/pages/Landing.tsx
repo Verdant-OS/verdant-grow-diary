@@ -11,6 +11,7 @@ import { useAuth } from "@/store/auth";
 import BrandLogo from "@/components/BrandLogo";
 import LeadCaptureForm from "@/components/LeadCaptureForm";
 import LandingAuthedOnboardingBridge from "@/components/LandingAuthedOnboardingBridge";
+import LandingRealRunHero from "@/components/LandingRealRunHero";
 import PublicOneTentTour from "@/components/PublicOneTentTour";
 import { usePageSeo } from "@/hooks/usePageSeo";
 import {
@@ -38,11 +39,16 @@ import { resolveKnownRouteReturnTo } from "@/lib/authRedirectRules";
  *    tents, sensors, alerts, or action_queue queries),
  *  - call Supabase with user-scoped data queries,
  *  - expose private dashboard internals,
- *  - display any live metrics, sensor values, or AI Coach output,
+ *  - display any live metrics, account sensor values, or AI Coach output,
  *  - introduce any write path.
  *
  * Copy lives in `src/constants/verdantPositioningCopy.ts`. This file is a
  * presenter only.
+ *
+ * The hero's real-run panel (`LandingRealRunHero`) is fixed copy from
+ * `src/constants/landingRealRunHeroCopy.ts`: recorded lines from one real
+ * run, with its one climate chip labeled as a manual reading. It reads no
+ * account and nothing on it is live.
  */
 export interface LandingProps {
   canonicalPath?: "/";
@@ -220,6 +226,8 @@ export default function Landing({ canonicalPath = "/", trackPageView = true }: L
           </a>
         </div>
         <p className="mt-3 text-xs text-muted-foreground sm:mt-6">{VERDANT_HERO.safetyLine}</p>
+        {/* A real run, after the CTAs so they stay first on a phone's first paint. */}
+        <LandingRealRunHero />
         {user && <LandingAuthedOnboardingBridge />}
       </section>
 

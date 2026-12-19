@@ -1,0 +1,94 @@
+/**
+ * Fixed copy for the homepage hero's real-run panel.
+ *
+ * Every line is a recorded excerpt from one real grow run of the founder's
+ * (Skunk Gas Run, Sep 2 to Dec 7, 2026). It is static public copy: the
+ * homepage reads no account, diary or sensor table to render it.
+ *
+ * Truth rules for this file:
+ *  - Nothing here is live. The climate figures were typed into diary notes
+ *    by the grower; no stored sensor reading backs them. The one reading
+ *    chip carries `source: "manual"` and the panel prints that label.
+ *  - Lines are the grower's saved words. Attribution tags and the grower's
+ *    name are removed; nothing is added, and no observation is reworded
+ *    into a diagnosis.
+ *  - Which run, which lines and the label are founder decisions. Do not
+ *    change them without his approval of the exact words.
+ */
+
+/** Where a climate figure shown on the panel came from. */
+export type LandingRealRunReadingSource = "manual";
+
+export interface LandingRealRunReading {
+  readonly source: LandingRealRunReadingSource;
+  /** The figures as the grower recorded them. */
+  readonly text: string;
+  /** Printed beside the figures so they never read as a live feed. */
+  readonly sourceLabel: string;
+}
+
+export interface LandingRealRunEntry {
+  readonly id: string;
+  /** Calendar day of the diary entry, in the grower's time zone. */
+  readonly isoDate: string;
+  readonly dateLabel: string;
+  /** Plant tag and entry kind, as the timeline labels them. */
+  readonly detailLabel: string;
+  readonly text: string;
+  readonly reading?: LandingRealRunReading;
+}
+
+export interface LandingRealRunHeroCopy {
+  readonly heading: string;
+  readonly subheading: string;
+  readonly provenance: string;
+  readonly entries: ReadonlyArray<LandingRealRunEntry>;
+}
+
+export const LANDING_REAL_RUN_HERO: LandingRealRunHeroCopy = {
+  heading: "Skunk Gas Run",
+  subheading: "Pheno hunt · SG-1 to SG-10 · Sep 2 to Dec 7, 2026",
+  provenance: "From a real run in the founder's tent. Recorded, not live.",
+  entries: [
+    {
+      id: "day-1",
+      isoDate: "2026-09-02",
+      dateLabel: "Sep 2",
+      detailLabel: "SG-1 · Note",
+      text: "Day 1 in Veg Tent. Ten phenos, SG-1 through SG-10, in 70/30 coco/perlite. Tent by manual reading: 71°F, 70% RH.",
+    },
+    {
+      id: "flip",
+      isoDate: "2026-10-14",
+      dateLabel: "Oct 14",
+      detailLabel: "Stage",
+      text: "Flipped from veg to flower.",
+    },
+    {
+      id: "male-selection",
+      isoDate: "2026-10-14",
+      dateLabel: "Oct 14",
+      detailLabel: "SG-9 · Note",
+      text: "Male selection candidate: strong vigor and nice structure. Kept in veg as a possible stud.",
+    },
+    {
+      id: "flower-day-41",
+      isoDate: "2026-11-24",
+      dateLabel: "Nov 24",
+      detailLabel: "Flower day 41",
+      text: "Pistil hairs are retreating into the bracts, and buds are starting to bulk up.",
+      reading: {
+        source: "manual",
+        text: "76.1°F · 56% RH · VPD 1.36 kPa",
+        sourceLabel: "manual reading",
+      },
+    },
+    {
+      id: "harvest",
+      isoDate: "2026-12-07",
+      dateLabel: "Dec 7",
+      detailLabel: "Harvest",
+      text: "Harvested all of the tops that would fit in the Vcure. Plan: leave the bottoms for about another week.",
+    },
+  ],
+};

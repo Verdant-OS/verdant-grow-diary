@@ -105,12 +105,12 @@ describe("homepage hero shows the real run", () => {
     }
   });
 
-  it("keeps the headline and the safety line the hero already had", () => {
+  it("puts the headline and the cannabis line above the panel, and keeps the safety line", () => {
     renderLanding();
 
     const headline = screen.getByRole("heading", { level: 1 });
-    expect(headline).toHaveTextContent("See what changed.");
-    expect(headline).toHaveTextContent("Decide what to do next.");
+    expect(headline).toHaveTextContent("When a plant looks off, see what changed.");
+    expect(screen.getByText(/^Verdant is a cannabis grow diary\./)).toBeVisible();
     expect(
       screen.getByText("No fake live data. No blind automation. The grower stays in control."),
     ).toBeVisible();

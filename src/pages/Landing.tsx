@@ -164,8 +164,8 @@ export default function Landing({ canonicalPath = "/", trackPageView = true }: L
           {VERDANT_HERO.eyebrow}
         </p>
         <h1 className="mt-2 font-display text-3xl font-bold leading-tight tracking-tight sm:mt-4 sm:text-4xl md:text-6xl">
-          See what changed.
-          <span className="block text-primary">Decide what to do next.</span>
+          When a plant looks off,{" "}
+          <span className="block text-primary">see what changed.</span>
         </h1>
         <p className="mx-auto mt-3 max-w-2xl text-sm leading-tight text-muted-foreground sm:mt-6 sm:text-base sm:leading-relaxed md:text-lg">
           {VERDANT_HERO.subheadline}

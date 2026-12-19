@@ -14,9 +14,9 @@
 
 export const VERDANT_HERO = {
   eyebrow: "Verdant Grow Diary · Grow OS",
-  headline: "See what changed. Decide what to do next.",
+  headline: "When a plant looks off, see what changed.",
   subheadline:
-    "Verdant turns your grow logs, photos, and sensor readings from the gear you already own into one plant timeline — with AI that cites its evidence and cannot touch your equipment.",
+    "Verdant is a cannabis grow diary. It turns your logs, photos, and sensor readings from the gear you already own into one plant timeline, with AI that cites its evidence and cannot touch your equipment.",
   tagline: "Plant memory. Sensor truth. Grower-approved decisions.",
   primaryCtaLabel: "Start Free",
   pricingCtaLabel: "See Pro & Craft plans",

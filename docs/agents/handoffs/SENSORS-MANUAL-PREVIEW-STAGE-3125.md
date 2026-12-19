@@ -8,7 +8,7 @@ branch: cursor/sensors-manual-preview-stage-631b
 base: verdant-grow-diary
 checkout: git fetch origin cursor/sensors-manual-preview-stage-631b verdant-grow-diary && git switch cursor/sensors-manual-preview-stage-631b && git merge --ff-only "$VERIFIED_SHA" && test "$(git rev-parse HEAD)" = "$VERIFIED_SHA" && git merge origin/verdant-grow-diary
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3267
-head_sha: 7aa68cafbe5b97e136de0043c8a048757ac6e20d observed 2026-12-19T08:37:30Z on origin
+head_sha: confirm origin/cursor/sensors-manual-preview-stage-631b; last observed 126b2f6265cf0484ec6b9d2e646484667ce91cf8 at 2026-12-19T08:38:00Z
 state: pushed / CI
 current_step: wait for required checks at this head
 next_action: confirm CI on https://github.com/Verdant-OS/verdant-grow-diary/pull/3267

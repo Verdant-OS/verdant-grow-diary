@@ -12,8 +12,11 @@
  *  - Lines are the grower's saved words. Attribution tags and the grower's
  *    name are removed; nothing is added, and no observation is reworded
  *    into a diagnosis.
- *  - Which run, which lines and the label are founder decisions. Do not
- *    change them without his approval of the exact words.
+ *  - The photo is the grower's own, taken on flower day 41 of this run. The
+ *    files under `public/landing/` are re-encoded copies with no embedded
+ *    metadata (no location, no camera data); a test reads them to keep it so.
+ *  - Which run, which lines, the photo and the label are founder decisions.
+ *    Do not change them without his approval of the exact image and words.
  */
 
 /** Where a climate figure shown on the panel came from. */
@@ -38,10 +41,23 @@ export interface LandingRealRunEntry {
   readonly reading?: LandingRealRunReading;
 }
 
+export interface LandingRealRunPhoto {
+  /** Default source, also the largest in `srcSet`. */
+  readonly src: string;
+  readonly srcSet: string;
+  /** Intrinsic size of `src`, so the layout reserves the space. */
+  readonly width: number;
+  readonly height: number;
+  readonly alt: string;
+  /** Which day of the run the photo is from. */
+  readonly caption: string;
+}
+
 export interface LandingRealRunHeroCopy {
   readonly heading: string;
   readonly subheading: string;
   readonly provenance: string;
+  readonly photo: LandingRealRunPhoto;
   readonly entries: ReadonlyArray<LandingRealRunEntry>;
 }
 
@@ -49,6 +65,15 @@ export const LANDING_REAL_RUN_HERO: LandingRealRunHeroCopy = {
   heading: "Skunk Gas Run",
   subheading: "Pheno hunt · SG-1 to SG-10 · Sep 2 to Dec 7, 2026",
   provenance: "From a real run in the founder's tent. Recorded, not live.",
+  photo: {
+    src: "/landing/skunk-gas-run-flower-day-41-1280.webp",
+    srcSet:
+      "/landing/skunk-gas-run-flower-day-41-640.webp 640w, /landing/skunk-gas-run-flower-day-41-1280.webp 1280w",
+    width: 1280,
+    height: 720,
+    alt: "Flowering canopy under a trellis net in the grow tent.",
+    caption: "Nov 24 · Flower day 41",
+  },
   entries: [
     {
       id: "day-1",

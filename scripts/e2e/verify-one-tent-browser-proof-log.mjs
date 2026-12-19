@@ -23,7 +23,7 @@ const EXPECTED_STAGES = [
   "alert_verified",
   "action_queue_suggestion_verified",
   "approval_boundary_verified",
-  "paddle_sandbox_verified",
+  "paddle_live_display_verified",
 ];
 const EXPECTED_FENCES = ["quick_log_count", "alert_count", "action_queue_count"];
 const RECEIPT_KEYS = [
@@ -74,7 +74,7 @@ function isExactObject(value, keys) {
 
 function hasExactReceiptShape(receipt) {
   if (!isExactObject(receipt, RECEIPT_KEYS)) return false;
-  if (receipt?.schema_version !== "4") return false;
+  if (receipt?.schema_version !== "5") return false;
   if (receipt?.proof !== "one-tent-loop-authenticated-ui") return false;
   if (!["pass", "blocked", "fail"].includes(receipt?.status)) return false;
   if (

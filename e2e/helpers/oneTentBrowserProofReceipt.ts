@@ -84,13 +84,13 @@ export const ONE_TENT_PROOF_STAGES = [
   "alert_verified",
   "action_queue_suggestion_verified",
   "approval_boundary_verified",
-  "paddle_sandbox_verified",
+  "paddle_live_display_verified",
 ] as const;
 
 export type OneTentProofStage = (typeof ONE_TENT_PROOF_STAGES)[number];
 
 export interface OneTentBrowserProofReceipt {
-  schema_version: "4";
+  schema_version: "5";
   proof: "one-tent-loop-authenticated-ui";
   status: "pass" | "blocked" | "fail";
   blocker_reason: string | null;
@@ -224,7 +224,7 @@ export function buildOneTentBrowserProofReceipt(
   const safety = staged.safety ?? {};
 
   return {
-    schema_version: "4",
+    schema_version: "5",
     proof: "one-tent-loop-authenticated-ui",
     status,
     blocker_reason:
@@ -256,7 +256,7 @@ export function buildOneTentBrowserProofReceipt(
       alert_verified: rawStages.alert_verified,
       action_queue_suggestion_verified: rawStages.action_queue_suggestion_verified,
       approval_boundary_verified: rawStages.approval_boundary_verified,
-      paddle_sandbox_verified: rawStages.paddle_sandbox_verified,
+      paddle_live_display_verified: rawStages.paddle_live_display_verified,
     },
     duplicate_fences: {
       quick_log_count: fences.quick_log_count ?? null,

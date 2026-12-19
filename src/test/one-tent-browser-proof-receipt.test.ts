@@ -50,7 +50,7 @@ describe("blocked receipt", () => {
     expect(line.startsWith(ONE_TENT_BROWSER_PROOF_JSON_PREFIX)).toBe(true);
     expect(line).not.toContain("\n");
     const parsed = JSON.parse(line.slice(ONE_TENT_BROWSER_PROOF_JSON_PREFIX.length));
-    expect(parsed.schema_version).toBe("4");
+    expect(parsed.schema_version).toBe("5");
     expect(parsed.proof).toBe("one-tent-loop-authenticated-ui");
   });
 
@@ -88,6 +88,22 @@ describe("pass receipt", () => {
     for (const key of ONE_TENT_PROOF_STAGES) expect(receipt.stages[key]).toBe("pass");
     expect(receipt.duplicate_fences.quick_log_count).toBe(1);
     expect(receipt.blocker_reason).toBeNull();
+  });
+
+  it("rejects the old sandbox stage in place of live pricing evidence", () => {
+    const { paddle_live_display_verified: liveStage, ...otherStages } = allPassStages();
+    const legacy = { ...otherStages, paddle_sandbox_verified: liveStage };
+    const incomplete = buildOneTentBrowserProofReceipt({
+      restoreStrategy: "storage_session",
+      seedStatus: "completed",
+      cleanupRequired: true,
+      stages: legacy,
+      duplicateFences: { quick_log_count: 1, alert_count: 1, action_queue_count: 1 },
+      cleanup: retainedCleanup,
+    });
+    expect(incomplete.status).not.toBe("pass");
+    expect(incomplete.stages.paddle_live_display_verified).toBe("not_run");
+    expect(incomplete.stages).not.toHaveProperty("paddle_sandbox_verified");
   });
 
   it("ends at the approval boundary without an execution or follow-up stage", () => {

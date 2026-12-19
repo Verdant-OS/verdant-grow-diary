@@ -174,8 +174,9 @@ this immutable sequence; do not reuse an earlier run or rerun a failed attempt:
    `false`, whose `commitSource` is `git` or `github-env`, whose `treeHashError`
    and `inherited` fields are both `null`, and whose `treeHash` matches the
    canonical hash computed from the checked-out commit. The fixed-origin HTML
-   and same-origin main JavaScript must also contain the committed sandbox Paddle
-   client token and no live-class Paddle token.
+   and same-origin main JavaScript must also contain the committed live Paddle
+   client token and no sandbox token. The walk only observes the pricing page.
+   It never opens checkout or authorizes a charge.
 4. Dispatch the workflow from `verdant-grow-diary` with `run_mode=one_tent_proof` and
    `expected_sha=<same 40-hex commit>`, first attempt only.
 
@@ -192,7 +193,7 @@ exactly **one** compact JSON line with a stable prefix:
 
 ```text
 ONE_TENT_PREFLIGHT_JSON={"schema_version":"1",...}
-ONE_TENT_BROWSER_PROOF_JSON={"schema_version":"4",...}
+ONE_TENT_BROWSER_PROOF_JSON={"schema_version":"5",...}
 ONE_TENT_TEARDOWN_JSON={"schema_version":"3",...}
 ```
 
@@ -346,19 +347,25 @@ The GitHub Actions proof lane always requires cleanup and sets that variable to
 `true`; the sanitized teardown result is composited into the browser receipt,
 raw child output is not retained, and a teardown failure is never hidden.
 
-### Evidence receipt (per-stage, filled by the browser walk)
+### Required outcomes for a future browser walk
 
-| #   | Stage                                                                   | Outcome                                    |
+The test profile must display Fahrenheit on the Tent and Timeline pages.
+This table describes acceptance requirements. Only a run-specific receipt proves a result. A blocked sign-in earns no credit.
+Version 5 requires `paddle_live_display_verified`. A version 4 sandbox receipt cannot
+satisfy the production check. AI output is intercepted and the approval control is
+observed only, so this walk cannot attest to a live model call or a grower decision.
+
+| #   | Stage                                                                   | Required outcome                           |
 | --- | ----------------------------------------------------------------------- | ------------------------------------------ |
-| 1   | Auth restored and public deployment SHA matched                         | PASS / BLOCKED_BY_MANAGED_SESSION_INJECTOR |
+| 1   | Auth restored and public deployment SHA matched                         | PASS                                       |
 | 2   | Grow, Tent, and Plant created and refresh-persisted                     | PASS                                       |
 | 3   | Quick Log photo and exact 82°F / 48% manual snapshot persisted          | PASS                                       |
 | 4   | Zero `sensor_readings` before operator evidence                         | PASS                                       |
-| 5   | `/tents` shows Manual, 82°F, 48%, unavailable VPD, never Live/empty     | PASS                                       |
+| 5   | `/tents` shows Manual, 82°F, 48%, calculated 1.94 kPa, never Live       | PASS                                       |
 | 6   | Operator sensor evidence seeded only after the manual Tent proof        | PASS                                       |
 | 7   | Timeline → Sensors → intercepted AI Doctor → Alert handoffs             | PASS                                       |
 | 8   | Approval-required Action Queue control observed but never clicked       | PASS                                       |
-| 9   | Paddle sandbox/test/no-real-charge copy observed without checkout click | PASS                                       |
+| 9   | Live pricing disclosure visible, no sandbox banner or checkout click    | PASS                                       |
 | 10  | Owner cleanup composited, with retained history reported honestly       | PASS                                       |
 
 ### Production-fix rule for this proof

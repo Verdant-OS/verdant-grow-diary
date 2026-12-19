@@ -8,9 +8,9 @@ branch: cursor/sensors-manual-preview-stage-631b
 base: verdant-grow-diary
 checkout: git fetch origin cursor/sensors-manual-preview-stage-631b verdant-grow-diary && git switch cursor/sensors-manual-preview-stage-631b && git merge --ff-only "$VERIFIED_SHA" && test "$(git rev-parse HEAD)" = "$VERIFIED_SHA" && git merge origin/verdant-grow-diary
 pr: NOT_MEASURED
-head_sha: unpushed at handoff write; update after first push
+head_sha: ae41474fb9a6754ea8df4cfcb764417dda2aa367 observed 2026-12-19T08:37:00Z locally; confirm after push
 state: implemented / local only
-current_step: commit, push, open ready-for-review PR
+current_step: push and open ready-for-review PR
 next_action: git push -u origin cursor/sensors-manual-preview-stage-631b
 post_merge_check: After merge and publish, open /sensors for a tent with a known stage (for example Veg), enter air temp and humidity, and confirm the preview no longer says "Stage unknown — no target check". Until live SHA is measured, NOT_MEASURED.
 active_writer: Cursor cloud agent on cursor/sensors-manual-preview-stage-631b

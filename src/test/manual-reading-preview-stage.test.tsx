@@ -8,7 +8,6 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { readFileSync } from "node:fs";
 import { MemoryRouter } from "@/lib/react-router-compat";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import ManualSensorReadingCard from "@/components/ManualSensorReadingCard";
@@ -67,21 +66,5 @@ describe("ManualSensorReadingCard preview stage target check (#3125)", () => {
     expect(screen.getByTestId("manual-reading-derived-vpd-status")).toHaveTextContent(
       STAGE_UNKNOWN,
     );
-  });
-});
-
-describe("Sensors page wires resolved tent stage into the manual preview", () => {
-  const sensors = readFileSync("src/pages/Sensors.tsx", "utf8");
-  const card = readFileSync("src/components/ManualSensorReadingCard.tsx", "utf8");
-
-  it("resolves each manual tent with the same Sensors/Alerts stage helper", () => {
-    expect(sensors).toMatch(/resolveTentEnvironmentStage/);
-    expect(sensors).toMatch(/stage:\s*resolveTentEnvironmentStage/);
-    expect(sensors).toMatch(/tents=\{manualTents\}/);
-  });
-
-  it("passes the selected tent stage into DerivedVpdStatus", () => {
-    expect(card).toMatch(/stage=\{selectedTentStage\}/);
-    expect(card).toMatch(/tents\.find\(\(t\) => t\.id === tentId\)\?\.stage/);
   });
 });

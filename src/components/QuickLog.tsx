@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { QuickLogSheetSaveFooterRules } from "@/lib/quickLogSheetSaveFooterRules";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -4162,6 +4163,10 @@ export default function QuickLog({
               </p>
             )}
 
+            <div
+              data-testid="quick-log-save-footer"
+              className={QuickLogSheetSaveFooterRules.footerClassName()}
+            >
             <Button
               type="submit"
               disabled={
@@ -4172,7 +4177,7 @@ export default function QuickLog({
                 !!savedTarget
               }
               data-testid="quick-log-save"
-              className="gradient-leaf text-primary-foreground"
+              className="gradient-leaf text-primary-foreground w-full"
             >
               {busy || childSaveBusy ? (
                 <>
@@ -4185,11 +4190,12 @@ export default function QuickLog({
             </Button>
             <p
               data-testid="quick-log-save-helper"
-              className="text-[11px] text-muted-foreground -mt-2"
+              className="text-[11px] text-muted-foreground mt-2"
             >
               Failed saves keep your input in place. You can add more detail later from the
               timeline.
             </p>
+            </div>
 
             {savedTarget && (
               <div

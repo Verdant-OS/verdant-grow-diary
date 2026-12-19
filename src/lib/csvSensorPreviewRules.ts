@@ -74,6 +74,12 @@ export interface SuspiciousFlag {
     | "ph_out_of_range"
     | "lux_not_ppfd";
   message: string;
+  /**
+   * File row indexes inside this run. Set only for `saturated_reading_run`,
+   * so the review plan can mark those rows suspect without labeling the
+   * normal readings in the same column.
+   */
+  rowIndexes?: readonly number[];
 }
 
 export interface CsvPreviewParseResult {
@@ -538,6 +544,7 @@ export function detectFlags(
             severity: "warn",
             code: "saturated_reading_run",
             message: SaturatedReadingRunRules.describe(run),
+            rowIndexes: run.rowIndexes,
           });
         }
       }

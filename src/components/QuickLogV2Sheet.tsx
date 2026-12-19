@@ -89,6 +89,11 @@ import {
 } from "@/lib/quickLogPendingFeedingStore";
 import { buildFeedingRecoveryForm } from "@/lib/quickLogFeedingRecoveryViewModel";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import {
+  QUICK_LOG_V2_SAVE_FOOTER_CLASS,
+  QUICK_LOG_V2_SAVE_FOOTER_TEST_ID,
+  QUICK_LOG_V2_SHEET_CONTENT_CLASS,
+} from "@/lib/quickLogV2SaveFooterLayout";
 import { useDialogOpenerRestore } from "@/hooks/useDialogOpenerRestore";
 import { useKeepAnalyticsConsentBannerReachable } from "@/hooks/useAnalyticsConsentBannerReachable";
 import {
@@ -3652,7 +3657,7 @@ function QuickLogV2SheetForOwner({
       <SheetContent
         ref={setSheetContentNode}
         side="bottom"
-        className="max-h-[92vh] overflow-y-auto text-base"
+        className={QUICK_LOG_V2_SHEET_CONTENT_CLASS}
         aria-describedby="qlv2-sheet-description"
         onCloseAutoFocus={restoreOpenerFocus}
         onOpenAutoFocus={handleSheetOpenAutoFocus}
@@ -4606,197 +4611,209 @@ function QuickLogV2SheetForOwner({
               </Button>
             </div>
           )}
-          {localError && (
-            <div
-              role="alert"
-              aria-live="assertive"
-              data-testid="qlv2-error"
-              className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-sm text-destructive flex items-center justify-between gap-2"
-            >
-              <span>{localError}</span>
-              {postSave && recoveryStorageFence && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  data-testid="qlv2-note-storage-recheck"
-                  onClick={handleRecheckNoteStorage}
-                >
-                  Try again
-                </Button>
-              )}
-              {!postSave && !historyCheckRequired && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  data-testid="qlv2-save-retry"
-                  aria-label={
-                    wateringRetryPending
-                      ? "Retry the exact same watering record"
-                      : exactRetryPending
-                        ? "Retry the exact same entry"
-                        : "Retry saving Quick Log"
-                  }
-                  disabled={
-                    saveBusy || videoChecking || photoChecking || (contextBlocked && !retryPending)
-                  }
-                  onClick={handleSave}
-                >
-                  Retry
-                </Button>
-              )}
-            </div>
-          )}
-
-          {restoredMediaPending && (
-            <p
-              data-testid="qlv2-pending-note-media"
-              role="status"
-              className="text-sm text-muted-foreground"
-            >
-              Original attachments are unavailable after reopening. Their status is unresolved;
-              retry checks only the original {form.action === "water" ? "watering record" : "Note"}.
-              Check its Timeline before adding the files separately.
-            </p>
-          )}
-
-          {noteFirstSaveLabel && (
-            <p
-              role="status"
-              className="text-sm text-muted-foreground"
-              data-testid="qlv2-note-first-save-state"
-              data-state={noteFirstSaveState}
-            >
-              {noteFirstSaveLabel}
-            </p>
-          )}
-
-          <div className="sr-only" aria-live="polite" data-testid="qlv2-save-status">
-            {saveStatus}
-          </div>
-
-          <div className="space-y-2 pt-2">
-            {postSave ? (
+          {/* Pinned save area (Dec 12 friction pass item 1, board D17): Save,
+              its state and any save error stay on screen while the fields
+              above scroll. Layout only; the save path is unchanged. */}
+          <div
+            className={QUICK_LOG_V2_SAVE_FOOTER_CLASS}
+            data-testid={QUICK_LOG_V2_SAVE_FOOTER_TEST_ID}
+          >
+            {localError && (
               <div
-                role="status"
-                aria-live="polite"
-                data-testid="qlv2-post-save"
-                className="rounded-md border border-primary/40 bg-primary/5 p-3 space-y-2"
+                role="alert"
+                aria-live="assertive"
+                data-testid="qlv2-error"
+                className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-sm text-destructive flex items-center justify-between gap-2"
               >
-                <p
-                  className="text-sm font-semibold text-foreground"
-                  data-testid="quick-log-post-save-title"
-                >
-                  {QUICK_LOG_POST_SAVE_TITLE}
-                </p>
-                <p
-                  className="text-xs text-muted-foreground"
-                  data-testid="quick-log-post-save-description"
-                >
-                  {buildQuickLogPostSaveDescription({
-                    targetName: resolveQuickLogPostSaveTargetLabel(postSave, options),
-                    tentName: null,
-                    growName:
-                      postSave.growId && Array.isArray(grows)
-                        ? ((grows as Array<{ id?: string; name?: string }>).find(
-                            (g) => g?.id === postSave.growId,
-                          )?.name ?? null)
-                        : null,
-                    action: postSave.action,
-                    photoAttached: /photo/i.test(postSave.message),
-                  })}
-                </p>
-                {postSave.action === "note" && persistedNote !== undefined && (
-                  <p
-                    data-testid="qlv2-persisted-note"
-                    className="text-sm whitespace-pre-wrap break-words"
+                <span>{localError}</span>
+                {postSave && recoveryStorageFence && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    data-testid="qlv2-note-storage-recheck"
+                    onClick={handleRecheckNoteStorage}
                   >
-                    {persistedNote === null
-                      ? "Saved without note text."
-                      : `Saved note: ${persistedNote}`}
-                  </p>
+                    Try again
+                  </Button>
                 )}
-                <div className="flex flex-wrap gap-2 pt-1">
+                {!postSave && !historyCheckRequired && (
                   <Button
                     type="button"
+                    size="sm"
                     variant="outline"
-                    className="flex-1"
-                    onClick={handleLogAnother}
-                    disabled={recoveryStorageFence}
-                    data-testid="quick-log-post-save-another"
-                  >
-                    {QUICK_LOG_POST_SAVE_ANOTHER_LABEL}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="flex-1"
-                    onClick={() => handleSheetOpenChange(false)}
-                    data-testid="quick-log-post-save-close"
-                  >
-                    {QUICK_LOG_POST_SAVE_CLOSE_LABEL}
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <>
-                <p
-                  id="qlv2-save-helper"
-                  className="text-sm text-muted-foreground"
-                  data-testid="qlv2-save-helper"
-                >
-                  {saveHelper}
-                </p>
-                <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="flex-1"
-                    onClick={() => handleSheetOpenChange(false)}
-                    disabled={saveBusy || exactRetryPending}
-                  >
-                    Cancel
-                  </Button>
-                  <span
-                    className="max-w-[40%] truncate text-sm text-foreground"
-                    data-testid="qlv2-save-target"
-                  >
-                    {(() => {
-                      const chosen = options.find(
-                        (option) => `${option.type}:${option.id}` === form.selectedKey,
-                      );
-                      return chosen
-                        ? formatQuickLogV2TargetOptionLabel(chosen, tentNameById)
-                        : "Choose a tent or plant";
-                    })()}
-                  </span>
-                  <Button
-                    type="button"
-                    className="flex-1"
-                    onClick={handleSave}
+                    data-testid="qlv2-save-retry"
+                    aria-label={
+                      wateringRetryPending
+                        ? "Retry the exact same watering record"
+                        : exactRetryPending
+                          ? "Retry the exact same entry"
+                          : "Retry saving Quick Log"
+                    }
                     disabled={
                       saveBusy ||
                       videoChecking ||
                       photoChecking ||
-                      historyCheckRequired ||
-                      (contextBlocked && !retryPending) ||
-                      (selectedTargetMissing && !retryPending) ||
-                      (selectedTargetStale && !retryPending) ||
-                      (criticalContentMissing && !retryPending) ||
-                      (Boolean(waterFieldMessage) && !retryPending) ||
-                      Boolean(feedingFieldMessage) ||
-                      Boolean(largeWaterAssessment?.needsConfirmation) ||
-                      Boolean(archivedGrowActionBlock)
+                      (contextBlocked && !retryPending)
                     }
-                    aria-describedby="qlv2-save-helper"
-                    data-testid="qlv2-save"
+                    onClick={handleSave}
                   >
-                    {saveBusy ? "Saving…" : retryPending ? "Retry exact record" : "Save"}
+                    Retry
                   </Button>
-                </div>
-              </>
+                )}
+              </div>
             )}
+
+            {restoredMediaPending && (
+              <p
+                data-testid="qlv2-pending-note-media"
+                role="status"
+                className="text-sm text-muted-foreground"
+              >
+                Original attachments are unavailable after reopening. Their status is unresolved;
+                retry checks only the original{" "}
+                {form.action === "water" ? "watering record" : "Note"}. Check its Timeline before
+                adding the files separately.
+              </p>
+            )}
+
+            {noteFirstSaveLabel && (
+              <p
+                role="status"
+                className="text-sm text-muted-foreground"
+                data-testid="qlv2-note-first-save-state"
+                data-state={noteFirstSaveState}
+              >
+                {noteFirstSaveLabel}
+              </p>
+            )}
+
+            <div className="sr-only" aria-live="polite" data-testid="qlv2-save-status">
+              {saveStatus}
+            </div>
+
+            <div className="space-y-2 pt-2">
+              {postSave ? (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  data-testid="qlv2-post-save"
+                  className="rounded-md border border-primary/40 bg-primary/5 p-3 space-y-2"
+                >
+                  <p
+                    className="text-sm font-semibold text-foreground"
+                    data-testid="quick-log-post-save-title"
+                  >
+                    {QUICK_LOG_POST_SAVE_TITLE}
+                  </p>
+                  <p
+                    className="text-xs text-muted-foreground"
+                    data-testid="quick-log-post-save-description"
+                  >
+                    {buildQuickLogPostSaveDescription({
+                      targetName: resolveQuickLogPostSaveTargetLabel(postSave, options),
+                      tentName: null,
+                      growName:
+                        postSave.growId && Array.isArray(grows)
+                          ? ((grows as Array<{ id?: string; name?: string }>).find(
+                              (g) => g?.id === postSave.growId,
+                            )?.name ?? null)
+                          : null,
+                      action: postSave.action,
+                      photoAttached: /photo/i.test(postSave.message),
+                    })}
+                  </p>
+                  {postSave.action === "note" && persistedNote !== undefined && (
+                    <p
+                      data-testid="qlv2-persisted-note"
+                      className="text-sm whitespace-pre-wrap break-words"
+                    >
+                      {persistedNote === null
+                        ? "Saved without note text."
+                        : `Saved note: ${persistedNote}`}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="flex-1"
+                      onClick={handleLogAnother}
+                      disabled={recoveryStorageFence}
+                      data-testid="quick-log-post-save-another"
+                    >
+                      {QUICK_LOG_POST_SAVE_ANOTHER_LABEL}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="flex-1"
+                      onClick={() => handleSheetOpenChange(false)}
+                      data-testid="quick-log-post-save-close"
+                    >
+                      {QUICK_LOG_POST_SAVE_CLOSE_LABEL}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <p
+                    id="qlv2-save-helper"
+                    className="text-sm text-muted-foreground"
+                    data-testid="qlv2-save-helper"
+                  >
+                    {saveHelper}
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="flex-1"
+                      onClick={() => handleSheetOpenChange(false)}
+                      disabled={saveBusy || exactRetryPending}
+                    >
+                      Cancel
+                    </Button>
+                    <span
+                      className="max-w-[40%] truncate text-sm text-foreground"
+                      data-testid="qlv2-save-target"
+                    >
+                      {(() => {
+                        const chosen = options.find(
+                          (option) => `${option.type}:${option.id}` === form.selectedKey,
+                        );
+                        return chosen
+                          ? formatQuickLogV2TargetOptionLabel(chosen, tentNameById)
+                          : "Choose a tent or plant";
+                      })()}
+                    </span>
+                    <Button
+                      type="button"
+                      className="flex-1"
+                      onClick={handleSave}
+                      disabled={
+                        saveBusy ||
+                        videoChecking ||
+                        photoChecking ||
+                        historyCheckRequired ||
+                        (contextBlocked && !retryPending) ||
+                        (selectedTargetMissing && !retryPending) ||
+                        (selectedTargetStale && !retryPending) ||
+                        (criticalContentMissing && !retryPending) ||
+                        (Boolean(waterFieldMessage) && !retryPending) ||
+                        Boolean(feedingFieldMessage) ||
+                        Boolean(largeWaterAssessment?.needsConfirmation) ||
+                        Boolean(archivedGrowActionBlock)
+                      }
+                      aria-describedby="qlv2-save-helper"
+                      data-testid="qlv2-save"
+                    >
+                      {saveBusy ? "Saving…" : retryPending ? "Retry exact record" : "Save"}
+                    </Button>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
         {/* The consent banner (z-[100]) covers the sheet's bottom edge until it

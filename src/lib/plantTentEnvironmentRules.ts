@@ -220,10 +220,12 @@ export function buildPlantTentEnvironmentView(
 /**
  * Empty-state copy when the tent has sensor rows but none may stand as its
  * current reading (simulated, demo, unverified, flagged or diagnostic rows).
- * They stay listed, labeled, under Recent Sensor Readings.
+ * Simulated and demo rows are also left out of Recent Sensor Readings
+ * (`selectPlantRecentHistoryRows`); other unverified rows stay listed there
+ * with their label. The copy promises only what holds in both cases.
  */
 export const PLANT_ENVIRONMENT_NO_VERIFIED_READING_COPY =
-  "No verified sensor reading for this tent yet. Simulated or unverified readings stay listed below with their label." as const;
+  "No verified sensor reading for this tent yet. Simulated and demo readings are hidden." as const;
 
 /**
  * Rows the plant page may treat as the tent's current environment.
@@ -238,8 +240,9 @@ export const PLANT_ENVIRONMENT_NO_VERIFIED_READING_COPY =
  *
  * Quick Log manual environment rows are merged after the filter exactly as
  * before (`mergePlantTentReadingsWithManualEvents`). Pure: no React, no I/O,
- * no clock; rows are never mutated. The recent-history list keeps every row,
- * each with its own source label, so nothing is hidden from the grower.
+ * no clock; rows are never mutated. The recent-history list keeps every other
+ * row with its own source label; simulated and demo rows leave it too
+ * (`selectPlantRecentHistoryRows`).
  */
 export function selectPlantCurrentEnvironmentRows<
   T extends ManualMergeReadingRow & DashboardSensorTrustRow,
@@ -251,4 +254,29 @@ export function selectPlantCurrentEnvironmentRows<
     selectDashboardSensorEvidenceRows(sensorRows),
     manualRows ?? [],
   );
+}
+
+/** Sources the plant page's Recent Sensor Readings leaves out. */
+const PLANT_HISTORY_HIDDEN_SOURCES = new Set(["sim", "demo"]);
+
+/**
+ * Rows for the plant page's Recent Sensor Readings list. Simulated and demo
+ * rows are left out, so the grower's history shows only real captures (Cheek,
+ * 2026-12-08: "Hide them", after a plant's history listed two 4-day-old
+ * simulated readings). Every other row stays with its own source label: live,
+ * manual, CSV, stored stale or invalid, and unknown sources. The current
+ * reading is picked separately (`selectPlantCurrentEnvironmentRows`).
+ *
+ * The stored label is trimmed and lowercased for the comparison only. Pure: no
+ * React, no I/O, no clock; order is kept and rows are never mutated.
+ */
+export function selectPlantRecentHistoryRows<T extends { source?: string | null }>(
+  rows: ReadonlyArray<T> | null | undefined,
+): T[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.filter((row) => {
+    if (!row) return false;
+    const source = typeof row.source === "string" ? row.source.trim().toLowerCase() : "";
+    return !PLANT_HISTORY_HIDDEN_SOURCES.has(source);
+  });
 }

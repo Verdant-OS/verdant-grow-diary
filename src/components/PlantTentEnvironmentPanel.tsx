@@ -17,6 +17,7 @@ import {
   buildPlantTentEnvironmentView,
   PLANT_ENVIRONMENT_NO_VERIFIED_READING_COPY,
   selectPlantCurrentEnvironmentRows,
+  selectPlantRecentHistoryRows,
 } from "@/lib/plantTentEnvironmentRules";
 import { buildRecentSensorSnapshotHistory } from "@/lib/recentSensorSnapshotHistoryRules";
 import { SOURCE_LABEL, formatValue, snapshotFromReadings } from "@/lib/sensorSnapshot";
@@ -61,7 +62,7 @@ export default function PlantTentEnvironmentPanel({
   const temperatureUnitSymbol = getTemperatureUnitSymbol(temperatureUnit);
   const readingsQuery = usePlantTentLatestReadings(tentId ?? null);
   const manualQuery = usePlantManualEnvironmentReadings(tentId ?? null, plantId ?? null);
-  // Every row, each labeled with its own source, for Recent Sensor Readings.
+  // Every row, each labeled with its own source.
   const rows = enabled
     ? mergePlantTentReadingsWithManualEvents(readingsQuery.data ?? [], manualQuery.data ?? [])
     : [];
@@ -83,7 +84,10 @@ export default function PlantTentEnvironmentPanel({
     hasCachedReadings: rows.length > 0,
   });
   const view = buildPlantTentEnvironmentView(currentRows, nowMs, temperatureUnit);
-  const recent = buildRecentSensorSnapshotHistory(rows, { limit: 5 });
+  // Recent Sensor Readings leaves out simulated and demo rows.
+  const recent = buildRecentSensorSnapshotHistory(selectPlantRecentHistoryRows(rows), {
+    limit: 5,
+  });
   const prefill = buildPlantQuickLogPrefill({ plantId, plantName, growId, tentId, tentName });
   const snap = enabled ? snapshotFromReadings(currentRows) : null;
   const vpdClassification = classifyVpdAgainstStage({

@@ -140,6 +140,12 @@ export class SensorPushAccountIdentityRules {
   }
 }
 
+export class SensorPushGrantGenerationRules {
+  static next(current: number | undefined): number {
+    return (current ?? 0) + 1;
+  }
+}
+
 export class SensorPushTokenEndpointContract {
   static parse(status: number, bodyText: string) {
     if (status !== 200) return { ok: false as const, error: "unexpected token status" };
@@ -278,6 +284,7 @@ export class SensorPushInMemoryStore {
   readonly readings: SensorPushPersistedReading[] = [];
   readonly readingKeys = new Set<string>();
   readonly consumedCodes = new Set<string>();
+  readonly grantGenerations = new Map<string, number>();
   readonly audit: string[] = [];
   readonly refreshInFlight = new Map<
     string,
@@ -289,6 +296,11 @@ export class SensorPushInMemoryStore {
   }
   allocateId(prefix: string): string {
     return `${prefix}-${this.nextId++}`;
+  }
+  nextGrantGeneration(accountId: string): number {
+    const next = SensorPushGrantGenerationRules.next(this.grantGenerations.get(accountId));
+    this.grantGenerations.set(accountId, next);
+    return next;
   }
 }
 
@@ -632,7 +644,7 @@ export class SensorPushMockOAuthHarness {
     if (linkedByOther) return this.fail("provider account already linked by another user");
     if (!exchanged.refreshToken) return this.fail("token response missing refresh_token");
     this.store.consumedCodes.add(code);
-    const previousGeneration = this.store.tokens.get(exchanged.accountId)?.grantGeneration ?? 0;
+    const nextGeneration = this.store.nextGrantGeneration(exchanged.accountId);
     const id = this.store.allocateId("conn");
     this.store.connections.set(id, {
       id,
@@ -651,7 +663,7 @@ export class SensorPushMockOAuthHarness {
       accessToken: exchanged.accessToken,
       refreshToken: exchanged.refreshToken,
       accessExpiresAtMs: exchanged.expiresAtMs,
-      grantGeneration: previousGeneration + 1,
+      grantGeneration: nextGeneration,
     });
     this.store.log(`simulated callback completed for ${session.userId}`);
     const connection = this.store.connections.get(id);
@@ -920,7 +932,7 @@ export class SensorPushMockOAuthHarness {
         accessToken: refreshed.accessToken,
         refreshToken: refreshed.refreshToken ?? latest.refreshToken,
         accessExpiresAtMs: refreshed.expiresAtMs,
-        grantGeneration: startedGeneration + 1,
+        grantGeneration: this.store.nextGrantGeneration(connection.providerAccountId),
       };
       this.store.tokens.set(connection.providerAccountId, next);
       return next;

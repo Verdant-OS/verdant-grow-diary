@@ -232,6 +232,51 @@ describe("SensorPush OAuth Phase 2B token endpoint shapes and refresh lifecycle"
     env.provider.refreshGate = null;
   });
 
+  it("never lets a delayed refresh overwrite a reconnect after disconnect even when generation would otherwise reset", async () => {
+    const env = SensorPushMockOAuthHarnessFactory.create();
+    env.provider.seedAccount("acct-a", ["sensor-a"]);
+    env.harness.seedUser("user-a", "session-a", ["tent-a"]);
+    const connectOnce = () => {
+      const started = env.harness.connect("session-a", URI);
+      if (!started.ok) throw new Error(started.error);
+      const authorized = env.harness.simulateProviderAuthorize({
+        accountId: "acct-a",
+        redirectUri: URI,
+        state: started.state,
+      });
+      if (!authorized.ok) throw new Error(authorized.error);
+      const callback = env.harness.handleCallback("session-a", URI, authorized.callbackQuery);
+      if (!callback.ok) throw new Error(callback.error);
+      return callback.connection.id;
+    };
+    const firstId = connectOnce();
+    env.provider.nextRefreshTokenMode = "unchanged";
+    env.clock.advanceMs(SENSORPUSH_OAUTH_ACCESS_TTL_MS);
+    let release: () => void = () => undefined;
+    env.provider.refreshGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const refreshBefore = env.provider.refreshCalls;
+    const stale = env.harness.refreshIfExpired("session-a", firstId);
+    await expect.poll(() => env.provider.refreshCalls).toBe(refreshBefore + 1);
+    const startedRefresh = env.store.tokens.get("acct-a")?.refreshToken;
+    const startedGeneration = env.store.tokens.get("acct-a")?.grantGeneration;
+    expect(env.harness.disconnect("session-a", firstId).ok).toBe(true);
+    expect(env.store.tokens.has("acct-a")).toBe(false);
+    env.provider.nextRefreshTokenMode = "unchanged";
+    const secondId = connectOnce();
+    const newerAccess = env.store.tokens.get("acct-a")?.accessToken;
+    const newerGeneration = env.store.tokens.get("acct-a")?.grantGeneration;
+    expect(env.store.tokens.get("acct-a")?.refreshToken).toBe(startedRefresh);
+    expect(newerGeneration).not.toBe(startedGeneration);
+    release();
+    await stale;
+    expect(env.store.tokens.get("acct-a")?.accessToken).toBe(newerAccess);
+    expect(env.store.tokens.get("acct-a")?.grantGeneration).toBe(newerGeneration);
+    expect(env.harness.inspectConnection("session-a", secondId).ok).toBe(true);
+    env.provider.refreshGate = null;
+  });
+
   it("never lets a delayed refresh revive a disconnected grant", async () => {
     const env = Phase2bTokenFixtures.connected();
     env.clock.advanceMs(SENSORPUSH_OAUTH_ACCESS_TTL_MS);

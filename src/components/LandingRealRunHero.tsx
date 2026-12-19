@@ -25,7 +25,7 @@ export default function LandingRealRunHero() {
           data-testid="landing-real-run-photo"
           src={run.photo.src}
           srcSet={run.photo.srcSet}
-          sizes="(min-width: 672px) 624px, 100vw"
+          sizes={run.photo.sizes}
           width={run.photo.width}
           height={run.photo.height}
           alt={run.photo.alt}

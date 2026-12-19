@@ -2,7 +2,8 @@
  * Homepage hero real-run panel: what a visitor sees.
  *
  * Covers:
- *  - The panel renders the five recorded lines in order, each with its date.
+ *  - The panel renders the photo with its day caption, then the five
+ *    recorded lines in order, each with its date.
  *  - The one climate chip carries its source label and `data-source="manual"`.
  *  - The caption says the run is recorded, not live.
  *  - The homepage mounts the panel once, inside the hero, after the three
@@ -44,6 +45,20 @@ describe("LandingRealRunHero", () => {
     expect(screen.getByTestId("landing-real-run-provenance")).toHaveTextContent(
       "From a real run in the founder's tent. Recorded, not live.",
     );
+  });
+
+  it("shows the run photo with its alt text, its size and its day caption", () => {
+    render(<LandingRealRunHero />);
+
+    const photo = screen.getByTestId("landing-real-run-photo");
+    expect(photo).toHaveAttribute("src", "/landing/skunk-gas-run-flower-day-41-1280.webp");
+    expect(photo).toHaveAttribute("alt", "Flowering canopy under a trellis net in the grow tent.");
+    expect(photo).toHaveAttribute("width", "1280");
+    expect(photo).toHaveAttribute("height", "720");
+    expect(photo).toHaveAttribute("loading", "lazy");
+    expect(
+      within(screen.getByTestId("landing-real-run-hero")).getByText("Nov 24 · Flower day 41"),
+    ).toBeVisible();
   });
 
   it("renders the five recorded lines in order, each with its date", () => {

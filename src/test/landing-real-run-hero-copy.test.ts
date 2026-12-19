@@ -1,11 +1,14 @@
 /**
- * Homepage hero real-run panel: the fixed copy.
+ * Homepage hero real-run panel: the fixed copy and its photo.
  *
- * The panel shows five recorded lines from one real grow run. These tests pin
- * the exact words the founder approved for the draft, and the truth fences
- * that keep the panel from reading as live data, as a diagnosis, or as
- * anything the grower did not record.
+ * The panel shows one photo and five recorded lines from one real grow run.
+ * These tests pin the exact words the founder approved for the draft, and the
+ * truth fences that keep the panel from reading as live data, as a diagnosis,
+ * or as anything the grower did not record. The photo files are read from
+ * disk to prove they carry no embedded metadata.
  */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   LANDING_REAL_RUN_HERO,
@@ -19,6 +22,8 @@ const visibleCopy: ReadonlyArray<string> = [
   LANDING_REAL_RUN_HERO.heading,
   LANDING_REAL_RUN_HERO.subheading,
   LANDING_REAL_RUN_HERO.provenance,
+  LANDING_REAL_RUN_HERO.photo.alt,
+  LANDING_REAL_RUN_HERO.photo.caption,
   ...entries.flatMap((entry) => [
     entry.dateLabel,
     entry.detailLabel,
@@ -26,6 +31,18 @@ const visibleCopy: ReadonlyArray<string> = [
     ...(entry.reading ? [entry.reading.text, entry.reading.sourceLabel] : []),
   ]),
 ];
+
+/** Chunk ids of a WebP file, in file order (RIFF container walk). */
+function webpChunkIds(bytes: Buffer): string[] {
+  const ids: string[] = [];
+  let offset = 12;
+  while (offset + 8 <= bytes.length) {
+    const size = bytes.readUInt32LE(offset + 4);
+    ids.push(bytes.toString("latin1", offset, offset + 4));
+    offset += 8 + size + (size % 2);
+  }
+  return ids;
+}
 
 describe("homepage real-run hero copy", () => {
   it("names the run, its span and where it came from", () => {
@@ -87,6 +104,36 @@ describe("homepage real-run hero copy", () => {
       text: "76.1°F · 56% RH · VPD 1.36 kPa",
       sourceLabel: "manual reading",
     });
+  });
+
+  it("pairs the photo with the flower day 41 entry and reserves its space", () => {
+    const { photo } = LANDING_REAL_RUN_HERO;
+    const dayFortyOne = entries.find((entry) => entry.id === "flower-day-41");
+    expect(photo.caption).toBe("Nov 24 · Flower day 41");
+    expect(photo.caption).toBe(`${dayFortyOne?.dateLabel} · ${dayFortyOne?.detailLabel}`);
+    expect(photo.alt).toBe("Flowering canopy under a trellis net in the grow tent.");
+    expect(photo.src).toBe("/landing/skunk-gas-run-flower-day-41-1280.webp");
+    expect(photo.srcSet.split(", ")).toEqual([
+      "/landing/skunk-gas-run-flower-day-41-640.webp 640w",
+      "/landing/skunk-gas-run-flower-day-41-1280.webp 1280w",
+    ]);
+    expect([photo.width, photo.height]).toEqual([1280, 720]);
+  });
+
+  it("ships photo files that are WebP with no embedded location or camera metadata", () => {
+    const paths = LANDING_REAL_RUN_HERO.photo.srcSet
+      .split(", ")
+      .map((candidate) => candidate.split(" ")[0]);
+    expect(paths).toHaveLength(2);
+    for (const publicPath of paths) {
+      const bytes = readFileSync(resolve(__dirname, "../../public", `.${publicPath}`));
+      expect(bytes.toString("latin1", 0, 4)).toBe("RIFF");
+      expect(bytes.toString("latin1", 8, 12)).toBe("WEBP");
+      const chunkIds = webpChunkIds(bytes);
+      expect(chunkIds.length).toBeGreaterThan(0);
+      expect(chunkIds).not.toContain("EXIF");
+      expect(chunkIds).not.toContain("XMP ");
+    }
   });
 
   it("says the run is recorded and uses the word live only to deny it", () => {

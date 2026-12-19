@@ -115,6 +115,8 @@ import {
 interface TentOption {
   id: string;
   name: string;
+  /** Resolved environment stage for this tent. Omitted or null keeps the unknown-stage fallback. */
+  stage?: string | null;
 }
 
 interface Props {
@@ -207,6 +209,7 @@ export default function ManualSensorReadingCard({
     ? getPendingCorrectionRecovery(correctionJournal.read(ownerId), ownedTentIds, correction)
     : { status: "none" as const };
   const tentId = draft?.tentId ?? initialTentId;
+  const selectedTentStage = tents.find((t) => t.id === tentId)?.stage ?? null;
   // A restored reading carries its explicit unit; preference resolution must
   // not reinterpret the same numeric string after a protected-shell remount.
   const airTempUnit = values.tempUnitOverride ?? form.airTempUnit ?? preferredUnit;
@@ -982,6 +985,7 @@ export default function ManualSensorReadingCard({
               testId="manual-reading-derived-vpd"
               airTempF={airTempFBridge}
               humidityPct={form.humidityPct as string}
+              stage={selectedTentStage}
             />
             {advisor.derivedVpdKpa !== null && (
               <p

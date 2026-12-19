@@ -395,7 +395,26 @@ export default function Sensors() {
       ? "Waiting for connection to check Quick Log manual history."
       : "Checking Quick Log manual history…";
 
-  const manualTents = tents.map((t) => ({ id: t.id as string, name: t.name as string }));
+  const manualTents = tents.map((t) => {
+    const tentGrowId = t.growId ?? null;
+    return {
+      id: t.id as string,
+      name: t.name as string,
+      // Same Sensors/Alerts stage as the chips: grow row, tent, and active plants.
+      stage: resolveTentEnvironmentStage({
+        tentId: t.id,
+        tentGrowId,
+        tentStage: t.stage ?? null,
+        ...resolveTentGrowStage({
+          growId: tentGrowId,
+          grows,
+          loading: growsLoading,
+          error: growsError,
+        }),
+        plants: plantsQuery.data ?? null,
+      }),
+    };
+  });
   const selectTentByGrower = (nextTentId: string) => {
     if (session) {
       session.selectTent(nextTentId, sensorsTentRouteIntentKey, tents);

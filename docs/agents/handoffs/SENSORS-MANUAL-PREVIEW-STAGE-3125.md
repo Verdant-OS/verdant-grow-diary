@@ -7,11 +7,11 @@ why: GitHub #3125 / Linear VER-519. The preview always showed Stage unknown beca
 branch: cursor/sensors-manual-preview-stage-631b
 base: verdant-grow-diary
 checkout: git fetch origin cursor/sensors-manual-preview-stage-631b verdant-grow-diary && git switch cursor/sensors-manual-preview-stage-631b && git merge --ff-only "$VERIFIED_SHA" && test "$(git rev-parse HEAD)" = "$VERIFIED_SHA" && git merge origin/verdant-grow-diary
-pr: NOT_MEASURED
-head_sha: ae41474fb9a6754ea8df4cfcb764417dda2aa367 observed 2026-12-19T08:37:00Z locally; confirm after push
-state: implemented / local only
-current_step: push and open ready-for-review PR
-next_action: git push -u origin cursor/sensors-manual-preview-stage-631b
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3267
+head_sha: 7aa68cafbe5b97e136de0043c8a048757ac6e20d observed 2026-12-19T08:37:30Z on origin
+state: pushed / CI
+current_step: wait for required checks at this head
+next_action: confirm CI on https://github.com/Verdant-OS/verdant-grow-diary/pull/3267
 post_merge_check: After merge and publish, open /sensors for a tent with a known stage (for example Veg), enter air temp and humidity, and confirm the preview no longer says "Stage unknown — no target check". Until live SHA is measured, NOT_MEASURED.
 active_writer: Cursor cloud agent on cursor/sensors-manual-preview-stage-631b
 decisions: Resolve each Sensors tent with resolveTentEnvironmentStage (grow row, tent, active plants), the same helper the Sensors chips already use. Pass optional stage on tent options so DailyCheck can omit it. Pass the card's selected tent stage into DerivedVpdStatus. Known stage with uncalibrated air VPD still shows Calibration required — no target claim. Missing stage stays Stage unknown.

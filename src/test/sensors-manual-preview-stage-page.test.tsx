@@ -135,6 +135,7 @@ describe("Sensors page manual-reading preview stage (#3125)", () => {
     await enterAirTempAndHumidity();
     const preview = screen.getByTestId("manual-reading-derived-vpd");
     expect(preview).toHaveAttribute("data-classification", "unverified");
+    expect(preview).toHaveAttribute("data-stage", "veg");
     expect(screen.getByTestId("manual-reading-derived-vpd-status")).toHaveTextContent(
       CALIBRATION_REQUIRED,
     );
@@ -146,10 +147,9 @@ describe("Sensors page manual-reading preview stage (#3125)", () => {
     growsState.grows = [{ id: GROW_ID, stage: "veg" }];
     renderSensors(VEG_TENT);
     await enterAirTempAndHumidity();
-    expect(screen.getByTestId("manual-reading-derived-vpd")).toHaveAttribute(
-      "data-classification",
-      "unverified",
-    );
+    const preview = screen.getByTestId("manual-reading-derived-vpd");
+    expect(preview).toHaveAttribute("data-classification", "unverified");
+    expect(preview).toHaveAttribute("data-stage", "flower");
     expect(screen.getByTestId("manual-reading-derived-vpd-status")).toHaveTextContent(
       CALIBRATION_REQUIRED,
     );
@@ -160,6 +160,7 @@ describe("Sensors page manual-reading preview stage (#3125)", () => {
     await enterAirTempAndHumidity();
     const preview = screen.getByTestId("manual-reading-derived-vpd");
     expect(preview).toHaveAttribute("data-classification", "stage_unknown");
+    expect(preview).toHaveAttribute("data-stage", "unknown");
     expect(screen.getByTestId("manual-reading-derived-vpd-status")).toHaveTextContent(
       STAGE_UNKNOWN,
     );
@@ -181,6 +182,8 @@ describe("Sensors page manual-reading preview stage (#3125)", () => {
     );
     fireEvent.change(screen.getByLabelText(/Air temp/i), { target: { value: "77" } });
     fireEvent.change(screen.getByLabelText(/Humidity/i), { target: { value: "55" } });
+    const preview = screen.getByTestId("manual-reading-derived-vpd");
+    expect(preview).toHaveAttribute("data-stage", "unknown");
     expect(screen.getByTestId("manual-reading-derived-vpd-status")).toHaveTextContent(
       STAGE_UNKNOWN,
     );
@@ -190,6 +193,8 @@ describe("Sensors page manual-reading preview stage (#3125)", () => {
     plantsState.data = undefined;
     renderSensors(VEG_TENT);
     await enterAirTempAndHumidity();
+    const preview = screen.getByTestId("manual-reading-derived-vpd");
+    expect(preview).toHaveAttribute("data-stage", "unknown");
     expect(screen.getByTestId("manual-reading-derived-vpd-status")).toHaveTextContent(
       STAGE_UNKNOWN,
     );

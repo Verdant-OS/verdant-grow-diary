@@ -44,6 +44,7 @@ describe("ManualSensorReadingCard preview stage target check (#3125)", () => {
     enterAirTempAndHumidity();
     const preview = screen.getByTestId("manual-reading-derived-vpd");
     expect(preview).toHaveAttribute("data-classification", "unverified");
+    expect(preview).toHaveAttribute("data-stage", stage);
     expect(screen.getByTestId("manual-reading-derived-vpd-status")).toHaveTextContent(
       CALIBRATION_REQUIRED,
     );
@@ -55,6 +56,7 @@ describe("ManualSensorReadingCard preview stage target check (#3125)", () => {
     enterAirTempAndHumidity();
     const preview = screen.getByTestId("manual-reading-derived-vpd");
     expect(preview).toHaveAttribute("data-classification", "stage_unknown");
+    expect(preview).toHaveAttribute("data-stage", "unknown");
     expect(screen.getByTestId("manual-reading-derived-vpd-status")).toHaveTextContent(
       STAGE_UNKNOWN,
     );
@@ -63,6 +65,10 @@ describe("ManualSensorReadingCard preview stage target check (#3125)", () => {
   it("keeps the unknown-stage fallback when stage is omitted", () => {
     renderCard([{ id: "tent-1", name: "Veg Tent" }]);
     enterAirTempAndHumidity();
+    expect(screen.getByTestId("manual-reading-derived-vpd")).toHaveAttribute(
+      "data-stage",
+      "unknown",
+    );
     expect(screen.getByTestId("manual-reading-derived-vpd-status")).toHaveTextContent(
       STAGE_UNKNOWN,
     );

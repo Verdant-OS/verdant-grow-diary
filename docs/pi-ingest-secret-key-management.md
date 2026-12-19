@@ -134,10 +134,19 @@ server-side operation.
 
 ## 7. Safe credential lifecycle
 
-- A bridge secret may be generated server-side later (e.g. by an
-  authenticated owner action that runs inside an Edge Function).
-- The plaintext secret may be **shown once at creation** if a future UI
-  is built. After creation it is unrecoverable from the server.
+- A bridge secret is generated server-side by the owner-only Edge
+  Function `issue-pi-ingest-bridge-credential`. It takes the owner from
+  the verified JWT, requires the tent to be theirs and the live-sensor
+  entitlement, encrypts with the highest `PI_INGEST_SECRET_KEY_V{N}` the
+  intake knows, and stores `secret_ciphertext` and `secret_nonce` as
+  Postgres `bytea`. It reads the key through the resolver's own
+  `defaultEnvKeyProvider`, so the env read stays in
+  `supabase/functions/pi-ingest-readings/secretResolver.ts`. With no
+  usable key it refuses (HTTP 503 `server_key_missing`) before it makes a
+  secret. The resolver accepts `bytea` as PostgREST returns it
+  (`\x`-prefixed hex) as well as base64 and raw bytes.
+- The plaintext secret is **shown once at creation**, in that function's
+  response. After creation it is unrecoverable from the server.
 - The plaintext secret is **never stored** in the database. Only
   `secret_ciphertext` + `secret_nonce` + `secret_key_version` are
   stored.

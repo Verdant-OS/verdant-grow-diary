@@ -295,4 +295,88 @@ describe("SensorPush OAuth Phase 2B token endpoint shapes and refresh lifecycle"
     expect(env.store.tokens.has("acct-a")).toBe(false);
     env.provider.refreshGate = null;
   });
+
+  it("does not refresh or commit against a grant replaced before the deferred refresh starts", async () => {
+    const env = SensorPushMockOAuthHarnessFactory.create();
+    env.provider.seedAccount("acct-a", ["sensor-a"]);
+    env.harness.seedUser("user-a", "session-a", ["tent-a"]);
+    const connectOnce = () => {
+      const started = env.harness.connect("session-a", URI);
+      if (!started.ok) throw new Error(started.error);
+      const authorized = env.harness.simulateProviderAuthorize({
+        accountId: "acct-a",
+        redirectUri: URI,
+        state: started.state,
+      });
+      if (!authorized.ok) throw new Error(authorized.error);
+      const callback = env.harness.handleCallback("session-a", URI, authorized.callbackQuery);
+      if (!callback.ok) throw new Error(callback.error);
+      return callback.connection.id;
+    };
+    const firstId = connectOnce();
+    env.clock.advanceMs(SENSORPUSH_OAUTH_ACCESS_TTL_MS);
+    const refreshBefore = env.provider.refreshCalls;
+    const stale = env.harness.refreshIfExpired("session-a", firstId);
+    const secondId = connectOnce();
+    const newerAccess = env.store.tokens.get("acct-a")?.accessToken;
+    const newerGeneration = env.store.tokens.get("acct-a")?.grantGeneration;
+    const staleResult = await stale;
+    expect(staleResult.ok).toBe(false);
+    expect(env.provider.refreshCalls).toBe(refreshBefore);
+    expect(env.store.tokens.get("acct-a")?.accessToken).toBe(newerAccess);
+    expect(env.store.tokens.get("acct-a")?.grantGeneration).toBe(newerGeneration);
+    expect(env.harness.inspectConnection("session-a", secondId).ok).toBe(true);
+  });
+
+  it("rejects a refresh whose account identity is missing or does not match the connection", async () => {
+    for (const nextAccountId of ["acct-other", null] as const) {
+      const env = Phase2bTokenFixtures.connected();
+      const previous = env.store.tokens.get("acct-a");
+      expect(previous).toBeTruthy();
+      env.provider.nextAccountId = nextAccountId;
+      env.clock.advanceMs(SENSORPUSH_OAUTH_ACCESS_TTL_MS);
+      const refreshed = await env.harness.refreshIfExpired("session-a", env.connectionId);
+      expect(refreshed.ok, String(nextAccountId)).toBe(false);
+      expect(env.store.tokens.get("acct-a"), String(nextAccountId)).toEqual(previous);
+    }
+  });
+
+  it("rejects empty or malformed present refresh_token values and preserves an omitted refresh_token", async () => {
+    const malformed = ["", "   ", 12] as const;
+    for (const refreshToken of malformed) {
+      const env = Phase2bTokenFixtures.connected();
+      const previous = env.store.tokens.get("acct-a");
+      expect(previous).toBeTruthy();
+      env.provider.nextTokenResponse = {
+        status: 200,
+        bodyText: JSON.stringify({
+          access_token: "access-acct-a-malformed-refresh",
+          refresh_token: refreshToken,
+          expires_in: 3600,
+          account_id: "acct-a",
+        }),
+      };
+      env.clock.advanceMs(SENSORPUSH_OAUTH_ACCESS_TTL_MS);
+      const refreshed = await env.harness.refreshIfExpired("session-a", env.connectionId);
+      expect(refreshed.ok, JSON.stringify(refreshToken)).toBe(false);
+      expect(env.store.tokens.get("acct-a"), JSON.stringify(refreshToken)).toEqual(previous);
+    }
+
+    const omitted = Phase2bTokenFixtures.connected();
+    const kept = omitted.store.tokens.get("acct-a")?.refreshToken;
+    omitted.provider.nextTokenResponse = {
+      status: 200,
+      bodyText: JSON.stringify({
+        access_token: "access-acct-a-omitted-refresh",
+        expires_in: 3600,
+        account_id: "acct-a",
+      }),
+    };
+    omitted.clock.advanceMs(SENSORPUSH_OAUTH_ACCESS_TTL_MS);
+    expect((await omitted.harness.refreshIfExpired("session-a", omitted.connectionId)).ok).toBe(
+      true,
+    );
+    expect(omitted.store.tokens.get("acct-a")?.refreshToken).toBe(kept);
+    expect(omitted.store.tokens.get("acct-a")?.accessToken).toBe("access-acct-a-omitted-refresh");
+  });
 });

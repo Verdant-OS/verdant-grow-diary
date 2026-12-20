@@ -138,11 +138,17 @@ export class SensorPushAccountIdentityRules {
   static isStable(accountId: unknown): accountId is string {
     return typeof accountId === "string" && accountId.trim().length > 0;
   }
+  static matches(accountId: unknown, expectedAccountId: string): boolean {
+    return this.isStable(accountId) && accountId === expectedAccountId;
+  }
 }
 
 export class SensorPushGrantGenerationRules {
   static next(current: number | undefined): number {
     return (current ?? 0) + 1;
+  }
+  static same(current: number | undefined, captured: number): boolean {
+    return current === captured;
   }
 }
 
@@ -169,15 +175,25 @@ export class SensorPushTokenEndpointContract {
     ) {
       return { ok: false as const, error: "token response has bad expires_in" };
     }
-    const refreshToken = typeof row.refresh_token === "string" ? row.refresh_token : null;
+    const refreshToken = SensorPushTokenEndpointContract.parseRefreshToken(row);
+    if (!refreshToken.ok) return refreshToken;
     const accountId = typeof row.account_id === "string" ? row.account_id : null;
     return {
       ok: true as const,
       accessToken: row.access_token,
-      refreshToken,
+      refreshToken: refreshToken.value,
       expiresIn: row.expires_in,
       accountId,
     };
+  }
+  static parseRefreshToken(row: Record<string, unknown>) {
+    if (!("refresh_token" in row) || row.refresh_token === undefined) {
+      return { ok: true as const, value: null };
+    }
+    if (typeof row.refresh_token !== "string" || row.refresh_token.trim().length === 0) {
+      return { ok: false as const, error: "token response has malformed refresh_token" };
+    }
+    return { ok: true as const, value: row.refresh_token };
   }
 }
 
@@ -915,6 +931,9 @@ export class SensorPushMockOAuthHarness {
     const pending = Promise.resolve().then(async () => {
       const current = this.store.tokens.get(connection.providerAccountId);
       if (!current) throw new Error("tokens missing");
+      if (!SensorPushGrantGenerationRules.same(current.grantGeneration, tokens.grantGeneration)) {
+        throw new Error("tokens missing");
+      }
       const startedRefreshToken = current.refreshToken;
       const startedGeneration = current.grantGeneration;
       const refreshed = await this.provider.refresh(
@@ -923,9 +942,17 @@ export class SensorPushMockOAuthHarness {
         this.clientSecret,
       );
       if (!refreshed.ok) throw new Error(refreshed.error);
+      if (
+        !SensorPushAccountIdentityRules.matches(refreshed.accountId, connection.providerAccountId)
+      ) {
+        throw new Error("stable provider account identity required");
+      }
       const latest = this.store.tokens.get(connection.providerAccountId);
       // Commit by grant generation, not refresh-token string equality.
-      if (!latest || latest.grantGeneration !== startedGeneration) {
+      if (
+        !latest ||
+        !SensorPushGrantGenerationRules.same(latest.grantGeneration, startedGeneration)
+      ) {
         throw new Error("tokens missing");
       }
       const next = {

@@ -1,15 +1,35 @@
 /**
- * Write path for the Paddle subscription mirror row (`public.subscriptions`).
+ * Paddle subscription mirror write, kept out of index.ts so vitest can load it.
  *
- * Kept out of index.ts so the write itself can be tested without Deno or a
- * database: callers pass any client with the small PostgREST surface below.
+ * Paddle does not promise delivery order and retries any event that got a
+ * 5xx, so a `subscription.updated` (status active) can land after
+ * `subscription.canceled`. A canceled Paddle subscription is final: a new
+ * purchase creates a new subscription id. So a canceled row is never
+ * overwritten here. The Stripe sink uses the same rule
+ * (stripe-webhook updateRowUnlessCanceled).
+ *
+ * 1. Update the row unless it is canceled.
+ * 2. If nothing was updated, insert it only if no row has that id yet. A
+ *    canceled row with that id stays as it is.
+ *
+ * A skipped write is still `ok: true`: the event is handled, and retrying it
+ * would change nothing.
  */
-
 export type SubscriptionWriteResult = { ok: true } | { ok: false; error: string };
 
 type DbError = { message: string } | null;
 
+export interface SubscriptionsUpdateFilter {
+  eq(column: "paddle_subscription_id", value: string): SubscriptionsUpdateFilter;
+  neq(column: "status", value: "canceled"): SubscriptionsUpdateFilter;
+  select(columns: "paddle_subscription_id"): PromiseLike<{
+    data: Array<{ paddle_subscription_id: string }> | null;
+    error: DbError;
+  }>;
+}
+
 export interface SubscriptionsTable<Row> {
+  update(row: Row): SubscriptionsUpdateFilter;
   upsert(
     row: Row,
     options: { onConflict: string; ignoreDuplicates?: boolean },
@@ -24,9 +44,18 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
   client: SubscriptionsClient<Row>,
   row: Row,
 ): Promise<SubscriptionWriteResult> {
-  const { error } = await client
+  const updated = await client
     .from("subscriptions")
-    .upsert(row, { onConflict: "paddle_subscription_id" });
-  if (error) return { ok: false, error: error.message };
+    .update(row)
+    .eq("paddle_subscription_id", row.paddle_subscription_id)
+    .neq("status", "canceled")
+    .select("paddle_subscription_id");
+  if (updated.error) return { ok: false, error: updated.error.message };
+  if ((updated.data ?? []).length > 0) return { ok: true };
+
+  const inserted = await client
+    .from("subscriptions")
+    .upsert(row, { onConflict: "paddle_subscription_id", ignoreDuplicates: true });
+  if (inserted.error) return { ok: false, error: inserted.error.message };
   return { ok: true };
 }

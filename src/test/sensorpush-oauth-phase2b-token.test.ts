@@ -379,4 +379,70 @@ describe("SensorPush OAuth Phase 2B token endpoint shapes and refresh lifecycle"
     expect(omitted.store.tokens.get("acct-a")?.refreshToken).toBe(kept);
     expect(omitted.store.tokens.get("acct-a")?.accessToken).toBe("access-acct-a-omitted-refresh");
   });
+
+  it("rejects a present refresh_token shorter than 8 characters and keeps the previous grant", async () => {
+    const env = Phase2bTokenFixtures.connected();
+    const previous = env.store.tokens.get("acct-a");
+    expect(previous).toBeTruthy();
+    env.provider.nextTokenResponse = {
+      status: 200,
+      bodyText: JSON.stringify({
+        access_token: "access-acct-a-short-refresh",
+        refresh_token: "tiny",
+        expires_in: 3600,
+        account_id: "acct-a",
+      }),
+    };
+    env.clock.advanceMs(SENSORPUSH_OAUTH_ACCESS_TTL_MS);
+    const refreshed = await env.harness.refreshIfExpired("session-a", env.connectionId);
+    expect(refreshed.ok).toBe(false);
+    expect(env.store.tokens.get("acct-a")).toEqual(previous);
+  });
+
+  it("rejects a whitespace-only access_token of 8 or more characters on callback and refresh", async () => {
+    const callbackEnv = SensorPushMockOAuthHarnessFactory.create();
+    callbackEnv.provider.seedAccount("acct-a", ["sensor-a"]);
+    callbackEnv.harness.seedUser("user-a", "session-a", ["tent-a"]);
+    const started = callbackEnv.harness.connect("session-a", URI);
+    if (!started.ok) throw new Error(started.error);
+    const authorized = callbackEnv.harness.simulateProviderAuthorize({
+      accountId: "acct-a",
+      redirectUri: URI,
+      state: started.state,
+    });
+    if (!authorized.ok) throw new Error(authorized.error);
+    callbackEnv.provider.nextTokenResponse = {
+      status: 200,
+      bodyText: JSON.stringify({
+        access_token: "        ",
+        refresh_token: "refresh-acct-a-whitespace-access",
+        expires_in: 3600,
+        account_id: "acct-a",
+      }),
+    };
+    const callback = callbackEnv.harness.handleCallback("session-a", URI, authorized.callbackQuery);
+    expect(callback.ok).toBe(false);
+    expect(callbackEnv.store.tokens.size).toBe(0);
+    expect(callbackEnv.store.connections.size).toBe(0);
+
+    const refreshEnv = Phase2bTokenFixtures.connected();
+    const previous = refreshEnv.store.tokens.get("acct-a");
+    expect(previous).toBeTruthy();
+    refreshEnv.provider.nextTokenResponse = {
+      status: 200,
+      bodyText: JSON.stringify({
+        access_token: "        ",
+        refresh_token: "refresh-acct-a-whitespace-refresh",
+        expires_in: 3600,
+        account_id: "acct-a",
+      }),
+    };
+    refreshEnv.clock.advanceMs(SENSORPUSH_OAUTH_ACCESS_TTL_MS);
+    const refreshed = await refreshEnv.harness.refreshIfExpired(
+      "session-a",
+      refreshEnv.connectionId,
+    );
+    expect(refreshed.ok).toBe(false);
+    expect(refreshEnv.store.tokens.get("acct-a")).toEqual(previous);
+  });
 });

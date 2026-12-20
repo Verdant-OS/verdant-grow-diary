@@ -165,7 +165,7 @@ export class SensorPushTokenEndpointContract {
       return { ok: false as const, error: "malformed token response" };
     }
     const row = parsed as Record<string, unknown>;
-    if (typeof row.access_token !== "string" || row.access_token.length < 8) {
+    if (typeof row.access_token !== "string" || row.access_token.trim().length < 8) {
       return { ok: false as const, error: "token response missing access_token" };
     }
     if (
@@ -190,7 +190,7 @@ export class SensorPushTokenEndpointContract {
     if (!("refresh_token" in row) || row.refresh_token === undefined) {
       return { ok: true as const, value: null };
     }
-    if (typeof row.refresh_token !== "string" || row.refresh_token.trim().length === 0) {
+    if (typeof row.refresh_token !== "string" || row.refresh_token.trim().length < 8) {
       return { ok: false as const, error: "token response has malformed refresh_token" };
     }
     return { ok: true as const, value: row.refresh_token };

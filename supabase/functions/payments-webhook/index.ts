@@ -31,6 +31,7 @@ import {
 import { handleVerifiedEvent, type Deps, type EventLikeWithId } from "./orchestrator.ts";
 import { insertPaddleEventLog } from "./eventLogInsert.ts";
 import { maybeSendPurchaseConfirmation } from "./sendPurchaseConfirmation.ts";
+import { upsertPaddleSubscription, type SubscriptionsClient } from "./subscriptionWrite.ts";
 
 let _supabase: ReturnType<typeof createClient> | null = null;
 function getSupabase() {
@@ -191,11 +192,12 @@ function buildDeps(): Deps {
       };
     },
     async upsertSubscription(row) {
-      const { error } = await sb
-        .from("subscriptions")
-        .upsert(row, { onConflict: "paddle_subscription_id" });
-      if (error) return { ok: false, error: error.message };
-      return { ok: true };
+      // createClient is untyped in this Edge wrapper; the write path and its
+      // canceled-row guard live in subscriptionWrite.ts, tested in vitest.
+      return await upsertPaddleSubscription(
+        sb as unknown as SubscriptionsClient<typeof row>,
+        row,
+      );
     },
     async updateSubscription(paddle_subscription_id, patch, env) {
       const { error } = await sb

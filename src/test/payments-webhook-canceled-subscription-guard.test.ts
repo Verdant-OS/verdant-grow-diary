@@ -224,6 +224,8 @@ function concurrentFakeDb(initial: Row[]) {
   const rows: Row[] = initial.map((r) => ({ ...r }));
   const parked: ParkedOp[] = [];
   const waiters: Array<() => void> = [];
+  const heldUpserts = new Map<string, () => void>();
+  let holdUpsertStatus: string | null = null;
 
   const notify = () => {
     const pending = waiters.splice(0, waiters.length);
@@ -235,7 +237,15 @@ function concurrentFakeDb(initial: Row[]) {
       parked.push({
         kind,
         status,
-        run: () => resolve(execute()),
+        run: () => {
+          const result = execute();
+          if (kind === "upsert" && holdUpsertStatus === status) {
+            heldUpserts.set(status, () => resolve(result));
+            notify();
+            return;
+          }
+          resolve(result);
+        },
       });
       notify();
     });
@@ -245,16 +255,40 @@ function concurrentFakeDb(initial: Row[]) {
       if (table !== "subscriptions") throw new Error(`unexpected table ${table}`);
       return {
         upsert(row: Row, opts: { onConflict: string; ignoreDuplicates?: boolean }) {
-          return park("upsert", row.status, () => {
-            const key = opts.onConflict as keyof Row;
-            const i = rows.findIndex((r) => r[key] === row[key]);
-            if (i >= 0) {
-              if (!opts.ignoreDuplicates) rows[i] = { ...rows[i], ...row };
-            } else {
-              rows.push({ ...row });
+          let pending: Promise<{ inserted: boolean; error: null }> | null = null;
+          const start = () => {
+            if (!pending) {
+              pending = park("upsert", row.status, () => {
+                const key = opts.onConflict as keyof Row;
+                const i = rows.findIndex((r) => r[key] === row[key]);
+                if (i >= 0) {
+                  if (!opts.ignoreDuplicates) rows[i] = { ...rows[i], ...row };
+                  return { inserted: false, error: null };
+                }
+                rows.push({ ...row });
+                return { inserted: true, error: null };
+              });
             }
-            return { error: null };
-          });
+            return pending;
+          };
+          return {
+            select(_cols: string) {
+              return start().then((result) => ({
+                data: result.inserted
+                  ? [{ paddle_subscription_id: row.paddle_subscription_id }]
+                  : [],
+                error: result.error,
+              }));
+            },
+            then(
+              onFulfilled?: (value: { error: null }) => unknown,
+              onRejected?: (reason: unknown) => unknown,
+            ) {
+              return start()
+                .then((result) => ({ error: result.error }))
+                .then(onFulfilled, onRejected);
+            },
+          };
         },
         select(_cols: string) {
           const filters: Filter[] = [];
@@ -328,6 +362,31 @@ function concurrentFakeDb(initial: Row[]) {
     op.run();
   };
 
+  const holdUpsert = (status: string) => {
+    holdUpsertStatus = status;
+  };
+
+  const releaseHeldUpsert = (status: string) => {
+    const resume = heldUpserts.get(status);
+    if (!resume) throw new Error(`no held upsert for status ${status}`);
+    heldUpserts.delete(status);
+    holdUpsertStatus = null;
+    resume();
+  };
+
+  const waitUntilHeldUpsert = async (status: string) => {
+    const started = Date.now();
+    while (!heldUpserts.has(status)) {
+      if (Date.now() - started > 2000) {
+        throw new Error(`timed out waiting for held upsert ${status}`);
+      }
+      await new Promise<void>((resolve) => {
+        waiters.push(resolve);
+        setTimeout(resolve, 10);
+      });
+    }
+  };
+
   return {
     client: client as unknown as SubscriptionsClient<Row>,
     rows,
@@ -335,6 +394,9 @@ function concurrentFakeDb(initial: Row[]) {
     releaseParked,
     releaseOne,
     parkedCount,
+    holdUpsert,
+    releaseHeldUpsert,
+    waitUntilHeldUpsert,
   };
 }
 
@@ -403,5 +465,42 @@ describe("upsertPaddleSubscription concurrent insert of a previously unseen id",
     expect(secondResult).toEqual({ ok: true });
     expect(db.rows).toHaveLength(1);
     expect(db.rows[0].status).toBe("canceled");
+  });
+
+  it("keeps paused when the active inserter resumes after the paused write has already finished", async () => {
+    const db = concurrentFakeDb([]);
+    db.holdUpsert("active");
+    const activeCall = upsertPaddleSubscription(db.client, NEW_ACTIVE);
+    const pausedCall = upsertPaddleSubscription(db.client, PAUSED);
+
+    await db.waitUntilParked("update", 2);
+    db.releaseParked("update");
+
+    await db.waitUntilParked("upsert", 2);
+    db.releaseOne("upsert", "active");
+    await db.waitUntilHeldUpsert("active");
+    expect(db.rows[0]?.status).toBe("active");
+
+    db.releaseOne("upsert", "paused");
+    let pausedDone = false;
+    void pausedCall.then(() => {
+      pausedDone = true;
+    });
+    const started = Date.now();
+    while (!pausedDone) {
+      if (db.parkedCount("update") > 0) db.releaseParked("update");
+      if (Date.now() - started > 2000) {
+        throw new Error("timed out waiting for the paused write to finish");
+      }
+      await Promise.race([pausedCall, new Promise((resolve) => setTimeout(resolve, 10))]);
+    }
+    expect(await pausedCall).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("paused");
+
+    db.releaseHeldUpsert("active");
+    await drainUntilSettled([activeCall], db);
+    expect(await activeCall).toEqual({ ok: true });
+    expect(db.rows).toHaveLength(1);
+    expect(db.rows[0].status).toBe("paused");
   });
 });

@@ -11,13 +11,16 @@
  * 1. Update the row unless it is canceled.
  * 2. If nothing was updated, insert it only if no row has that id yet. A
  *    canceled row with that id stays as it is.
- * 3. After the insert attempt, read the stored row. If it already matches
- *    this event, or it is canceled, stop. Otherwise reapply the
- *    canceled-guarded update. Two events for a previously unseen id can
- *    both miss the first update; ignoreDuplicates then drops the later
- *    insert. The second update writes that later event unless the stored
- *    row is already canceled. Skipping the reapply when the stored row
- *    already matches keeps a single successful insert as one write.
+ * 3. After the insert attempt, reapply the canceled-guarded update only
+ *    when this call did not insert the row. Two events for a previously
+ *    unseen id can both miss the first update; ignoreDuplicates then drops
+ *    the later insert. The second update writes that later event unless
+ *    the stored row is already canceled. The call that inserted must not
+ *    reapply: a later event may already have written a newer status, and
+ *    a delayed reapply would restore the inserter's older status. When the
+ *    client cannot return the inserted id, read the stored row and reapply
+ *    only if it differs and is not canceled, so a single successful insert
+ *    stays one write.
  *
  * A skipped write is still `ok: true`: the event is handled, and retrying it
  * would change nothing.
@@ -45,7 +48,12 @@ export interface SubscriptionsTable<Row> {
   upsert(
     row: Row,
     options: { onConflict: string; ignoreDuplicates?: boolean },
-  ): PromiseLike<{ error: DbError }>;
+  ): PromiseLike<{ error: DbError }> & {
+    select?(columns: "paddle_subscription_id"): PromiseLike<{
+      data: Array<{ paddle_subscription_id: string }> | null;
+      error: DbError;
+    }>;
+  };
   select(columns: "*"): SubscriptionsSelectFilter<Row>;
 }
 
@@ -58,6 +66,14 @@ class SubscriptionMirrorFields {
       if (stored[key] !== incoming[key]) return false;
     }
     return true;
+  }
+}
+
+class SubscriptionUpsertAttempt {
+  static insertedId(
+    data: Array<{ paddle_subscription_id: string }> | null,
+  ): boolean {
+    return (data ?? []).length > 0;
   }
 }
 
@@ -78,22 +94,30 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
   if (updated.error) return { ok: false, error: updated.error.message };
   if ((updated.data ?? []).length > 0) return { ok: true };
 
-  const inserted = await client
+  const upserted = client
     .from("subscriptions")
     .upsert(row, { onConflict: "paddle_subscription_id", ignoreDuplicates: true });
-  if (inserted.error) return { ok: false, error: inserted.error.message };
 
-  const stored = await client
-    .from("subscriptions")
-    .select("*")
-    .eq("paddle_subscription_id", row.paddle_subscription_id)
-    .maybeSingle();
-  if (stored.error) return { ok: false, error: stored.error.message };
-  if (!stored.data) return { ok: false, error: "subscription row missing after insert" };
-  const storedRow = stored.data as Record<string, unknown>;
-  if (storedRow.status === "canceled") return { ok: true };
-  if (SubscriptionMirrorFields.storedMatchesIncoming(storedRow, row as Record<string, unknown>)) {
-    return { ok: true };
+  if (typeof upserted.select === "function") {
+    const inserted = await upserted.select("paddle_subscription_id");
+    if (inserted.error) return { ok: false, error: inserted.error.message };
+    if (SubscriptionUpsertAttempt.insertedId(inserted.data)) return { ok: true };
+  } else {
+    const inserted = await upserted;
+    if (inserted.error) return { ok: false, error: inserted.error.message };
+
+    const stored = await client
+      .from("subscriptions")
+      .select("*")
+      .eq("paddle_subscription_id", row.paddle_subscription_id)
+      .maybeSingle();
+    if (stored.error) return { ok: false, error: stored.error.message };
+    if (!stored.data) return { ok: false, error: "subscription row missing after insert" };
+    const storedRow = stored.data as Record<string, unknown>;
+    if (storedRow.status === "canceled") return { ok: true };
+    if (SubscriptionMirrorFields.storedMatchesIncoming(storedRow, row as Record<string, unknown>)) {
+      return { ok: true };
+    }
   }
 
   const reapplied = await client

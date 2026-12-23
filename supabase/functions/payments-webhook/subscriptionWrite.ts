@@ -970,6 +970,11 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
     ) {
       return SubscriptionMatchingFence.acknowledge(client, row, existingRow, eventTime);
     }
+    const existingLeft = SubscriptionNonCanceledEnvironment.leaveOther(
+      existingRow,
+      existingEnvironment,
+    );
+    if (existingLeft) return existingLeft;
 
     if (eventTime && (row as Record<string, unknown>).status !== "canceled") {
       const order = await incomingIsOlderThanStored(
@@ -984,11 +989,6 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
       }
     }
 
-    const existingLeft = SubscriptionNonCanceledEnvironment.leaveOther(
-      existingRow,
-      existingEnvironment,
-    );
-    if (existingLeft) return existingLeft;
     const updated = await SubscriptionConditionalWrite.apply(
       client,
       row,
@@ -1058,6 +1058,8 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
   if (SubscriptionMirrorFields.storedMatchesIncoming(storedRow, row as Record<string, unknown>)) {
     return SubscriptionMatchingFence.acknowledge(client, row, storedRow, eventTime);
   }
+  const storedLeft = SubscriptionNonCanceledEnvironment.leaveOther(storedRow, storedEnvironment);
+  if (storedLeft) return storedLeft;
   let orderedNewer = false;
   if (eventTime) {
     const order = await incomingIsOlderThanStored(
@@ -1082,8 +1084,6 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
     return { ok: true };
   }
 
-  const storedLeft = SubscriptionNonCanceledEnvironment.leaveOther(storedRow, storedEnvironment);
-  if (storedLeft) return storedLeft;
   const reapplied = await SubscriptionConditionalWrite.apply(
     client,
     row,
@@ -1143,6 +1143,8 @@ class SubscriptionConditionalWrite {
     if (SubscriptionMirrorFields.storedMatchesIncoming(storedRow, row as Record<string, unknown>)) {
       return SubscriptionMatchingFence.acknowledge(client, row, storedRow, eventTime);
     }
+    const left = SubscriptionNonCanceledEnvironment.leaveOther(storedRow, environment);
+    if (left) return left;
     if (eventTime) {
       const order = await incomingIsOlderThanStored(
         client as unknown as SubscriptionsClient<{ paddle_subscription_id: string }>,
@@ -1155,8 +1157,6 @@ class SubscriptionConditionalWrite {
         return { ok: false, error: SubscriptionWriteRetry.UNKNOWN };
       }
     }
-    const left = SubscriptionNonCanceledEnvironment.leaveOther(storedRow, environment);
-    if (left) return left;
     const retried = await SubscriptionConditionalWrite.apply(
       client,
       row,

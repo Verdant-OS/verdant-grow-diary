@@ -209,6 +209,8 @@ const TIMESTAMP_FIELDS = ["current_period_start", "current_period_end", "schedul
 /** PostgREST returns timestamptz as +00:00; webhook payloads use Z. */
 function databaseTimestamp(value: unknown): unknown {
   if (typeof value !== "string") return value;
+  // Keep a database-returned value, including microseconds, exactly as stored.
+  if (value.endsWith("+00:00")) return value;
   const ms = Date.parse(value);
   if (!Number.isFinite(ms)) return value;
   return new Date(ms).toISOString().replace(/\.000Z$/, "+00:00").replace(/Z$/, "+00:00");
@@ -719,6 +721,111 @@ describe("upsertPaddleSubscription concurrent insert of a previously unseen id",
     expect(await secondActive).toEqual({ ok: true });
     expect(db.rows).toHaveLength(1);
     expect(db.rows[0].status).toBe("paused");
+  });
+
+  it("keeps paused when a duplicate active update lands before the paused conflict resumes", async () => {
+    const db = concurrentFakeDb([]);
+    const firstActive = upsertPaddleSubscription(db.client, NEW_ACTIVE);
+    const pausedCall = upsertPaddleSubscription(db.client, PAUSED);
+
+    await db.waitUntilParked("update", 2);
+    db.releaseParked("update");
+
+    await db.waitUntilParked("upsert", 2);
+    db.releaseOne("upsert", "active");
+    let firstDone = false;
+    void firstActive.then(() => {
+      firstDone = true;
+    });
+    const insertStarted = Date.now();
+    while (!firstDone) {
+      if (Date.now() - insertStarted > 2000) {
+        throw new Error("timed out waiting for the first active insert");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(await firstActive).toEqual({ ok: true });
+    expect(db.rows[0]?.status).toBe("active");
+    const insertedUpdatedAt = db.rows[0]?.updated_at;
+
+    const duplicateActive = upsertPaddleSubscription(db.client, NEW_ACTIVE);
+    let duplicateDone = false;
+    void duplicateActive.then(() => {
+      duplicateDone = true;
+    });
+    const duplicateStarted = Date.now();
+    while (!duplicateDone) {
+      if (db.parkedCount("update") > 0) db.releaseParked("update");
+      if (Date.now() - duplicateStarted > 2000) {
+        throw new Error("timed out waiting for the duplicate active update");
+      }
+      await Promise.race([duplicateActive, new Promise((resolve) => setTimeout(resolve, 10))]);
+    }
+    expect(await duplicateActive).toEqual({ ok: true });
+    expect(db.rows[0]?.updated_at).toBe(insertedUpdatedAt);
+
+    db.releaseOne("upsert", "paused");
+    await drainUntilSettled([pausedCall], db);
+    expect(await pausedCall).toEqual({ ok: true });
+    expect(db.rows).toHaveLength(1);
+    expect(db.rows[0].status).toBe("paused");
+  });
+
+  it("keeps paused when a same-millisecond pause moved updated_at by microseconds", async () => {
+    const db = concurrentFakeDb([]);
+    const firstActive = upsertPaddleSubscription(db.client, NEW_ACTIVE);
+    const secondActive = upsertPaddleSubscription(db.client, NEW_ACTIVE);
+
+    await db.waitUntilParked("update", 2);
+    db.releaseParked("update");
+
+    await db.waitUntilParked("upsert", 2);
+    db.releaseOne("upsert", "active");
+    let firstDone = false;
+    void firstActive.then(() => {
+      firstDone = true;
+    });
+    const insertStarted = Date.now();
+    while (!firstDone) {
+      if (Date.now() - insertStarted > 2000) {
+        throw new Error("timed out waiting for the first active insert");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(await firstActive).toEqual({ ok: true });
+
+    db.holdUpsert("active");
+    db.releaseOne("upsert", "active");
+    await db.waitUntilHeldUpsert("active");
+
+    const pausedCall = upsertPaddleSubscription(db.client, PAUSED);
+    let pausedDone = false;
+    void pausedCall.then(() => {
+      pausedDone = true;
+    });
+    const pauseStarted = Date.now();
+    while (!pausedDone) {
+      if (db.parkedCount("update") > 0) db.releaseParked("update");
+      if (db.parkedCount("upsert") > 0) db.releaseParked("upsert");
+      if (Date.now() - pauseStarted > 2000) {
+        throw new Error("timed out waiting for the paused write to finish");
+      }
+      await Promise.race([pausedCall, new Promise((resolve) => setTimeout(resolve, 10))]);
+    }
+    expect(await pausedCall).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("paused");
+
+    const createdAt = "2026-12-23T00:00:00.123100+00:00";
+    const pausedAt = "2026-12-23T00:00:00.123900+00:00";
+    (db.rows[0] as Row & { created_at: string }).created_at = createdAt;
+    db.rows[0].updated_at = pausedAt;
+
+    db.releaseHeldUpsert("active");
+    await drainUntilSettled([secondActive], db);
+    expect(await secondActive).toEqual({ ok: true });
+    expect(db.rows).toHaveLength(1);
+    expect(db.rows[0].status).toBe("paused");
+    expect(db.rows[0].updated_at).toBe(pausedAt);
   });
 
   it("omits updated_at on insert and asks PostgREST to use column defaults", async () => {

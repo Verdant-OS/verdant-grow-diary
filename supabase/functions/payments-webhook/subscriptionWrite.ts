@@ -26,7 +26,13 @@
  *    refuses to overwrite a stored canceled row, so a delayed cancel is
  *    not dropped after a later active update. Period timestamps compare
  *    as instants, so a stored +00:00 value matches an incoming Z value
- *    and a duplicate event does not advance updated_at. When the client cannot
+ *    and a duplicate event does not advance updated_at. Before that first
+ *    update, a stored non-canceled row that already matches the incoming
+ *    row is left untouched, so the update trigger cannot move updated_at
+ *    and make a later paused conflict loser treat the row as changed.
+ *    created_at and updated_at come back from the same read, so they
+ *    compare as exact strings and a same-millisecond pause is not treated
+ *    as untouched. When the client cannot
  *    return the inserted id, read the stored row and reapply only if it
  *    differs and is not canceled, so a single successful insert stays one
  *    write.
@@ -111,7 +117,7 @@ class SubscriptionMirrorFields {
     return (
       typeof stored.created_at === "string" &&
       typeof stored.updated_at === "string" &&
-      SubscriptionMirrorFields.sameInstant(stored.created_at, stored.updated_at)
+      stored.created_at === stored.updated_at
     );
   }
 }
@@ -132,6 +138,22 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
   client: SubscriptionsClient<Row>,
   row: Row,
 ): Promise<SubscriptionWriteResult> {
+  const existing = await client
+    .from("subscriptions")
+    .select("*")
+    .eq("paddle_subscription_id", row.paddle_subscription_id)
+    .maybeSingle();
+  if (existing.error) return { ok: false, error: existing.error.message };
+  if (existing.data) {
+    const existingRow = existing.data as Record<string, unknown>;
+    if (
+      existingRow.status !== "canceled" &&
+      SubscriptionMirrorFields.storedMatchesIncoming(existingRow, row as Record<string, unknown>)
+    ) {
+      return { ok: true };
+    }
+  }
+
   const updated = await client
     .from("subscriptions")
     .update(row)

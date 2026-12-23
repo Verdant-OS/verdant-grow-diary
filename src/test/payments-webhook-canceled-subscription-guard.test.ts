@@ -50,6 +50,21 @@ function fakeDb(initial: Row[], fail: { update?: string; upsert?: string } = {})
           }
           return Promise.resolve({ error: null });
         },
+        select(_cols: string) {
+          const filters: Filter[] = [];
+          const chain = {
+            eq(col: keyof Row, value: unknown) {
+              filters.push((r) => r[col] === value);
+              return chain;
+            },
+            maybeSingle() {
+              calls.push("select");
+              const hit = rows.find((r) => filters.every((f) => f(r))) ?? null;
+              return Promise.resolve({ data: hit ? { ...hit } : null, error: null });
+            },
+          };
+          return chain;
+        },
         update(patch: Row) {
           const filters: Filter[] = [];
           const chain = {
@@ -240,6 +255,20 @@ function concurrentFakeDb(initial: Row[]) {
             }
             return { error: null };
           });
+        },
+        select(_cols: string) {
+          const filters: Filter[] = [];
+          const chain = {
+            eq(col: keyof Row, value: unknown) {
+              filters.push((r) => r[col] === value);
+              return chain;
+            },
+            maybeSingle() {
+              const hit = rows.find((r) => filters.every((f) => f(r))) ?? null;
+              return Promise.resolve({ data: hit ? { ...hit } : null, error: null });
+            },
+          };
+          return chain;
         },
         update(patch: Row) {
           const filters: Filter[] = [];

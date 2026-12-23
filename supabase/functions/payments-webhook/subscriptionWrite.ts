@@ -78,7 +78,7 @@ type DbError = { message: string } | null;
 
 export interface SubscriptionsUpdateFilter {
   eq(
-    column: "paddle_subscription_id" | "updated_at",
+    column: "paddle_subscription_id" | "updated_at" | "environment",
     value: string,
   ): SubscriptionsUpdateFilter;
   neq(column: "status", value: "canceled"): SubscriptionsUpdateFilter;
@@ -89,7 +89,10 @@ export interface SubscriptionsUpdateFilter {
 }
 
 export interface SubscriptionsSelectFilter<Row> {
-  eq(column: "paddle_subscription_id", value: string): SubscriptionsSelectFilter<Row>;
+  eq(
+    column: "paddle_subscription_id" | "environment",
+    value: string,
+  ): SubscriptionsSelectFilter<Row>;
   maybeSingle(): PromiseLike<{ data: Row | null; error: DbError }>;
 }
 
@@ -399,25 +402,89 @@ class SubscriptionCancelBarrier {
   }
 
   static logged(events: EventLogRow[]): boolean {
-    return events.some((event) => SubscriptionCancelBarrier.isSubscriptionCancel(event));
+    return SubscriptionCancelBarrier.chosen(events) !== null;
   }
 
-  static canceledRow<Row extends { paddle_subscription_id: string }>(row: Row): Row {
-    return { ...row, status: "canceled", cancel_at_period_end: true };
+  static chosen(events: EventLogRow[]): EventLogRow | null {
+    const cancels = events.filter((event) => SubscriptionCancelBarrier.isSubscriptionCancel(event));
+    let chosen: EventLogRow | null = null;
+    for (const event of cancels) {
+      if (!chosen) {
+        chosen = event;
+        continue;
+      }
+      const eventAt = PaddleEventLog.occurredAt(event.payload);
+      const chosenAt = PaddleEventLog.occurredAt(chosen.payload);
+      if (!eventAt || !chosenAt) {
+        if (event.paddle_event_id > chosen.paddle_event_id) chosen = event;
+        continue;
+      }
+      const order = PaddleOccurredAt.compare(eventAt, chosenAt);
+      if (order === null) {
+        if (event.paddle_event_id > chosen.paddle_event_id) chosen = event;
+        continue;
+      }
+      if (order > 0 || (order === 0 && event.paddle_event_id > chosen.paddle_event_id)) {
+        chosen = event;
+      }
+    }
+    return chosen;
+  }
+
+  static cancelFields(payload: unknown): {
+    current_period_start: string | null;
+    current_period_end: string | null;
+    cancel_at_period_end: true;
+    scheduled_change_action: string;
+    scheduled_change_at: string | null;
+  } {
+    const data = PaddleEventLog.data(payload);
+    const periodValue = data?.current_billing_period ?? data?.currentBillingPeriod;
+    const scheduledValue = data?.scheduled_change ?? data?.scheduledChange;
+    const period =
+      periodValue && typeof periodValue === "object"
+        ? (periodValue as Record<string, unknown>)
+        : null;
+    const scheduled =
+      scheduledValue && typeof scheduledValue === "object"
+        ? (scheduledValue as Record<string, unknown>)
+        : null;
+    const start = period?.starts_at ?? period?.startsAt;
+    const end = period?.ends_at ?? period?.endsAt;
+    const action = scheduled?.action;
+    const at = scheduled?.effective_at ?? scheduled?.effectiveAt;
+    return {
+      current_period_start: typeof start === "string" ? start : null,
+      current_period_end: typeof end === "string" ? end : null,
+      cancel_at_period_end: true,
+      scheduled_change_action: typeof action === "string" ? action : "cancel",
+      scheduled_change_at: typeof at === "string" ? at : null,
+    };
+  }
+
+  static canceledRow<Row extends { paddle_subscription_id: string }>(
+    row: Row,
+    cancelPayload: unknown,
+  ): Row {
+    return {
+      ...row,
+      status: "canceled",
+      ...SubscriptionCancelBarrier.cancelFields(cancelPayload),
+    };
   }
 }
 
-export async function settleUnmatchedSubscriptionCancel<
-  Row extends { paddle_subscription_id: string },
->(
+export async function settleUnmatchedSubscriptionCancel<Row extends object>(
   client: SubscriptionsClient<Row>,
   paddleSubscriptionId: string,
   patch: Row,
+  environment: string,
 ): Promise<SubscriptionWriteResult> {
   const stored = await client
     .from("subscriptions")
     .select("*")
     .eq("paddle_subscription_id", paddleSubscriptionId)
+    .eq("environment", environment)
     .maybeSingle();
   if (stored.error) return { ok: false, error: stored.error.message };
   if (!stored.data) return { ok: true };
@@ -426,6 +493,7 @@ export async function settleUnmatchedSubscriptionCancel<
     .from("subscriptions")
     .update(patch)
     .eq("paddle_subscription_id", paddleSubscriptionId)
+    .eq("environment", environment)
     .neq("status", "canceled")
     .select("paddle_subscription_id");
   if (updated.error) return { ok: false, error: updated.error.message };
@@ -436,20 +504,29 @@ async function loggedSubscriptionCancel(
   client: SubscriptionsClient<{ paddle_subscription_id: string }>,
   paddleSubscriptionId: string,
   environment: string,
-): Promise<{ ok: true; canceled: boolean } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; canceled: false }
+  | { ok: true; canceled: true; payload: unknown }
+  | { ok: false; error: string }
+> {
   const logged = await readSubscriptionEvents(client, paddleSubscriptionId, environment);
   if (!logged.ok) return logged;
-  return { ok: true, canceled: SubscriptionCancelBarrier.logged(logged.events) };
+  const cancel = SubscriptionCancelBarrier.chosen(logged.events);
+  if (!cancel) return { ok: true, canceled: false };
+  return { ok: true, canceled: true, payload: cancel.payload };
 }
 
 async function cancelStoredSubscription<Row extends { paddle_subscription_id: string }>(
   client: SubscriptionsClient<Row>,
   row: Row,
+  environment: string,
+  cancelPayload: unknown,
 ): Promise<SubscriptionWriteResult> {
   const updated = await client
     .from("subscriptions")
-    .update(SubscriptionCancelBarrier.canceledRow(row))
+    .update(SubscriptionCancelBarrier.canceledRow(row, cancelPayload))
     .eq("paddle_subscription_id", row.paddle_subscription_id)
+    .eq("environment", environment)
     .neq("status", "canceled")
     .select("paddle_subscription_id");
   if (updated.error) return { ok: false, error: updated.error.message };
@@ -469,7 +546,7 @@ async function cancelIfLogged<Row extends { paddle_subscription_id: string }>(
   );
   if (!barrier.ok) return barrier;
   if (!barrier.canceled) return null;
-  return cancelStoredSubscription(client, row);
+  return cancelStoredSubscription(client, row, eventTime.environment, barrier.payload);
 }
 
 class SubscriptionUpsertAttempt {
@@ -762,7 +839,9 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
       eventTime.environment,
     );
     if (!barrier.ok) return barrier;
-    if (barrier.canceled) insertSource = SubscriptionCancelBarrier.canceledRow(row);
+    if (barrier.canceled) {
+      insertSource = SubscriptionCancelBarrier.canceledRow(row, barrier.payload);
+    }
   }
   const insertRow = SubscriptionMirrorFields.insertRow(insertSource as Record<string, unknown>) as Row;
   const upserted = client.from("subscriptions").upsert(insertRow, {

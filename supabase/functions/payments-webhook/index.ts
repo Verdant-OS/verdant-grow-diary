@@ -220,6 +220,7 @@ function buildDeps(): Deps {
         sb as unknown as SubscriptionsClient<typeof patch>,
         paddle_subscription_id,
         patch,
+        env,
       );
     },
     async upsertCustomer(row) {

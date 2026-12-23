@@ -27,7 +27,8 @@ import {
   handleVerifiedEvent,
   type Deps,
 } from "../../supabase/functions/payments-webhook/orchestrator";
-import { harness, subscription } from "../../supabase/functions/payments-webhook/rawWireTestHarness";
+import { harness, START, subscription } from "../../supabase/functions/payments-webhook/rawWireTestHarness";
+import { subscriptionGrantsAccess } from "../lib/paddleSubscriptionAccessRules";
 
 type Row = {
   user_id: string;
@@ -1413,12 +1414,22 @@ describe("upsertPaddleSubscription orders a conflict loser by Paddle event time"
   it("keeps canceled when cancel arrives before the first insert and an older active event follows", async () => {
     const h = harness();
     const cancel = {
-      ...subscription("subscription.canceled", { status: "canceled" }),
+      ...subscription("subscription.canceled", {
+        status: "canceled",
+        current_billing_period: {
+          starts_at: "2026-11-01T00:00:00Z",
+          ends_at: "2026-12-01T00:00:00Z",
+        },
+        scheduled_change: { action: "cancel", effective_at: "2026-12-01T00:00:00Z" },
+      }),
       event_id: "evt_cancel_before_insert",
       occurred_at: "2026-12-23T02:00:00.000000Z",
     };
     const olderActive = {
-      ...subscription("subscription.created", { status: "active" }),
+      ...subscription("subscription.created", {
+        status: "active",
+        current_billing_period: { starts_at: START, ends_at: "2027-01-01T00:00:00Z" },
+      }),
       event_id: "evt_created_before_cancel",
       occurred_at: "2026-12-23T01:00:00.000000Z",
     };
@@ -1429,8 +1440,21 @@ describe("upsertPaddleSubscription orders a conflict loser by Paddle event time"
       code: 200,
       status: "processed:upsert_subscription",
     });
-    expect(h.subscriptions.get("sub_fixture")?.status).toBe("canceled");
+    expect(h.subscriptions.get("sub_fixture")).toMatchObject({
+      status: "canceled",
+      current_period_start: "2026-11-01T00:00:00Z",
+      current_period_end: "2026-12-01T00:00:00Z",
+      cancel_at_period_end: true,
+      scheduled_change_action: "cancel",
+      scheduled_change_at: "2026-12-01T00:00:00Z",
+    });
     expect(h.writes.slice(writesBeforeActive).map((row) => row.status)).toEqual(["canceled"]);
+    expect(
+      subscriptionGrantsAccess(
+        h.subscriptions.get("sub_fixture") as { status: string; current_period_end: string | null },
+        new Date("2026-12-23T12:00:00Z"),
+      ),
+    ).toBe(false);
   });
 
   it("cancels a row that appears after the cancel update matched no row", async () => {
@@ -1466,6 +1490,14 @@ describe("upsertPaddleSubscription orders a conflict loser by Paddle event time"
   it("cancels an existing active row when a subscription cancel is already logged", async () => {
     const cancel = logged("evt_cancel_existing", "canceled", "2026-12-23T02:00:00.000000Z", "processed");
     cancel.payload.event_type = "subscription.canceled";
+    (cancel.payload.data as Record<string, unknown>).current_billing_period = {
+      starts_at: "2026-11-01T00:00:00Z",
+      ends_at: "2026-12-01T00:00:00Z",
+    };
+    (cancel.payload.data as Record<string, unknown>).scheduled_change = {
+      action: "cancel",
+      effective_at: "2026-12-01T00:00:00Z",
+    };
     const newerActive = logged("evt_active_after_logged_cancel", "active", "2026-12-23T03:00:00.000000Z");
     const db = fakeDb(
       [{ ...NEW_ACTIVE, created_at: "2026-12-23T00:00:01+00:00", updated_at: "2026-12-23T00:00:02+00:00" }],
@@ -1474,17 +1506,41 @@ describe("upsertPaddleSubscription orders a conflict loser by Paddle event time"
     );
     const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(newerActive));
     expect(res).toEqual({ ok: true });
-    expect(db.rows[0].status).toBe("canceled");
+    expect(db.rows[0]).toMatchObject({
+      status: "canceled",
+      current_period_start: "2026-11-01T00:00:00Z",
+      current_period_end: "2026-12-01T00:00:00Z",
+      cancel_at_period_end: true,
+      scheduled_change_action: "cancel",
+      scheduled_change_at: "2026-12-01T00:00:00Z",
+    });
+    expect(subscriptionGrantsAccess(db.rows[0], new Date("2026-12-23T12:00:00Z"))).toBe(false);
   });
 
   it("stores canceled when a logged subscription cancel is already present before the first insert", async () => {
     const cancel = logged("evt_cancel_logged", "canceled", "2026-12-23T02:00:00.000000Z", "processed");
     cancel.payload.event_type = "subscription.canceled";
+    (cancel.payload.data as Record<string, unknown>).current_billing_period = {
+      starts_at: "2026-11-01T00:00:00Z",
+      ends_at: "2026-12-01T00:00:00Z",
+    };
+    (cancel.payload.data as Record<string, unknown>).scheduled_change = {
+      action: "cancel",
+      effective_at: "2026-12-01T00:00:00Z",
+    };
     const created = logged("evt_created_after_cancel", "active", "2026-12-23T01:00:00.000000Z");
     const db = fakeDb([], {}, [cancel, created]);
     const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(created));
     expect(res).toEqual({ ok: true });
-    expect(db.rows[0].status).toBe("canceled");
+    expect(db.rows[0]).toMatchObject({
+      status: "canceled",
+      current_period_start: "2026-11-01T00:00:00Z",
+      current_period_end: "2026-12-01T00:00:00Z",
+      cancel_at_period_end: true,
+      scheduled_change_action: "cancel",
+      scheduled_change_at: "2026-12-01T00:00:00Z",
+    });
+    expect(subscriptionGrantsAccess(db.rows[0], new Date("2026-12-23T12:00:00Z"))).toBe(false);
   });
 
   it("stores canceled when the logged cancel is identified only by subscription.canceled", async () => {
@@ -1505,6 +1561,308 @@ describe("upsertPaddleSubscription orders a conflict loser by Paddle event time"
     const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(created));
     expect(res).toEqual({ ok: true });
     expect(db.rows[0].status).toBe("canceled");
+  });
+
+  it("leaves a live row unchanged when a sandbox cancel matches no sandbox row", async () => {
+    const db = fakeDb([{ ...NEW_ACTIVE, environment: "live" }]);
+    const filters: string[] = [];
+    const client = {
+      from(table: "subscriptions") {
+        const inner = db.client.from(table);
+        return {
+          select(columns: "*") {
+            let chain = inner.select(columns);
+            const wrapped = {
+              eq(column: "paddle_subscription_id" | "environment", value: string) {
+                filters.push(`select:${column}`);
+                chain = chain.eq(column, value);
+                return wrapped;
+              },
+              maybeSingle() {
+                return chain.maybeSingle();
+              },
+            };
+            return wrapped;
+          },
+          update(row: Row) {
+            let chain = inner.update(row);
+            const wrapped = {
+              eq(column: "paddle_subscription_id" | "updated_at" | "environment", value: string) {
+                filters.push(`update:${column}`);
+                chain = chain.eq(column, value);
+                return wrapped;
+              },
+              neq(column: "status", value: "canceled") {
+                chain = chain.neq(column, value);
+                return wrapped;
+              },
+              select(columns: "paddle_subscription_id") {
+                return chain.select(columns);
+              },
+            };
+            return wrapped;
+          },
+        };
+      },
+    };
+    const res = await settleUnmatchedSubscriptionCancel(
+      client as unknown as SubscriptionsClient<Row>,
+      "sub_new",
+      { ...NEW_CANCELED, environment: "sandbox" },
+      "sandbox",
+    );
+    expect(res).toEqual({ ok: true });
+    expect(filters).toEqual(["select:paddle_subscription_id", "select:environment"]);
+    expect(db.rows[0]).toMatchObject({
+      status: "active",
+      environment: "live",
+      current_period_end: NEW_ACTIVE.current_period_end,
+    });
+  });
+
+  it("leaves a stored live row unchanged when the signed sandbox cancel finds no sandbox row", async () => {
+    const h = harness();
+    h.subscriptions.set("sub_fixture", {
+      paddle_subscription_id: "sub_fixture",
+      environment: "live",
+      status: "active",
+      current_period_end: "2027-01-01T00:00:00Z",
+      cancel_at_period_end: false,
+    });
+    const cancel = {
+      ...subscription("subscription.canceled", { status: "canceled" }),
+      event_id: "evt_sandbox_cancel_other_environment",
+      occurred_at: "2026-12-23T02:00:00.000000Z",
+    };
+    expect(await h.deliver(cancel)).toEqual({ code: 200, status: "processed:update_subscription" });
+    expect(h.subscriptions.get("sub_fixture")).toMatchObject({
+      status: "active",
+      environment: "live",
+      current_period_end: "2027-01-01T00:00:00Z",
+    });
+  });
+
+  it("leaves a sandbox row unchanged when a logged live cancel settles an existing row", async () => {
+    const cancel = logged("evt_live_cancel_other_environment", "canceled", "2026-12-23T02:00:00.000000Z", "processed");
+    cancel.payload.event_type = "subscription.canceled";
+    const newerActive = logged("evt_live_active_other_environment", "active", "2026-12-23T03:00:00.000000Z");
+    const db = fakeDb(
+      [{
+        ...NEW_ACTIVE,
+        environment: "sandbox",
+        created_at: "2026-12-23T00:00:01+00:00",
+        updated_at: "2026-12-23T00:00:02+00:00",
+      }],
+      {},
+      [cancel, newerActive],
+    );
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(newerActive));
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0]).toMatchObject({
+      status: "active",
+      environment: "sandbox",
+      current_period_end: NEW_ACTIVE.current_period_end,
+    });
+  });
+
+  it("clears a future period end when a snake_case cancel with a null billing period precedes the first insert", async () => {
+    const cancel = logged("evt_cancel_null_period_insert", "canceled", "2026-12-23T02:00:00.000000Z", "processed");
+    cancel.payload.event_type = "subscription.canceled";
+    (cancel.payload.data as Record<string, unknown>).current_billing_period = null;
+    (cancel.payload.data as Record<string, unknown>).scheduled_change = null;
+    const created = logged("evt_created_after_null_period", "active", "2026-12-23T01:00:00.000000Z");
+    const db = fakeDb([], {}, [cancel, created]);
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(created));
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0]).toMatchObject({
+      status: "canceled",
+      current_period_start: null,
+      current_period_end: null,
+      cancel_at_period_end: true,
+      scheduled_change_action: "cancel",
+      scheduled_change_at: null,
+    });
+    expect(subscriptionGrantsAccess(db.rows[0], new Date("2026-12-23T12:00:00Z"))).toBe(false);
+  });
+
+  it("stores a camelCase cancel period and scheduled change when that cancel precedes the first insert", async () => {
+    const cancel = logged("evt_cancel_camel_period", "canceled", "2026-12-23T02:00:00.000000Z", "processed");
+    cancel.payload = {
+      eventId: cancel.paddle_event_id,
+      eventType: "subscription.canceled",
+      occurredAt: "2026-12-23T02:00:00.000000Z",
+      data: {
+        id: "sub_new",
+        status: "canceled",
+        currentBillingPeriod: {
+          startsAt: "2026-11-01T00:00:00Z",
+          endsAt: "2026-12-01T00:00:00Z",
+        },
+        scheduledChange: { action: "cancel", effectiveAt: "2026-12-01T00:00:00Z" },
+      },
+    };
+    const created = logged("evt_created_after_camel_period", "active", "2026-12-23T01:00:00.000000Z");
+    const db = fakeDb([], {}, [cancel, created]);
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(created));
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0]).toMatchObject({
+      status: "canceled",
+      current_period_start: "2026-11-01T00:00:00Z",
+      current_period_end: "2026-12-01T00:00:00Z",
+      cancel_at_period_end: true,
+      scheduled_change_action: "cancel",
+      scheduled_change_at: "2026-12-01T00:00:00Z",
+    });
+    expect(subscriptionGrantsAccess(db.rows[0], new Date("2026-12-23T12:00:00Z"))).toBe(false);
+  });
+
+  it("stores a camelCase cancel period and scheduled change when that cancel settles an existing active row", async () => {
+    const cancel = logged("evt_cancel_camel_period_existing", "canceled", "2026-12-23T02:00:00.000000Z", "processed");
+    cancel.payload = {
+      eventId: cancel.paddle_event_id,
+      eventType: "subscription.canceled",
+      occurredAt: "2026-12-23T02:00:00.000000Z",
+      data: {
+        id: "sub_new",
+        status: "canceled",
+        currentBillingPeriod: {
+          startsAt: "2026-11-01T00:00:00Z",
+          endsAt: "2026-12-01T00:00:00Z",
+        },
+        scheduledChange: { action: "cancel", effectiveAt: "2026-12-01T00:00:00Z" },
+      },
+    };
+    const newerActive = logged("evt_active_after_camel_period", "active", "2026-12-23T03:00:00.000000Z");
+    const db = fakeDb(
+      [{ ...NEW_ACTIVE, created_at: "2026-12-23T00:00:01+00:00", updated_at: "2026-12-23T00:00:02+00:00" }],
+      {},
+      [cancel, newerActive],
+    );
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(newerActive));
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0]).toMatchObject({
+      status: "canceled",
+      current_period_start: "2026-11-01T00:00:00Z",
+      current_period_end: "2026-12-01T00:00:00Z",
+      cancel_at_period_end: true,
+      scheduled_change_action: "cancel",
+      scheduled_change_at: "2026-12-01T00:00:00Z",
+    });
+    expect(subscriptionGrantsAccess(db.rows[0], new Date("2026-12-23T12:00:00Z"))).toBe(false);
+  });
+
+  it("clears a future period end when a camelCase cancel with a null billing period precedes the first insert", async () => {
+    const cancel = logged("evt_cancel_camel_null_period", "canceled", "2026-12-23T02:00:00.000000Z", "processed");
+    cancel.payload = {
+      eventId: cancel.paddle_event_id,
+      eventType: "subscription.canceled",
+      occurredAt: "2026-12-23T02:00:00.000000Z",
+      data: {
+        id: "sub_new",
+        status: "canceled",
+        currentBillingPeriod: null,
+        scheduledChange: null,
+      },
+    };
+    const created = logged("evt_created_after_camel_null_period", "active", "2026-12-23T01:00:00.000000Z");
+    const db = fakeDb([], {}, [cancel, created]);
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(created));
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0]).toMatchObject({
+      status: "canceled",
+      current_period_start: null,
+      current_period_end: null,
+      cancel_at_period_end: true,
+      scheduled_change_action: "cancel",
+      scheduled_change_at: null,
+    });
+    expect(subscriptionGrantsAccess(db.rows[0], new Date("2026-12-23T12:00:00Z"))).toBe(false);
+  });
+
+  it("clears a future period end when a snake_case cancel with a null billing period cancels an existing active row", async () => {
+    const cancel = logged("evt_cancel_null_period_existing", "canceled", "2026-12-23T02:00:00.000000Z", "processed");
+    cancel.payload.event_type = "subscription.canceled";
+    (cancel.payload.data as Record<string, unknown>).current_billing_period = null;
+    (cancel.payload.data as Record<string, unknown>).scheduled_change = null;
+    const newerActive = logged("evt_active_after_null_period", "active", "2026-12-23T03:00:00.000000Z");
+    const db = fakeDb(
+      [{ ...NEW_ACTIVE, created_at: "2026-12-23T00:00:01+00:00", updated_at: "2026-12-23T00:00:02+00:00" }],
+      {},
+      [cancel, newerActive],
+    );
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(newerActive));
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0]).toMatchObject({
+      status: "canceled",
+      current_period_start: null,
+      current_period_end: null,
+      cancel_at_period_end: true,
+      scheduled_change_action: "cancel",
+      scheduled_change_at: null,
+    });
+    expect(subscriptionGrantsAccess(db.rows[0], new Date("2026-12-23T12:00:00Z"))).toBe(false);
+  });
+
+  it("clears a future period end when a camelCase cancel with a null billing period cancels an existing active row", async () => {
+    const cancel = logged("evt_cancel_camel_null_existing", "canceled", "2026-12-23T02:00:00.000000Z", "processed");
+    cancel.payload = {
+      eventId: cancel.paddle_event_id,
+      eventType: "subscription.canceled",
+      occurredAt: "2026-12-23T02:00:00.000000Z",
+      data: {
+        id: "sub_new",
+        status: "canceled",
+        currentBillingPeriod: null,
+        scheduledChange: null,
+      },
+    };
+    const newerActive = logged("evt_active_after_camel_null_period", "active", "2026-12-23T03:00:00.000000Z");
+    const db = fakeDb(
+      [{ ...NEW_ACTIVE, created_at: "2026-12-23T00:00:01+00:00", updated_at: "2026-12-23T00:00:02+00:00" }],
+      {},
+      [cancel, newerActive],
+    );
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(newerActive));
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0]).toMatchObject({
+      status: "canceled",
+      current_period_start: null,
+      current_period_end: null,
+      cancel_at_period_end: true,
+      scheduled_change_action: "cancel",
+      scheduled_change_at: null,
+    });
+    expect(subscriptionGrantsAccess(db.rows[0], new Date("2026-12-23T12:00:00Z"))).toBe(false);
+  });
+
+  it("stores the cancel event period and scheduled change instead of the delayed active period", async () => {
+    const cancel = logged("evt_cancel_own_period", "canceled", "2026-12-23T02:00:00.000000Z", "processed");
+    cancel.payload.event_type = "subscription.canceled";
+    (cancel.payload.data as Record<string, unknown>).current_billing_period = {
+      starts_at: "2026-11-01T00:00:00Z",
+      ends_at: "2026-12-01T00:00:00Z",
+    };
+    (cancel.payload.data as Record<string, unknown>).scheduled_change = {
+      action: "cancel",
+      effective_at: "2026-12-01T00:00:00Z",
+    };
+    const newerActive = logged("evt_active_after_own_period", "active", "2026-12-23T03:00:00.000000Z");
+    const db = fakeDb(
+      [{ ...NEW_ACTIVE, created_at: "2026-12-23T00:00:01+00:00", updated_at: "2026-12-23T00:00:02+00:00" }],
+      {},
+      [cancel, newerActive],
+    );
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(newerActive));
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0]).toMatchObject({
+      status: "canceled",
+      current_period_start: "2026-11-01T00:00:00Z",
+      current_period_end: "2026-12-01T00:00:00Z",
+      cancel_at_period_end: true,
+      scheduled_change_action: "cancel",
+      scheduled_change_at: "2026-12-01T00:00:00Z",
+    });
+    expect(subscriptionGrantsAccess(db.rows[0], new Date("2026-12-23T12:00:00Z"))).toBe(false);
   });
 
   it("stores canceled when a subscription event is logged with data status canceled", async () => {
@@ -1618,18 +1976,70 @@ describe("upsertPaddleSubscription orders a conflict loser by Paddle event time"
   it("cancels a subscription row that appears after an unmatched cancel update", async () => {
     const db = fakeDb([]);
     db.rows.push({ ...NEW_ACTIVE });
-    const res = await settleUnmatchedSubscriptionCancel(db.client, "sub_new", {
-      ...NEW_CANCELED,
-    });
+    const filters: string[] = [];
+    const client = {
+      from(table: "subscriptions") {
+        const inner = db.client.from(table);
+        return {
+          select(columns: "*") {
+            let chain = inner.select(columns);
+            const wrapped = {
+              eq(column: "paddle_subscription_id" | "environment", value: string) {
+                filters.push(`select:${column}`);
+                chain = chain.eq(column, value);
+                return wrapped;
+              },
+              maybeSingle() {
+                return chain.maybeSingle();
+              },
+            };
+            return wrapped;
+          },
+          update(row: Row) {
+            let chain = inner.update(row);
+            const wrapped = {
+              eq(column: "paddle_subscription_id" | "updated_at" | "environment", value: string) {
+                filters.push(`update:${column}`);
+                chain = chain.eq(column, value);
+                return wrapped;
+              },
+              neq(column: "status", value: "canceled") {
+                chain = chain.neq(column, value);
+                return wrapped;
+              },
+              select(columns: "paddle_subscription_id") {
+                return chain.select(columns);
+              },
+            };
+            return wrapped;
+          },
+        };
+      },
+    };
+    const res = await settleUnmatchedSubscriptionCancel(
+      client as unknown as SubscriptionsClient<Row>,
+      "sub_new",
+      { ...NEW_CANCELED },
+      "live",
+    );
     expect(res).toEqual({ ok: true });
+    expect(filters).toEqual([
+      "select:paddle_subscription_id",
+      "select:environment",
+      "update:paddle_subscription_id",
+      "update:environment",
+    ]);
     expect(db.rows[0].status).toBe("canceled");
   });
 
   it("leaves no subscription row when an unmatched cancel still finds none", async () => {
     const db = fakeDb([]);
-    const res = await settleUnmatchedSubscriptionCancel(db.client, "sub_new", {
-      ...NEW_CANCELED,
-    });
+    const res = await settleUnmatchedSubscriptionCancel(
+      db.client,
+      "sub_new",
+      { ...NEW_CANCELED },
+      "live",
+    );
     expect(res).toEqual({ ok: true });
     expect(db.rows).toHaveLength(0);
   });

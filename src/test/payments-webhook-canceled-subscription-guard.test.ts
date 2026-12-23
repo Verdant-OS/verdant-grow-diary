@@ -54,11 +54,26 @@ type EventTime = {
   environment: string;
 };
 
+const EVENT_LOG_PAGE = 500;
+
 function eventLogQuery(events: LoggedEvent[], fail?: string) {
   const filters: Array<(event: LoggedEvent) => boolean> = [];
+  let ordered = false;
+  let range: { from: number; to: number } | null = null;
   const chain = {
     eq(column: keyof LoggedEvent, value: unknown) {
       filters.push((event) => event[column] === value);
+      return chain;
+    },
+    order(column: "paddle_event_id", options?: { ascending?: boolean }) {
+      if (column !== "paddle_event_id" || options?.ascending === false) {
+        throw new Error("event log order must be paddle_event_id ascending");
+      }
+      ordered = true;
+      return chain;
+    },
+    range(from: number, to: number) {
+      range = { from, to };
       return chain;
     },
     then(
@@ -68,7 +83,16 @@ function eventLogQuery(events: LoggedEvent[], fail?: string) {
       if (fail) {
         return Promise.resolve({ data: null, error: { message: fail } }).then(onFulfilled, onRejected);
       }
-      const data = events.filter((event) => filters.every((keep) => keep(event))).map((event) => ({ ...event }));
+      const matched = events.filter((event) => filters.every((keep) => keep(event))).map((event) => ({ ...event }));
+      // PostgREST returns one page when the caller does not ask for a range.
+      // Without a stable order, a later page can omit the newest producer.
+      const orderedRows = [...matched].sort((left, right) =>
+        left.paddle_event_id.localeCompare(right.paddle_event_id),
+      );
+      const visibleRows = ordered || !range ? orderedRows : orderedRows.slice(0, -1);
+      const data = range
+        ? visibleRows.slice(range.from, range.to + 1)
+        : visibleRows.slice(0, EVENT_LOG_PAGE);
       return Promise.resolve({ data, error: null }).then(onFulfilled, onRejected);
     },
   };
@@ -1192,5 +1216,142 @@ describe("upsertPaddleSubscription orders a conflict loser by Paddle event time"
     const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(olderActive));
     expect(res).toEqual({ ok: false, error: "boom-events" });
     expect(db.rows[0].status).toBe("paused");
+  });
+
+  it("retries when a newer matching pause is still awaiting its processed mark", async () => {
+    const firstPause = logged("evt_pause_t1", "paused", "2026-12-23T01:00:00.000000Z", "processed");
+    const resume = logged("evt_resume_t2", "active", "2026-12-23T02:00:00.000000Z", "processed");
+    const delayedPause = logged("evt_pause_t4", "paused", "2026-12-23T04:00:00.000000Z", "received");
+    const active = logged("evt_active_t3", "active", "2026-12-23T03:00:00.000000Z");
+    const db = fakeDb(
+      [{ ...PAUSED, created_at: "2026-12-23T00:00:01+00:00", updated_at: "2026-12-23T00:00:04+00:00" }],
+      {},
+      [firstPause, resume, delayedPause, active],
+    );
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(active));
+    expect(res).toEqual({ ok: false, error: "subscription event order is ambiguous" });
+    expect(db.rows[0].status).toBe("paused");
+  });
+
+  it("keeps paused when the event history exceeds one page", async () => {
+    const filler = Array.from({ length: EVENT_LOG_PAGE }, (_, index) =>
+      logged(`evt_fill_${String(index).padStart(4, "0")}`, "active", "2026-12-23T00:00:00.000000Z", "processed"),
+    );
+    const pausedEvent = logged("evt_zzzz_paused", "paused", "2026-12-23T02:00:00.123900Z", "processed");
+    const olderActive = logged("evt_active_old", "active", "2026-12-23T02:00:00.123100Z");
+    const db = fakeDb(
+      [{ ...PAUSED, created_at: "2026-12-23T00:00:01+00:00", updated_at: "2026-12-23T00:00:02+00:00" }],
+      {},
+      [...filler, pausedEvent, olderActive],
+    );
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(olderActive));
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("paused");
+  });
+
+  it("keeps paused when an older past_due update overlaps a newer pause on an existing row", async () => {
+    const pausedEvent = logged("evt_pause_new", "paused", "2026-12-23T03:00:00.000000Z");
+    const olderPastDue = logged("evt_past_due_old", "past_due", "2026-12-23T02:00:00.000000Z");
+    const storedActive = logged("evt_active_stored", "active", "2026-12-23T01:00:00.000000Z", "processed");
+    const db = concurrentFakeDb(
+      [{ ...NEW_ACTIVE, created_at: "2026-12-22T00:00:01+00:00", updated_at: "2026-12-22T00:00:01+00:00" }],
+      [storedActive, olderPastDue, pausedEvent],
+    );
+    const pastDueCall = upsertPaddleSubscription(
+      db.client,
+      { ...NEW_ACTIVE, status: "past_due" },
+      eventTime(olderPastDue),
+    );
+    const pauseCall = upsertPaddleSubscription(
+      db.client,
+      { ...PAUSED, paddle_subscription_id: "sub_new" },
+      eventTime(pausedEvent),
+    );
+    await db.waitUntilParked("update", 2);
+    db.releaseOne("update", "paused");
+    db.releaseOne("update", "past_due");
+    expect(await pauseCall).toEqual({ ok: true });
+    expect(await pastDueCall).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("paused");
+  });
+
+  it("stores paused when a newer pause reapply loses the updated_at race", async () => {
+    const storedActive = logged("evt_active_t1", "active", "2026-12-23T01:00:00.000000Z", "processed");
+    const pastDueRow = { ...NEW_ACTIVE, status: "past_due" };
+    const pastDueEvent = logged("evt_past_due_t2", "past_due", "2026-12-23T02:00:00.000000Z");
+    const pauseEvent = logged("evt_pause_t3", "paused", "2026-12-23T03:00:00.000000Z");
+    const db = concurrentFakeDb([], [storedActive, pastDueEvent, pauseEvent]);
+    const insertCall = upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(storedActive));
+    const pastDueLoser = upsertPaddleSubscription(db.client, pastDueRow, eventTime(pastDueEvent));
+    const pauseLoser = upsertPaddleSubscription(
+      db.client,
+      { ...PAUSED, paddle_subscription_id: "sub_new" },
+      eventTime(pauseEvent),
+    );
+    await db.waitUntilParked("upsert", 3);
+    db.releaseParked("upsert");
+    await db.waitUntilParked("update", 2);
+    db.releaseOne("update", "past_due");
+    db.releaseOne("update", "paused");
+    expect(await insertCall).toEqual({ ok: true });
+    expect(await pastDueLoser).toEqual({ ok: true });
+    const retryStarted = Date.now();
+    while (db.parkedCount("update") < 1 && Date.now() - retryStarted < 500) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    if (db.parkedCount("update") > 0) db.releaseParked("update");
+    expect(await pauseLoser).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("paused");
+  });
+
+  it("stores paused when an existing-row pause loses the updated_at race and the row is still older", async () => {
+    const storedActive = logged("evt_active_stored", "active", "2026-12-23T01:00:00.000000Z", "processed");
+    const pauseEvent = logged("evt_pause_new", "paused", "2026-12-23T03:00:00.000000Z");
+    const db = concurrentFakeDb(
+      [{ ...NEW_ACTIVE, created_at: "2026-12-22T00:00:01+00:00", updated_at: "2026-12-22T00:00:01+00:00" }],
+      [storedActive, pauseEvent],
+    );
+    const pauseCall = upsertPaddleSubscription(
+      db.client,
+      { ...PAUSED, paddle_subscription_id: "sub_new" },
+      eventTime(pauseEvent),
+    );
+    await db.waitUntilParked("update", 1);
+    db.rows[0].updated_at = "2026-12-22T00:00:09+00:00";
+    db.releaseParked("update");
+    const retryStarted = Date.now();
+    while (db.parkedCount("update") < 1 && Date.now() - retryStarted < 500) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    if (db.parkedCount("update") > 0) db.releaseParked("update");
+    expect(await pauseCall).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("paused");
+  });
+
+  it("retries when a bounded reread still cannot settle the subscription row", async () => {
+    const storedActive = logged("evt_active_stored", "active", "2026-12-23T01:00:00.000000Z", "processed");
+    const pauseEvent = logged("evt_pause_new", "paused", "2026-12-23T03:00:00.000000Z");
+    const db = concurrentFakeDb(
+      [{ ...NEW_ACTIVE, created_at: "2026-12-22T00:00:01+00:00", updated_at: "2026-12-22T00:00:01+00:00" }],
+      [storedActive, pauseEvent],
+    );
+    const pauseCall = upsertPaddleSubscription(
+      db.client,
+      { ...PAUSED, paddle_subscription_id: "sub_new" },
+      eventTime(pauseEvent),
+    );
+    await db.waitUntilParked("update", 1);
+    db.rows[0].updated_at = "2026-12-22T00:00:09+00:00";
+    db.releaseParked("update");
+    const retryStarted = Date.now();
+    while (db.parkedCount("update") < 1 && Date.now() - retryStarted < 500) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    if (db.parkedCount("update") > 0) {
+      db.rows[0].updated_at = "2026-12-22T00:00:10+00:00";
+      db.releaseParked("update");
+    }
+    expect(await pauseCall).toEqual({ ok: false, error: "subscription row changed during write" });
+    expect(db.rows[0].status).toBe("active");
   });
 });

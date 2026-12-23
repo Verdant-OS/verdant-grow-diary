@@ -38,6 +38,13 @@
  *    return the inserted id, read the stored row and reapply only if it
  *    differs and is not canceled, so a single successful insert stays one
  *    write.
+ *    A processed event that matches the stored row is not treated as the
+ *    writer when a newer matching event is still received or failed. That
+ *    case returns a retryable failure. The event-log read pages in
+ *    paddle_event_id order when the client supports order and range.
+ *    A non-canceled update requires the observed updated_at. An empty
+ *    conditional update rereads the row and reevaluates order. A stored
+ *    canceled row still stays canceled.
  *
  * A skipped write is still `ok: true`: the event is handled, and retrying it
  * would change nothing.
@@ -231,6 +238,37 @@ class PaddleEventLog {
     return chosen;
   }
 
+  static newestUnresolvedAfter(
+    events: EventLogRow[],
+    stored: Record<string, unknown>,
+    incomingEventId: string,
+    producer: EventLogRow,
+  ): EventLogRow | null {
+    const producerAt = PaddleEventLog.occurredAt(producer.payload);
+    if (!producerAt) return null;
+    let chosen: EventLogRow | null = null;
+    for (const event of events) {
+      if (event.paddle_event_id === incomingEventId) continue;
+      if (event.processing_status === "skipped" || event.processing_status === "processed") continue;
+      if (!PaddleEventLog.matchesStored(event.payload, stored)) continue;
+      const eventAt = PaddleEventLog.occurredAt(event.payload);
+      if (!eventAt) continue;
+      const order = PaddleOccurredAt.compare(eventAt, producerAt);
+      if (order === null) continue;
+      if (!(order > 0 || (order === 0 && event.paddle_event_id > producer.paddle_event_id))) continue;
+      if (!chosen) {
+        chosen = event;
+        continue;
+      }
+      const chosenAt = PaddleEventLog.occurredAt(chosen.payload);
+      if (!chosenAt) continue;
+      const newer = PaddleOccurredAt.compare(eventAt, chosenAt);
+      if (newer === null) continue;
+      if (newer > 0 || (newer === 0 && event.paddle_event_id > chosen.paddle_event_id)) chosen = event;
+    }
+    return chosen;
+  }
+
   static incomingIsAfter(
     incoming: SubscriptionEventTime,
     producer: EventLogRow,
@@ -254,7 +292,29 @@ class SubscriptionUpsertAttempt {
 
 export interface EventLogFilter {
   eq(column: "paddle_subscription_id" | "environment", value: string): EventLogFilter;
+  order?(column: "paddle_event_id", options: { ascending: boolean }): EventLogFilter;
+  range?(from: number, to: number): EventLogFilter;
   then: PromiseLike<{ data: EventLogRow[] | null; error: DbError }>["then"];
+}
+
+class SubscriptionEventLogRead {
+  static readonly PAGE_SIZE = 500;
+
+  static pageQuery(filter: EventLogFilter, from: number): EventLogFilter {
+    let query = filter;
+    if (typeof query.order === "function") {
+      query = query.order("paddle_event_id", { ascending: true });
+    }
+    if (typeof query.range === "function") {
+      query = query.range(from, from + SubscriptionEventLogRead.PAGE_SIZE - 1);
+    }
+    return query;
+  }
+}
+
+class SubscriptionWriteRetry {
+  static readonly AMBIGUOUS = "subscription event order is ambiguous";
+  static readonly CHANGED = "subscription row changed during write";
 }
 
 export interface SubscriptionsClient<Row> {
@@ -269,13 +329,23 @@ async function readSubscriptionEvents(
   paddleSubscriptionId: string,
   environment: string,
 ): Promise<{ ok: true; events: EventLogRow[] } | { ok: false; error: string }> {
-  const listed = await client
-    .from("lovable_paddle_events")
-    .select("paddle_event_id, processing_status, payload")
-    .eq("paddle_subscription_id", paddleSubscriptionId)
-    .eq("environment", environment);
-  if (listed.error) return { ok: false, error: listed.error.message };
-  return { ok: true, events: listed.data ?? [] };
+  const events: EventLogRow[] = [];
+  let from = 0;
+  for (;;) {
+    const base = client
+      .from("lovable_paddle_events")
+      .select("paddle_event_id, processing_status, payload")
+      .eq("paddle_subscription_id", paddleSubscriptionId)
+      .eq("environment", environment);
+    const paged = typeof base.range === "function";
+    const listed = await SubscriptionEventLogRead.pageQuery(base, from);
+    if (listed.error) return { ok: false, error: listed.error.message };
+    const page = listed.data ?? [];
+    events.push(...page);
+    if (!paged || page.length < SubscriptionEventLogRead.PAGE_SIZE) break;
+    from += SubscriptionEventLogRead.PAGE_SIZE;
+  }
+  return { ok: true, events };
 }
 
 async function incomingIsOlderThanStored(
@@ -291,6 +361,19 @@ async function incomingIsOlderThanStored(
   if (!logged.ok) return logged;
   const producer = PaddleEventLog.producer(logged.events, stored, eventTime.eventId);
   if (!producer) return { ok: true, older: false, newer: false };
+  if (producer.processing_status === "processed") {
+    const unresolved = PaddleEventLog.newestUnresolvedAfter(
+      logged.events,
+      stored,
+      eventTime.eventId,
+      producer,
+    );
+    if (unresolved) {
+      const afterUnresolved = PaddleEventLog.incomingIsAfter(eventTime, unresolved);
+      if (afterUnresolved === true) return { ok: true, older: false, newer: true };
+      return { ok: false, error: SubscriptionWriteRetry.AMBIGUOUS };
+    }
+  }
   const after = PaddleEventLog.incomingIsAfter(eventTime, producer);
   if (after === null) return { ok: true, older: false, newer: false };
   return { ok: true, older: !after, newer: after };
@@ -326,14 +409,17 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
       if (order.older) return { ok: true };
     }
 
-    const updated = await client
-      .from("subscriptions")
-      .update(row)
-      .eq("paddle_subscription_id", row.paddle_subscription_id)
-      .neq("status", "canceled")
-      .select("paddle_subscription_id");
-    if (updated.error) return { ok: false, error: updated.error.message };
-    if ((updated.data ?? []).length > 0) return { ok: true };
+    const incomingCanceled = (row as Record<string, unknown>).status === "canceled";
+    const updated = await SubscriptionConditionalWrite.apply(
+      client,
+      row,
+      incomingCanceled ? null : existingRow.updated_at,
+    );
+    if (!updated.ok) return updated;
+    if (updated.wrote) return { ok: true };
+    if (!incomingCanceled) {
+      return SubscriptionConditionalWrite.reevaluateExisting(client, row, eventTime);
+    }
   }
 
   // Omit updated_at so a fresh insert keeps the column default equal to
@@ -389,15 +475,85 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
     return { ok: true };
   }
 
-  let reapply = client
-    .from("subscriptions")
-    .update(row)
-    .eq("paddle_subscription_id", row.paddle_subscription_id)
-    .neq("status", "canceled");
-  if (!incomingCanceled && typeof storedRow.updated_at === "string") {
-    reapply = reapply.eq("updated_at", storedRow.updated_at);
+  const reapplied = await SubscriptionConditionalWrite.apply(
+    client,
+    row,
+    !incomingCanceled && typeof storedRow.updated_at === "string" ? storedRow.updated_at : null,
+  );
+  if (!reapplied.ok) return reapplied;
+  if (reapplied.wrote) return { ok: true };
+  return SubscriptionConditionalWrite.reevaluateExisting(client, row, eventTime);
+}
+
+class SubscriptionConditionalWrite {
+  static async apply<Row extends { paddle_subscription_id: string }>(
+    client: SubscriptionsClient<Row>,
+    row: Row,
+    observedUpdatedAt: unknown,
+  ): Promise<{ ok: true; wrote: boolean } | { ok: false; error: string }> {
+    let update = client
+      .from("subscriptions")
+      .update(row)
+      .eq("paddle_subscription_id", row.paddle_subscription_id)
+      .neq("status", "canceled");
+    if (typeof observedUpdatedAt === "string") {
+      update = update.eq("updated_at", observedUpdatedAt);
+    }
+    const updated = await update.select("paddle_subscription_id");
+    if (updated.error) return { ok: false, error: updated.error.message };
+    return { ok: true, wrote: (updated.data ?? []).length > 0 };
   }
-  const reapplied = await reapply.select("paddle_subscription_id");
-  if (reapplied.error) return { ok: false, error: reapplied.error.message };
-  return { ok: true };
+
+  static async reevaluateExisting<Row extends { paddle_subscription_id: string }>(
+    client: SubscriptionsClient<Row>,
+    row: Row,
+    eventTime: SubscriptionEventTime | undefined,
+  ): Promise<SubscriptionWriteResult> {
+    const stored = await client
+      .from("subscriptions")
+      .select("*")
+      .eq("paddle_subscription_id", row.paddle_subscription_id)
+      .maybeSingle();
+    if (stored.error) return { ok: false, error: stored.error.message };
+    if (!stored.data) return { ok: false, error: "subscription row missing after insert" };
+    const storedRow = stored.data as Record<string, unknown>;
+    if (storedRow.status === "canceled") return { ok: true };
+    if (SubscriptionMirrorFields.storedMatchesIncoming(storedRow, row as Record<string, unknown>)) {
+      return { ok: true };
+    }
+    const incomingCanceled = (row as Record<string, unknown>).status === "canceled";
+    if (!incomingCanceled && eventTime) {
+      const order = await incomingIsOlderThanStored(
+        client as unknown as SubscriptionsClient<{ paddle_subscription_id: string }>,
+        storedRow,
+        eventTime,
+      );
+      if (!order.ok) return order;
+      if (order.older) return { ok: true };
+    }
+    const retried = await SubscriptionConditionalWrite.apply(
+      client,
+      row,
+      incomingCanceled ? null : storedRow.updated_at,
+    );
+    if (!retried.ok) return retried;
+    if (retried.wrote) return { ok: true };
+    const again = await client
+      .from("subscriptions")
+      .select("*")
+      .eq("paddle_subscription_id", row.paddle_subscription_id)
+      .maybeSingle();
+    if (again.error) return { ok: false, error: again.error.message };
+    if (again.data && (again.data as Record<string, unknown>).status === "canceled") return { ok: true };
+    if (
+      again.data &&
+      SubscriptionMirrorFields.storedMatchesIncoming(
+        again.data as Record<string, unknown>,
+        row as Record<string, unknown>,
+      )
+    ) {
+      return { ok: true };
+    }
+    return { ok: false, error: SubscriptionWriteRetry.CHANGED };
+  }
 }

@@ -24,8 +24,10 @@ type Row = {
   user_id: string;
   paddle_subscription_id: string;
   status: string;
+  current_period_start?: string | null;
   current_period_end: string | null;
   cancel_at_period_end: boolean;
+  scheduled_change_at?: string | null;
   environment: string;
   updated_at?: string;
 };
@@ -194,11 +196,31 @@ const PAUSED: Row = {
   user_id: "user-1",
   paddle_subscription_id: "sub_new",
   status: "paused",
+  current_period_start: "2026-12-01T00:00:00Z",
   current_period_end: "2027-01-01T00:00:00Z",
   cancel_at_period_end: false,
+  scheduled_change_at: null,
   environment: "live",
   updated_at: "2026-12-23T03:00:00.000Z",
 };
+
+const TIMESTAMP_FIELDS = ["current_period_start", "current_period_end", "scheduled_change_at", "updated_at", "created_at"] as const;
+
+/** PostgREST returns timestamptz as +00:00; webhook payloads use Z. */
+function databaseTimestamp(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms)) return value;
+  return new Date(ms).toISOString().replace(/\.000Z$/, "+00:00").replace(/Z$/, "+00:00");
+}
+
+function databaseRow<T extends Record<string, unknown>>(row: T): T {
+  const stored = { ...row };
+  for (const key of TIMESTAMP_FIELDS) {
+    if (key in stored) stored[key] = databaseTimestamp(stored[key]) as T[typeof key];
+  }
+  return stored;
+}
 
 const NEW_ACTIVE: Row = {
   ...PAUSED,
@@ -276,13 +298,15 @@ function concurrentFakeDb(initial: Row[]) {
                   return { inserted: false, error: null };
                 }
                 const insertedAt = nextStamp();
-                rows.push({
-                  ...row,
-                  created_at: insertedAt,
-                  // Preserve an explicitly supplied updated_at. Only an omitted
-                  // value takes the same default stamp as created_at.
-                  updated_at: row.updated_at ?? insertedAt,
-                } as Row);
+                rows.push(
+                  databaseRow({
+                    ...row,
+                    created_at: insertedAt,
+                    // Preserve an explicitly supplied updated_at. Only an omitted
+                    // value takes the same default stamp as created_at.
+                    updated_at: row.updated_at ?? insertedAt,
+                  }) as Row,
+                );
                 return { inserted: true, error: null };
               });
             }
@@ -316,7 +340,7 @@ function concurrentFakeDb(initial: Row[]) {
             },
             maybeSingle() {
               const hit = rows.find((r) => filters.every((f) => f(r))) ?? null;
-              return Promise.resolve({ data: hit ? { ...hit } : null, error: null });
+              return Promise.resolve({ data: hit ? databaseRow({ ...hit }) : null, error: null });
             },
           };
           return chain;
@@ -336,8 +360,10 @@ function concurrentFakeDb(initial: Row[]) {
               return park("update", patch.status, () => {
                 const hit = rows.filter((r) => filters.every((f) => f(r)));
                 for (const r of hit) {
-                  Object.assign(r, patch);
-                  (r as Row & { updated_at: string }).updated_at = nextStamp();
+                  Object.assign(r, databaseRow({ ...patch }));
+                  (r as Row & { updated_at: string }).updated_at = String(
+                    databaseTimestamp(nextStamp()),
+                  );
                 }
                 return {
                   data: hit.map((r) => ({ paddle_subscription_id: r.paddle_subscription_id })),
@@ -392,7 +418,7 @@ function concurrentFakeDb(initial: Row[]) {
   let stamp = 0;
   const nextStamp = () => {
     stamp += 1;
-    return `2026-12-23T00:00:${String(stamp).padStart(2, "0")}Z`;
+    return `2026-12-23T00:00:${String(stamp).padStart(2, "0")}+00:00`;
   };
 
   const releaseHeldUpsert = (status: string) => {
@@ -639,6 +665,60 @@ describe("upsertPaddleSubscription concurrent insert of a previously unseen id",
     expect(await canceledCall).toEqual({ ok: true });
     expect(db.rows).toHaveLength(1);
     expect(db.rows[0].status).toBe("canceled");
+  });
+
+  it("keeps paused when a duplicate active conflict sees database-normalized timestamps", async () => {
+    const db = concurrentFakeDb([]);
+    const firstActive = upsertPaddleSubscription(db.client, NEW_ACTIVE);
+    const secondActive = upsertPaddleSubscription(db.client, NEW_ACTIVE);
+    const pausedCall = upsertPaddleSubscription(db.client, PAUSED);
+
+    await db.waitUntilParked("update", 3);
+    db.releaseParked("update");
+
+    await db.waitUntilParked("upsert", 3);
+    db.releaseOne("upsert", "active");
+    const insertStarted = Date.now();
+    while (db.rows.length < 1) {
+      if (Date.now() - insertStarted > 2000) {
+        throw new Error("timed out waiting for the first active insert");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(db.rows[0]?.status).toBe("active");
+    expect(db.rows[0]?.current_period_end).toBe("2027-01-01T00:00:00+00:00");
+
+    db.releaseOne("upsert", "active");
+    let firstDone = false;
+    let secondDone = false;
+    void firstActive.then(() => {
+      firstDone = true;
+    });
+    void secondActive.then(() => {
+      secondDone = true;
+    });
+    const secondStarted = Date.now();
+    while (!firstDone || !secondDone) {
+      if (db.parkedCount("update") > 0) db.releaseParked("update");
+      if (Date.now() - secondStarted > 2000) {
+        throw new Error("timed out waiting for the duplicate active conflict");
+      }
+      await Promise.race([
+        firstActive,
+        secondActive,
+        new Promise((resolve) => setTimeout(resolve, 10)),
+      ]);
+    }
+    expect(await firstActive).toEqual({ ok: true });
+    expect(await secondActive).toEqual({ ok: true });
+
+    db.releaseOne("upsert", "paused");
+    await drainUntilSettled([pausedCall], db);
+    expect(await pausedCall).toEqual({ ok: true });
+    expect(await firstActive).toEqual({ ok: true });
+    expect(await secondActive).toEqual({ ok: true });
+    expect(db.rows).toHaveLength(1);
+    expect(db.rows[0].status).toBe("paused");
   });
 
   it("omits updated_at on insert and asks PostgREST to use column defaults", async () => {

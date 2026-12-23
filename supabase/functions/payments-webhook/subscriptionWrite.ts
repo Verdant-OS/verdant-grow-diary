@@ -24,7 +24,9 @@
  *    before the loser resumes is left in place. An incoming canceled row
  *    skips that freshness check and the updated_at filter, and still
  *    refuses to overwrite a stored canceled row, so a delayed cancel is
- *    not dropped after a later active update. When the client cannot
+ *    not dropped after a later active update. Period timestamps compare
+ *    as instants, so a stored +00:00 value matches an incoming Z value
+ *    and a duplicate event does not advance updated_at. When the client cannot
  *    return the inserted id, read the stored row and reapply only if it
  *    differs and is not canceled, so a single successful insert stays one
  *    write.
@@ -68,13 +70,33 @@ export interface SubscriptionsTable<Row> {
 }
 
 class SubscriptionMirrorFields {
+  static sameInstant(stored: unknown, incoming: unknown): boolean {
+    if (stored === incoming) return true;
+    if (typeof stored !== "string" || typeof incoming !== "string") return false;
+    const storedMs = Date.parse(stored);
+    const incomingMs = Date.parse(incoming);
+    return Number.isFinite(storedMs) && Number.isFinite(incomingMs) && storedMs === incomingMs;
+  }
+
+  static sameField(key: string, stored: unknown, incoming: unknown): boolean {
+    if (stored === incoming) return true;
+    if (
+      key !== "current_period_start" &&
+      key !== "current_period_end" &&
+      key !== "scheduled_change_at"
+    ) {
+      return false;
+    }
+    return SubscriptionMirrorFields.sameInstant(stored, incoming);
+  }
+
   static storedMatchesIncoming(
     stored: Record<string, unknown>,
     incoming: Record<string, unknown>,
   ): boolean {
     for (const key of Object.keys(incoming)) {
       if (key === "updated_at") continue;
-      if (stored[key] !== incoming[key]) return false;
+      if (!SubscriptionMirrorFields.sameField(key, stored[key], incoming[key])) return false;
     }
     return true;
   }
@@ -89,7 +111,7 @@ class SubscriptionMirrorFields {
     return (
       typeof stored.created_at === "string" &&
       typeof stored.updated_at === "string" &&
-      stored.created_at === stored.updated_at
+      SubscriptionMirrorFields.sameInstant(stored.created_at, stored.updated_at)
     );
   }
 }

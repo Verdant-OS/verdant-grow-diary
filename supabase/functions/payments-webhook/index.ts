@@ -191,12 +191,13 @@ function buildDeps(): Deps {
         } | null,
       };
     },
-    async upsertSubscription(row) {
+    async upsertSubscription(row, eventTime) {
       // createClient is untyped in this Edge wrapper; the write path and its
       // canceled-row guard live in subscriptionWrite.ts, tested in vitest.
       return await upsertPaddleSubscription(
         sb as unknown as SubscriptionsClient<typeof row>,
         row,
+        eventTime,
       );
     },
     async updateSubscription(paddle_subscription_id, patch, env) {

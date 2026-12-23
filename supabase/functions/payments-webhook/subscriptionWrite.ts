@@ -124,6 +124,126 @@ class SubscriptionMirrorFields {
   }
 }
 
+export type SubscriptionEventTime = {
+  occurredAt: string | null;
+  eventId: string;
+  environment: string;
+};
+
+type EventLogRow = {
+  paddle_event_id: string;
+  processing_status: string;
+  payload: unknown;
+};
+
+class PaddleOccurredAt {
+  static parts(value: string): { epochSecond: number; fraction: string } | null {
+    const match =
+      /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})$/.exec(value);
+    if (!match) return null;
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const hour = Number(match[4]);
+    const minute = Number(match[5]);
+    const second = Number(match[6]);
+    const fraction = match[7] ?? "";
+    const zone = match[8];
+    let offsetMinutes = 0;
+    if (zone !== "Z") {
+      const sign = zone.startsWith("-") ? -1 : 1;
+      offsetMinutes = sign * (Number(zone.slice(1, 3)) * 60 + Number(zone.slice(4, 6)));
+    }
+    const epochSecond =
+      Date.UTC(year, month - 1, day, hour, minute, second) / 1000 - offsetMinutes * 60;
+    if (!Number.isFinite(epochSecond)) return null;
+    return { epochSecond, fraction };
+  }
+
+  static compare(left: string, right: string): number | null {
+    const a = PaddleOccurredAt.parts(left);
+    const b = PaddleOccurredAt.parts(right);
+    if (!a || !b) return null;
+    if (a.epochSecond !== b.epochSecond) return a.epochSecond < b.epochSecond ? -1 : 1;
+    const width = Math.max(a.fraction.length, b.fraction.length);
+    const aFraction = a.fraction.padEnd(width, "0");
+    const bFraction = b.fraction.padEnd(width, "0");
+    if (aFraction === bFraction) return 0;
+    return aFraction < bFraction ? -1 : 1;
+  }
+}
+
+class PaddleEventLog {
+  static occurredAt(payload: unknown): string | null {
+    if (!payload || typeof payload !== "object") return null;
+    const record = payload as Record<string, unknown>;
+    if (typeof record.occurred_at === "string") return record.occurred_at;
+    if (typeof record.occurredAt === "string") return record.occurredAt;
+    return null;
+  }
+
+  static data(payload: unknown): Record<string, unknown> | null {
+    if (!payload || typeof payload !== "object") return null;
+    const data = (payload as Record<string, unknown>).data;
+    if (!data || typeof data !== "object") return null;
+    return data as Record<string, unknown>;
+  }
+
+  static matchesStored(payload: unknown, stored: Record<string, unknown>): boolean {
+    const data = PaddleEventLog.data(payload);
+    if (!data || typeof data.status !== "string" || data.status !== stored.status) return false;
+    const period = data.current_billing_period ?? data.currentBillingPeriod;
+    if (period && typeof period === "object") {
+      const ends = (period as Record<string, unknown>).ends_at ?? (period as Record<string, unknown>).endsAt;
+      if (typeof ends === "string" && !SubscriptionMirrorFields.sameInstant(stored.current_period_end, ends)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  static producer(
+    events: EventLogRow[],
+    stored: Record<string, unknown>,
+    incomingEventId: string,
+  ): EventLogRow | null {
+    const matching = events.filter(
+      (event) =>
+        event.paddle_event_id !== incomingEventId &&
+        event.processing_status !== "skipped" &&
+        PaddleEventLog.matchesStored(event.payload, stored),
+    );
+    const processed = matching.filter((event) => event.processing_status === "processed");
+    const pool = processed.length > 0 ? processed : matching.filter((event) => event.processing_status !== "processed");
+    let chosen: EventLogRow | null = null;
+    for (const event of pool) {
+      if (!chosen) {
+        chosen = event;
+        continue;
+      }
+      const chosenAt = PaddleEventLog.occurredAt(chosen.payload);
+      const eventAt = PaddleEventLog.occurredAt(event.payload);
+      if (!chosenAt || !eventAt) continue;
+      const order = PaddleOccurredAt.compare(eventAt, chosenAt);
+      if (order === null) continue;
+      if (order > 0 || (order === 0 && event.paddle_event_id > chosen.paddle_event_id)) chosen = event;
+    }
+    return chosen;
+  }
+
+  static incomingIsAfter(
+    incoming: SubscriptionEventTime,
+    producer: EventLogRow,
+  ): boolean | null {
+    const producerAt = PaddleEventLog.occurredAt(producer.payload);
+    if (!incoming.occurredAt || !producerAt) return null;
+    const order = PaddleOccurredAt.compare(incoming.occurredAt, producerAt);
+    if (order === null) return null;
+    if (order !== 0) return order > 0;
+    return incoming.eventId > producer.paddle_event_id;
+  }
+}
+
 class SubscriptionUpsertAttempt {
   static insertedId(
     data: Array<{ paddle_subscription_id: string }> | null,
@@ -132,13 +252,54 @@ class SubscriptionUpsertAttempt {
   }
 }
 
+export interface EventLogFilter {
+  eq(column: "paddle_subscription_id" | "environment", value: string): EventLogFilter;
+  then: PromiseLike<{ data: EventLogRow[] | null; error: DbError }>["then"];
+}
+
 export interface SubscriptionsClient<Row> {
   from(table: "subscriptions"): SubscriptionsTable<Row>;
+  from(table: "lovable_paddle_events"): {
+    select(columns: "paddle_event_id, processing_status, payload"): EventLogFilter;
+  };
+}
+
+async function readSubscriptionEvents(
+  client: SubscriptionsClient<{ paddle_subscription_id: string }>,
+  paddleSubscriptionId: string,
+  environment: string,
+): Promise<{ ok: true; events: EventLogRow[] } | { ok: false; error: string }> {
+  const listed = await client
+    .from("lovable_paddle_events")
+    .select("paddle_event_id, processing_status, payload")
+    .eq("paddle_subscription_id", paddleSubscriptionId)
+    .eq("environment", environment);
+  if (listed.error) return { ok: false, error: listed.error.message };
+  return { ok: true, events: listed.data ?? [] };
+}
+
+async function incomingIsOlderThanStored(
+  client: SubscriptionsClient<{ paddle_subscription_id: string }>,
+  stored: Record<string, unknown>,
+  eventTime: SubscriptionEventTime,
+): Promise<{ ok: true; older: boolean; newer: boolean } | { ok: false; error: string }> {
+  const logged = await readSubscriptionEvents(
+    client,
+    String(stored.paddle_subscription_id ?? ""),
+    eventTime.environment,
+  );
+  if (!logged.ok) return logged;
+  const producer = PaddleEventLog.producer(logged.events, stored, eventTime.eventId);
+  if (!producer) return { ok: true, older: false, newer: false };
+  const after = PaddleEventLog.incomingIsAfter(eventTime, producer);
+  if (after === null) return { ok: true, older: false, newer: false };
+  return { ok: true, older: !after, newer: after };
 }
 
 export async function upsertPaddleSubscription<Row extends { paddle_subscription_id: string }>(
   client: SubscriptionsClient<Row>,
   row: Row,
+  eventTime?: SubscriptionEventTime,
 ): Promise<SubscriptionWriteResult> {
   const existing = await client
     .from("subscriptions")
@@ -153,6 +314,16 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
       SubscriptionMirrorFields.storedMatchesIncoming(existingRow, row as Record<string, unknown>)
     ) {
       return { ok: true };
+    }
+
+    if (eventTime && (row as Record<string, unknown>).status !== "canceled") {
+      const order = await incomingIsOlderThanStored(
+        client as unknown as SubscriptionsClient<{ paddle_subscription_id: string }>,
+        existingRow,
+        eventTime,
+      );
+      if (!order.ok) return order;
+      if (order.older) return { ok: true };
     }
 
     const updated = await client
@@ -196,10 +367,22 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
     return { ok: true };
   }
   const incomingCanceled = (row as Record<string, unknown>).status === "canceled";
+  let orderedNewer = false;
+  if (!incomingCanceled && eventTime) {
+    const order = await incomingIsOlderThanStored(
+      client as unknown as SubscriptionsClient<{ paddle_subscription_id: string }>,
+      storedRow,
+      eventTime,
+    );
+    if (!order.ok) return order;
+    if (order.older) return { ok: true };
+    orderedNewer = order.newer;
+  }
   const timestampsPresent =
     typeof storedRow.created_at === "string" && typeof storedRow.updated_at === "string";
   if (
     !incomingCanceled &&
+    !orderedNewer &&
     timestampsPresent &&
     !SubscriptionMirrorFields.untouchedSinceInsert(storedRow)
   ) {

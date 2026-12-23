@@ -12,9 +12,11 @@
  * for the commit that just landed on the deploy branch, did every context we
  * believe gates that branch actually run and go green?
  *
- * Two provenances, because two different failures produced the same outcome:
- *  - `required`    mirrors the ruleset. Red or absent here means a bypass.
- *  - `mustBeGreen` is not in the ruleset at all. Red here means the gate the
+ * Three provenances, because three different failures produced the same outcome:
+ *  - `required`    mirrors ruleset 24445196. Red or absent here means a bypass.
+ *  - `supplementalRequired` mirrors ruleset 26731444. A red context here is a
+ *    required-check failure the primary pin does not list.
+ *  - `mustBeGreen` is not in either ruleset. Red here means the gate the
  *    repo believes it has does not exist.
  *
  * No network, no clock, no randomness. Ordering is stable with explicit
@@ -27,6 +29,7 @@ export const CHECK_STATUS = Object.freeze({
   FAIL: "FAIL",
   MISSING: "MISSING",
   NOT_MEASURED: "NOT_MEASURED",
+  NEUTRAL: "NEUTRAL",
 });
 
 /** Overall audit outcome. */
@@ -42,14 +45,14 @@ export const PR_RESOLUTION = Object.freeze({
 });
 
 /**
- * GitHub treats `neutral` and `skipped` as satisfying a required check, so the
- * audit must too or it would report reds GitHub never blocked on. `skipped` is
- * still surfaced as NOT_MEASURED rather than PASS — a check that did not run is
- * not evidence that it would have passed.
+ * GitHub treats `neutral` as satisfying a required check, so a neutral result
+ * must not become a false red. It is still not a measured success: the status
+ * is NEUTRAL, and the report names it separately from PASS. `skipped` is
+ * NOT_MEASURED — a check that did not run proves nothing.
  */
 const CONCLUSION_STATUS = Object.freeze({
   success: CHECK_STATUS.PASS,
-  neutral: CHECK_STATUS.PASS,
+  neutral: CHECK_STATUS.NEUTRAL,
   skipped: CHECK_STATUS.NOT_MEASURED,
   failure: CHECK_STATUS.FAIL,
   timed_out: CHECK_STATUS.FAIL,
@@ -58,6 +61,35 @@ const CONCLUSION_STATUS = Object.freeze({
   stale: CHECK_STATUS.FAIL,
   startup_failure: CHECK_STATUS.FAIL,
 });
+
+/**
+ * Static verdict helpers. The locked audit script keeps importing the function
+ * exports below; those exports delegate here so the decision logic has one home.
+ */
+export class RequiredCheckAudit {
+  static conclusionStatus(conclusion) {
+    return CONCLUSION_STATUS[conclusion] ?? CHECK_STATUS.FAIL;
+  }
+
+  static normalizeSupplementalRequired(entries) {
+    const list = Array.isArray(entries) ? entries : [];
+    const normalized = [];
+    for (const entry of list) {
+      if (typeof entry === "string") {
+        const context = entry.trim();
+        if (context) normalized.push({ context, alwaysRuns: false });
+        continue;
+      }
+      const context = asString(entry?.context).trim();
+      if (!context) continue;
+      normalized.push({
+        context,
+        alwaysRuns: entry?.alwaysRuns === true,
+      });
+    }
+    return normalized;
+  }
+}
 
 /** Legacy commit-status states. `pending` is a FAIL: it merged before finishing. */
 const STATE_STATUS = Object.freeze({
@@ -116,9 +148,7 @@ export function normalizeObservedChecks({
     if (!context) continue;
     const completed = asString(run?.status) === "completed";
     const conclusion = asString(run?.conclusion);
-    const status = completed
-      ? (CONCLUSION_STATUS[conclusion] ?? CHECK_STATUS.FAIL)
-      : CHECK_STATUS.FAIL;
+    const status = completed ? RequiredCheckAudit.conclusionStatus(conclusion) : CHECK_STATUS.FAIL;
     observations.push({
       context,
       status,
@@ -366,6 +396,9 @@ function evaluate(contexts, provenance, observed, failOn) {
       reason = `reported ${observation.observed}`;
     } else if (status === CHECK_STATUS.NOT_MEASURED) {
       reason = "skipped — did not run, so it proves nothing";
+    } else if (status === CHECK_STATUS.NEUTRAL) {
+      reason =
+        "reported neutral — GitHub lets this satisfy the check, but it is not a measured success";
     }
     findings.push({
       context,
@@ -408,6 +441,9 @@ export function auditRequiredChecks({
 } = {}) {
   const required = Array.isArray(pinned?.required) ? pinned.required : [];
   const mustBeGreen = normalizeMustBeGreen(pinned?.mustBeGreen);
+  const supplemental = RequiredCheckAudit.normalizeSupplementalRequired(
+    pinned?.supplementalRequired,
+  );
   const observed = normalizeObservedChecks({
     checkRuns,
     commitStatuses,
@@ -424,6 +460,8 @@ export function auditRequiredChecks({
   // and red, so a path-filtered workflow that did not apply stays quiet.
   const alwaysRuns = mustBeGreen.filter((e) => e.alwaysRuns).map((e) => e.context);
   const conditional = mustBeGreen.filter((e) => !e.alwaysRuns).map((e) => e.context);
+  const supplementalAlways = supplemental.filter((e) => e.alwaysRuns).map((e) => e.context);
+  const supplementalConditional = supplemental.filter((e) => !e.alwaysRuns).map((e) => e.context);
 
   // NOT_MEASURED fails for `required` too. A skipped required check did not
   // run, so it proves nothing, and AGENTS.md is explicit that an unmeasured
@@ -443,6 +481,12 @@ export function auditRequiredChecks({
       CHECK_STATUS.NOT_MEASURED,
     ]),
     ...evaluate(conditional, "mustBeGreen", observed, [CHECK_STATUS.FAIL]),
+    ...evaluate(supplementalAlways, "supplementalRequired", observed, [
+      CHECK_STATUS.FAIL,
+      CHECK_STATUS.MISSING,
+      CHECK_STATUS.NOT_MEASURED,
+    ]),
+    ...evaluate(supplementalConditional, "supplementalRequired", observed, [CHECK_STATUS.FAIL]),
   ];
 
   const blockers = [];
@@ -507,6 +551,7 @@ export function auditRequiredChecks({
     rulesetDrift: drift,
     counts: {
       required: required.length,
+      supplementalRequired: supplemental.length,
       mustBeGreen: mustBeGreen.length,
       observed: observed.size,
       failing: failingFindings.length,
@@ -619,8 +664,8 @@ export function formatAuditReport(result, { sha = "", prNumber = null } = {}) {
   lines.push(`- commit: \`${sha || "(unknown)"}\``);
   lines.push(`- pull request: ${prNumber ? `#${prNumber}` : "**none — see blockers**"}`);
   lines.push(
-    `- contexts: ${result.counts.required} required, ${result.counts.mustBeGreen} must-be-green, ` +
-      `${result.counts.observed} observed`,
+    `- contexts: ${result.counts.required} required, ${result.counts.supplementalRequired ?? 0} supplemental, ` +
+      `${result.counts.mustBeGreen} must-be-green, ${result.counts.observed} observed`,
   );
   if (result.prResolution?.mergedAt) {
     lines.push(`- evidence read as of the merge: \`${result.prResolution.mergedAt}\``);
@@ -666,7 +711,18 @@ export function formatAuditReport(result, { sha = "", prNumber = null } = {}) {
   );
   if (notMeasured.length) {
     lines.push("### Not measured (skipped — surfaced, not failed)");
-    for (const f of notMeasured) lines.push(`- \`${f.context}\` (${f.provenance})`);
+    for (const f of notMeasured) {
+      lines.push(`- \`${f.context}\` (${f.provenance}) NOT_MEASURED`);
+    }
+    lines.push("");
+  }
+
+  const neutral = result.findings.filter((f) => f.status === CHECK_STATUS.NEUTRAL);
+  if (neutral.length) {
+    lines.push("### Neutral (not a measured success)");
+    for (const f of neutral) {
+      lines.push(`- \`${f.context}\` (${f.provenance}) reported neutral`);
+    }
     lines.push("");
   }
 
@@ -677,9 +733,11 @@ export function formatAuditReport(result, { sha = "", prNumber = null } = {}) {
     // being honest about.
     const skipped = result.findings.filter((f) => f.status === CHECK_STATUS.NOT_MEASURED).length;
     const absent = result.findings.filter((f) => f.status === CHECK_STATUS.MISSING).length;
+    const neutralCount = result.findings.filter((f) => f.status === CHECK_STATUS.NEUTRAL).length;
     const caveats = [];
     if (skipped) caveats.push(`${skipped} skipped`);
     if (absent) caveats.push(`${absent} never reported`);
+    if (neutralCount) caveats.push(`${neutralCount} neutral`);
     lines.push(
       caveats.length
         ? `No pinned context blocked this merge. Not everything was proved, though: ` +

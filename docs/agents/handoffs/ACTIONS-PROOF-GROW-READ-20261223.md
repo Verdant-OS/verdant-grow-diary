@@ -7,7 +7,7 @@ why: Run 523 (51272911244, 2026-12-23 07:09 UTC, SHA 1574825666f05f436c4bf0935c8
 branch: claude/project-thread-t90gq2
 base: verdant-grow-diary at 1574825666f05f436c4bf0935c8f1ed68ed3ab4b
 checkout: git fetch origin claude/project-thread-t90gq2 verdant-grow-diary && git switch claude/project-thread-t90gq2
-pr: draft PR from this branch
+pr: #3273 (draft)
 head_sha: a commit cannot name its own SHA; the PR head and its body carry it
 state: pushed draft
 current_step: independent review
@@ -23,11 +23,11 @@ scorer_lock: two locked files modified, both unlocked for this task on Matthew's
 blockers: none
 open_questions: none
 gotchas: no node_modules in this container and none installed, so Vitest evidence comes from the "actions-readonly-proof-safety-regressions" CI job. Do not dispatch the production proof without Matthew's yes.
-links: https://github.com/Verdant-OS/verdant-grow-diary/actions/runs/51272911244
+links: production run 523 https://github.com/Verdant-OS/verdant-grow-diary/actions/runs/51272911244 ; tests without the fix, 4 failed and 331 passed, https://github.com/Verdant-OS/verdant-grow-diary/actions/runs/51274351866/job/158386488820 ; results with the fix are in the PR body
 reviewer_seat: Seat A, not requested by this session
 reviewer_sha: none
 session_state: Merge, ready-for-review and another production run each need Matthew's own yes.
 claimed_by: Claude thread session cmsg_01P7pGxx3V5wxVuLXvJUxaGs1WLpTYKBqfHuR6mSr2ZHUU, 2026-12-23 07:13 UTC
 owner: Claude thread session cmsg_01P7pGxx3V5wxVuLXvJUxaGs1WLpTYKBqfHuR6mSr2ZHUU
-last_updated: 2026-12-23 01:16 CT, by Claude
+last_updated: 2026-12-23 01:18 CT, by Claude
 ```

@@ -65,17 +65,18 @@ function exactRead(
   }
 }
 
-/** Exact existing GrowsProvider query, authenticated via the unchanged barrier. */
+/** Exact existing GrowsProvider query, authenticated via the unchanged barrier.
+ * The app reads archived grows too (#1947), so a filtered read is not its list read. */
 export function isActionsGrowRead(method: unknown, target: unknown): boolean {
   return exactRead(method, target, "grows", {
     select: "*",
-    is_archived: "eq.false",
     order: "created_at.desc",
   });
 }
 
 /** Every returned grow must positively belong to the fixture. Never drops foreign
- * rows and then labels the surviving subset safe. Id is transient, not a receipt.
+ * rows and then labels the surviving subset safe. The fixture's own archived grows are
+ * checked the same way, then skipped, never chosen. Id is transient, not a receipt.
  */
 export function chooseOwnedActionsGrow(
   value: unknown,
@@ -91,6 +92,7 @@ export function chooseOwnedActionsGrow(
   )
     return null;
   const ids: string[] = [];
+  const active: string[] = [];
   for (const item of value) {
     const row = record(item);
     if (
@@ -98,13 +100,14 @@ export function chooseOwnedActionsGrow(
       typeof row.id !== "string" ||
       !uuid.test(row.id) ||
       row.user_id !== owner ||
-      row.is_archived !== false ||
+      typeof row.is_archived !== "boolean" ||
       ids.includes(row.id)
     )
       return null;
     ids.push(row.id);
+    if (!row.is_archived) active.push(row.id);
   }
-  return ids.sort()[0] ?? null;
+  return active.sort()[0] ?? null;
 }
 
 export function isScopedActionsRead(method: unknown, target: unknown, growId: unknown): boolean {

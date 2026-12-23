@@ -3299,3 +3299,388 @@ describe("upsertPaddleSubscription orders a conflict loser by Paddle event time"
     });
   });
 });
+
+const LIVE_ANNUAL: Row = {
+  ...NEW_ACTIVE,
+  user_id: "user-annual",
+  paddle_customer_id: "ctm_annual",
+  product_id: "verdant_pro_annual",
+  price_id: "pro_annual",
+  environment: "live",
+  created_at: "2026-12-23T00:00:01+00:00",
+  updated_at: "2026-12-23T00:00:02+00:00",
+};
+
+const SANDBOX_MONTHLY_ACTIVE: Row = {
+  ...NEW_ACTIVE,
+  user_id: "user-monthly",
+  paddle_customer_id: "ctm_monthly",
+  product_id: "verdant_pro",
+  price_id: "pro_monthly",
+  environment: "sandbox",
+  updated_at: "2026-12-23T04:00:00.000Z",
+};
+
+function sandboxActive(eventId: string, occurredAt: string, processingStatus = "processed"): LoggedEvent {
+  const event = logged(eventId, "active", occurredAt, processingStatus);
+  event.environment = "sandbox";
+  return event;
+}
+
+function expectLiveAnnualUnchanged(row: Row | undefined): void {
+  expect(row).toMatchObject({
+    environment: "live",
+    price_id: "pro_annual",
+    product_id: "verdant_pro_annual",
+    status: "active",
+    updated_at: LIVE_ANNUAL.updated_at,
+  });
+}
+
+describe("upsertPaddleSubscription keeps a non-canceled row in its environment", () => {
+  it("leaves a live active annual row unchanged after a sandbox active update", async () => {
+    const older = sandboxActive("evt_sandbox_older_active", "2026-12-23T01:00:00.000000Z");
+    const incoming = sandboxActive(
+      "evt_sandbox_newer_active",
+      "2026-12-23T02:00:00.000000Z",
+      "received",
+    );
+    const db = fakeDb([{ ...LIVE_ANNUAL }], {}, [older, incoming]);
+    const res = await upsertPaddleSubscription(db.client, SANDBOX_MONTHLY_ACTIVE, eventTime(incoming));
+    expect(res).toEqual({ ok: true });
+    expect(db.calls).not.toContain("update");
+    expectLiveAnnualUnchanged(db.rows[0]);
+  });
+
+  it("leaves a live row unchanged when a sandbox active update loses the ignored insert", async () => {
+    const older = sandboxActive("evt_sandbox_ignored_older", "2026-12-23T01:00:00.000000Z");
+    const incoming = sandboxActive(
+      "evt_sandbox_ignored_newer",
+      "2026-12-23T02:00:00.000000Z",
+      "received",
+    );
+    const db = fakeDb([], {}, [older, incoming]);
+    const originalFrom = db.client.from.bind(db.client);
+    let subscriptionReads = 0;
+    db.client.from = ((table: "subscriptions" | "lovable_paddle_events") => {
+      if (table !== "subscriptions") return originalFrom(table);
+      const inner = originalFrom(table);
+      return {
+        ...inner,
+        select(columns: "*") {
+          const chain = inner.select(columns);
+          return {
+            eq(column: "paddle_subscription_id" | "environment", value: string) {
+              chain.eq(column, value);
+              return this;
+            },
+            maybeSingle() {
+              subscriptionReads += 1;
+              if (subscriptionReads === 1) {
+                db.rows.push({ ...LIVE_ANNUAL });
+                return Promise.resolve({ data: null, error: null });
+              }
+              return chain.maybeSingle();
+            },
+          };
+        },
+      };
+    }) as typeof db.client.from;
+    const res = await upsertPaddleSubscription(db.client, SANDBOX_MONTHLY_ACTIVE, eventTime(incoming));
+    expect(res).toEqual({ ok: true });
+    expect(db.calls).not.toContain("update");
+    expectLiveAnnualUnchanged(db.rows[0]);
+  });
+
+  it("leaves a live row unchanged when a missed sandbox update is reevaluated", async () => {
+    const older = sandboxActive("evt_sandbox_reeval_older", "2026-12-23T01:00:00.000000Z");
+    const incoming = sandboxActive(
+      "evt_sandbox_reeval_newer",
+      "2026-12-23T02:00:00.000000Z",
+      "received",
+    );
+    const db = fakeDb([{ ...LIVE_ANNUAL }], {}, [older, incoming]);
+    const originalFrom = db.client.from.bind(db.client);
+    let subscriptionReads = 0;
+    db.client.from = ((table: "subscriptions" | "lovable_paddle_events") => {
+      if (table !== "subscriptions") return originalFrom(table);
+      const inner = originalFrom(table);
+      return {
+        ...inner,
+        select(columns: "*") {
+          const chain = inner.select(columns);
+          return {
+            eq(column: "paddle_subscription_id" | "environment", value: string) {
+              chain.eq(column, value);
+              return this;
+            },
+            maybeSingle() {
+              subscriptionReads += 1;
+              if (subscriptionReads <= 2) {
+                return Promise.resolve({
+                  data: { ...LIVE_ANNUAL, environment: "sandbox" },
+                  error: null,
+                });
+              }
+              return chain.maybeSingle();
+            },
+          };
+        },
+      };
+    }) as typeof db.client.from;
+    const res = await upsertPaddleSubscription(db.client, SANDBOX_MONTHLY_ACTIVE, eventTime(incoming));
+    expect(res).toEqual({ ok: true });
+    expectLiveAnnualUnchanged(db.rows[0]);
+  });
+
+  it("leaves a live row unchanged when reevaluation finds that live row", async () => {
+    const older = sandboxActive("evt_sandbox_reeval_live_older", "2026-12-23T01:00:00.000000Z");
+    const incoming = sandboxActive(
+      "evt_sandbox_reeval_live_newer",
+      "2026-12-23T02:00:00.000000Z",
+      "received",
+    );
+    const db = fakeDb([{ ...LIVE_ANNUAL }], {}, [older, incoming]);
+    const originalFrom = db.client.from.bind(db.client);
+    let subscriptionReads = 0;
+    db.client.from = ((table: "subscriptions" | "lovable_paddle_events") => {
+      if (table !== "subscriptions") return originalFrom(table);
+      const inner = originalFrom(table);
+      return {
+        ...inner,
+        select(columns: "*") {
+          const chain = inner.select(columns);
+          return {
+            eq(column: "paddle_subscription_id" | "environment", value: string) {
+              chain.eq(column, value);
+              return this;
+            },
+            maybeSingle() {
+              subscriptionReads += 1;
+              if (subscriptionReads === 1) {
+                return Promise.resolve({
+                  data: { ...LIVE_ANNUAL, environment: "sandbox" },
+                  error: null,
+                });
+              }
+              return chain.maybeSingle();
+            },
+          };
+        },
+      };
+    }) as typeof db.client.from;
+    const res = await upsertPaddleSubscription(db.client, SANDBOX_MONTHLY_ACTIVE, eventTime(incoming));
+    expect(res).toEqual({ ok: true });
+    expect(db.calls.filter((call) => call === "update")).toHaveLength(1);
+    expectLiveAnnualUnchanged(db.rows[0]);
+  });
+
+  it("does not rewrite a reevaluated row when no environment can be established", async () => {
+    const older = sandboxActive("evt_sandbox_reeval_missing_older", "2026-12-23T01:00:00.000000Z");
+    const incomingEvent = sandboxActive(
+      "evt_sandbox_reeval_missing_newer",
+      "2026-12-23T02:00:00.000000Z",
+      "received",
+    );
+    const db = fakeDb([{ ...LIVE_ANNUAL }], {}, [older, incomingEvent]);
+    const incoming = { ...SANDBOX_MONTHLY_ACTIVE };
+    const originalFrom = db.client.from.bind(db.client);
+    let updates = 0;
+    let subscriptionReads = 0;
+    db.client.from = ((table: "subscriptions" | "lovable_paddle_events") => {
+      if (table !== "subscriptions") return originalFrom(table);
+      const inner = originalFrom(table);
+      return {
+        ...inner,
+        select(columns: "*") {
+          const chain = inner.select(columns);
+          return {
+            eq(column: "paddle_subscription_id" | "environment", value: string) {
+              chain.eq(column, value);
+              return this;
+            },
+            maybeSingle() {
+              subscriptionReads += 1;
+              if (subscriptionReads === 1) {
+                return Promise.resolve({
+                  data: { ...LIVE_ANNUAL, environment: "sandbox" },
+                  error: null,
+                });
+              }
+              return chain.maybeSingle();
+            },
+          };
+        },
+        update(patch: Row) {
+          const chain = inner.update(patch);
+          return {
+            eq(column: "paddle_subscription_id" | "updated_at" | "environment", value: string) {
+              chain.eq(column, value);
+              return this;
+            },
+            neq(column: "status", value: "canceled") {
+              chain.neq(column, value);
+              return this;
+            },
+            select(columns: "paddle_subscription_id") {
+              updates += 1;
+              if (updates === 1) {
+                delete (incoming as { environment?: string }).environment;
+                return Promise.resolve({ data: [], error: null });
+              }
+              return chain.select(columns);
+            },
+          };
+        },
+      };
+    }) as typeof db.client.from;
+    const res = await upsertPaddleSubscription(db.client, incoming);
+    expect(res).toEqual({ ok: false, error: "subscription environment is missing" });
+    expectLiveAnnualUnchanged(db.rows[0]);
+  });
+
+  it("leaves a live row unchanged when a matching sandbox event reaches the fence", async () => {
+    const older = sandboxActive("evt_sandbox_fence_older", "2026-12-23T01:00:00.000000Z");
+    const incoming = sandboxActive(
+      "evt_sandbox_fence_newer",
+      "2026-12-23T02:00:00.000000Z",
+      "received",
+    );
+    const db = fakeDb([{ ...LIVE_ANNUAL }], {}, [older, incoming]);
+    const res = await upsertPaddleSubscription(
+      db.client,
+      { ...LIVE_ANNUAL, updated_at: "2026-12-23T04:00:00.000Z" },
+      eventTime(incoming),
+    );
+    expect(res).toEqual({ ok: true });
+    expect(db.calls).not.toContain("update");
+    expectLiveAnnualUnchanged(db.rows[0]);
+  });
+
+  it("leaves a live row unchanged when a matching sandbox fence write misses and retries", async () => {
+    const older = sandboxActive("evt_sandbox_fence_retry_older", "2026-12-23T01:00:00.000000Z");
+    const incoming = sandboxActive(
+      "evt_sandbox_fence_retry_newer",
+      "2026-12-23T02:00:00.000000Z",
+      "received",
+    );
+    const db = fakeDb([{ ...LIVE_ANNUAL }], {}, [older, incoming]);
+    const originalFrom = db.client.from.bind(db.client);
+    let subscriptionReads = 0;
+    db.client.from = ((table: "subscriptions" | "lovable_paddle_events") => {
+      if (table !== "subscriptions") return originalFrom(table);
+      const inner = originalFrom(table);
+      return {
+        ...inner,
+        select(columns: "*") {
+          const chain = inner.select(columns);
+          return {
+            eq(column: "paddle_subscription_id" | "environment", value: string) {
+              chain.eq(column, value);
+              return this;
+            },
+            maybeSingle() {
+              subscriptionReads += 1;
+              if (subscriptionReads === 1) {
+                return Promise.resolve({
+                  data: { ...LIVE_ANNUAL, environment: "sandbox" },
+                  error: null,
+                });
+              }
+              return chain.maybeSingle();
+            },
+          };
+        },
+      };
+    }) as typeof db.client.from;
+    const res = await upsertPaddleSubscription(
+      db.client,
+      { ...LIVE_ANNUAL, environment: "sandbox", updated_at: "2026-12-23T04:00:00.000Z" },
+      eventTime(incoming),
+    );
+    expect(res).toEqual({ ok: true });
+    expectLiveAnnualUnchanged(db.rows[0]);
+  });
+
+  it("still writes a newer non-canceled update in the same environment", async () => {
+    const older = logged("evt_live_older_active", "active", "2026-12-23T01:00:00.000000Z");
+    const incoming = logged(
+      "evt_live_newer_active",
+      "active",
+      "2026-12-23T02:00:00.000000Z",
+      "received",
+    );
+    const db = fakeDb([{ ...LIVE_ANNUAL }], {}, [older, incoming]);
+    const res = await upsertPaddleSubscription(
+      db.client,
+      {
+        ...LIVE_ANNUAL,
+        user_id: "user-monthly",
+        paddle_customer_id: "ctm_monthly",
+        product_id: "verdant_pro",
+        price_id: "pro_monthly",
+        updated_at: "2026-12-23T04:00:00.000Z",
+      },
+      eventTime(incoming),
+    );
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0]).toMatchObject({
+      environment: "live",
+      price_id: "pro_monthly",
+      product_id: "verdant_pro",
+      status: "active",
+    });
+  });
+
+  it("does not rewrite an existing row when no environment can be established", async () => {
+    const db = fakeDb([{ ...LIVE_ANNUAL }]);
+    const row = { ...LIVE_ANNUAL, price_id: "pro_monthly" } as Row;
+    delete (row as { environment?: string }).environment;
+    const res = await upsertPaddleSubscription(db.client, row);
+    expect(res.ok).toBe(false);
+    expect(db.calls).not.toContain("update");
+    expectLiveAnnualUnchanged(db.rows[0]);
+  });
+
+  it("does not reapply an ignored insert when no environment can be established", async () => {
+    const older = sandboxActive("evt_sandbox_ignored_missing_older", "2026-12-23T01:00:00.000000Z");
+    const incomingEvent = sandboxActive(
+      "evt_sandbox_ignored_missing_newer",
+      "2026-12-23T02:00:00.000000Z",
+      "received",
+    );
+    const db = fakeDb([], {}, [older, incomingEvent]);
+    const originalFrom = db.client.from.bind(db.client);
+    let subscriptionReads = 0;
+    db.client.from = ((table: "subscriptions" | "lovable_paddle_events") => {
+      if (table !== "subscriptions") return originalFrom(table);
+      const inner = originalFrom(table);
+      return {
+        ...inner,
+        select(columns: "*") {
+          const chain = inner.select(columns);
+          return {
+            eq(column: "paddle_subscription_id" | "environment", value: string) {
+              chain.eq(column, value);
+              return this;
+            },
+            maybeSingle() {
+              subscriptionReads += 1;
+              if (subscriptionReads === 1) {
+                db.rows.push({ ...LIVE_ANNUAL });
+                return Promise.resolve({ data: null, error: null });
+              }
+              return chain.maybeSingle();
+            },
+          };
+        },
+      };
+    }) as typeof db.client.from;
+    const row = { ...SANDBOX_MONTHLY_ACTIVE };
+    delete (row as { environment?: string }).environment;
+    const res = await upsertPaddleSubscription(db.client, row);
+    expect(res.ok).toBe(false);
+    expect(db.calls).not.toContain("update");
+    expectLiveAnnualUnchanged(db.rows[0]);
+  });
+});

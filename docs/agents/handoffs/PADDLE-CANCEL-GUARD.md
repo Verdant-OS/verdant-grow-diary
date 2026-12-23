@@ -33,7 +33,7 @@ files_touched: supabase/functions/payments-webhook/subscriptionWrite.ts; supabas
 files_remaining:
 - none
 blockers:
-- Independent exact-head review of the repair head is NOT_MEASURED. Hosted CI on 33841c604f37e84c0c9bdbb3ed35f1c83c2edc79 is NOT_MEASURED until the push lands.
+- Independent exact-head review of the repair head is NOT_MEASURED. Hosted CI on 6d094adfb8018625a3eddfbdb8c0393e71f918f5 is NOT_MEASURED until the push lands.
 - Dependency & Security CI on earlier heads failed at `bun run check:deps` with advisories on axios, domutils, hono, and parse5. bun.lock on this branch matches origin/verdant-grow-diary. Lockfile changes are out of scope for this repair.
 - Aikido scan BLOCKED: Aikido MCP requires sign-in / AIKIDO_API_KEY, which this environment does not have.
 test_evidence:

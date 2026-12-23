@@ -975,7 +975,12 @@ function eventTime(event: LoggedEvent): EventTime {
   };
 }
 
-async function pausedInsertsFirst(loser: Row, loserEvent: LoggedEvent, pausedEvent: LoggedEvent) {
+async function pausedInsertsFirst(
+  loser: Row,
+  loserEvent: LoggedEvent,
+  pausedEvent: LoggedEvent,
+  touchedUpdatedAt?: string,
+) {
   const db = concurrentFakeDb([], [pausedEvent, loserEvent]);
   const pausedCall = upsertPaddleSubscription(db.client, PAUSED, eventTime(pausedEvent));
   const loserCall = upsertPaddleSubscription(db.client, loser, eventTime(loserEvent));
@@ -993,6 +998,7 @@ async function pausedInsertsFirst(loser: Row, loserEvent: LoggedEvent, pausedEve
   }
   expect(await pausedCall).toEqual({ ok: true });
   expect(db.rows[0]?.status).toBe("paused");
+  if (touchedUpdatedAt) db.rows[0].updated_at = touchedUpdatedAt;
 
   db.releaseOne("upsert", "active");
   await drainUntilSettled([loserCall], db);
@@ -1015,6 +1021,54 @@ describe("upsertPaddleSubscription orders a conflict loser by Paddle event time"
     const { db, loserResult } = await pausedInsertsFirst(NEW_ACTIVE, newerResume, pausedEvent);
     expect(loserResult).toEqual({ ok: true });
     expect(db.rows).toHaveLength(1);
+    expect(db.rows[0].status).toBe("active");
+  });
+
+  it("stores active when a newer resume conflict loser resumes after the paused row was touched", async () => {
+    const pausedEvent = logged("evt_paused", "paused", "2026-12-23T02:00:00.000000Z");
+    const newerResume = logged("evt_resume", "active", "2026-12-23T03:00:00.123900Z");
+    const { db, loserResult } = await pausedInsertsFirst(
+      NEW_ACTIVE,
+      newerResume,
+      pausedEvent,
+      "2026-12-23T00:00:02+00:00",
+    );
+    expect(loserResult).toEqual({ ok: true });
+    expect(db.rows).toHaveLength(1);
+    expect(db.rows[0].status).toBe("active");
+  });
+
+  it("stores active when the same occurred_at resume has the greater event id", async () => {
+    const pausedEvent = logged("evt_a_paused", "paused", "2026-12-23T02:00:00.123900Z");
+    const resume = logged("evt_z_resume", "active", "2026-12-23T02:00:00.123900Z");
+    const { db, loserResult } = await pausedInsertsFirst(
+      NEW_ACTIVE,
+      resume,
+      pausedEvent,
+      "2026-12-23T00:00:02+00:00",
+    );
+    expect(loserResult).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("active");
+  });
+
+  it("keeps paused when the same occurred_at active loser has the smaller event id", async () => {
+    const pausedEvent = logged("evt_z_paused", "paused", "2026-12-23T02:00:00.123900Z");
+    const olderId = logged("evt_a_active", "active", "2026-12-23T02:00:00.123900Z");
+    const { db, loserResult } = await pausedInsertsFirst(
+      NEW_ACTIVE,
+      olderId,
+      pausedEvent,
+      "2026-12-23T00:00:02+00:00",
+    );
+    expect(loserResult).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("paused");
+  });
+
+  it("keeps the untouched conflict-loser reapply when occurred_at is unparseable", async () => {
+    const pausedEvent = logged("evt_paused", "paused", "not-a-time");
+    const active = logged("evt_active", "active", "also-not-a-time");
+    const { db, loserResult } = await pausedInsertsFirst(NEW_ACTIVE, active, pausedEvent);
+    expect(loserResult).toEqual({ ok: true });
     expect(db.rows[0].status).toBe("active");
   });
 

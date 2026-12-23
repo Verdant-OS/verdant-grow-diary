@@ -273,8 +273,11 @@ export function normalizeObservedChecks({
       landed.every((observation) => observation.status === CHECK_STATUS.NOT_MEASURED)
     );
   };
+  // Late PR-head evidence still means that context exists on the PR head.
+  // Ignoring it leaves a settled landed skip selected, and the late run is
+  // then dropped because that skip already occupies the context.
   const prHeadHasContext = (context) =>
-    [...settled.values(), ...inFlight.values()].some(
+    [...settled.values(), ...inFlight.values(), ...late.values()].some(
       (observation) =>
         observation.sha === authoritativePrHeadSha && observation.context === context,
     );

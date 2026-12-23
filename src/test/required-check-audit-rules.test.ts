@@ -1682,4 +1682,50 @@ describe("ruleset 26731444 supplemental contexts and neutral (#3222)", () => {
     const finding = result.failingFindings.find((item) => item.context === "Claude locked paths");
     expect(finding?.status).toBe(CHECK_STATUS.FAIL);
   });
+
+  it.each(["failure", "success"] as const)(
+    "fails when the only PR-head Claude locked paths guard starts after merge: %s",
+    (conclusion) => {
+      const resolution = {
+        kind: PR_RESOLUTION.PULL_REQUEST,
+        number: 3222,
+        headSha: "pr-head",
+        landedSha: "landed",
+        mergedAt: "2026-09-29T02:18:08Z",
+      };
+      const shaRuns = (sha: string, idBase: number, claude: Record<string, string>) =>
+        allGreen(EVERY_PINNED).map((run, index) => ({
+          ...run,
+          head_sha: sha,
+          id: idBase + index,
+          conclusion: run.name === "Claude locked paths" ? claude.conclusion : "success",
+          started_at:
+            run.name === "Claude locked paths" ? claude.started_at : "2026-09-29T00:35:39Z",
+          completed_at:
+            run.name === "Claude locked paths" ? claude.completed_at : "2026-09-29T01:00:00Z",
+        }));
+
+      const result = auditRequiredChecks({
+        pinned: PINNED,
+        checkRuns: [
+          ...shaRuns("pr-head", 9000, {
+            conclusion,
+            started_at: "2026-09-29T02:33:25Z",
+            completed_at: "2026-09-29T02:37:01Z",
+          }).filter((run) => run.name === "Claude locked paths"),
+          ...shaRuns("landed", 10000, {
+            conclusion: "skipped",
+            started_at: "2026-09-29T00:35:39Z",
+            completed_at: "2026-09-29T01:00:00Z",
+          }),
+        ],
+        prResolution: resolution,
+      });
+      expect(result.verdict).toBe(AUDIT_VERDICT.FAIL);
+      const finding = result.failingFindings.find((item) => item.context === "Claude locked paths");
+      expect(finding?.status).toBe(CHECK_STATUS.FAIL);
+      expect(finding?.lateForMerge).toBe(true);
+      expect(finding?.observed).toBe(conclusion);
+    },
+  );
 });

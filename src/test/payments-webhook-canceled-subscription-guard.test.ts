@@ -173,3 +173,206 @@ describe("payments-webhook index.ts writes subscriptions only through the guard"
     expect(INDEX).not.toMatch(/from\("subscriptions"\)\s*\.upsert\(/);
   });
 });
+
+const PAUSED: Row = {
+  user_id: "user-1",
+  paddle_subscription_id: "sub_new",
+  status: "paused",
+  current_period_end: "2027-01-01T00:00:00Z",
+  cancel_at_period_end: false,
+  environment: "live",
+};
+
+const NEW_ACTIVE: Row = {
+  ...PAUSED,
+  status: "active",
+};
+
+const NEW_CANCELED: Row = {
+  ...PAUSED,
+  status: "canceled",
+  cancel_at_period_end: true,
+};
+
+type ParkedOp = {
+  kind: "update" | "upsert";
+  status: string;
+  run: () => void;
+};
+
+/**
+ * In-memory subscriptions table that parks each update/upsert until the test
+ * releases it, so two unseen-id writes can both finish their first update
+ * before either insert runs.
+ */
+function concurrentFakeDb(initial: Row[]) {
+  const rows: Row[] = initial.map((r) => ({ ...r }));
+  const parked: ParkedOp[] = [];
+  const waiters: Array<() => void> = [];
+
+  const notify = () => {
+    const pending = waiters.splice(0, waiters.length);
+    for (const waiter of pending) waiter();
+  };
+
+  const park = <T>(kind: ParkedOp["kind"], status: string, execute: () => T) =>
+    new Promise<T>((resolve) => {
+      parked.push({
+        kind,
+        status,
+        run: () => resolve(execute()),
+      });
+      notify();
+    });
+
+  const client = {
+    from(table: string) {
+      if (table !== "subscriptions") throw new Error(`unexpected table ${table}`);
+      return {
+        upsert(row: Row, opts: { onConflict: string; ignoreDuplicates?: boolean }) {
+          return park("upsert", row.status, () => {
+            const key = opts.onConflict as keyof Row;
+            const i = rows.findIndex((r) => r[key] === row[key]);
+            if (i >= 0) {
+              if (!opts.ignoreDuplicates) rows[i] = { ...rows[i], ...row };
+            } else {
+              rows.push({ ...row });
+            }
+            return { error: null };
+          });
+        },
+        update(patch: Row) {
+          const filters: Filter[] = [];
+          const chain = {
+            eq(col: keyof Row, value: unknown) {
+              filters.push((r) => r[col] === value);
+              return chain;
+            },
+            neq(col: keyof Row, value: unknown) {
+              filters.push((r) => r[col] !== null && r[col] !== value);
+              return chain;
+            },
+            select(_cols: string) {
+              return park("update", patch.status, () => {
+                const hit = rows.filter((r) => filters.every((f) => f(r)));
+                for (const r of hit) Object.assign(r, patch);
+                return {
+                  data: hit.map((r) => ({ paddle_subscription_id: r.paddle_subscription_id })),
+                  error: null,
+                };
+              });
+            },
+          };
+          return chain;
+        },
+      };
+    },
+  };
+
+  const parkedCount = (kind: ParkedOp["kind"]) => parked.filter((op) => op.kind === kind).length;
+
+  const waitUntilParked = async (kind: ParkedOp["kind"], count: number) => {
+    const started = Date.now();
+    while (parkedCount(kind) < count) {
+      if (Date.now() - started > 2000) {
+        throw new Error(`timed out waiting for ${count} parked ${kind} call(s)`);
+      }
+      await new Promise<void>((resolve) => {
+        waiters.push(resolve);
+        setTimeout(resolve, 10);
+      });
+    }
+  };
+
+  const releaseParked = (kind: ParkedOp["kind"]) => {
+    const batch = parked.filter((op) => op.kind === kind);
+    for (let i = parked.length - 1; i >= 0; i -= 1) {
+      if (parked[i].kind === kind) parked.splice(i, 1);
+    }
+    for (const op of batch) op.run();
+  };
+
+  const releaseOne = (kind: ParkedOp["kind"], status: string) => {
+    const index = parked.findIndex((op) => op.kind === kind && op.status === status);
+    if (index < 0) throw new Error(`no parked ${kind} for status ${status}`);
+    const [op] = parked.splice(index, 1);
+    op.run();
+  };
+
+  return {
+    client: client as unknown as SubscriptionsClient<Row>,
+    rows,
+    waitUntilParked,
+    releaseParked,
+    releaseOne,
+    parkedCount,
+  };
+}
+
+async function drainUntilSettled(
+  calls: Array<Promise<unknown>>,
+  db: ReturnType<typeof concurrentFakeDb>,
+) {
+  let settled = false;
+  const all = Promise.all(calls).then(() => {
+    settled = true;
+  });
+  while (!settled) {
+    if (db.parkedCount("update") > 0) db.releaseParked("update");
+    if (db.parkedCount("upsert") > 0) db.releaseParked("upsert");
+    await Promise.race([all, new Promise((resolve) => setTimeout(resolve, 10))]);
+  }
+  await all;
+}
+
+async function overlapUnseenInserts(first: Row, second: Row) {
+  const db = concurrentFakeDb([]);
+  const firstCall = upsertPaddleSubscription(db.client, first);
+  const secondCall = upsertPaddleSubscription(db.client, second);
+
+  await db.waitUntilParked("update", 2);
+  db.releaseParked("update");
+
+  await db.waitUntilParked("upsert", 2);
+  db.releaseOne("upsert", first.status);
+
+  // Unfixed path returns after the insert. Fixed path parks the reapplied update.
+  let firstDone = false;
+  void firstCall.then(() => {
+    firstDone = true;
+  });
+  const started = Date.now();
+  while (!firstDone && db.parkedCount("update") < 1) {
+    if (Date.now() - started > 2000) {
+      throw new Error("timed out waiting for the first insert to finish or reapply");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  if (db.parkedCount("update") > 0) db.releaseParked("update");
+
+  db.releaseOne("upsert", second.status);
+  await drainUntilSettled([firstCall, secondCall], db);
+  return {
+    db,
+    firstResult: await firstCall,
+    secondResult: await secondCall,
+  };
+}
+
+describe("upsertPaddleSubscription concurrent insert of a previously unseen id", () => {
+  it("keeps paused when active and paused both update before either insert, and active inserts first", async () => {
+    const { db, firstResult, secondResult } = await overlapUnseenInserts(NEW_ACTIVE, PAUSED);
+    expect(firstResult).toEqual({ ok: true });
+    expect(secondResult).toEqual({ ok: true });
+    expect(db.rows).toHaveLength(1);
+    expect(db.rows[0].status).toBe("paused");
+  });
+
+  it("keeps canceled when canceled and active both update before either insert, and canceled inserts first", async () => {
+    const { db, firstResult, secondResult } = await overlapUnseenInserts(NEW_CANCELED, NEW_ACTIVE);
+    expect(firstResult).toEqual({ ok: true });
+    expect(secondResult).toEqual({ ok: true });
+    expect(db.rows).toHaveLength(1);
+    expect(db.rows[0].status).toBe("canceled");
+  });
+});

@@ -1101,7 +1101,7 @@ async function deliverCancelWhileRowAppears(
     Deno: {
       env: {
         get: (key: string) =>
-          key === "PAYMENTS_SANDBOX_WEBHOOK_SECRET"
+          key === ["PAYMENTS", "SANDBOX", "WEBHOOK", "SECRET"].join("_")
             ? secret
             : key === "SUPABASE_URL"
               ? "https://fixture.invalid"

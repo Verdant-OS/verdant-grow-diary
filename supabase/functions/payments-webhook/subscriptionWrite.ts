@@ -14,35 +14,43 @@
  * 3. After the insert attempt, reapply the canceled-guarded update only
  *    when this call did not insert the row. Two events for a previously
  *    unseen id can both miss the first update; ignoreDuplicates then drops
- *    the later insert. The second update writes that later event unless
- *    the stored row is already canceled. The call that inserted must not
- *    reapply: a later event may already have written a newer status, and
- *    a delayed reapply would restore the inserter's older status. The
- *    insert omits updated_at so the column defaults match created_at. A
- *    conflict loser reads that pair and reapplies only while they are still
- *    equal, and only if updated_at is unchanged, so a pause that lands
- *    before the loser resumes is left in place. An incoming canceled row
- *    skips that freshness check and the updated_at filter, and still
- *    refuses to overwrite a stored canceled row, so a delayed cancel is
- *    not dropped after a later active update. Period timestamps compare
- *    as instants, so a stored +00:00 value matches an incoming Z value
- *    and a duplicate event does not advance updated_at. Before that first
- *    update, a stored non-canceled row that already matches the incoming
- *    row is left untouched, so the update trigger cannot move updated_at
- *    and make a later paused conflict loser treat the row as changed.
- *    If that read finds no row, the initial update is skipped: a row
- *    inserted after the miss must not be rewritten by this call's update.
- *    created_at and updated_at come back from the same read, so they
- *    compare as exact strings and a same-millisecond pause is not treated
- *    as untouched. When the client cannot
- *    return the inserted id, read the stored row and reapply only if it
- *    differs and is not canceled, so a single successful insert stays one
- *    write.
- *    A processed event that matches the stored row is not treated as the
- *    writer when a newer matching event is still received or failed. That
- *    case returns a retryable failure. The event-log read pages in
- *    paddle_event_id order when the client supports order and range.
- *    A non-canceled update requires the observed updated_at. An empty
+ *    the later insert. The call that inserted must not reapply.
+ *    Order comes from Paddle occurred_at on lovable_paddle_events, compared
+ *    at full fractional precision, with the greater event id last when the
+ *    times are equal. A matching log row counts only when its occurred_at
+ *    parses. A processed match is the producer when one exists; otherwise a
+ *    received or failed match can be the producer. When a newer matching
+ *    event is still received or failed, and the incoming event is not after
+ *    that unresolved event, the write returns a retryable failure. That
+ *    check runs for a processed producer and for a received or failed
+ *    producer. An incoming event older than the producer is left unwritten.
+ *    An incoming event newer than the producer may write. On the
+ *    existing-row path, a supplied event time whose order cannot be
+ *    established — no matching logged producer, or a missing or
+ *    unparseable occurred_at — does not overwrite a stored non-canceled
+ *    row. The write returns a retryable failure. A lifetime_* row with
+ *    no matching producer keeps the previous write, because its event-log
+ *    id is the transaction id. A missing or unparseable occurred_at keeps
+ *    the previous conflict-loser fallback: reapply only while created_at
+ *    still equals updated_at.
+ *    An incoming canceled row skips the freshness check and the updated_at
+ *    filter, and still refuses to overwrite a stored canceled row. Period
+ *    timestamps compare as instants, so a stored +00:00 value matches an
+ *    incoming Z value. A stored non-canceled row that already matches the
+ *    incoming row is not rewritten when the incoming event is older, a
+ *    duplicate, or has no event time. When that matching event is newer,
+ *    the write advances updated_at under the observed updated_at so an
+ *    older update already parked on that timestamp misses. If that fence
+ *    matches 0 rows, the write rereads the row and rechecks event order,
+ *    or returns a retryable failure. The same fence runs on the matching
+ *    returns after an ignored insert and after a missed conditional write.
+ *    If the pre-read finds no row, the initial update is skipped. The
+ *    insert omits updated_at so the column defaults match created_at.
+ *    created_at and updated_at compare as the exact strings from the same
+ *    read. When the client cannot return the inserted id, a single
+ *    successful insert stays one write. The event-log read pages in
+ *    paddle_event_id order when the client supports order and range. A
+ *    non-canceled update requires the observed updated_at. An empty
  *    conditional update rereads the row and reevaluates order. A stored
  *    canceled row still stays canceled.
  *
@@ -224,13 +232,14 @@ class PaddleEventLog {
     const pool = processed.length > 0 ? processed : matching.filter((event) => event.processing_status !== "processed");
     let chosen: EventLogRow | null = null;
     for (const event of pool) {
+      const eventAt = PaddleEventLog.occurredAt(event.payload);
+      if (!eventAt || PaddleOccurredAt.parts(eventAt) === null) continue;
       if (!chosen) {
         chosen = event;
         continue;
       }
       const chosenAt = PaddleEventLog.occurredAt(chosen.payload);
-      const eventAt = PaddleEventLog.occurredAt(event.payload);
-      if (!chosenAt || !eventAt) continue;
+      if (!chosenAt) continue;
       const order = PaddleOccurredAt.compare(eventAt, chosenAt);
       if (order === null) continue;
       if (order > 0 || (order === 0 && event.paddle_event_id > chosen.paddle_event_id)) chosen = event;
@@ -315,6 +324,27 @@ class SubscriptionEventLogRead {
 class SubscriptionWriteRetry {
   static readonly AMBIGUOUS = "subscription event order is ambiguous";
   static readonly CHANGED = "subscription row changed during write";
+  static readonly UNKNOWN = "subscription event order is unknown";
+}
+
+class SubscriptionEventOrder {
+  static unsettled(order: { older: boolean; newer: boolean }): boolean {
+    return !order.older && !order.newer;
+  }
+
+  static lifetimeRow(paddleSubscriptionId: string): boolean {
+    return paddleSubscriptionId.startsWith("lifetime_");
+  }
+
+  static existingRowMustRetry(
+    paddleSubscriptionId: string,
+    order: { older: boolean; newer: boolean },
+  ): boolean {
+    return (
+      SubscriptionEventOrder.unsettled(order) &&
+      !SubscriptionEventOrder.lifetimeRow(paddleSubscriptionId)
+    );
+  }
 }
 
 export interface SubscriptionsClient<Row> {
@@ -361,22 +391,94 @@ async function incomingIsOlderThanStored(
   if (!logged.ok) return logged;
   const producer = PaddleEventLog.producer(logged.events, stored, eventTime.eventId);
   if (!producer) return { ok: true, older: false, newer: false };
-  if (producer.processing_status === "processed") {
-    const unresolved = PaddleEventLog.newestUnresolvedAfter(
-      logged.events,
-      stored,
-      eventTime.eventId,
-      producer,
-    );
-    if (unresolved) {
-      const afterUnresolved = PaddleEventLog.incomingIsAfter(eventTime, unresolved);
-      if (afterUnresolved === true) return { ok: true, older: false, newer: true };
-      return { ok: false, error: SubscriptionWriteRetry.AMBIGUOUS };
-    }
+  if (producer.processing_status !== "processed") {
+    const afterProducer = PaddleEventLog.incomingIsAfter(eventTime, producer);
+    if (afterProducer === true) return { ok: true, older: false, newer: true };
+    if (afterProducer === null) return { ok: true, older: false, newer: false };
+    return { ok: false, error: SubscriptionWriteRetry.AMBIGUOUS };
+  }
+  const unresolved = PaddleEventLog.newestUnresolvedAfter(
+    logged.events,
+    stored,
+    eventTime.eventId,
+    producer,
+  );
+  if (unresolved) {
+    const afterUnresolved = PaddleEventLog.incomingIsAfter(eventTime, unresolved);
+    if (afterUnresolved === true) return { ok: true, older: false, newer: true };
+    return { ok: false, error: SubscriptionWriteRetry.AMBIGUOUS };
   }
   const after = PaddleEventLog.incomingIsAfter(eventTime, producer);
   if (after === null) return { ok: true, older: false, newer: false };
   return { ok: true, older: !after, newer: after };
+}
+
+class SubscriptionMatchingFence {
+  static async acknowledge<Row extends { paddle_subscription_id: string }>(
+    client: SubscriptionsClient<Row>,
+    row: Row,
+    stored: Record<string, unknown>,
+    eventTime: SubscriptionEventTime | undefined,
+  ): Promise<SubscriptionWriteResult> {
+    if (!eventTime || (row as Record<string, unknown>).status === "canceled") return { ok: true };
+    const order = await incomingIsOlderThanStored(
+      client as unknown as SubscriptionsClient<{ paddle_subscription_id: string }>,
+      stored,
+      eventTime,
+    );
+    if (!order.ok) return order;
+    if (!order.newer) return { ok: true };
+    const observed = stored.updated_at;
+    const before = typeof observed === "string" ? observed : null;
+    const fenced = await SubscriptionConditionalWrite.apply(client, row, observed);
+    if (!fenced.ok) return fenced;
+    if (fenced.wrote) {
+      const after = await client
+        .from("subscriptions")
+        .select("*")
+        .eq("paddle_subscription_id", row.paddle_subscription_id)
+        .maybeSingle();
+      if (after.error) return { ok: false, error: after.error.message };
+      const afterRow = after.data as Record<string, unknown> | null;
+      if (afterRow && before !== null && afterRow.updated_at === before) {
+        return { ok: false, error: SubscriptionWriteRetry.CHANGED };
+      }
+      return { ok: true };
+    }
+    return SubscriptionMatchingFence.reevaluate(client, row, eventTime);
+  }
+
+  static async reevaluate<Row extends { paddle_subscription_id: string }>(
+    client: SubscriptionsClient<Row>,
+    row: Row,
+    eventTime: SubscriptionEventTime,
+  ): Promise<SubscriptionWriteResult> {
+    const stored = await client
+      .from("subscriptions")
+      .select("*")
+      .eq("paddle_subscription_id", row.paddle_subscription_id)
+      .maybeSingle();
+    if (stored.error) return { ok: false, error: stored.error.message };
+    if (!stored.data) return { ok: false, error: "subscription row missing after insert" };
+    const storedRow = stored.data as Record<string, unknown>;
+    if (storedRow.status === "canceled") return { ok: true };
+    const order = await incomingIsOlderThanStored(
+      client as unknown as SubscriptionsClient<{ paddle_subscription_id: string }>,
+      storedRow,
+      eventTime,
+    );
+    if (!order.ok) return order;
+    if (order.older) return { ok: true };
+    if (
+      order.newer &&
+      SubscriptionMirrorFields.storedMatchesIncoming(storedRow, row as Record<string, unknown>)
+    ) {
+      const retried = await SubscriptionConditionalWrite.apply(client, row, storedRow.updated_at);
+      if (!retried.ok) return retried;
+      if (retried.wrote) return { ok: true };
+    }
+    return { ok: false, error: SubscriptionWriteRetry.CHANGED };
+  }
 }
 
 export async function upsertPaddleSubscription<Row extends { paddle_subscription_id: string }>(
@@ -396,7 +498,7 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
       existingRow.status !== "canceled" &&
       SubscriptionMirrorFields.storedMatchesIncoming(existingRow, row as Record<string, unknown>)
     ) {
-      return { ok: true };
+      return SubscriptionMatchingFence.acknowledge(client, row, existingRow, eventTime);
     }
 
     if (eventTime && (row as Record<string, unknown>).status !== "canceled") {
@@ -407,6 +509,9 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
       );
       if (!order.ok) return order;
       if (order.older) return { ok: true };
+      if (SubscriptionEventOrder.existingRowMustRetry(row.paddle_subscription_id, order)) {
+        return { ok: false, error: SubscriptionWriteRetry.UNKNOWN };
+      }
     }
 
     const incomingCanceled = (row as Record<string, unknown>).status === "canceled";
@@ -450,7 +555,7 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
   const storedRow = stored.data as Record<string, unknown>;
   if (storedRow.status === "canceled") return { ok: true };
   if (SubscriptionMirrorFields.storedMatchesIncoming(storedRow, row as Record<string, unknown>)) {
-    return { ok: true };
+    return SubscriptionMatchingFence.acknowledge(client, row, storedRow, eventTime);
   }
   const incomingCanceled = (row as Record<string, unknown>).status === "canceled";
   let orderedNewer = false;
@@ -519,7 +624,7 @@ class SubscriptionConditionalWrite {
     const storedRow = stored.data as Record<string, unknown>;
     if (storedRow.status === "canceled") return { ok: true };
     if (SubscriptionMirrorFields.storedMatchesIncoming(storedRow, row as Record<string, unknown>)) {
-      return { ok: true };
+      return SubscriptionMatchingFence.acknowledge(client, row, storedRow, eventTime);
     }
     const incomingCanceled = (row as Record<string, unknown>).status === "canceled";
     if (!incomingCanceled && eventTime) {
@@ -530,6 +635,9 @@ class SubscriptionConditionalWrite {
       );
       if (!order.ok) return order;
       if (order.older) return { ok: true };
+      if (SubscriptionEventOrder.existingRowMustRetry(row.paddle_subscription_id, order)) {
+        return { ok: false, error: SubscriptionWriteRetry.UNKNOWN };
+      }
     }
     const retried = await SubscriptionConditionalWrite.apply(
       client,
@@ -552,7 +660,24 @@ class SubscriptionConditionalWrite {
         row as Record<string, unknown>,
       )
     ) {
-      return { ok: true };
+      return SubscriptionMatchingFence.acknowledge(
+        client,
+        row,
+        again.data as Record<string, unknown>,
+        eventTime,
+      );
+    }
+    if (again.data && eventTime && (row as Record<string, unknown>).status !== "canceled") {
+      const settled = await incomingIsOlderThanStored(
+        client as unknown as SubscriptionsClient<{ paddle_subscription_id: string }>,
+        again.data as Record<string, unknown>,
+        eventTime,
+      );
+      if (!settled.ok) return settled;
+      if (settled.older) return { ok: true };
+      if (SubscriptionEventOrder.existingRowMustRetry(row.paddle_subscription_id, settled)) {
+        return { ok: false, error: SubscriptionWriteRetry.UNKNOWN };
+      }
     }
     return { ok: false, error: SubscriptionWriteRetry.CHANGED };
   }

@@ -1088,11 +1088,46 @@ describe("upsertPaddleSubscription orders a conflict loser by Paddle event time"
     expect(db.rows[0].status).toBe("paused");
   });
 
-  it("keeps the untouched conflict-loser reapply when occurred_at is unparseable", async () => {
+  it("retries the untouched conflict-loser reapply when occurred_at is unparseable", async () => {
     const pausedEvent = logged("evt_paused", "paused", "not-a-time");
     const active = logged("evt_active", "active", "also-not-a-time");
     const { db, loserResult } = await pausedInsertsFirst(NEW_ACTIVE, active, pausedEvent);
-    expect(loserResult).toEqual({ ok: true });
+    expect(loserResult).toEqual({ ok: false, error: "subscription event order is unknown" });
+    expect(db.rows[0].status).toBe("paused");
+  });
+
+  it("retries when paused inserts first with no matching logged producer and an older active conflict loser resumes", async () => {
+    const pausedEvent = logged("evt_paused_noproducer", "paused", "2026-12-23T02:00:00.000000Z");
+    const olderActive = logged("evt_active_noproducer", "active", "2026-12-23T01:00:00.000000Z");
+    const db = concurrentFakeDb([], []);
+    const pausedCall = upsertPaddleSubscription(db.client, PAUSED, eventTime(pausedEvent));
+    const loserCall = upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(olderActive));
+    await db.waitUntilParked("upsert", 2);
+    db.releaseOne("upsert", "paused");
+    expect(await pausedCall).toEqual({ ok: true });
+    expect(db.rows[0]?.status).toBe("paused");
+    db.releaseOne("upsert", "active");
+    await drainUntilSettled([loserCall], db);
+    expect(await loserCall).toEqual({ ok: false, error: "subscription event order is unknown" });
+    expect(db.rows[0].status).toBe("paused");
+  });
+
+  it("still reapplies a lifetime conflict loser when no logged producer matches", async () => {
+    const lifePaused = { ...PAUSED, paddle_subscription_id: "lifetime_txn_loser" };
+    const lifeActive = { ...NEW_ACTIVE, paddle_subscription_id: "lifetime_txn_loser" };
+    const pausedEvent = logged("evt_life_paused", "paused", "2026-12-23T02:00:00.000000Z");
+    const activeEvent = logged("evt_life_active", "active", "2026-12-23T01:00:00.000000Z");
+    pausedEvent.paddle_subscription_id = "lifetime_txn_loser";
+    activeEvent.paddle_subscription_id = "lifetime_txn_loser";
+    const db = concurrentFakeDb([], []);
+    const pausedCall = upsertPaddleSubscription(db.client, lifePaused, eventTime(pausedEvent));
+    const loserCall = upsertPaddleSubscription(db.client, lifeActive, eventTime(activeEvent));
+    await db.waitUntilParked("upsert", 2);
+    db.releaseOne("upsert", "paused");
+    expect(await pausedCall).toEqual({ ok: true });
+    db.releaseOne("upsert", "active");
+    await drainUntilSettled([loserCall], db);
+    expect(await loserCall).toEqual({ ok: true });
     expect(db.rows[0].status).toBe("active");
   });
 
@@ -1719,5 +1754,356 @@ describe("upsertPaddleSubscription orders a conflict loser by Paddle event time"
     );
     expect(res).toEqual({ ok: true });
     expect(db.rows[0].status).toBe("past_due");
+  });
+
+  it("acknowledges a canceled row with eventTime when no parseable producer is logged", async () => {
+    const lateActive = logged("evt_late_active_canceled", "active", "2026-12-23T04:00:00.000000Z");
+    lateActive.paddle_subscription_id = "sub_1";
+    const db = fakeDb([{ ...CANCELED, created_at: "2026-12-20T00:00:01+00:00", updated_at: "2026-12-20T00:00:02+00:00" }], {}, []);
+    const res = await upsertPaddleSubscription(
+      db.client,
+      { ...LATE_ACTIVE, paddle_subscription_id: "sub_1" },
+      eventTime(lateActive),
+    );
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("canceled");
+    expect(db.rows[0].current_period_end).toBe("2026-12-20T00:00:00Z");
+  });
+
+  it("acknowledges a canceled row with eventTime after an unresolved cancel", async () => {
+    const cancelEvent = logged("evt_cancel_unresolved", "canceled", "2026-12-23T03:00:00.000000Z", "received");
+    cancelEvent.paddle_subscription_id = "sub_1";
+    const lateActive = logged("evt_late_active_after_cancel", "active", "2026-12-23T02:00:00.000000Z");
+    lateActive.paddle_subscription_id = "sub_1";
+    const db = fakeDb(
+      [{ ...CANCELED, created_at: "2026-12-20T00:00:01+00:00", updated_at: "2026-12-20T00:00:02+00:00" }],
+      {},
+      [cancelEvent, lateActive],
+    );
+    const res = await upsertPaddleSubscription(
+      db.client,
+      { ...LATE_ACTIVE, paddle_subscription_id: "sub_1" },
+      eventTime(lateActive),
+    );
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("canceled");
+  });
+
+  it("acknowledges a canceled row with eventTime when the incoming occurred_at is unparseable", async () => {
+    const lateActive = logged("evt_late_active_bad_time", "active", "not-a-time");
+    lateActive.paddle_subscription_id = "sub_1";
+    const db = fakeDb(
+      [{ ...CANCELED, created_at: "2026-12-20T00:00:01+00:00", updated_at: "2026-12-20T00:00:02+00:00" }],
+      {},
+      [lateActive],
+    );
+    const res = await upsertPaddleSubscription(
+      db.client,
+      { ...LATE_ACTIVE, paddle_subscription_id: "sub_1" },
+      eventTime(lateActive),
+    );
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("canceled");
+  });
+
+  it("still cancels when a delayed cancel arrives with eventTime", async () => {
+    const cancelEvent = logged("evt_delayed_cancel", "canceled", "2026-12-23T04:00:00.000000Z");
+    const db = fakeDb(
+      [{ ...NEW_ACTIVE, created_at: "2026-12-23T00:00:01+00:00", updated_at: "2026-12-23T00:00:02+00:00" }],
+      {},
+      [cancelEvent],
+    );
+    const res = await upsertPaddleSubscription(db.client, NEW_CANCELED, eventTime(cancelEvent));
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("canceled");
+  });
+
+  it("retries when a matching active has an unparseable occurred_at and another producer is logged", async () => {
+    const storedActive = logged("evt_active_t1", "active", "2026-12-23T01:00:00.000000Z", "processed");
+    const newerActive = logged("evt_active_bad_match", "active", "not-a-time");
+    const db = fakeDb(
+      [{ ...NEW_ACTIVE, created_at: "2026-12-22T00:00:01+00:00", updated_at: "2026-12-22T00:00:01+00:00" }],
+      {},
+      [storedActive, newerActive],
+    );
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(newerActive));
+    expect(res).toEqual({ ok: false, error: "subscription event order is unknown" });
+    expect(db.rows[0].status).toBe("active");
+    expect(db.rows[0].updated_at).toBe("2026-12-22T00:00:01+00:00");
+  });
+
+  it("leaves updated_at unchanged when a duplicate matching active event is delivered again", async () => {
+    const storedActive = logged("evt_active_dup", "active", "2026-12-23T01:00:00.000000Z", "processed");
+    const db = fakeDb(
+      [{ ...NEW_ACTIVE, created_at: "2026-12-22T00:00:01+00:00", updated_at: "2026-12-22T00:00:01+00:00" }],
+      {},
+      [storedActive],
+    );
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(storedActive));
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("active");
+    expect(db.rows[0].updated_at).toBe("2026-12-22T00:00:01+00:00");
+  });
+
+  it("leaves updated_at unchanged when an older matching active event arrives", async () => {
+    const storedActive = logged("evt_active_newer_stored", "active", "2026-12-23T03:00:00.000000Z", "processed");
+    const olderActive = logged("evt_active_older_match", "active", "2026-12-23T01:00:00.000000Z");
+    const db = fakeDb(
+      [{ ...NEW_ACTIVE, created_at: "2026-12-22T00:00:01+00:00", updated_at: "2026-12-22T00:00:01+00:00" }],
+      {},
+      [storedActive, olderActive],
+    );
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(olderActive));
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].updated_at).toBe("2026-12-22T00:00:01+00:00");
+  });
+
+  it("retries when an existing-row update has an overflow month in occurred_at", async () => {
+    const pausedEvent = logged("evt_paused_newer", "paused", "2026-12-23T03:00:00.000000Z", "processed");
+    const olderActive = logged("evt_active_month_13", "active", "2026-13-01T00:00:00Z");
+    const db = fakeDb(
+      [{ ...PAUSED, created_at: "2026-12-23T00:00:01+00:00", updated_at: "2026-12-23T00:00:02+00:00" }],
+      {},
+      [pausedEvent, olderActive],
+    );
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(olderActive));
+    expect(res).toEqual({ ok: false, error: "subscription event order is unknown" });
+    expect(db.rows[0].status).toBe("paused");
+  });
+
+  it("retries when an existing-row update has an overflow hour in occurred_at", async () => {
+    const pausedEvent = logged("evt_paused_newer", "paused", "2026-12-23T03:00:00.000000Z", "processed");
+    const olderActive = logged("evt_active_hour_24", "active", "2026-12-23T24:00:00Z");
+    const db = fakeDb(
+      [{ ...PAUSED, created_at: "2026-12-23T00:00:01+00:00", updated_at: "2026-12-23T00:00:02+00:00" }],
+      {},
+      [pausedEvent, olderActive],
+    );
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(olderActive));
+    expect(res).toEqual({ ok: false, error: "subscription event order is unknown" });
+    expect(db.rows[0].status).toBe("paused");
+  });
+
+  it("retries when an existing-row update has an overflow day in occurred_at", async () => {
+    const pausedEvent = logged("evt_paused_newer", "paused", "2026-12-23T03:00:00.000000Z", "processed");
+    const olderActive = logged("evt_active_feb_31", "active", "2026-02-31T00:00:00Z");
+    const db = fakeDb(
+      [{ ...PAUSED, created_at: "2026-12-23T00:00:01+00:00", updated_at: "2026-12-23T00:00:02+00:00" }],
+      {},
+      [pausedEvent, olderActive],
+    );
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(olderActive));
+    expect(res).toEqual({ ok: false, error: "subscription event order is unknown" });
+    expect(db.rows[0].status).toBe("paused");
+  });
+
+  it("retries when an existing-row update has an overflow minute in occurred_at", async () => {
+    const pausedEvent = logged("evt_paused_newer", "paused", "2026-12-23T03:00:00.000000Z", "processed");
+    const olderActive = logged("evt_active_minute_60", "active", "2026-12-23T04:60:00Z");
+    const db = fakeDb(
+      [{ ...PAUSED, created_at: "2026-12-23T00:00:01+00:00", updated_at: "2026-12-23T00:00:02+00:00" }],
+      {},
+      [pausedEvent, olderActive],
+    );
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(olderActive));
+    expect(res).toEqual({ ok: false, error: "subscription event order is unknown" });
+    expect(db.rows[0].status).toBe("paused");
+  });
+
+  it("retries when an existing-row update has an overflow second in occurred_at", async () => {
+    const pausedEvent = logged("evt_paused_newer", "paused", "2026-12-23T03:00:00.000000Z", "processed");
+    const olderActive = logged("evt_active_second_60", "active", "2026-12-23T04:00:60Z");
+    const db = fakeDb(
+      [{ ...PAUSED, created_at: "2026-12-23T00:00:01+00:00", updated_at: "2026-12-23T00:00:02+00:00" }],
+      {},
+      [pausedEvent, olderActive],
+    );
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(olderActive));
+    expect(res).toEqual({ ok: false, error: "subscription event order is unknown" });
+    expect(db.rows[0].status).toBe("paused");
+  });
+
+  it("retries when an existing-row update has an overflow offset hour in occurred_at", async () => {
+    const pausedEvent = logged("evt_paused_newer", "paused", "2026-12-23T03:00:00.000000Z", "processed");
+    const olderActive = logged("evt_active_offset_hour", "active", "2026-12-23T01:00:00-24:00");
+    const db = fakeDb(
+      [{ ...PAUSED, created_at: "2026-12-23T00:00:01+00:00", updated_at: "2026-12-23T00:00:02+00:00" }],
+      {},
+      [pausedEvent, olderActive],
+    );
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(olderActive));
+    expect(res).toEqual({ ok: false, error: "subscription event order is unknown" });
+    expect(db.rows[0].status).toBe("paused");
+  });
+
+  it("retries when an existing-row update has an overflow offset minute in occurred_at", async () => {
+    const pausedEvent = logged("evt_paused_newer", "paused", "2026-12-23T03:00:00.000000Z", "processed");
+    const olderActive = logged("evt_active_offset_minute", "active", "2026-12-23T02:30:00-00:60");
+    const db = fakeDb(
+      [{ ...PAUSED, created_at: "2026-12-23T00:00:01+00:00", updated_at: "2026-12-23T00:00:02+00:00" }],
+      {},
+      [pausedEvent, olderActive],
+    );
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(olderActive));
+    expect(res).toEqual({ ok: false, error: "subscription event order is unknown" });
+    expect(db.rows[0].status).toBe("paused");
+  });
+
+  it("retries when a matching active has no matching logged producer", async () => {
+    const matching = logged("evt_active_unsettled", "active", "2026-12-23T03:00:00.000000Z");
+    const db = fakeDb(
+      [{ ...NEW_ACTIVE, created_at: "2026-12-22T00:00:01+00:00", updated_at: "2026-12-22T00:00:01+00:00" }],
+      {},
+      [],
+    );
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(matching));
+    expect(res).toEqual({ ok: false, error: "subscription event order is unknown" });
+    expect(db.rows[0].status).toBe("active");
+    expect(db.rows[0].updated_at).toBe("2026-12-22T00:00:01+00:00");
+  });
+
+  it("keeps ok when the only logged producer of a matching row is retried", async () => {
+    const only = logged("evt_active_only", "active", "2026-12-23T01:00:00.000000Z", "processed");
+    const db = fakeDb(
+      [{ ...NEW_ACTIVE, created_at: "2026-12-22T00:00:01+00:00", updated_at: "2026-12-22T00:00:01+00:00" }],
+      {},
+      [only],
+    );
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(only));
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("active");
+    expect(db.rows[0].updated_at).toBe("2026-12-22T00:00:01+00:00");
+  });
+
+  it("keeps ok when the only logged event omits status and occurred_at", async () => {
+    const only = {
+      paddle_event_id: "evt_camel_only",
+      environment: "live",
+      paddle_subscription_id: "sub_new",
+      processing_status: "received",
+      payload: {
+        eventId: "evt_camel_only",
+        data: { id: "sub_new", currentBillingPeriod: { endsAt: NEW_ACTIVE.current_period_end } },
+      },
+    };
+    const db = fakeDb(
+      [{ ...NEW_ACTIVE, created_at: "2026-12-22T00:00:01+00:00", updated_at: "2026-12-22T00:00:01+00:00" }],
+      {},
+      [only],
+    );
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, {
+      occurredAt: null,
+      eventId: "evt_camel_only",
+      environment: "live",
+    });
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("active");
+    expect(db.rows[0].updated_at).toBe("2026-12-22T00:00:01+00:00");
+  });
+
+  it("keeps ok when a lifetime matching row has no matching logged producer", async () => {
+    const other = logged("evt_life_other", "paused", "2026-12-23T02:00:00.000000Z", "processed");
+    other.paddle_subscription_id = "lifetime_txn_1";
+    const matching = logged("evt_life_match", "active", "2026-12-23T03:00:00.000000Z");
+    matching.paddle_subscription_id = "lifetime_txn_1";
+    const db = fakeDb(
+      [
+        {
+          ...NEW_ACTIVE,
+          paddle_subscription_id: "lifetime_txn_1",
+          created_at: "2026-12-22T00:00:01+00:00",
+          updated_at: "2026-12-22T00:00:01+00:00",
+        },
+      ],
+      {},
+      [other, matching],
+    );
+    const res = await upsertPaddleSubscription(
+      db.client,
+      { ...NEW_ACTIVE, paddle_subscription_id: "lifetime_txn_1" },
+      eventTime(matching),
+    );
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].updated_at).toBe("2026-12-22T00:00:01+00:00");
+  });
+
+  it("stores a newer resume when the processed match has an invalid occurred_at and a received match is orderable", async () => {
+    const processedBad = logged("evt_paused_bad", "paused", "not-a-time", "processed");
+    const receivedPaused = logged("evt_paused_valid", "paused", "2026-12-23T01:00:00.000000Z", "received");
+    const newerResume = logged("evt_resume_after_bad", "active", "2026-12-23T03:00:00.000000Z");
+    const db = fakeDb(
+      [{ ...PAUSED, created_at: "2026-12-23T00:00:01+00:00", updated_at: "2026-12-23T00:00:02+00:00" }],
+      {},
+      [processedBad, receivedPaused, newerResume],
+    );
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(newerResume));
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("active");
+  });
+
+  it("retries when a missed matching fence rereads with unsettled order", async () => {
+    const storedActive = logged("evt_active_stored", "active", "2026-12-23T01:00:00.000000Z", "processed");
+    const newerActive = logged("evt_active_reread_unknown", "active", "2026-12-23T03:00:00.000000Z");
+    const events = [storedActive, newerActive];
+    const db = concurrentFakeDb(
+      [{ ...NEW_ACTIVE, created_at: "2026-12-22T00:00:01+00:00", updated_at: "2026-12-22T00:00:01+00:00" }],
+      events,
+    );
+    const newerCall = upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(newerActive));
+    await db.waitUntilParked("update", 1);
+    db.rows[0].updated_at = "2026-12-22T00:00:09+00:00";
+    events.splice(0, events.length);
+    db.releaseParked("update");
+    expect(await newerCall).toEqual({ ok: false, error: "subscription event order is unknown" });
+    expect(db.rows[0].status).toBe("active");
+    expect(db.rows[0].updated_at).toBe("2026-12-22T00:00:09+00:00");
+  });
+
+  it("keeps ok when a missed matching fence rereads and the incoming event is the only logged producer", async () => {
+    const storedActive = logged("evt_active_stored", "active", "2026-12-23T01:00:00.000000Z", "processed");
+    const newerActive = logged("evt_active_reread_only", "active", "2026-12-23T03:00:00.000000Z");
+    const events = [storedActive, newerActive];
+    const db = concurrentFakeDb(
+      [{ ...NEW_ACTIVE, created_at: "2026-12-22T00:00:01+00:00", updated_at: "2026-12-22T00:00:01+00:00" }],
+      events,
+    );
+    const newerCall = upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(newerActive));
+    await db.waitUntilParked("update", 1);
+    db.rows[0].updated_at = "2026-12-22T00:00:09+00:00";
+    events.splice(0, events.length, newerActive);
+    db.releaseParked("update");
+    expect(await newerCall).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("active");
+    expect(db.rows[0].updated_at).toBe("2026-12-22T00:00:09+00:00");
+  });
+
+  it("keeps ok when a missed lifetime matching fence rereads with unsettled order", async () => {
+    const storedActive = logged("evt_life_stored", "active", "2026-12-23T01:00:00.000000Z", "processed");
+    storedActive.paddle_subscription_id = "lifetime_txn_1";
+    const newerActive = logged("evt_life_reread", "active", "2026-12-23T03:00:00.000000Z");
+    newerActive.paddle_subscription_id = "lifetime_txn_1";
+    const events = [storedActive, newerActive];
+    const db = concurrentFakeDb(
+      [
+        {
+          ...NEW_ACTIVE,
+          paddle_subscription_id: "lifetime_txn_1",
+          created_at: "2026-12-22T00:00:01+00:00",
+          updated_at: "2026-12-22T00:00:01+00:00",
+        },
+      ],
+      events,
+    );
+    const newerCall = upsertPaddleSubscription(
+      db.client,
+      { ...NEW_ACTIVE, paddle_subscription_id: "lifetime_txn_1" },
+      eventTime(newerActive),
+    );
+    await db.waitUntilParked("update", 1);
+    db.rows[0].updated_at = "2026-12-22T00:00:09+00:00";
+    events.splice(0, events.length);
+    db.releaseParked("update");
+    expect(await newerCall).toEqual({ ok: true });
+    expect(db.rows[0].updated_at).toBe("2026-12-22T00:00:09+00:00");
   });
 });

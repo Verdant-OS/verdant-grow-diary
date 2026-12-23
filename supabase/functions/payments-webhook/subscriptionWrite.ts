@@ -28,11 +28,13 @@
  *    existing-row path, a supplied event time whose order cannot be
  *    established — no matching logged producer, or a missing or
  *    unparseable occurred_at — does not overwrite a stored non-canceled
- *    row. The write returns a retryable failure. A lifetime_* row with
- *    no matching producer keeps the previous write, because its event-log
- *    id is the transaction id. A missing or unparseable occurred_at keeps
- *    the previous conflict-loser fallback: reapply only while created_at
- *    still equals updated_at.
+ *    row. The write returns a retryable failure. The same unknown-order
+ *    retry applies after an ignored insert, including while created_at
+ *    still equals updated_at. A lifetime_* row with no matching producer
+ *    keeps the previous write, because its event-log id is the
+ *    transaction id. When eventTime is supplied and the stored row is
+ *    already canceled, the write returns ok and leaves it canceled
+ *    before any order check.
  *    An incoming canceled row skips the freshness check and the updated_at
  *    filter, and still refuses to overwrite a stored canceled row. Period
  *    timestamps compare as instants, so a stored +00:00 value matches an
@@ -40,7 +42,11 @@
  *    incoming row is not rewritten when the incoming event is older, a
  *    duplicate, or has no event time. When that matching event is newer,
  *    the write advances updated_at under the observed updated_at so an
- *    older update already parked on that timestamp misses. If that fence
+ *    older update already parked on that timestamp misses. When that
+ *    matching event's order cannot be established, a non-lifetime row
+ *    returns a retryable failure unless the incoming event is the only
+ *    logged producer of that row. A lifetime_* matching event whose
+ *    order cannot be established stays unfenced. If that fence
  *    matches 0 rows, the write rereads the row and rechecks event order,
  *    or returns a retryable failure. The same fence runs on the matching
  *    returns after an ignored insert and after a missed conditional write.
@@ -169,10 +175,36 @@ class PaddleOccurredAt {
       const sign = zone.startsWith("-") ? -1 : 1;
       offsetMinutes = sign * (Number(zone.slice(1, 3)) * 60 + Number(zone.slice(4, 6)));
     }
+    if (!PaddleOccurredAt.inRange(year, month, day, hour, minute, second, zone)) return null;
     const epochSecond =
       Date.UTC(year, month - 1, day, hour, minute, second) / 1000 - offsetMinutes * 60;
     if (!Number.isFinite(epochSecond)) return null;
     return { epochSecond, fraction };
+  }
+
+  static inRange(
+    year: number,
+    month: number,
+    day: number,
+    hour: number,
+    minute: number,
+    second: number,
+    zone: string,
+  ): boolean {
+    if (month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59) return false;
+    if (day < 1 || day > PaddleOccurredAt.daysInMonth(year, month)) return false;
+    if (zone === "Z") return true;
+    const offsetHour = Number(zone.slice(1, 3));
+    const offsetMinute = Number(zone.slice(4, 6));
+    return offsetHour <= 23 && offsetMinute <= 59;
+  }
+
+  static daysInMonth(year: number, month: number): number {
+    if (month === 2) {
+      const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+      return leap ? 29 : 28;
+    }
+    return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31;
   }
 
   static compare(left: string, right: string): number | null {
@@ -228,8 +260,12 @@ class PaddleEventLog {
         event.processing_status !== "skipped" &&
         PaddleEventLog.matchesStored(event.payload, stored),
     );
-    const processed = matching.filter((event) => event.processing_status === "processed");
-    const pool = processed.length > 0 ? processed : matching.filter((event) => event.processing_status !== "processed");
+    const orderable = matching.filter((event) => {
+      const eventAt = PaddleEventLog.occurredAt(event.payload);
+      return !!eventAt && PaddleOccurredAt.parts(eventAt) !== null;
+    });
+    const processed = orderable.filter((event) => event.processing_status === "processed");
+    const pool = processed.length > 0 ? processed : orderable.filter((event) => event.processing_status !== "processed");
     let chosen: EventLogRow | null = null;
     for (const event of pool) {
       const eventAt = PaddleEventLog.occurredAt(event.payload);
@@ -276,6 +312,11 @@ class PaddleEventLog {
       if (newer > 0 || (newer === 0 && event.paddle_event_id > chosen.paddle_event_id)) chosen = event;
     }
     return chosen;
+  }
+
+  static incomingIsOnlyLoggedProducer(events: EventLogRow[], incomingEventId: string): boolean {
+    const logged = events.filter((event) => event.processing_status !== "skipped");
+    return logged.length === 1 && logged[0].paddle_event_id === incomingEventId;
   }
 
   static incomingIsAfter(
@@ -427,7 +468,20 @@ class SubscriptionMatchingFence {
       eventTime,
     );
     if (!order.ok) return order;
-    if (!order.newer) return { ok: true };
+    if (order.older) return { ok: true };
+    if (!order.newer) {
+      if (SubscriptionEventOrder.lifetimeRow(row.paddle_subscription_id)) return { ok: true };
+      const logged = await readSubscriptionEvents(
+        client as unknown as SubscriptionsClient<{ paddle_subscription_id: string }>,
+        row.paddle_subscription_id,
+        eventTime.environment,
+      );
+      if (!logged.ok) return logged;
+      if (PaddleEventLog.incomingIsOnlyLoggedProducer(logged.events, eventTime.eventId)) {
+        return { ok: true };
+      }
+      return { ok: false, error: SubscriptionWriteRetry.UNKNOWN };
+    }
     const observed = stored.updated_at;
     const before = typeof observed === "string" ? observed : null;
     const fenced = await SubscriptionConditionalWrite.apply(client, row, observed);
@@ -470,6 +524,22 @@ class SubscriptionMatchingFence {
     if (!order.ok) return order;
     if (order.older) return { ok: true };
     if (
+      SubscriptionEventOrder.unsettled(order) &&
+      SubscriptionMirrorFields.storedMatchesIncoming(storedRow, row as Record<string, unknown>)
+    ) {
+      if (SubscriptionEventOrder.lifetimeRow(row.paddle_subscription_id)) return { ok: true };
+      const logged = await readSubscriptionEvents(
+        client as unknown as SubscriptionsClient<{ paddle_subscription_id: string }>,
+        row.paddle_subscription_id,
+        eventTime.environment,
+      );
+      if (!logged.ok) return logged;
+      if (PaddleEventLog.incomingIsOnlyLoggedProducer(logged.events, eventTime.eventId)) {
+        return { ok: true };
+      }
+      return { ok: false, error: SubscriptionWriteRetry.UNKNOWN };
+    }
+    if (
       order.newer &&
       SubscriptionMirrorFields.storedMatchesIncoming(storedRow, row as Record<string, unknown>)
     ) {
@@ -494,6 +564,7 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
   if (existing.error) return { ok: false, error: existing.error.message };
   if (existing.data) {
     const existingRow = existing.data as Record<string, unknown>;
+    if (eventTime && existingRow.status === "canceled") return { ok: true };
     if (
       existingRow.status !== "canceled" &&
       SubscriptionMirrorFields.storedMatchesIncoming(existingRow, row as Record<string, unknown>)
@@ -567,6 +638,9 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
     );
     if (!order.ok) return order;
     if (order.older) return { ok: true };
+    if (SubscriptionEventOrder.existingRowMustRetry(row.paddle_subscription_id, order)) {
+      return { ok: false, error: SubscriptionWriteRetry.UNKNOWN };
+    }
     orderedNewer = order.newer;
   }
   const timestampsPresent =

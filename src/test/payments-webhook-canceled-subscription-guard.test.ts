@@ -215,11 +215,11 @@ function databaseTimestamp(value: unknown): unknown {
 }
 
 function databaseRow<T extends Record<string, unknown>>(row: T): T {
-  const stored = { ...row };
+  const stored: Record<string, unknown> = { ...row };
   for (const key of TIMESTAMP_FIELDS) {
-    if (key in stored) stored[key] = databaseTimestamp(stored[key]) as T[typeof key];
+    if (key in stored) stored[key] = databaseTimestamp(stored[key]);
   }
-  return stored;
+  return stored as T;
 }
 
 const NEW_ACTIVE: Row = {

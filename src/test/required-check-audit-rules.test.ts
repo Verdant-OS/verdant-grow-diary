@@ -1559,4 +1559,87 @@ describe("ruleset 26731444 supplemental contexts and neutral (#3222)", () => {
     expect(report).toMatch(/neutral/i);
     expect(report).not.toContain("Every pinned context ran and went green");
   });
+
+  it("keeps a neutral check run when a newer successful commit status shares the context", () => {
+    const runs = greenWithSupplemental().map((run) =>
+      run.name === "test:legal-seo"
+        ? { ...run, conclusion: "neutral", completed_at: "2026-08-07T01:30:00Z" }
+        : run,
+    );
+    const result = auditRequiredChecks({
+      pinned: PINNED,
+      checkRuns: runs,
+      commitStatuses: [
+        {
+          context: "test:legal-seo",
+          sha: "abc",
+          state: "success",
+          id: 9,
+          created_at: "2026-08-07T01:40:00Z",
+          updated_at: "2026-08-07T01:45:00Z",
+        },
+      ],
+      prResolution: MERGED,
+    });
+    expect(result.verdict).toBe(AUDIT_VERDICT.PASS);
+    expect(result.failingFindings).toHaveLength(0);
+    const finding = result.findings.find((item) => item.context === "test:legal-seo");
+    expect(finding?.status).toBe(CHECK_STATUS.NEUTRAL);
+    expect(finding?.status).not.toBe(CHECK_STATUS.PASS);
+    const report = formatAuditReport(result, { sha: "abc", prNumber: 1 });
+    expect(report).toMatch(/neutral/i);
+    expect(report).not.toContain("Every pinned context ran and went green");
+  });
+
+  it("fails a queued claude-slice merge when the PR-head Claude locked paths guard failed", () => {
+    const resolution = {
+      kind: PR_RESOLUTION.PULL_REQUEST,
+      number: 3222,
+      headSha: "pr-head",
+      landedSha: "landed",
+      mergedAt: "2026-09-29T02:18:08Z",
+    };
+    const shaRuns = (sha: string, claude: string, idBase: number) =>
+      allGreen(EVERY_PINNED).map((run, index) => ({
+        ...run,
+        head_sha: sha,
+        id: idBase + index,
+        conclusion: run.name === "Claude locked paths" ? claude : "success",
+        started_at: "2026-09-29T00:35:39Z",
+        completed_at: "2026-09-29T01:00:00Z",
+      }));
+
+    const skippedLanded = auditRequiredChecks({
+      pinned: PINNED,
+      checkRuns: [...shaRuns("pr-head", "failure", 1000), ...shaRuns("landed", "skipped", 2000)],
+      prResolution: resolution,
+    });
+    expect(skippedLanded.verdict).toBe(AUDIT_VERDICT.FAIL);
+    expect(
+      skippedLanded.failingFindings.find((item) => item.context === "Claude locked paths")?.status,
+    ).toBe(CHECK_STATUS.FAIL);
+
+    const absentLanded = auditRequiredChecks({
+      pinned: PINNED,
+      checkRuns: [
+        ...shaRuns("pr-head", "failure", 3000),
+        ...shaRuns("landed", "skipped", 4000).filter((run) => run.name !== "Claude locked paths"),
+      ],
+      prResolution: resolution,
+    });
+    expect(absentLanded.verdict).toBe(AUDIT_VERDICT.FAIL);
+    expect(
+      absentLanded.failingFindings.find((item) => item.context === "Claude locked paths")?.status,
+    ).toBe(CHECK_STATUS.FAIL);
+
+    const landedRan = auditRequiredChecks({
+      pinned: PINNED,
+      checkRuns: [...shaRuns("pr-head", "failure", 5000), ...shaRuns("landed", "success", 6000)],
+      prResolution: resolution,
+    });
+    expect(landedRan.verdict).toBe(AUDIT_VERDICT.PASS);
+    expect(landedRan.findings.find((item) => item.context === "Claude locked paths")?.status).toBe(
+      CHECK_STATUS.PASS,
+    );
+  });
 });

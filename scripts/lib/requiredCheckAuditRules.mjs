@@ -140,6 +140,7 @@ export function normalizeObservedChecks({
   landedSha = "",
   prHeadSha = "",
   prHeadContexts = [],
+  prHeadFallbackContexts = [],
 } = {}) {
   const observations = [];
 
@@ -245,11 +246,29 @@ export function normalizeObservedChecks({
   const authoritativeLandedSha = asString(landedSha);
   const authoritativePrHeadSha = asString(prHeadSha);
   const eligiblePrHeadContexts = new Set(Array.isArray(prHeadContexts) ? prHeadContexts : []);
-  const landedContextsAtMerge = new Set(
-    [...settled.values(), ...inFlight.values()]
-      .filter((observation) => observation.sha === authoritativeLandedSha)
-      .map((observation) => observation.context),
+  const fallbackPrHeadContexts = new Set(
+    Array.isArray(prHeadFallbackContexts) ? prHeadFallbackContexts : [],
   );
+  const landedAtMerge = [...settled.values(), ...inFlight.values()].filter(
+    (observation) => observation.sha === authoritativeLandedSha,
+  );
+  const landedContextsAtMerge = new Set(landedAtMerge.map((observation) => observation.context));
+  // A conditional PR-only guard can be skipped on the merge-group SHA while
+  // the real result lives on the PR head. A skipped or absent landed result
+  // is not authoritative for those contexts. A landed result that actually
+  // ran stays authoritative.
+  const landedIsVacuous = (context) => {
+    const landed = landedAtMerge.filter((observation) => observation.context === context);
+    return (
+      landed.length === 0 ||
+      landed.every((observation) => observation.status === CHECK_STATUS.NOT_MEASURED)
+    );
+  };
+  const prHeadHasContext = (context) =>
+    [...settled.values(), ...inFlight.values()].some(
+      (observation) =>
+        observation.sha === authoritativePrHeadSha && observation.context === context,
+    );
   const useLandedEvidence = Boolean(
     gateAtMerge &&
     authoritativeLandedSha &&
@@ -261,13 +280,28 @@ export function normalizeObservedChecks({
   // exact PR-head result can count when that context has no landed evidence at
   // the cutoff. Existing landed failures/in-flight runs always take precedence.
   // Required contexts never enter this allowlist (enforced by the caller).
-  const isRelevantEvidence = (observation) =>
-    !useLandedEvidence ||
-    observation.sha === authoritativeLandedSha ||
-    (authoritativePrHeadSha &&
-      observation.sha === authoritativePrHeadSha &&
+  const isRelevantEvidence = (observation) => {
+    if (!useLandedEvidence) return true;
+    if (observation.sha === authoritativeLandedSha) {
+      if (
+        fallbackPrHeadContexts.has(observation.context) &&
+        observation.status === CHECK_STATUS.NOT_MEASURED &&
+        landedIsVacuous(observation.context) &&
+        prHeadHasContext(observation.context)
+      ) {
+        return false;
+      }
+      return true;
+    }
+    if (!authoritativePrHeadSha || observation.sha !== authoritativePrHeadSha) return false;
+    if (fallbackPrHeadContexts.has(observation.context) && landedIsVacuous(observation.context)) {
+      return true;
+    }
+    return (
       eligiblePrHeadContexts.has(observation.context) &&
-      !landedContextsAtMerge.has(observation.context));
+      !landedContextsAtMerge.has(observation.context)
+    );
+  };
 
   const selected = new Map();
   const select = (key, observation) => {
@@ -328,10 +362,29 @@ export function normalizeObservedChecks({
     const candidateFailing = observation.status === CHECK_STATUS.FAIL;
     if (candidateFailing && !existingFailing) {
       byContext.set(observation.context, observation);
+    } else if (existingFailing && !candidateFailing) {
+      continue;
     } else if (
-      candidateFailing === existingFailing &&
-      compareObservations(observation, existing) < 0
+      observation.status === CHECK_STATUS.NEUTRAL &&
+      existing.status === CHECK_STATUS.PASS
     ) {
+      byContext.set(observation.context, observation);
+    } else if (
+      existing.status === CHECK_STATUS.NEUTRAL &&
+      observation.status === CHECK_STATUS.PASS
+    ) {
+      continue;
+    } else if (
+      observation.status === CHECK_STATUS.NOT_MEASURED &&
+      existing.status === CHECK_STATUS.NEUTRAL
+    ) {
+      byContext.set(observation.context, observation);
+    } else if (
+      existing.status === CHECK_STATUS.NOT_MEASURED &&
+      observation.status === CHECK_STATUS.NEUTRAL
+    ) {
+      continue;
+    } else if (compareObservations(observation, existing) < 0) {
       byContext.set(observation.context, observation);
     }
   }
@@ -452,6 +505,9 @@ export function auditRequiredChecks({
     prHeadSha: prResolution?.headSha ?? "",
     prHeadContexts: mustBeGreen
       .filter((entry) => entry.allowPrHeadEvidence && !required.includes(entry.context))
+      .map((entry) => entry.context),
+    prHeadFallbackContexts: supplemental
+      .filter((entry) => !entry.alwaysRuns && !required.includes(entry.context))
       .map((entry) => entry.context),
   });
 

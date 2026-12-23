@@ -1642,4 +1642,44 @@ describe("ruleset 26731444 supplemental contexts and neutral (#3222)", () => {
       CHECK_STATUS.PASS,
     );
   });
+
+  it("fails when a landed Claude locked paths skip was still unfinished at merge", () => {
+    const resolution = {
+      kind: PR_RESOLUTION.PULL_REQUEST,
+      number: 3222,
+      headSha: "pr-head",
+      landedSha: "landed",
+      mergedAt: "2026-09-29T02:18:08Z",
+    };
+    const shaRuns = (sha: string, idBase: number, claude: Record<string, string>) =>
+      allGreen(EVERY_PINNED).map((run, index) => ({
+        ...run,
+        head_sha: sha,
+        id: idBase + index,
+        conclusion: run.name === "Claude locked paths" ? claude.conclusion : "success",
+        started_at: run.name === "Claude locked paths" ? claude.started_at : "2026-09-29T00:35:39Z",
+        completed_at:
+          run.name === "Claude locked paths" ? claude.completed_at : "2026-09-29T01:00:00Z",
+      }));
+
+    const result = auditRequiredChecks({
+      pinned: PINNED,
+      checkRuns: [
+        ...shaRuns("pr-head", 7000, {
+          conclusion: "success",
+          started_at: "2026-09-29T00:35:39Z",
+          completed_at: "2026-09-29T01:00:00Z",
+        }),
+        ...shaRuns("landed", 8000, {
+          conclusion: "skipped",
+          started_at: "2026-09-29T02:00:00Z",
+          completed_at: "2026-09-29T02:30:00Z",
+        }),
+      ],
+      prResolution: resolution,
+    });
+    expect(result.verdict).toBe(AUDIT_VERDICT.FAIL);
+    const finding = result.failingFindings.find((item) => item.context === "Claude locked paths");
+    expect(finding?.status).toBe(CHECK_STATUS.FAIL);
+  });
 });

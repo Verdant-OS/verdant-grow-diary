@@ -254,11 +254,20 @@ export function normalizeObservedChecks({
   );
   const landedContextsAtMerge = new Set(landedAtMerge.map((observation) => observation.context));
   // A conditional PR-only guard can be skipped on the merge-group SHA while
-  // the real result lives on the PR head. A skipped or absent landed result
-  // is not authoritative for those contexts. A landed result that actually
-  // ran stays authoritative.
+  // the real result lives on the PR head. A landed skip that settled by
+  // mergedAt, or an absent landed result, is not authoritative for those
+  // contexts. An unfinished landed run is not vacuous: it stays unfinished
+  // and fails the audit. A landed result that actually ran stays authoritative.
   const landedIsVacuous = (context) => {
-    const landed = landedAtMerge.filter((observation) => observation.context === context);
+    const unfinished = [...inFlight.values()].some(
+      (observation) =>
+        observation.sha === authoritativeLandedSha && observation.context === context,
+    );
+    if (unfinished) return false;
+    const landed = [...settled.values()].filter(
+      (observation) =>
+        observation.sha === authoritativeLandedSha && observation.context === context,
+    );
     return (
       landed.length === 0 ||
       landed.every((observation) => observation.status === CHECK_STATUS.NOT_MEASURED)

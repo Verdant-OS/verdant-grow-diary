@@ -33,10 +33,14 @@ import { subscriptionGrantsAccess } from "../lib/paddleSubscriptionAccessRules";
 type Row = {
   user_id: string;
   paddle_subscription_id: string;
+  paddle_customer_id?: string;
+  product_id?: string;
+  price_id?: string;
   status: string;
   current_period_start?: string | null;
   current_period_end: string | null;
   cancel_at_period_end: boolean;
+  scheduled_change_action?: string | null;
   scheduled_change_at?: string | null;
   environment: string;
   updated_at?: string;
@@ -2978,5 +2982,320 @@ describe("upsertPaddleSubscription orders a conflict loser by Paddle event time"
     db.releaseParked("update");
     expect(await newerCall).toEqual({ ok: true });
     expect(db.rows[0].updated_at).toBe("2026-12-22T00:00:09+00:00");
+  });
+
+  it("keeps the stored annual plan when a delayed monthly event applies a logged cancel", async () => {
+    const cancel = logged("evt_cancel_keep_annual", "canceled", "2026-12-23T02:00:00.000000Z", "processed");
+    cancel.payload.event_type = "subscription.canceled";
+    (cancel.payload.data as Record<string, unknown>).current_billing_period = {
+      starts_at: "2026-11-01T00:00:00Z",
+      ends_at: "2026-12-01T00:00:00Z",
+    };
+    (cancel.payload.data as Record<string, unknown>).scheduled_change = {
+      action: "cancel",
+      effective_at: "2026-12-01T00:00:00Z",
+    };
+    const delayedMonthly = logged("evt_monthly_after_annual", "active", "2026-12-23T01:00:00.000000Z");
+    const db = fakeDb(
+      [{
+        ...NEW_ACTIVE,
+        user_id: "user-annual",
+        paddle_customer_id: "ctm_annual",
+        product_id: "verdant_pro_annual",
+        price_id: "pro_annual",
+        created_at: "2026-12-23T00:00:01+00:00",
+        updated_at: "2026-12-23T00:00:02+00:00",
+      }],
+      {},
+      [cancel, delayedMonthly],
+    );
+    const res = await upsertPaddleSubscription(
+      db.client,
+      {
+        ...NEW_ACTIVE,
+        user_id: "user-monthly",
+        paddle_customer_id: "ctm_monthly",
+        product_id: "verdant_pro",
+        price_id: "pro_monthly",
+      },
+      eventTime(delayedMonthly),
+    );
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0]).toMatchObject({
+      status: "canceled",
+      user_id: "user-annual",
+      paddle_subscription_id: "sub_new",
+      paddle_customer_id: "ctm_annual",
+      product_id: "verdant_pro_annual",
+      price_id: "pro_annual",
+      environment: "live",
+      current_period_start: "2026-11-01T00:00:00Z",
+      current_period_end: "2026-12-01T00:00:00Z",
+      cancel_at_period_end: true,
+      scheduled_change_action: "cancel",
+      scheduled_change_at: "2026-12-01T00:00:00Z",
+    });
+  });
+
+  it("keeps the stored annual plan when an incoming canceled event updates that row", async () => {
+    const canceled = logged("evt_incoming_canceled_keep_plan", "canceled", "2026-12-23T02:00:00.000000Z");
+    const db = fakeDb(
+      [{
+        ...NEW_ACTIVE,
+        user_id: "user-annual",
+        paddle_customer_id: "ctm_annual",
+        product_id: "verdant_pro_annual",
+        price_id: "pro_annual",
+        created_at: "2026-12-23T00:00:01+00:00",
+        updated_at: "2026-12-23T00:00:02+00:00",
+      }],
+      {},
+      [canceled],
+    );
+    const res = await upsertPaddleSubscription(
+      db.client,
+      {
+        ...NEW_CANCELED,
+        user_id: "user-monthly",
+        paddle_customer_id: "ctm_monthly",
+        product_id: "verdant_pro",
+        price_id: "pro_monthly",
+        current_period_start: "2026-11-01T00:00:00Z",
+        current_period_end: "2026-12-01T00:00:00Z",
+        scheduled_change_action: "cancel",
+        scheduled_change_at: "2026-12-01T00:00:00Z",
+      },
+      eventTime(canceled),
+    );
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0]).toMatchObject({
+      status: "canceled",
+      user_id: "user-annual",
+      paddle_customer_id: "ctm_annual",
+      product_id: "verdant_pro_annual",
+      price_id: "pro_annual",
+      environment: "live",
+      current_period_end: "2026-12-01T00:00:00Z",
+      scheduled_change_action: "cancel",
+    });
+  });
+
+  it("leaves a live row unchanged when a sandbox canceled update finds that live row", async () => {
+    const canceled = logged("evt_sandbox_canceled_update", "canceled", "2026-12-23T02:00:00.000000Z");
+    canceled.environment = "sandbox";
+    const db = fakeDb(
+      [{
+        ...NEW_ACTIVE,
+        environment: "live",
+        price_id: "pro_annual",
+        product_id: "verdant_pro_annual",
+        created_at: "2026-12-23T00:00:01+00:00",
+        updated_at: "2026-12-23T00:00:02+00:00",
+      }],
+      {},
+      [canceled],
+    );
+    const res = await upsertPaddleSubscription(
+      db.client,
+      { ...NEW_CANCELED, environment: "sandbox", price_id: "pro_monthly", product_id: "verdant_pro" },
+      eventTime(canceled),
+    );
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0]).toMatchObject({
+      status: "active",
+      environment: "live",
+      price_id: "pro_annual",
+      product_id: "verdant_pro_annual",
+      current_period_end: NEW_ACTIVE.current_period_end,
+    });
+  });
+
+  it("leaves a live row unchanged when a sandbox canceled update loses the ignored insert", async () => {
+    const canceled = logged("evt_sandbox_canceled_ignored_insert", "canceled", "2026-12-23T02:00:00.000000Z");
+    canceled.environment = "sandbox";
+    const db = fakeDb([], {}, [canceled]);
+    const originalFrom = db.client.from.bind(db.client);
+    let subscriptionReads = 0;
+    db.client.from = ((table: "subscriptions" | "lovable_paddle_events") => {
+      if (table !== "subscriptions") return originalFrom(table);
+      const inner = originalFrom(table);
+      return {
+        ...inner,
+        select(columns: "*") {
+          const chain = inner.select(columns);
+          return {
+            eq(column: "paddle_subscription_id" | "environment", value: string) {
+              chain.eq(column, value);
+              return this;
+            },
+            maybeSingle() {
+              subscriptionReads += 1;
+              if (subscriptionReads === 1) {
+                db.rows.push({
+                  ...NEW_ACTIVE,
+                  environment: "live",
+                  price_id: "pro_annual",
+                  product_id: "verdant_pro_annual",
+                });
+                return Promise.resolve({ data: null, error: null });
+              }
+              return chain.maybeSingle();
+            },
+          };
+        },
+      };
+    }) as typeof db.client.from;
+    const res = await upsertPaddleSubscription(
+      db.client,
+      { ...NEW_CANCELED, environment: "sandbox", price_id: "pro_monthly" },
+      eventTime(canceled),
+    );
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0]).toMatchObject({
+      status: "active",
+      environment: "live",
+      price_id: "pro_annual",
+    });
+  });
+
+  it("keeps the stored annual plan when a missed canceled update is reevaluated", async () => {
+    const canceled = logged("evt_canceled_reevaluate", "canceled", "2026-12-23T02:00:00.000000Z");
+    const db = fakeDb(
+      [{
+        ...NEW_ACTIVE,
+        user_id: "user-annual",
+        paddle_customer_id: "ctm_annual",
+        product_id: "verdant_pro_annual",
+        price_id: "pro_annual",
+        created_at: "2026-12-23T00:00:01+00:00",
+        updated_at: "2026-12-23T00:00:02+00:00",
+      }],
+      {},
+      [canceled],
+    );
+    const originalFrom = db.client.from.bind(db.client);
+    let updates = 0;
+    db.client.from = ((table: "subscriptions" | "lovable_paddle_events") => {
+      if (table !== "subscriptions") return originalFrom(table);
+      const inner = originalFrom(table);
+      return {
+        ...inner,
+        update(patch: Row) {
+          const chain = inner.update(patch);
+          return {
+            eq(column: "paddle_subscription_id" | "updated_at" | "environment", value: string) {
+              chain.eq(column, value);
+              return this;
+            },
+            neq(column: "status", value: "canceled") {
+              chain.neq(column, value);
+              return this;
+            },
+            select(columns: "paddle_subscription_id") {
+              updates += 1;
+              if (updates === 1) {
+                return Promise.resolve({ data: [], error: null });
+              }
+              return chain.select(columns);
+            },
+          };
+        },
+      };
+    }) as typeof db.client.from;
+    const res = await upsertPaddleSubscription(
+      db.client,
+      {
+        ...NEW_CANCELED,
+        user_id: "user-monthly",
+        paddle_customer_id: "ctm_monthly",
+        product_id: "verdant_pro",
+        price_id: "pro_monthly",
+        current_period_end: "2026-12-01T00:00:00Z",
+      },
+      eventTime(canceled),
+    );
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0]).toMatchObject({
+      status: "canceled",
+      user_id: "user-annual",
+      paddle_customer_id: "ctm_annual",
+      product_id: "verdant_pro_annual",
+      price_id: "pro_annual",
+      environment: "live",
+    });
+  });
+
+  it("leaves a live row unchanged when the signed sandbox umbrella cancel finds that live row", async () => {
+    const h = harness();
+    h.subscriptions.set("sub_fixture", {
+      paddle_subscription_id: "sub_fixture",
+      user_id: "user-annual",
+      paddle_customer_id: "ctm_annual",
+      product_id: "verdant_pro_annual",
+      price_id: "pro_annual",
+      environment: "live",
+      status: "active",
+      current_period_end: "2027-01-01T00:00:00Z",
+      cancel_at_period_end: false,
+    });
+    const cancel = {
+      ...subscription("subscription.updated", { status: "canceled" }),
+      event_id: "evt_sandbox_umbrella_canceled",
+      occurred_at: "2026-12-23T02:00:00.000000Z",
+    };
+    expect(await h.deliver(cancel)).toEqual({ code: 200, status: "processed:upsert_subscription" });
+    expect(h.subscriptions.get("sub_fixture")).toMatchObject({
+      status: "active",
+      environment: "live",
+      price_id: "pro_annual",
+      product_id: "verdant_pro_annual",
+      current_period_end: "2027-01-01T00:00:00Z",
+    });
+  });
+
+  it("keeps the stored annual plan when the signed live umbrella cancel updates that row", async () => {
+    const h = harness();
+    h.subscriptions.set("sub_fixture", {
+      paddle_subscription_id: "sub_fixture",
+      user_id: "user-annual",
+      paddle_customer_id: "ctm_annual",
+      product_id: "verdant_pro_annual",
+      price_id: "pro_annual",
+      environment: "live",
+      status: "active",
+      current_period_start: "2026-12-01T00:00:00Z",
+      current_period_end: "2027-01-01T00:00:00Z",
+      cancel_at_period_end: false,
+    });
+    const cancel = {
+      ...subscription("subscription.updated", {
+        status: "canceled",
+        current_billing_period: {
+          starts_at: "2026-11-01T00:00:00Z",
+          ends_at: "2026-12-01T00:00:00Z",
+        },
+        scheduled_change: { action: "cancel", effective_at: "2026-12-01T00:00:00Z" },
+      }),
+      event_id: "evt_live_umbrella_canceled",
+      occurred_at: "2026-12-23T02:00:00.000000Z",
+    };
+    expect(
+      await h.deliver(cancel, {
+        environment: "live",
+        secret: "different-live-fixture-secret",
+      }),
+    ).toEqual({ code: 200, status: "processed:upsert_subscription" });
+    expect(h.subscriptions.get("sub_fixture")).toMatchObject({
+      status: "canceled",
+      user_id: "user-annual",
+      paddle_customer_id: "ctm_annual",
+      product_id: "verdant_pro_annual",
+      price_id: "pro_annual",
+      environment: "live",
+      current_period_start: "2026-11-01T00:00:00Z",
+      current_period_end: "2026-12-01T00:00:00Z",
+      scheduled_change_action: "cancel",
+      scheduled_change_at: "2026-12-01T00:00:00Z",
+    });
   });
 });

@@ -96,8 +96,17 @@ export interface SubscriptionsSelectFilter<Row> {
   maybeSingle(): PromiseLike<{ data: Row | null; error: DbError }>;
 }
 
+export type SubscriptionExistingCancelPatch = {
+  status: "canceled";
+  current_period_start: string | null;
+  current_period_end: string | null;
+  cancel_at_period_end: boolean;
+  scheduled_change_action: string;
+  scheduled_change_at: string | null;
+};
+
 export interface SubscriptionsTable<Row> {
-  update(row: Row): SubscriptionsUpdateFilter;
+  update(row: Row | SubscriptionExistingCancelPatch): SubscriptionsUpdateFilter;
   upsert(
     row: Row,
     options: { onConflict: string; ignoreDuplicates?: boolean; defaultToNull?: boolean },
@@ -472,6 +481,125 @@ class SubscriptionCancelBarrier {
       ...SubscriptionCancelBarrier.cancelFields(cancelPayload),
     };
   }
+
+  static existingCancelPatch(cancelPayload: unknown): SubscriptionExistingCancelPatch {
+    return {
+      status: "canceled",
+      ...SubscriptionCancelBarrier.cancelFields(cancelPayload),
+    };
+  }
+
+  static incomingCancelPatch(row: Record<string, unknown>): SubscriptionExistingCancelPatch {
+    const action = row.scheduled_change_action;
+    const start = row.current_period_start;
+    const end = row.current_period_end;
+    const at = row.scheduled_change_at;
+    return {
+      status: "canceled",
+      current_period_start: typeof start === "string" ? start : null,
+      current_period_end: typeof end === "string" ? end : null,
+      cancel_at_period_end: true,
+      scheduled_change_action: typeof action === "string" ? action : "cancel",
+      scheduled_change_at: typeof at === "string" ? at : null,
+    };
+  }
+}
+
+class SubscriptionExistingCancel {
+  static environmentOf(
+    row: { paddle_subscription_id: string },
+    eventTime: SubscriptionEventTime | undefined,
+  ): string | null {
+    if (eventTime) return eventTime.environment;
+    const environment = (row as Record<string, unknown>).environment;
+    return typeof environment === "string" ? environment : null;
+  }
+
+  static storedIsOtherEnvironment(stored: Record<string, unknown>, environment: string | null): boolean {
+    return environment !== null && stored.environment !== environment;
+  }
+
+  static async apply<Row extends { paddle_subscription_id: string }>(
+    client: SubscriptionsClient<Row>,
+    paddleSubscriptionId: string,
+    environment: string,
+    patch: SubscriptionExistingCancelPatch,
+  ): Promise<{ ok: true; wrote: boolean } | { ok: false; error: string }> {
+    const updated = await client
+      .from("subscriptions")
+      .update(patch)
+      .eq("paddle_subscription_id", paddleSubscriptionId)
+      .eq("environment", environment)
+      .neq("status", "canceled")
+      .select("paddle_subscription_id");
+    if (updated.error) return { ok: false, error: updated.error.message };
+    return { ok: true, wrote: (updated.data ?? []).length > 0 };
+  }
+
+  static async settle<Row extends { paddle_subscription_id: string }>(
+    client: SubscriptionsClient<Row>,
+    row: Row,
+    stored: Record<string, unknown>,
+    eventTime: SubscriptionEventTime | undefined,
+    patch: SubscriptionExistingCancelPatch,
+  ): Promise<SubscriptionWriteResult> {
+    const environment = SubscriptionExistingCancel.environmentOf(row, eventTime);
+    if (stored.status === "canceled") return { ok: true };
+    if (!environment) {
+      return { ok: false, error: "subscription cancel environment is missing" };
+    }
+    const first = await SubscriptionExistingCancel.apply(
+      client,
+      row.paddle_subscription_id,
+      environment,
+      patch,
+    );
+    if (!first.ok) return first;
+    if (first.wrote) return { ok: true };
+    return SubscriptionConditionalWrite.reevaluateExisting(client, row, eventTime);
+  }
+
+  static async reevaluate<Row extends { paddle_subscription_id: string }>(
+    client: SubscriptionsClient<Row>,
+    row: Row,
+    eventTime: SubscriptionEventTime | undefined,
+    patch: SubscriptionExistingCancelPatch,
+  ): Promise<SubscriptionWriteResult> {
+    const environment = SubscriptionExistingCancel.environmentOf(row, eventTime);
+    const stored = await client
+      .from("subscriptions")
+      .select("*")
+      .eq("paddle_subscription_id", row.paddle_subscription_id)
+      .maybeSingle();
+    if (stored.error) return { ok: false, error: stored.error.message };
+    if (!stored.data) return { ok: false, error: "subscription row missing after cancel" };
+    const storedRow = stored.data as Record<string, unknown>;
+    if (storedRow.status === "canceled") return { ok: true };
+    if (!environment) {
+      return { ok: false, error: "subscription cancel environment is missing" };
+    }
+    const retried = await SubscriptionExistingCancel.apply(
+      client,
+      row.paddle_subscription_id,
+      environment,
+      patch,
+    );
+    if (!retried.ok) return retried;
+    if (retried.wrote) return { ok: true };
+    const again = await client
+      .from("subscriptions")
+      .select("*")
+      .eq("paddle_subscription_id", row.paddle_subscription_id)
+      .maybeSingle();
+    if (again.error) return { ok: false, error: again.error.message };
+    if (!again.data) return { ok: false, error: "subscription row missing after cancel" };
+    const againRow = again.data as Record<string, unknown>;
+    if (againRow.status === "canceled") return { ok: true };
+    if (SubscriptionExistingCancel.storedIsOtherEnvironment(againRow, environment)) {
+      return { ok: true };
+    }
+    return { ok: false, error: SubscriptionWriteRetry.CHANGED };
+  }
 }
 
 export async function settleUnmatchedSubscriptionCancel<Row extends object>(
@@ -522,14 +650,13 @@ async function cancelStoredSubscription<Row extends { paddle_subscription_id: st
   environment: string,
   cancelPayload: unknown,
 ): Promise<SubscriptionWriteResult> {
-  const updated = await client
-    .from("subscriptions")
-    .update(SubscriptionCancelBarrier.canceledRow(row, cancelPayload))
-    .eq("paddle_subscription_id", row.paddle_subscription_id)
-    .eq("environment", environment)
-    .neq("status", "canceled")
-    .select("paddle_subscription_id");
-  if (updated.error) return { ok: false, error: updated.error.message };
+  const updated = await SubscriptionExistingCancel.apply(
+    client,
+    row.paddle_subscription_id,
+    environment,
+    SubscriptionCancelBarrier.existingCancelPatch(cancelPayload),
+  );
+  if (!updated.ok) return updated;
   return { ok: true };
 }
 
@@ -796,6 +923,15 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
     if (eventTime && existingRow.status === "canceled") return { ok: true };
     const existingCancel = await cancelIfLogged(client, row, eventTime);
     if (existingCancel) return existingCancel;
+    if ((row as Record<string, unknown>).status === "canceled") {
+      return SubscriptionExistingCancel.settle(
+        client,
+        row,
+        existingRow,
+        eventTime,
+        SubscriptionCancelBarrier.incomingCancelPatch(row as Record<string, unknown>),
+      );
+    }
     if (
       existingRow.status !== "canceled" &&
       SubscriptionMirrorFields.storedMatchesIncoming(existingRow, row as Record<string, unknown>)
@@ -816,17 +952,10 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
       }
     }
 
-    const incomingCanceled = (row as Record<string, unknown>).status === "canceled";
-    const updated = await SubscriptionConditionalWrite.apply(
-      client,
-      row,
-      incomingCanceled ? null : existingRow.updated_at,
-    );
+    const updated = await SubscriptionConditionalWrite.apply(client, row, existingRow.updated_at);
     if (!updated.ok) return updated;
     if (updated.wrote) return { ok: true };
-    if (!incomingCanceled) {
-      return SubscriptionConditionalWrite.reevaluateExisting(client, row, eventTime);
-    }
+    return SubscriptionConditionalWrite.reevaluateExisting(client, row, eventTime);
   }
 
   // Omit updated_at so a fresh insert keeps the column default equal to
@@ -873,12 +1002,20 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
   if (storedRow.status === "canceled") return { ok: true };
   const storedCancel = await cancelIfLogged(client, row, eventTime);
   if (storedCancel) return storedCancel;
+  if ((row as Record<string, unknown>).status === "canceled") {
+    return SubscriptionExistingCancel.settle(
+      client,
+      row,
+      storedRow,
+      eventTime,
+      SubscriptionCancelBarrier.incomingCancelPatch(row as Record<string, unknown>),
+    );
+  }
   if (SubscriptionMirrorFields.storedMatchesIncoming(storedRow, row as Record<string, unknown>)) {
     return SubscriptionMatchingFence.acknowledge(client, row, storedRow, eventTime);
   }
-  const incomingCanceled = (row as Record<string, unknown>).status === "canceled";
   let orderedNewer = false;
-  if (!incomingCanceled && eventTime) {
+  if (eventTime) {
     const order = await incomingIsOlderThanStored(
       client as unknown as SubscriptionsClient<{ paddle_subscription_id: string }>,
       storedRow,
@@ -894,7 +1031,6 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
   const timestampsPresent =
     typeof storedRow.created_at === "string" && typeof storedRow.updated_at === "string";
   if (
-    !incomingCanceled &&
     !orderedNewer &&
     timestampsPresent &&
     !SubscriptionMirrorFields.untouchedSinceInsert(storedRow)
@@ -905,7 +1041,7 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
   const reapplied = await SubscriptionConditionalWrite.apply(
     client,
     row,
-    !incomingCanceled && typeof storedRow.updated_at === "string" ? storedRow.updated_at : null,
+    typeof storedRow.updated_at === "string" ? storedRow.updated_at : null,
   );
   if (!reapplied.ok) return reapplied;
   if (reapplied.wrote) return { ok: true };
@@ -945,11 +1081,18 @@ class SubscriptionConditionalWrite {
     if (!stored.data) return { ok: false, error: "subscription row missing after insert" };
     const storedRow = stored.data as Record<string, unknown>;
     if (storedRow.status === "canceled") return { ok: true };
+    if ((row as Record<string, unknown>).status === "canceled") {
+      return SubscriptionExistingCancel.reevaluate(
+        client,
+        row,
+        eventTime,
+        SubscriptionCancelBarrier.incomingCancelPatch(row as Record<string, unknown>),
+      );
+    }
     if (SubscriptionMirrorFields.storedMatchesIncoming(storedRow, row as Record<string, unknown>)) {
       return SubscriptionMatchingFence.acknowledge(client, row, storedRow, eventTime);
     }
-    const incomingCanceled = (row as Record<string, unknown>).status === "canceled";
-    if (!incomingCanceled && eventTime) {
+    if (eventTime) {
       const order = await incomingIsOlderThanStored(
         client as unknown as SubscriptionsClient<{ paddle_subscription_id: string }>,
         storedRow,
@@ -961,11 +1104,7 @@ class SubscriptionConditionalWrite {
         return { ok: false, error: SubscriptionWriteRetry.UNKNOWN };
       }
     }
-    const retried = await SubscriptionConditionalWrite.apply(
-      client,
-      row,
-      incomingCanceled ? null : storedRow.updated_at,
-    );
+    const retried = await SubscriptionConditionalWrite.apply(client, row, storedRow.updated_at);
     if (!retried.ok) return retried;
     if (retried.wrote) return { ok: true };
     const again = await client

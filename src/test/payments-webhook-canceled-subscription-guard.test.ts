@@ -27,6 +27,7 @@ type Row = {
   current_period_end: string | null;
   cancel_at_period_end: boolean;
   environment: string;
+  updated_at?: string;
 };
 
 type Filter = (r: Row) => boolean;
@@ -196,6 +197,7 @@ const PAUSED: Row = {
   current_period_end: "2027-01-01T00:00:00Z",
   cancel_at_period_end: false,
   environment: "live",
+  updated_at: "2026-12-23T03:00:00.000Z",
 };
 
 const NEW_ACTIVE: Row = {
@@ -223,6 +225,7 @@ type ParkedOp = {
 function concurrentFakeDb(initial: Row[]) {
   const rows: Row[] = initial.map((r) => ({ ...r }));
   const parked: ParkedOp[] = [];
+  const upsertCalls: Array<{ omittedUpdatedAt: boolean; defaultToNull: boolean }> = [];
   const waiters: Array<() => void> = [];
   const heldUpserts = new Map<string, () => void>();
   let holdUpsertStatus: string | null = null;
@@ -254,11 +257,18 @@ function concurrentFakeDb(initial: Row[]) {
     from(table: string) {
       if (table !== "subscriptions") throw new Error(`unexpected table ${table}`);
       return {
-        upsert(row: Row, opts: { onConflict: string; ignoreDuplicates?: boolean }) {
+        upsert(
+          row: Row,
+          opts: { onConflict: string; ignoreDuplicates?: boolean; defaultToNull?: boolean },
+        ) {
           let pending: Promise<{ inserted: boolean; error: null }> | null = null;
           const start = () => {
             if (!pending) {
               pending = park("upsert", row.status, () => {
+                upsertCalls.push({
+                  omittedUpdatedAt: row.updated_at === undefined,
+                  defaultToNull: opts.defaultToNull !== false,
+                });
                 const key = opts.onConflict as keyof Row;
                 const i = rows.findIndex((r) => r[key] === row[key]);
                 if (i >= 0) {
@@ -269,7 +279,9 @@ function concurrentFakeDb(initial: Row[]) {
                 rows.push({
                   ...row,
                   created_at: insertedAt,
-                  updated_at: insertedAt,
+                  // Preserve an explicitly supplied updated_at. Only an omitted
+                  // value takes the same default stamp as created_at.
+                  updated_at: row.updated_at ?? insertedAt,
                 } as Row);
                 return { inserted: true, error: null };
               });
@@ -414,6 +426,7 @@ function concurrentFakeDb(initial: Row[]) {
     holdUpsert,
     releaseHeldUpsert,
     waitUntilHeldUpsert,
+    upsertCalls,
   };
 }
 
@@ -571,5 +584,68 @@ describe("upsertPaddleSubscription concurrent insert of a previously unseen id",
     expect(await secondActive).toEqual({ ok: true });
     expect(db.rows).toHaveLength(1);
     expect(db.rows[0].status).toBe("paused");
+  });
+
+  it("stores canceled when a delayed canceled conflict resumes after a later active update", async () => {
+    const db = concurrentFakeDb([]);
+    const activeCall = upsertPaddleSubscription(db.client, NEW_ACTIVE);
+    const canceledCall = upsertPaddleSubscription(db.client, NEW_CANCELED);
+
+    await db.waitUntilParked("update", 2);
+    db.releaseParked("update");
+
+    await db.waitUntilParked("upsert", 2);
+    db.releaseOne("upsert", "active");
+    let activeDone = false;
+    void activeCall.then(() => {
+      activeDone = true;
+    });
+    const insertStarted = Date.now();
+    while (!activeDone) {
+      if (Date.now() - insertStarted > 2000) {
+        throw new Error("timed out waiting for the active insert");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(await activeCall).toEqual({ ok: true });
+    expect(db.rows[0]?.status).toBe("active");
+
+    db.holdUpsert("canceled");
+    db.releaseOne("upsert", "canceled");
+    await db.waitUntilHeldUpsert("canceled");
+
+    const laterActive = upsertPaddleSubscription(db.client, {
+      ...NEW_ACTIVE,
+      current_period_end: "2027-02-01T00:00:00Z",
+    });
+    let laterDone = false;
+    void laterActive.then(() => {
+      laterDone = true;
+    });
+    const laterStarted = Date.now();
+    while (!laterDone) {
+      if (db.parkedCount("update") > 0) db.releaseParked("update");
+      if (db.parkedCount("upsert") > 0) db.releaseParked("upsert");
+      if (Date.now() - laterStarted > 2000) {
+        throw new Error("timed out waiting for the later active update");
+      }
+      await Promise.race([laterActive, new Promise((resolve) => setTimeout(resolve, 10))]);
+    }
+    expect(await laterActive).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("active");
+
+    db.releaseHeldUpsert("canceled");
+    await drainUntilSettled([canceledCall], db);
+    expect(await canceledCall).toEqual({ ok: true });
+    expect(db.rows).toHaveLength(1);
+    expect(db.rows[0].status).toBe("canceled");
+  });
+
+  it("omits updated_at on insert and asks PostgREST to use column defaults", async () => {
+    const { db, firstResult, secondResult } = await overlapUnseenInserts(NEW_ACTIVE, PAUSED);
+    expect(firstResult).toEqual({ ok: true });
+    expect(secondResult).toEqual({ ok: true });
+    expect(db.upsertCalls.length).toBeGreaterThan(0);
+    expect(db.upsertCalls.every((call) => call.omittedUpdatedAt && !call.defaultToNull)).toBe(true);
   });
 });

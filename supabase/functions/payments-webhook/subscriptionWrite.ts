@@ -21,7 +21,10 @@
  *    insert omits updated_at so the column defaults match created_at. A
  *    conflict loser reads that pair and reapplies only while they are still
  *    equal, and only if updated_at is unchanged, so a pause that lands
- *    before the loser resumes is left in place. When the client cannot
+ *    before the loser resumes is left in place. An incoming canceled row
+ *    skips that freshness check and the updated_at filter, and still
+ *    refuses to overwrite a stored canceled row, so a delayed cancel is
+ *    not dropped after a later active update. When the client cannot
  *    return the inserted id, read the stored row and reapply only if it
  *    differs and is not canceled, so a single successful insert stays one
  *    write.
@@ -146,9 +149,14 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
   if (SubscriptionMirrorFields.storedMatchesIncoming(storedRow, row as Record<string, unknown>)) {
     return { ok: true };
   }
+  const incomingCanceled = (row as Record<string, unknown>).status === "canceled";
   const timestampsPresent =
     typeof storedRow.created_at === "string" && typeof storedRow.updated_at === "string";
-  if (timestampsPresent && !SubscriptionMirrorFields.untouchedSinceInsert(storedRow)) {
+  if (
+    !incomingCanceled &&
+    timestampsPresent &&
+    !SubscriptionMirrorFields.untouchedSinceInsert(storedRow)
+  ) {
     return { ok: true };
   }
 
@@ -157,7 +165,7 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
     .update(row)
     .eq("paddle_subscription_id", row.paddle_subscription_id)
     .neq("status", "canceled");
-  if (typeof storedRow.updated_at === "string") {
+  if (!incomingCanceled && typeof storedRow.updated_at === "string") {
     reapply = reapply.eq("updated_at", storedRow.updated_at);
   }
   const reapplied = await reapply.select("paddle_subscription_id");

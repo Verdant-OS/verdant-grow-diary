@@ -34,7 +34,16 @@
  *    keeps the previous write, because its event-log id is the
  *    transaction id. When eventTime is supplied and the stored row is
  *    already canceled, the write returns ok and leaves it canceled
- *    before any order check.
+ *    before any order check. When no logged producer matches the stored
+ *    row, other non-skipped logged events for that subscription can still
+ *    order the incoming event: a newer incoming event may write, an older
+ *    incoming event leaves the stored row unchanged, and an unresolved
+ *    newest other event keeps the ambiguous retry. An empty log, or a
+ *    missing or unparseable occurred_at, still returns the unknown-order
+ *    retry. A non-skipped logged subscription cancel is a barrier: a later
+ *    non-canceled event stores canceled, including on the first insert.
+ *    After that insert the log is read again, and a cancel that arrived
+ *    during the insert cancels the new row.
  *    An incoming canceled row skips the freshness check and the updated_at
  *    filter, and still refuses to overwrite a stored canceled row. Period
  *    timestamps compare as instants, so a stored +00:00 value matches an
@@ -319,6 +328,45 @@ class PaddleEventLog {
     return logged.length === 1 && logged[0].paddle_event_id === incomingEventId;
   }
 
+  static orderAgainstOtherEvents(
+    events: EventLogRow[],
+    incoming: SubscriptionEventTime,
+  ):
+    | { kind: "unsettled" }
+    | { kind: "ambiguous" }
+    | { kind: "ordered"; older: boolean; newer: boolean } {
+    const others = events.filter(
+      (event) =>
+        event.processing_status !== "skipped" && event.paddle_event_id !== incoming.eventId,
+    );
+    if (others.length === 0) return { kind: "unsettled" };
+    if (!incoming.occurredAt || PaddleOccurredAt.parts(incoming.occurredAt) === null) {
+      return { kind: "unsettled" };
+    }
+    let newest: EventLogRow | null = null;
+    for (const event of others) {
+      const eventAt = PaddleEventLog.occurredAt(event.payload);
+      if (!eventAt || PaddleOccurredAt.parts(eventAt) === null) return { kind: "unsettled" };
+      if (!newest) {
+        newest = event;
+        continue;
+      }
+      const newestAt = PaddleEventLog.occurredAt(newest.payload);
+      if (!newestAt) return { kind: "unsettled" };
+      const order = PaddleOccurredAt.compare(eventAt, newestAt);
+      if (order === null) return { kind: "unsettled" };
+      if (order > 0 || (order === 0 && event.paddle_event_id > newest.paddle_event_id)) {
+        newest = event;
+      }
+    }
+    if (!newest) return { kind: "unsettled" };
+    const after = PaddleEventLog.incomingIsAfter(incoming, newest);
+    if (after === true) return { kind: "ordered", older: false, newer: true };
+    if (after === null) return { kind: "unsettled" };
+    if (newest.processing_status !== "processed") return { kind: "ambiguous" };
+    return { kind: "ordered", older: true, newer: false };
+  }
+
   static incomingIsAfter(
     incoming: SubscriptionEventTime,
     producer: EventLogRow,
@@ -330,6 +378,98 @@ class PaddleEventLog {
     if (order !== 0) return order > 0;
     return incoming.eventId > producer.paddle_event_id;
   }
+}
+
+class SubscriptionCancelBarrier {
+  static eventType(payload: unknown): string | null {
+    if (!payload || typeof payload !== "object") return null;
+    const record = payload as Record<string, unknown>;
+    if (typeof record.event_type === "string") return record.event_type;
+    if (typeof record.eventType === "string") return record.eventType;
+    return null;
+  }
+
+  static isSubscriptionCancel(event: EventLogRow): boolean {
+    if (event.processing_status === "skipped") return false;
+    const eventType = SubscriptionCancelBarrier.eventType(event.payload);
+    if (typeof eventType === "string" && eventType.startsWith("transaction.")) return false;
+    if (eventType === "subscription.canceled") return true;
+    const data = PaddleEventLog.data(event.payload);
+    return !!data && data.status === "canceled";
+  }
+
+  static logged(events: EventLogRow[]): boolean {
+    return events.some((event) => SubscriptionCancelBarrier.isSubscriptionCancel(event));
+  }
+
+  static canceledRow<Row extends { paddle_subscription_id: string }>(row: Row): Row {
+    return { ...row, status: "canceled", cancel_at_period_end: true };
+  }
+}
+
+export async function settleUnmatchedSubscriptionCancel<
+  Row extends { paddle_subscription_id: string },
+>(
+  client: SubscriptionsClient<Row>,
+  paddleSubscriptionId: string,
+  patch: Row,
+): Promise<SubscriptionWriteResult> {
+  const stored = await client
+    .from("subscriptions")
+    .select("*")
+    .eq("paddle_subscription_id", paddleSubscriptionId)
+    .maybeSingle();
+  if (stored.error) return { ok: false, error: stored.error.message };
+  if (!stored.data) return { ok: true };
+  if ((stored.data as Record<string, unknown>).status === "canceled") return { ok: true };
+  const updated = await client
+    .from("subscriptions")
+    .update(patch)
+    .eq("paddle_subscription_id", paddleSubscriptionId)
+    .neq("status", "canceled")
+    .select("paddle_subscription_id");
+  if (updated.error) return { ok: false, error: updated.error.message };
+  return { ok: true };
+}
+
+async function loggedSubscriptionCancel(
+  client: SubscriptionsClient<{ paddle_subscription_id: string }>,
+  paddleSubscriptionId: string,
+  environment: string,
+): Promise<{ ok: true; canceled: boolean } | { ok: false; error: string }> {
+  const logged = await readSubscriptionEvents(client, paddleSubscriptionId, environment);
+  if (!logged.ok) return logged;
+  return { ok: true, canceled: SubscriptionCancelBarrier.logged(logged.events) };
+}
+
+async function cancelStoredSubscription<Row extends { paddle_subscription_id: string }>(
+  client: SubscriptionsClient<Row>,
+  row: Row,
+): Promise<SubscriptionWriteResult> {
+  const updated = await client
+    .from("subscriptions")
+    .update(SubscriptionCancelBarrier.canceledRow(row))
+    .eq("paddle_subscription_id", row.paddle_subscription_id)
+    .neq("status", "canceled")
+    .select("paddle_subscription_id");
+  if (updated.error) return { ok: false, error: updated.error.message };
+  return { ok: true };
+}
+
+async function cancelIfLogged<Row extends { paddle_subscription_id: string }>(
+  client: SubscriptionsClient<Row>,
+  row: Row,
+  eventTime: SubscriptionEventTime | undefined,
+): Promise<SubscriptionWriteResult | null> {
+  if (!eventTime || (row as Record<string, unknown>).status === "canceled") return null;
+  const barrier = await loggedSubscriptionCancel(
+    client as unknown as SubscriptionsClient<{ paddle_subscription_id: string }>,
+    row.paddle_subscription_id,
+    eventTime.environment,
+  );
+  if (!barrier.ok) return barrier;
+  if (!barrier.canceled) return null;
+  return cancelStoredSubscription(client, row);
 }
 
 class SubscriptionUpsertAttempt {
@@ -431,7 +571,19 @@ async function incomingIsOlderThanStored(
   );
   if (!logged.ok) return logged;
   const producer = PaddleEventLog.producer(logged.events, stored, eventTime.eventId);
-  if (!producer) return { ok: true, older: false, newer: false };
+  if (!producer) {
+    if (SubscriptionEventOrder.lifetimeRow(String(stored.paddle_subscription_id ?? ""))) {
+      return { ok: true, older: false, newer: false };
+    }
+    const fallback = PaddleEventLog.orderAgainstOtherEvents(logged.events, eventTime);
+    if (fallback.kind === "ambiguous") {
+      return { ok: false, error: SubscriptionWriteRetry.AMBIGUOUS };
+    }
+    if (fallback.kind === "ordered") {
+      return { ok: true, older: fallback.older, newer: fallback.newer };
+    }
+    return { ok: true, older: false, newer: false };
+  }
   if (producer.processing_status !== "processed") {
     const afterProducer = PaddleEventLog.incomingIsAfter(eventTime, producer);
     if (afterProducer === true) return { ok: true, older: false, newer: true };
@@ -565,6 +717,8 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
   if (existing.data) {
     const existingRow = existing.data as Record<string, unknown>;
     if (eventTime && existingRow.status === "canceled") return { ok: true };
+    const existingCancel = await cancelIfLogged(client, row, eventTime);
+    if (existingCancel) return existingCancel;
     if (
       existingRow.status !== "canceled" &&
       SubscriptionMirrorFields.storedMatchesIncoming(existingRow, row as Record<string, unknown>)
@@ -600,7 +754,17 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
 
   // Omit updated_at so a fresh insert keeps the column default equal to
   // created_at. defaultToNull false makes PostgREST use that default.
-  const insertRow = SubscriptionMirrorFields.insertRow(row as Record<string, unknown>) as Row;
+  let insertSource = row;
+  if (eventTime && (row as Record<string, unknown>).status !== "canceled") {
+    const barrier = await loggedSubscriptionCancel(
+      client as unknown as SubscriptionsClient<{ paddle_subscription_id: string }>,
+      row.paddle_subscription_id,
+      eventTime.environment,
+    );
+    if (!barrier.ok) return barrier;
+    if (barrier.canceled) insertSource = SubscriptionCancelBarrier.canceledRow(row);
+  }
+  const insertRow = SubscriptionMirrorFields.insertRow(insertSource as Record<string, unknown>) as Row;
   const upserted = client.from("subscriptions").upsert(insertRow, {
     onConflict: "paddle_subscription_id",
     ignoreDuplicates: true,
@@ -610,7 +774,10 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
   if (typeof upserted.select === "function") {
     const inserted = await upserted.select("paddle_subscription_id");
     if (inserted.error) return { ok: false, error: inserted.error.message };
-    if (SubscriptionUpsertAttempt.insertedId(inserted.data)) return { ok: true };
+    if (SubscriptionUpsertAttempt.insertedId(inserted.data)) {
+      const settled = await cancelIfLogged(client, insertSource, eventTime);
+      return settled ?? { ok: true };
+    }
   } else {
     const inserted = await upserted;
     if (inserted.error) return { ok: false, error: inserted.error.message };
@@ -625,6 +792,8 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
   if (!stored.data) return { ok: false, error: "subscription row missing after insert" };
   const storedRow = stored.data as Record<string, unknown>;
   if (storedRow.status === "canceled") return { ok: true };
+  const storedCancel = await cancelIfLogged(client, row, eventTime);
+  if (storedCancel) return storedCancel;
   if (SubscriptionMirrorFields.storedMatchesIncoming(storedRow, row as Record<string, unknown>)) {
     return SubscriptionMatchingFence.acknowledge(client, row, storedRow, eventTime);
   }

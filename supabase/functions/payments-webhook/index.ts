@@ -31,7 +31,11 @@ import {
 import { handleVerifiedEvent, type Deps, type EventLikeWithId } from "./orchestrator.ts";
 import { insertPaddleEventLog } from "./eventLogInsert.ts";
 import { maybeSendPurchaseConfirmation } from "./sendPurchaseConfirmation.ts";
-import { upsertPaddleSubscription, type SubscriptionsClient } from "./subscriptionWrite.ts";
+import {
+  settleUnmatchedSubscriptionCancel,
+  upsertPaddleSubscription,
+  type SubscriptionsClient,
+} from "./subscriptionWrite.ts";
 
 let _supabase: ReturnType<typeof createClient> | null = null;
 function getSupabase() {
@@ -201,13 +205,22 @@ function buildDeps(): Deps {
       );
     },
     async updateSubscription(paddle_subscription_id, patch, env) {
-      const { error } = await sb
+      const updated = await sb
         .from("subscriptions")
         .update(patch)
         .eq("paddle_subscription_id", paddle_subscription_id)
-        .eq("environment", env);
-      if (error) return { ok: false, error: error.message };
-      return { ok: true };
+        .eq("environment", env)
+        .select("paddle_subscription_id");
+      if (updated.error) return { ok: false, error: updated.error.message };
+      if (!Array.isArray(updated.data)) {
+        return { ok: false, error: "subscription cancel match was not returned" };
+      }
+      if (updated.data.length > 0) return { ok: true };
+      return await settleUnmatchedSubscriptionCancel(
+        sb as unknown as SubscriptionsClient<typeof patch>,
+        paddle_subscription_id,
+        patch,
+      );
     },
     async upsertCustomer(row) {
       // Mirror-only. paddle_customer_id is the natural unique key.

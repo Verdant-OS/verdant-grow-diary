@@ -13,9 +13,13 @@
  * write path makes, with SQL-like filter semantics.
  */
 import { describe, expect, it } from "vitest";
+import { createHmac, webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { createContext, runInContext } from "node:vm";
+import ts from "typescript";
 import {
+  settleUnmatchedSubscriptionCancel,
   upsertPaddleSubscription,
   type SubscriptionsClient,
 } from "../../supabase/functions/payments-webhook/subscriptionWrite";
@@ -990,6 +994,172 @@ function logged(
   };
 }
 
+async function deliverCancelWhileRowAppears(
+  matchData: "selected" | "missing" = "selected",
+): Promise<{
+  result: { code: number; status: string };
+  statusAfter: unknown;
+  lastError: unknown;
+}> {
+  const events = new Map<string, Record<string, unknown>>();
+  const subscriptions = new Map<string, Record<string, unknown>>();
+  if (matchData === "missing") {
+    subscriptions.set("sub_fixture", {
+      paddle_subscription_id: "sub_fixture",
+      environment: "sandbox",
+      status: "active",
+    });
+  }
+  const secret = "paddle-wire-fixture-secret";
+  let handler!: (request: Request) => Promise<Response>;
+  const client = {
+    from(table: string) {
+      const rows = table === "lovable_paddle_events" ? events : subscriptions;
+      const filters: Array<(row: Record<string, unknown>) => boolean> = [];
+      let patch: Record<string, unknown> | undefined;
+      let selected = false;
+      const query = {
+        select: () => {
+          selected = true;
+          return query;
+        },
+        update: (value: Record<string, unknown>) => {
+          patch = value;
+          return query;
+        },
+        eq: (key: string, value: unknown) => {
+          filters.push((row) => row[key] === value);
+          return query;
+        },
+        in: (key: string, values: unknown[]) => {
+          filters.push((row) => values.includes(row[key]));
+          return query;
+        },
+        not: (key: string) => {
+          filters.push((row) => !String(row[key]).startsWith("lifetime_"));
+          return query;
+        },
+        neq: (key: string, value: unknown) => {
+          filters.push((row) => row[key] !== value);
+          return query;
+        },
+        async insert(row: Record<string, unknown>) {
+          const id = String(row.paddle_event_id);
+          if (rows.has(id)) return { error: { code: "23505", message: "duplicate fixture event" } };
+          rows.set(id, structuredClone(row));
+          return { error: null };
+        },
+        async upsert(row: Record<string, unknown>) {
+          rows.set(String(row.paddle_subscription_id), structuredClone(row));
+          return { error: null };
+        },
+        async maybeSingle() {
+          return {
+            data: [...rows.values()].find((row) => filters.every((keep) => keep(row))) ?? null,
+            error: null,
+          };
+        },
+        then(
+          onfulfilled: (value: {
+            data: Record<string, unknown>[] | null;
+            error: null;
+          }) => unknown,
+        ) {
+          const found = [...rows.values()].filter((row) => filters.every((keep) => keep(row)));
+          if (patch) {
+            for (const row of found) Object.assign(row, patch);
+            if (matchData === "selected" && table === "subscriptions" && found.length === 0) {
+              subscriptions.set("sub_fixture", {
+                paddle_subscription_id: "sub_fixture",
+                environment: "sandbox",
+                status: "active",
+              });
+            }
+          }
+          const data =
+            table === "subscriptions" && patch && (!selected || matchData === "missing")
+              ? null
+              : found;
+          return Promise.resolve({ data, error: null }).then(onfulfilled);
+        },
+      };
+      return query;
+    },
+    async rpc() {
+      return { data: { ok: true }, error: null };
+    },
+    auth: { admin: { async getUserById() { return { data: { user: { email: "fixture@example.invalid" } }, error: null }; } } },
+  };
+  const context = createContext({
+    Request,
+    Response,
+    URL,
+    TextEncoder,
+    Uint8Array,
+    crypto: webcrypto,
+    console: { log() {}, error() {}, warn() {} },
+    Deno: {
+      env: {
+        get: (key: string) =>
+          key === "PAYMENTS_SANDBOX_WEBHOOK_SECRET"
+            ? secret
+            : key === "SUPABASE_URL"
+              ? "https://fixture.invalid"
+              : "fixture-only-key",
+      },
+      serve: (fn: typeof handler) => {
+        handler = fn;
+      },
+    },
+    fetch: async () => new Response("{}", { status: 200 }),
+  });
+  const modules = new Map<string, { exports: Record<string, unknown> }>();
+  const indexFile = resolve(__dirname, "../../supabase/functions/payments-webhook/index.ts");
+  function load(file: string): Record<string, unknown> {
+    const cached = modules.get(file);
+    if (cached) return cached.exports;
+    const mod = { exports: {} as Record<string, unknown> };
+    modules.set(file, mod);
+    const { outputText } = ts.transpileModule(readFileSync(file, "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    });
+    const requireFixture = (name: string) => {
+      if (name === "npm:@supabase/supabase-js@2") return { createClient: () => client };
+      if (name === "npm:@paddle/paddle-node-sdk") {
+        return { Paddle: class {}, Environment: {}, EventName: {} };
+      }
+      if (!name.startsWith(".")) throw new Error(`Unexpected external import: ${name}`);
+      return load(resolve(dirname(file), name));
+    };
+    runInContext(`(function(require, module, exports) {${outputText}\n})`, context, {
+      filename: file,
+    })(requireFixture, mod, mod.exports);
+    return mod.exports;
+  }
+  load(indexFile);
+  const payload = {
+    ...subscription("subscription.canceled", { status: "canceled" }),
+    event_id: "evt_cancel_row_appears",
+    occurred_at: "2026-12-23T02:00:00.000000Z",
+  };
+  const body = JSON.stringify(payload);
+  const timestamp = Math.floor(Date.now() / 1000);
+  const digest = createHmac("sha256", secret).update(`${timestamp}:${body}`).digest("hex");
+  const response = await handler(
+    new Request("https://fixture.invalid/payments-webhook?env=sandbox", {
+      method: "POST",
+      body,
+      headers: { "paddle-signature": `ts=${timestamp};h1=${digest}` },
+    }),
+  );
+  const text = await response.text();
+  return {
+    result: { code: response.status, status: text.startsWith("{") ? JSON.parse(text).status : text },
+    statusAfter: subscriptions.get("sub_fixture")?.status,
+    lastError: events.get("evt_cancel_row_appears")?.last_error,
+  };
+}
+
 function eventTime(event: LoggedEvent): EventTime {
   const occurred = event.payload.occurred_at;
   return {
@@ -1238,6 +1408,230 @@ describe("upsertPaddleSubscription orders a conflict loser by Paddle event time"
       status: "processed:upsert_subscription",
     });
     expect(h.subscriptions.get("sub_fixture")?.status).toBe("paused");
+  });
+
+  it("keeps canceled when cancel arrives before the first insert and an older active event follows", async () => {
+    const h = harness();
+    const cancel = {
+      ...subscription("subscription.canceled", { status: "canceled" }),
+      event_id: "evt_cancel_before_insert",
+      occurred_at: "2026-12-23T02:00:00.000000Z",
+    };
+    const olderActive = {
+      ...subscription("subscription.created", { status: "active" }),
+      event_id: "evt_created_before_cancel",
+      occurred_at: "2026-12-23T01:00:00.000000Z",
+    };
+    expect(await h.deliver(cancel)).toEqual({ code: 200, status: "processed:update_subscription" });
+    expect(h.subscriptions.get("sub_fixture")).toBeUndefined();
+    const writesBeforeActive = h.writes.length;
+    expect(await h.deliver(olderActive)).toEqual({
+      code: 200,
+      status: "processed:upsert_subscription",
+    });
+    expect(h.subscriptions.get("sub_fixture")?.status).toBe("canceled");
+    expect(h.writes.slice(writesBeforeActive).map((row) => row.status)).toEqual(["canceled"]);
+  });
+
+  it("cancels a row that appears after the cancel update matched no row", async () => {
+    const delivered = await deliverCancelWhileRowAppears();
+    expect(delivered.result).toEqual({ code: 200, status: "processed:update_subscription" });
+    expect(delivered.statusAfter).toBe("canceled");
+  });
+
+  it("retries a cancel when the update does not return the matched rows", async () => {
+    const delivered = await deliverCancelWhileRowAppears("missing");
+    expect(delivered.result.code).toBe(500);
+    expect(delivered.lastError).toBe("subscription cancel match was not returned");
+  });
+
+  it("ends canceled when cancel and the first active insert overlap", async () => {
+    const h = harness();
+    const cancel = {
+      ...subscription("subscription.canceled", { status: "canceled" }),
+      event_id: "evt_cancel_overlap_wire",
+      occurred_at: "2026-12-23T02:00:00.000000Z",
+    };
+    const active = {
+      ...subscription("subscription.created", { status: "active" }),
+      event_id: "evt_created_overlap_wire",
+      occurred_at: "2026-12-23T01:00:00.000000Z",
+    };
+    const [cancelResult, activeResult] = await Promise.all([h.deliver(cancel), h.deliver(active)]);
+    expect(cancelResult).toEqual({ code: 200, status: "processed:update_subscription" });
+    expect(activeResult).toEqual({ code: 200, status: "processed:upsert_subscription" });
+    expect(h.subscriptions.get("sub_fixture")?.status).toBe("canceled");
+  });
+
+  it("cancels an existing active row when a subscription cancel is already logged", async () => {
+    const cancel = logged("evt_cancel_existing", "canceled", "2026-12-23T02:00:00.000000Z", "processed");
+    cancel.payload.event_type = "subscription.canceled";
+    const newerActive = logged("evt_active_after_logged_cancel", "active", "2026-12-23T03:00:00.000000Z");
+    const db = fakeDb(
+      [{ ...NEW_ACTIVE, created_at: "2026-12-23T00:00:01+00:00", updated_at: "2026-12-23T00:00:02+00:00" }],
+      {},
+      [cancel, newerActive],
+    );
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(newerActive));
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("canceled");
+  });
+
+  it("stores canceled when a logged subscription cancel is already present before the first insert", async () => {
+    const cancel = logged("evt_cancel_logged", "canceled", "2026-12-23T02:00:00.000000Z", "processed");
+    cancel.payload.event_type = "subscription.canceled";
+    const created = logged("evt_created_after_cancel", "active", "2026-12-23T01:00:00.000000Z");
+    const db = fakeDb([], {}, [cancel, created]);
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(created));
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("canceled");
+  });
+
+  it("stores canceled when the logged cancel is identified only by subscription.canceled", async () => {
+    const cancel = logged("evt_cancel_type_only", "active", "2026-12-23T02:00:00.000000Z", "processed");
+    cancel.payload.event_type = "subscription.canceled";
+    const created = logged("evt_created_after_type_only", "active", "2026-12-23T01:00:00.000000Z");
+    const db = fakeDb([], {}, [cancel, created]);
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(created));
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("canceled");
+  });
+
+  it("stores canceled when the logged cancel is identified only by camelCase eventType", async () => {
+    const cancel = logged("evt_cancel_camel", "active", "2026-12-23T02:00:00.000000Z", "processed");
+    cancel.payload.eventType = "subscription.canceled";
+    const created = logged("evt_created_camel", "active", "2026-12-23T01:00:00.000000Z");
+    const db = fakeDb([], {}, [cancel, created]);
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(created));
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("canceled");
+  });
+
+  it("stores canceled when a subscription event is logged with data status canceled", async () => {
+    const cancel = logged("evt_cancel_status", "canceled", "2026-12-23T02:00:00.000000Z", "processed");
+    cancel.payload.event_type = "subscription.updated";
+    const created = logged("evt_created_status", "active", "2026-12-23T01:00:00.000000Z");
+    const db = fakeDb([], {}, [cancel, created]);
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(created));
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("canceled");
+  });
+
+  it("does not treat a skipped subscription cancel as a barrier", async () => {
+    const cancel = logged("evt_cancel_skipped", "canceled", "2026-12-23T02:00:00.000000Z", "skipped");
+    cancel.payload.event_type = "subscription.canceled";
+    const created = logged("evt_created_after_skipped_cancel", "active", "2026-12-23T01:00:00.000000Z");
+    const db = fakeDb([], {}, [cancel, created]);
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(created));
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("active");
+  });
+
+  it("keeps the previous insert when eventTime is omitted and a cancel is logged", async () => {
+    const cancel = logged("evt_cancel_no_time", "canceled", "2026-12-23T02:00:00.000000Z", "processed");
+    cancel.payload.event_type = "subscription.canceled";
+    const db = fakeDb([], {}, [cancel]);
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE);
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("active");
+  });
+
+  it("stores canceled from a logged cancel that names only the subscription id", async () => {
+    const cancel = logged("evt_cancel_sparse", "canceled", "2026-12-23T02:00:00.000000Z", "processed");
+    cancel.payload.event_type = "subscription.canceled";
+    cancel.payload.data = { id: "sub_new", status: "canceled" };
+    const created = logged("evt_created_after_sparse_cancel", "active", "2026-12-23T01:00:00.000000Z");
+    const db = fakeDb([], {}, [cancel, created]);
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(created));
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("canceled");
+  });
+
+  it("does not treat a logged transaction event as a subscription cancel", async () => {
+    const transaction = logged("evt_txn_canceled", "canceled", "2026-12-23T02:00:00.000000Z", "processed");
+    transaction.payload.event_type = "transaction.completed";
+    const created = logged("evt_created_after_txn", "active", "2026-12-23T01:00:00.000000Z");
+    const db = fakeDb([], {}, [transaction, created]);
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(created));
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("active");
+  });
+
+  it("cancels the inserted row when a subscription cancel is logged after the insert", async () => {
+    const created = logged("evt_created_overlap", "active", "2026-12-23T01:00:00.000000Z");
+    const events: LoggedEvent[] = [created];
+    const db = fakeDb([], {}, events);
+    const originalFrom = db.client.from.bind(db.client);
+    let reads = 0;
+    db.client.from = ((table: "subscriptions" | "lovable_paddle_events") => {
+      if (table === "lovable_paddle_events") {
+        reads += 1;
+        if (reads === 2) {
+          const cancel = logged("evt_cancel_overlap", "canceled", "2026-12-23T02:00:00.000000Z", "received");
+          cancel.payload.event_type = "subscription.canceled";
+          events.push(cancel);
+        }
+        return originalFrom("lovable_paddle_events");
+      }
+      return originalFrom("subscriptions");
+    }) as typeof db.client.from;
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(created));
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("canceled");
+  });
+
+  it("cancels a bare insert when a subscription cancel is logged after that insert", async () => {
+    const created = logged("evt_created_bare_overlap", "active", "2026-12-23T01:00:00.000000Z");
+    const events: LoggedEvent[] = [created];
+    const db = fakeDb([], {}, events);
+    const originalFrom = db.client.from.bind(db.client);
+    let reads = 0;
+    db.client.from = ((table: "subscriptions" | "lovable_paddle_events") => {
+      if (table === "lovable_paddle_events") {
+        reads += 1;
+        if (reads === 2) {
+          const cancel = logged(
+            "evt_cancel_bare_overlap",
+            "canceled",
+            "2026-12-23T02:00:00.000000Z",
+            "received",
+          );
+          cancel.payload.event_type = "subscription.canceled";
+          events.push(cancel);
+        }
+        return originalFrom("lovable_paddle_events");
+      }
+      const subscriptions = originalFrom("subscriptions");
+      return {
+        ...subscriptions,
+        upsert(row: Row, opts: { onConflict: string; ignoreDuplicates?: boolean }) {
+          const pending = subscriptions.upsert(row, opts);
+          return Promise.resolve(pending);
+        },
+      };
+    }) as typeof db.client.from;
+    const res = await upsertPaddleSubscription(db.client, NEW_ACTIVE, eventTime(created));
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("canceled");
+  });
+
+  it("cancels a subscription row that appears after an unmatched cancel update", async () => {
+    const db = fakeDb([]);
+    db.rows.push({ ...NEW_ACTIVE });
+    const res = await settleUnmatchedSubscriptionCancel(db.client, "sub_new", {
+      ...NEW_CANCELED,
+    });
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("canceled");
+  });
+
+  it("leaves no subscription row when an unmatched cancel still finds none", async () => {
+    const db = fakeDb([]);
+    const res = await settleUnmatchedSubscriptionCancel(db.client, "sub_new", {
+      ...NEW_CANCELED,
+    });
+    expect(res).toEqual({ ok: true });
+    expect(db.rows).toHaveLength(0);
   });
 
   it("retries when the event log cannot be read", async () => {
@@ -1687,6 +2081,75 @@ describe("upsertPaddleSubscription orders a conflict loser by Paddle event time"
     db.releaseParked("update");
     expect(await pauseCall).toEqual({ ok: false, error: "subscription event order is unknown" });
     expect(db.rows[0].status).toBe("active");
+  });
+
+  it("updates a newer past_due when other logged events exist but none match the stored row", async () => {
+    const priorActive = logged("evt_prior_active", "active", "2026-12-23T01:00:00.000000Z", "processed");
+    const newerPastDue = logged("evt_past_due_newer", "past_due", "2026-12-23T03:00:00.000000Z");
+    const db = fakeDb(
+      [{ ...PAUSED, created_at: "2026-12-23T00:00:01+00:00", updated_at: "2026-12-23T00:00:02+00:00" }],
+      {},
+      [priorActive, newerPastDue],
+    );
+    const res = await upsertPaddleSubscription(
+      db.client,
+      { ...PAUSED, status: "past_due" },
+      eventTime(newerPastDue),
+    );
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("past_due");
+  });
+
+  it("retries when the newest other logged event is unresolved and the incoming past_due is not after it", async () => {
+    const unresolvedActive = logged("evt_prior_unresolved", "active", "2026-12-23T02:00:00.000000Z", "received");
+    const olderPastDue = logged("evt_past_due_before_unresolved", "past_due", "2026-12-23T01:00:00.000000Z");
+    const db = fakeDb(
+      [{ ...PAUSED, created_at: "2026-12-23T00:00:01+00:00", updated_at: "2026-12-23T00:00:02+00:00" }],
+      {},
+      [unresolvedActive, olderPastDue],
+    );
+    const res = await upsertPaddleSubscription(
+      db.client,
+      { ...PAUSED, status: "past_due" },
+      eventTime(olderPastDue),
+    );
+    expect(res).toEqual({ ok: false, error: "subscription event order is ambiguous" });
+    expect(db.rows[0].status).toBe("paused");
+  });
+
+  it("retries when another logged event has an unparseable occurred_at and none match the stored row", async () => {
+    const priorActive = logged("evt_prior_orderable", "active", "2026-12-23T01:00:00.000000Z", "processed");
+    const badTime = logged("evt_prior_bad_time", "trialing", "not-a-time", "processed");
+    const newerPastDue = logged("evt_past_due_after_bad", "past_due", "2026-12-23T03:00:00.000000Z");
+    const db = fakeDb(
+      [{ ...PAUSED, created_at: "2026-12-23T00:00:01+00:00", updated_at: "2026-12-23T00:00:02+00:00" }],
+      {},
+      [priorActive, badTime, newerPastDue],
+    );
+    const res = await upsertPaddleSubscription(
+      db.client,
+      { ...PAUSED, status: "past_due" },
+      eventTime(newerPastDue),
+    );
+    expect(res).toEqual({ ok: false, error: "subscription event order is unknown" });
+    expect(db.rows[0].status).toBe("paused");
+  });
+
+  it("leaves the stored row unchanged when an older past_due has no matching producer", async () => {
+    const priorActive = logged("evt_prior_active", "active", "2026-12-23T02:00:00.000000Z", "processed");
+    const olderPastDue = logged("evt_past_due_older", "past_due", "2026-12-23T01:00:00.000000Z");
+    const db = fakeDb(
+      [{ ...PAUSED, created_at: "2026-12-23T00:00:01+00:00", updated_at: "2026-12-23T00:00:02+00:00" }],
+      {},
+      [priorActive, olderPastDue],
+    );
+    const res = await upsertPaddleSubscription(
+      db.client,
+      { ...PAUSED, status: "past_due" },
+      eventTime(olderPastDue),
+    );
+    expect(res).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("paused");
   });
 
   it("retries when an existing paused row has no logged producer and an older active arrives", async () => {

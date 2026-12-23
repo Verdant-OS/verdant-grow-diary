@@ -479,9 +479,6 @@ async function overlapUnseenInserts(first: Row, second: Row) {
   const firstCall = upsertPaddleSubscription(db.client, first);
   const secondCall = upsertPaddleSubscription(db.client, second);
 
-  await db.waitUntilParked("update", 2);
-  db.releaseParked("update");
-
   await db.waitUntilParked("upsert", 2);
   db.releaseOne("upsert", first.status);
 
@@ -531,9 +528,6 @@ describe("upsertPaddleSubscription concurrent insert of a previously unseen id",
     const activeCall = upsertPaddleSubscription(db.client, NEW_ACTIVE);
     const pausedCall = upsertPaddleSubscription(db.client, PAUSED);
 
-    await db.waitUntilParked("update", 2);
-    db.releaseParked("update");
-
     await db.waitUntilParked("upsert", 2);
     db.releaseOne("upsert", "active");
     await db.waitUntilHeldUpsert("active");
@@ -566,9 +560,6 @@ describe("upsertPaddleSubscription concurrent insert of a previously unseen id",
     const db = concurrentFakeDb([]);
     const firstActive = upsertPaddleSubscription(db.client, NEW_ACTIVE);
     const secondActive = upsertPaddleSubscription(db.client, NEW_ACTIVE);
-
-    await db.waitUntilParked("update", 2);
-    db.releaseParked("update");
 
     await db.waitUntilParked("upsert", 2);
     db.releaseOne("upsert", "active");
@@ -618,9 +609,6 @@ describe("upsertPaddleSubscription concurrent insert of a previously unseen id",
     const db = concurrentFakeDb([]);
     const activeCall = upsertPaddleSubscription(db.client, NEW_ACTIVE);
     const canceledCall = upsertPaddleSubscription(db.client, NEW_CANCELED);
-
-    await db.waitUntilParked("update", 2);
-    db.releaseParked("update");
 
     await db.waitUntilParked("upsert", 2);
     db.releaseOne("upsert", "active");
@@ -675,9 +663,6 @@ describe("upsertPaddleSubscription concurrent insert of a previously unseen id",
     const secondActive = upsertPaddleSubscription(db.client, NEW_ACTIVE);
     const pausedCall = upsertPaddleSubscription(db.client, PAUSED);
 
-    await db.waitUntilParked("update", 3);
-    db.releaseParked("update");
-
     await db.waitUntilParked("upsert", 3);
     db.releaseOne("upsert", "active");
     const insertStarted = Date.now();
@@ -728,9 +713,6 @@ describe("upsertPaddleSubscription concurrent insert of a previously unseen id",
     const firstActive = upsertPaddleSubscription(db.client, NEW_ACTIVE);
     const pausedCall = upsertPaddleSubscription(db.client, PAUSED);
 
-    await db.waitUntilParked("update", 2);
-    db.releaseParked("update");
-
     await db.waitUntilParked("upsert", 2);
     db.releaseOne("upsert", "active");
     let firstDone = false;
@@ -775,9 +757,6 @@ describe("upsertPaddleSubscription concurrent insert of a previously unseen id",
     const db = concurrentFakeDb([]);
     const firstActive = upsertPaddleSubscription(db.client, NEW_ACTIVE);
     const secondActive = upsertPaddleSubscription(db.client, NEW_ACTIVE);
-
-    await db.waitUntilParked("update", 2);
-    db.releaseParked("update");
 
     await db.waitUntilParked("upsert", 2);
     db.releaseOne("upsert", "active");
@@ -826,6 +805,54 @@ describe("upsertPaddleSubscription concurrent insert of a previously unseen id",
     expect(db.rows).toHaveLength(1);
     expect(db.rows[0].status).toBe("paused");
     expect(db.rows[0].updated_at).toBe(pausedAt);
+  });
+
+  it("keeps paused when a duplicate active read misses and its update runs after the insert", async () => {
+    const db = concurrentFakeDb([]);
+    const firstActive = upsertPaddleSubscription(db.client, NEW_ACTIVE);
+    const pausedCall = upsertPaddleSubscription(db.client, PAUSED);
+
+    await db.waitUntilParked("upsert", 2);
+
+    const duplicateActive = upsertPaddleSubscription(db.client, NEW_ACTIVE);
+    await db.waitUntilParked("upsert", 3);
+
+    db.releaseOne("upsert", "active");
+    let firstDone = false;
+    void firstActive.then(() => {
+      firstDone = true;
+    });
+    const insertStarted = Date.now();
+    while (!firstDone) {
+      if (Date.now() - insertStarted > 2000) {
+        throw new Error("timed out waiting for the first active insert");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(await firstActive).toEqual({ ok: true });
+    expect(db.rows[0]?.status).toBe("active");
+    const insertedUpdatedAt = db.rows[0]?.updated_at;
+
+    db.releaseOne("upsert", "active");
+    let duplicateDone = false;
+    void duplicateActive.then(() => {
+      duplicateDone = true;
+    });
+    const duplicateStarted = Date.now();
+    while (!duplicateDone) {
+      if (Date.now() - duplicateStarted > 2000) {
+        throw new Error("timed out waiting for the duplicate active write");
+      }
+      await Promise.race([duplicateActive, new Promise((resolve) => setTimeout(resolve, 10))]);
+    }
+    expect(await duplicateActive).toEqual({ ok: true });
+    expect(db.rows[0]?.updated_at).toBe(insertedUpdatedAt);
+
+    db.releaseOne("upsert", "paused");
+    await drainUntilSettled([pausedCall], db);
+    expect(await pausedCall).toEqual({ ok: true });
+    expect(db.rows).toHaveLength(1);
+    expect(db.rows[0].status).toBe("paused");
   });
 
   it("omits updated_at on insert and asks PostgREST to use column defaults", async () => {

@@ -30,6 +30,8 @@
  *    update, a stored non-canceled row that already matches the incoming
  *    row is left untouched, so the update trigger cannot move updated_at
  *    and make a later paused conflict loser treat the row as changed.
+ *    If that read finds no row, the initial update is skipped: a row
+ *    inserted after the miss must not be rewritten by this call's update.
  *    created_at and updated_at come back from the same read, so they
  *    compare as exact strings and a same-millisecond pause is not treated
  *    as untouched. When the client cannot
@@ -152,16 +154,16 @@ export async function upsertPaddleSubscription<Row extends { paddle_subscription
     ) {
       return { ok: true };
     }
-  }
 
-  const updated = await client
-    .from("subscriptions")
-    .update(row)
-    .eq("paddle_subscription_id", row.paddle_subscription_id)
-    .neq("status", "canceled")
-    .select("paddle_subscription_id");
-  if (updated.error) return { ok: false, error: updated.error.message };
-  if ((updated.data ?? []).length > 0) return { ok: true };
+    const updated = await client
+      .from("subscriptions")
+      .update(row)
+      .eq("paddle_subscription_id", row.paddle_subscription_id)
+      .neq("status", "canceled")
+      .select("paddle_subscription_id");
+    if (updated.error) return { ok: false, error: updated.error.message };
+    if ((updated.data ?? []).length > 0) return { ok: true };
+  }
 
   // Omit updated_at so a fresh insert keeps the column default equal to
   // created_at. defaultToNull false makes PostgREST use that default.

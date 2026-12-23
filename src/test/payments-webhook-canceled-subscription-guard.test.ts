@@ -265,7 +265,12 @@ function concurrentFakeDb(initial: Row[]) {
                   if (!opts.ignoreDuplicates) rows[i] = { ...rows[i], ...row };
                   return { inserted: false, error: null };
                 }
-                rows.push({ ...row });
+                const insertedAt = nextStamp();
+                rows.push({
+                  ...row,
+                  created_at: insertedAt,
+                  updated_at: insertedAt,
+                } as Row);
                 return { inserted: true, error: null };
               });
             }
@@ -318,7 +323,10 @@ function concurrentFakeDb(initial: Row[]) {
             select(_cols: string) {
               return park("update", patch.status, () => {
                 const hit = rows.filter((r) => filters.every((f) => f(r)));
-                for (const r of hit) Object.assign(r, patch);
+                for (const r of hit) {
+                  Object.assign(r, patch);
+                  (r as Row & { updated_at: string }).updated_at = nextStamp();
+                }
                 return {
                   data: hit.map((r) => ({ paddle_subscription_id: r.paddle_subscription_id })),
                   error: null,
@@ -364,6 +372,15 @@ function concurrentFakeDb(initial: Row[]) {
 
   const holdUpsert = (status: string) => {
     holdUpsertStatus = status;
+  };
+
+  // Model the subscriptions defaults and the BEFORE UPDATE trigger: a fresh
+  // insert leaves created_at equal to updated_at, and any later update moves
+  // updated_at forward.
+  let stamp = 0;
+  const nextStamp = () => {
+    stamp += 1;
+    return `2026-12-23T00:00:${String(stamp).padStart(2, "0")}Z`;
   };
 
   const releaseHeldUpsert = (status: string) => {
@@ -500,6 +517,58 @@ describe("upsertPaddleSubscription concurrent insert of a previously unseen id",
     db.releaseHeldUpsert("active");
     await drainUntilSettled([activeCall], db);
     expect(await activeCall).toEqual({ ok: true });
+    expect(db.rows).toHaveLength(1);
+    expect(db.rows[0].status).toBe("paused");
+  });
+
+  it("keeps paused when the ignored-conflict active response resumes after the pause has finished", async () => {
+    const db = concurrentFakeDb([]);
+    const firstActive = upsertPaddleSubscription(db.client, NEW_ACTIVE);
+    const secondActive = upsertPaddleSubscription(db.client, NEW_ACTIVE);
+
+    await db.waitUntilParked("update", 2);
+    db.releaseParked("update");
+
+    await db.waitUntilParked("upsert", 2);
+    db.releaseOne("upsert", "active");
+    let firstDone = false;
+    void firstActive.then(() => {
+      firstDone = true;
+    });
+    const insertStarted = Date.now();
+    while (!firstDone) {
+      if (Date.now() - insertStarted > 2000) {
+        throw new Error("timed out waiting for the first active insert");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(await firstActive).toEqual({ ok: true });
+    expect(db.rows[0]?.status).toBe("active");
+
+    db.holdUpsert("active");
+    db.releaseOne("upsert", "active");
+    await db.waitUntilHeldUpsert("active");
+
+    const pausedCall = upsertPaddleSubscription(db.client, PAUSED);
+    let pausedDone = false;
+    void pausedCall.then(() => {
+      pausedDone = true;
+    });
+    const pauseStarted = Date.now();
+    while (!pausedDone) {
+      if (db.parkedCount("update") > 0) db.releaseParked("update");
+      if (db.parkedCount("upsert") > 0) db.releaseParked("upsert");
+      if (Date.now() - pauseStarted > 2000) {
+        throw new Error("timed out waiting for the paused write to finish");
+      }
+      await Promise.race([pausedCall, new Promise((resolve) => setTimeout(resolve, 10))]);
+    }
+    expect(await pausedCall).toEqual({ ok: true });
+    expect(db.rows[0].status).toBe("paused");
+
+    db.releaseHeldUpsert("active");
+    await drainUntilSettled([secondActive], db);
+    expect(await secondActive).toEqual({ ok: true });
     expect(db.rows).toHaveLength(1);
     expect(db.rows[0].status).toBe("paused");
   });

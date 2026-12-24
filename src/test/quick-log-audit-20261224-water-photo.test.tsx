@@ -420,4 +420,37 @@ describe("Quick Log audit 2026-12-24 finding 1 — water + photo", () => {
     expect(ledger.attachments).toHaveLength(0);
     expect(ledger.waterings).toHaveLength(1);
   });
+
+  it("drops a stale attachment retry after close and reopen while watering cleanup is fenced", async () => {
+    diaryInsert.mockImplementationOnce(async () => {
+      throw new Error("insert transport reset");
+    });
+    renderStatefulSheet();
+    fillWaterAndPhoto();
+    const originalRemove = Storage.prototype.removeItem;
+    const blockedRemoval = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+    ) {
+      if (this === window.sessionStorage) throw new Error("cleanup unavailable");
+      originalRemove.call(this, key);
+    });
+    try {
+      fireEvent.click(screen.getByTestId("qlv2-save"));
+      await waitFor(() => expect(ledger.waterings).toHaveLength(1));
+      expect(await screen.findByTestId("qlv2-attachment-retry")).toBeEnabled();
+      expect(screen.getByTestId("qlv2-error")).toHaveTextContent(/saved.*next Watering/i);
+
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      await waitFor(() => expect(screen.queryByTestId("qlv2-save")).toBeNull());
+
+      fireEvent.click(screen.getByRole("button", { name: "Reopen Quick Log" }));
+      expect(await screen.findByRole("button", { name: "Close" })).toBeVisible();
+      expect(screen.queryByTestId("qlv2-attachment-retry")).toBeNull();
+      expect(ledger.attachments).toHaveLength(0);
+      expect(ledger.waterings).toHaveLength(1);
+    } finally {
+      blockedRemoval.mockRestore();
+    }
+  });
 });

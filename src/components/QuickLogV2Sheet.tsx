@@ -1577,6 +1577,14 @@ function QuickLogV2SheetForOwner({
     }
   }, [open, defaultTargetKey, defaultAction, seedNote, seedWaterVolumeMl, user?.id]);
 
+  // The draft reset above returns early while a recovery fence is set, so a
+  // close in that state would otherwise keep the prior photo retry.
+  useEffect(() => {
+    if (open) return;
+    pendingAttachmentRef.current = null;
+    setAttachmentRetryPending(false);
+  }, [open]);
+
   useEffect(() => {
     if (!user?.id) return;
     if (observationDraftResetPendingRef.current) {

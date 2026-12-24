@@ -51,11 +51,11 @@ gotchas:
 links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3279 https://github.com/Verdant-OS/verdant-grow-diary/pull/3240 https://github.com/Verdant-OS/verdant-grow-diary/pull/3242
 artifacts: local vitest and typecheck logs in this session
 reviewer_seat: Seat A + Seat C exact-head, then owner Antigravity recheck
-reviewer_sha: Seat A FAIL at d44d0796e6804bc28b37808d1b1548804c972399; successor review not yet recorded
+reviewer_sha: Seat A FAIL at 69c2a46a6ffd87b8fd40925f26780eb0a0c4d3f9; successor review not yet recorded
 session_state: cloud agent bc-6c968fad-7f13-57fc-ad8a-4cc9409fd302; draft PR only; no merge
 claimed_by: Cursor cloud agent, 2026-12-24
 owner: Cursor cloud agent for this draft slice
-last_updated: 2026-12-24 15:44 UTC, Cursor cloud agent
+last_updated: 2026-12-24 16:28 UTC, Cursor cloud agent
 ```
 
 ## Correction 2026-12-24 14:44 UTC
@@ -68,11 +68,22 @@ Draft PR: https://github.com/Verdant-OS/verdant-grow-diary/pull/3279
 Head before this handoff note: `3462fef0ee88b71233470286e1afccd8ab37488d`
 Draft state: draft. `gh pr checks 3279 -R Verdant-OS/verdant-grow-diary --required` returned `no required checks reported` while the PR stayed draft, because `ci.yml` skips the lint/typecheck/build job and the 32 shards on drafts.
 
+## Correction 2026-12-24 16:28 UTC
+
+Seat A exact-head review FAIL at `69c2a46a6ffd87b8fd40925f26780eb0a0c4d3f9` (review 6498641478, P1:1 P2:1). This correction does not rewrite the earlier notes.
+
+P1-1: the draft reset returns early while `recoveryStorageFence` is set, so the open and close clears inside that effect did not run. Quick Log V2 now clears `pendingAttachmentRef` and `attachmentRetryPending` in an effect keyed only on `open`, which still runs when the fence skips the reset.
+
+RED before that effect, command `bunx vitest run src/test/quick-log-audit-20261224-water-photo.test.tsx -t "watering cleanup is fenced" --reporter=dot`: Tests 1 failed | 6 skipped (7). After close and reopen, `qlv2-attachment-retry` was still present.
+
+P2-1 is the pull request CI section. It is updated only after the new head's non-skipped checks settle.
+
 ## Correction 2026-12-24 15:44 UTC
 
 Seat A exact-head review FAIL at `d44d0796e6804bc28b37808d1b1548804c972399` (P1:3 P2:1). This correction does not rewrite the earlier notes.
 
 Verified and fixed:
+
 - P1-1 PlantQuickLog now takes the save lock, busy flag, and submission revision before the plain-note lookup, rechecks continuation after the await, and releases the lock on an early exit.
 - P1-2 All Activities takes the in-flight lock before the plain-note lookup. The existing `finally` releases it when the repeat guard returns.
 - P1-3 Quick Log V2 clears `pendingAttachmentRef` and `attachmentRetryPending` on open reset and on close.
@@ -89,4 +100,3 @@ Code commit for this correction: `6fd2624be4dd84a092345493533de02eda16b078`. A d
 ## Correction 2026-12-24 15:02 UTC
 
 Head after the resume-field update: `e1032746437c803d519487ca6079f3e27d2e0dbc`. A later docs-only commit may follow this note; the pull request body records the pushed head. At `bebf96658011e901e346692ca5c1eebbafbe4ea5`, `gh pr checks 3279 -R Verdant-OS/verdant-grow-diary --required` again returned `no required checks reported`. Related Quick Log tests at that head: 7 files, 155 passed. `bun run typecheck` passed. Scorer-lock strict against `origin/verdant-grow-diary` reported no tracked scorer modified. Aikido scan stayed `BLOCKED` because Aikido is not signed in.
-

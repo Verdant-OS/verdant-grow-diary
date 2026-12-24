@@ -8,7 +8,7 @@ branch: cursor/quick-log-audit-20261224-d302
 base: verdant-grow-diary at 1574825666f05f436c4bf0935c8f1ed68ed3ab4b
 checkout: git fetch origin cursor/quick-log-audit-20261224-d302 verdant-grow-diary && git switch cursor/quick-log-audit-20261224-d302 && git merge --ff-only "$VERIFIED_SHA" && test "$(git rev-parse HEAD)" = "$VERIFIED_SHA" && git merge origin/verdant-grow-diary
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3279 (draft)
-head_sha: recorded in the latest dated correction; the block header below this line is the original open record
+head_sha: see the latest dated correction on this file
 state: draft PR pushed
 current_step: draft hold; wait for Seat A + Seat C exact-head review
 next_action: keep the PR draft; do not mark ready, queue, or merge
@@ -67,4 +67,8 @@ The first commit `38abf798d05e59ec68efe42cfb12cd68a1a7864b` awaited the plain-no
 Draft PR: https://github.com/Verdant-OS/verdant-grow-diary/pull/3279
 Head before this handoff note: `3462fef0ee88b71233470286e1afccd8ab37488d`
 Draft state: draft. `gh pr checks 3279 -R Verdant-OS/verdant-grow-diary --required` returned `no required checks reported` while the PR stayed draft, because `ci.yml` skips the lint/typecheck/build job and the 32 shards on drafts.
+
+## Correction 2026-12-24 15:02 UTC
+
+Head after the resume-field update: `e1032746437c803d519487ca6079f3e27d2e0dbc`. A later docs-only commit may follow this note; the pull request body records the pushed head. At `bebf96658011e901e346692ca5c1eebbafbe4ea5`, `gh pr checks 3279 -R Verdant-OS/verdant-grow-diary --required` again returned `no required checks reported`. Related Quick Log tests at that head: 7 files, 155 passed. `bun run typecheck` passed. Scorer-lock strict against `origin/verdant-grow-diary` reported no tracked scorer modified. Aikido scan stayed `BLOCKED` because Aikido is not signed in.
 

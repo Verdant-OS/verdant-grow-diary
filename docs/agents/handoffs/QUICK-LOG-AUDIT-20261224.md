@@ -78,6 +78,8 @@ RED before that effect, command `bunx vitest run src/test/quick-log-audit-202612
 
 P2-1 is the pull request CI section. It is updated only after the new head's non-skipped checks settle.
 
+Code commit for this correction: `1c2899faeb09e6eb265c44ef6408e6e0b19cbafe`. A docs-only handoff commit may follow. The pull request body records the pushed head.
+
 ## Correction 2026-12-24 15:44 UTC
 
 Seat A exact-head review FAIL at `d44d0796e6804bc28b37808d1b1548804c972399` (P1:3 P2:1). This correction does not rewrite the earlier notes.

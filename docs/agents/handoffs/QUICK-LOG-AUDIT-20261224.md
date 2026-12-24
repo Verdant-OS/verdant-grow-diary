@@ -84,7 +84,7 @@ RED before the fix, command `bunx vitest run src/test/quick-log-audit-20261224-n
 
 GREEN after the fix, same three files plus related Quick Log files, 11 files, 267 passed. `bun run typecheck` passed. Mutation results are in the session artifact `quick-log-audit-review-mutations.log`. Removing either attachment clear alone still passed, because the other clear remained; removing both failed the reopen test.
 
-The pushed head SHA and required-check tally are recorded on the pull request after this commit.
+Code commit for this correction: `6fd2624be4dd84a092345493533de02eda16b078`. A docs-only handoff commit may follow. The pull request body records the pushed head and the required-check tally.
 
 ## Correction 2026-12-24 15:02 UTC
 

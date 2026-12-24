@@ -62,3 +62,9 @@ last_updated: 2026-12-24 14:36 UTC, Cursor cloud agent
 
 The first commit `38abf798d05e59ec68efe42cfb12cd68a1a7864b` awaited the plain-note lookup inside Quick Log V2 save. That broke the locked same-tick recovery check in `src/test/quick-log-v2-exact-recovery.test.tsx` (2 failed). Quick Log V2 now prefetches the created_at lookup and decides the repeat synchronously. The new note-repeat test waits one microtask before the V2 save so the prefetch can land. Unlock reason recorded in `.claude/scorer-unlock.json` (gitignored). Head SHA and draft PR URL are recorded after the follow-up push.
 
+## Correction 2026-12-24 14:55 UTC
+
+Draft PR: https://github.com/Verdant-OS/verdant-grow-diary/pull/3279
+Head before this handoff note: `3462fef0ee88b71233470286e1afccd8ab37488d`
+Draft state: draft. `gh pr checks 3279 -R Verdant-OS/verdant-grow-diary --required` returned `no required checks reported` while the PR stayed draft, because `ci.yml` skips the lint/typecheck/build job and the 32 shards on drafts.
+

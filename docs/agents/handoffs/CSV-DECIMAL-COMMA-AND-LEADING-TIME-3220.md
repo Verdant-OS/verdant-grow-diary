@@ -8,7 +8,7 @@ branch: cursor/csv-decimal-comma-leading-time-503f
 base: verdant-grow-diary
 checkout: git fetch origin cursor/csv-decimal-comma-leading-time-503f verdant-grow-diary && git switch cursor/csv-decimal-comma-leading-time-503f && git merge --ff-only "$VERIFIED_SHA" && test "$(git rev-parse HEAD)" = "$VERIFIED_SHA" && git merge origin/verdant-grow-diary
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3278
-head_sha: 75a23994b4313fc84815470f5085c96f6d379015 (code commit; this handoff update will move the head)
+head_sha: 827ed0aaea8348193d386994816f01bf33246320
 state: pushed / CI
 current_step: ready-for-review PR open; wait for required checks at the exact head
 next_action: read https://github.com/Verdant-OS/verdant-grow-diary/pull/3278 Checks tab; if required checks fail, fix on this branch

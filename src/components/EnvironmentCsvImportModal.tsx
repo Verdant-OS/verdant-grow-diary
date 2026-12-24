@@ -787,6 +787,11 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
                   : state.errorMessage) ||
                 "Something went wrong."}
             </p>
+            {commaGroupingNote ? (
+              <p data-testid="csv-import-comma-grouping" className="text-xs" role="note">
+                {commaGroupingNote}
+              </p>
+            ) : null}
             <DialogFooter>
               {state.errorCode === "insert_failed" ? (
                 <>

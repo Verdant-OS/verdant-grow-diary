@@ -964,11 +964,13 @@ export class CsvStandaloneTimeColumn {
 }
 
 /**
- * Comma grouping is thousands only when every group after the first has
- * exactly three digits. A group such as `1,5` is ambiguous and is rejected.
+ * Comma grouping is thousands only when the first group is 1–3 digits with no
+ * leading zero, and every later group has exactly three digits. A leading
+ * `+` or `-` is allowed. A group such as `1,5` or `0,015` is ambiguous and
+ * is rejected.
  */
 export class CsvNumericText {
-  static readonly THOUSANDS_GROUPED = /^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/;
+  static readonly THOUSANDS_GROUPED = /^[+-]?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/;
 
   static hasAmbiguousCommaGrouping(input: string): boolean {
     const text = `${input ?? ""}`.trim();

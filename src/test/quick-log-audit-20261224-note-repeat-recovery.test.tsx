@@ -22,6 +22,7 @@ const diary = vi.hoisted(() => ({
   mode: "ready" as "ready" | "delayed" | "failed",
   page: [] as Array<Record<string, unknown>>,
   lookup: [] as Array<Record<string, unknown>>,
+  lookupFailed: false,
   release: null as null | (() => void),
   holdLookup: false,
   releaseLookup: null as null | (() => void),
@@ -107,6 +108,9 @@ vi.mock("@/integrations/supabase/client", () => ({
             });
           }
           if (lookupQuery) {
+            if (diary.lookupFailed) {
+              return { data: null, error: { message: "lookup failed" } };
+            }
             if (diary.holdLookup) {
               await new Promise<void>((resolve) => {
                 diary.lookupWaiters.push(resolve);
@@ -174,6 +178,7 @@ beforeEach(() => {
   diary.mode = "ready";
   diary.page = [];
   diary.lookup = [];
+  diary.lookupFailed = false;
   diary.release = null;
   diary.holdLookup = false;
   diary.releaseLookup = null;
@@ -262,7 +267,7 @@ describe("Quick Log audit 2026-12-24 finding 3 — repeated plain notes", () => 
     expect(saveMock).not.toHaveBeenCalled();
   });
 
-  it("uses the plain-note session cache after reload when history and lookup are empty", async () => {
+  it("uses the plain-note session cache after reload when history and lookup fail", async () => {
     diary.mode = "ready";
     const first = renderPlant();
     typePlantNote("leaf tips yellowing");
@@ -273,11 +278,69 @@ describe("Quick Log audit 2026-12-24 finding 3 — repeated plain notes", () => 
     diary.page = [];
     diary.lookup = [];
     diary.mode = "failed";
+    diary.lookupFailed = true;
     renderPlant();
     typePlantNote("leaf tips yellowing");
     fireEvent.click(screen.getByTestId("plant-quick-log-save"));
     expect(await screen.findByText(QUICK_LOG_NOTE_ALREADY_SAVED_COPY)).toBeTruthy();
     expect(persisted.notes).toHaveLength(1);
+  });
+
+  it("does not let a leftover session cache block a save after a successful empty lookup", async () => {
+    const first = renderPlant();
+    typePlantNote("leaf tips yellowing");
+    fireEvent.click(screen.getByTestId("plant-quick-log-save"));
+    await waitFor(() => expect(persisted.notes).toHaveLength(1));
+    first.unmount();
+
+    diary.page = [];
+    diary.lookup = [];
+    diary.mode = "ready";
+    diary.lookupFailed = false;
+    renderPlant();
+    typePlantNote("leaf tips yellowing");
+    fireEvent.click(screen.getByTestId("plant-quick-log-save"));
+    await waitFor(() => expect(persisted.notes).toHaveLength(2));
+  });
+
+  it("scopes the plain-note session cache to the signed-in owner", async () => {
+    const { QuickLogPlainNoteSessionCache } = await import("@/lib/quickLogPlainNoteSessionCache");
+    QuickLogPlainNoteSessionCache.remember({
+      ownerId: "user-1",
+      plantId: "plant-1",
+      note: "leaf tips yellowing",
+      eventType: "note",
+      savedAt: new Date().toISOString(),
+    });
+    expect(QuickLogPlainNoteSessionCache.candidates("plant-1", new Date(), "user-1")).toHaveLength(
+      1,
+    );
+    expect(QuickLogPlainNoteSessionCache.candidates("plant-1", new Date(), "user-2")).toHaveLength(
+      0,
+    );
+    expect(QuickLogPlainNoteSessionCache.candidates("plant-1", new Date(), null)).toHaveLength(0);
+  });
+
+  it("keeps a confirmed session note when lookup fails and diary history is a stale empty array", async () => {
+    const { QuickLogPlainNoteSessionCache } = await import("@/lib/quickLogPlainNoteSessionCache");
+    const { QuickLogPlainNoteRepeatGuard } = await import("@/lib/quickLogPlainNoteRepeatGuard");
+    QuickLogPlainNoteSessionCache.remember({
+      ownerId: "user-1",
+      plantId: "plant-1",
+      note: "leaf tips yellowing",
+      eventType: "note",
+      savedAt: new Date().toISOString(),
+    });
+    const rows = QuickLogPlainNoteRepeatGuard.recentEntriesFromKnown({
+      plantId: "plant-1",
+      diaryRows: [],
+      ownerId: "user-1",
+      lookupRows: [],
+      lookupQueryable: true,
+      lookupFailed: true,
+      now: new Date(),
+    });
+    expect(rows.some((row) => row.note === "leaf tips yellowing")).toBe(true);
   });
 
   it("does not let the plain-note cache block a structured reading with the same caption", async () => {
@@ -454,5 +517,173 @@ describe("Quick Log audit 2026-12-24 finding 3 — repeated plain notes", () => 
     });
     await waitFor(() => expect(persisted.notes).toHaveLength(1));
     expect(supabase.rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not save an All Activities note after the plant changes during the lookup", async () => {
+    const { supabase } = await import("@/integrations/supabase/client");
+    vi.mocked(supabase.rpc).mockClear();
+    vi.mocked(supabase.rpc).mockResolvedValue({
+      data: { ok: true, grow_event_id: "77777777-7777-4777-8777-000000000012" },
+      error: null,
+    } as never);
+    diary.holdLookup = true;
+    const view = render(
+      <MemoryRouter>
+        <QuickLogAllActivitiesSection
+          growId="grow-1"
+          tentId="tent-1"
+          plantId="plant-1"
+          plantStage="veg"
+        />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByTestId("quick-log-all-activities-picker-note"));
+    fireEvent.change(await screen.findByTestId("quick-log-all-activities-note"), {
+      target: { value: "leaf tips yellowing" },
+    });
+    fireEvent.click(screen.getByTestId("quick-log-all-activities-save"));
+    expect(diary.lookupWaiters.length).toBeGreaterThan(0);
+    view.rerender(
+      <MemoryRouter>
+        <QuickLogAllActivitiesSection
+          growId="grow-1"
+          tentId="tent-1"
+          plantId="plant-2"
+          plantStage="veg"
+        />
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      diary.holdLookup = false;
+      diary.releaseLookup?.();
+      await Promise.resolve();
+    });
+    expect(supabase.rpc).not.toHaveBeenCalled();
+    expect(persisted.notes).toHaveLength(0);
+  });
+
+  it("blocks a Quick Log V2 repeat from the session cache while the lookup is still held", async () => {
+    const { QuickLogPlainNoteSessionCache } = await import("@/lib/quickLogPlainNoteSessionCache");
+    QuickLogPlainNoteSessionCache.remember({
+      ownerId: "user-1",
+      plantId: "plant-1",
+      note: "canopy looks even",
+      eventType: "note",
+      savedAt: new Date().toISOString(),
+    });
+    diary.holdLookup = true;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    render(
+      <QueryClientProvider client={client}>
+        <QuickLogV2Sheet open onOpenChange={() => undefined} defaultTargetKey="plant:plant-1" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    fireEvent.change(screen.getByTestId("qlv2-note"), { target: { value: "canopy looks even" } });
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    expect(saveMock).not.toHaveBeenCalled();
+    expect(await screen.findByText(QUICK_LOG_NOTE_ALREADY_SAVED_COPY)).toBeTruthy();
+    expect(diary.lookupWaiters.length).toBeGreaterThan(0);
+    await act(async () => {
+      diary.holdLookup = false;
+      diary.releaseLookup?.();
+    });
+  });
+
+  it("blocks a repeated Quick Log V2 plain note after the held lookup returns that note", async () => {
+    diary.holdLookup = true;
+    diary.lookup = [savedNote("canopy looks even")];
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    render(
+      <QueryClientProvider client={client}>
+        <QuickLogV2Sheet open onOpenChange={() => undefined} defaultTargetKey="plant:plant-1" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    fireEvent.change(screen.getByTestId("qlv2-note"), { target: { value: "canopy looks even" } });
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      diary.holdLookup = false;
+      diary.releaseLookup?.();
+    });
+    fireEvent.click(screen.getByTestId("quick-log-post-save-another"));
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    fireEvent.change(screen.getByTestId("qlv2-note"), { target: { value: "canopy looks even" } });
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    expect(await screen.findByText(QUICK_LOG_NOTE_ALREADY_SAVED_COPY)).toBeTruthy();
+    expect(saveMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not cache a Quick Log V2 structured note caption as a plain note", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const first = render(
+      <QueryClientProvider client={client}>
+        <QuickLogV2Sheet open onOpenChange={() => undefined} defaultTargetKey="plant:plant-1" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    fireEvent.change(screen.getByTestId("qlv2-note"), { target: { value: "canopy looks even" } });
+    fireEvent.change(screen.getByLabelText("RH (%)"), { target: { value: "55" } });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
+    first.unmount();
+
+    diary.page = [];
+    diary.lookup = [];
+    diary.lookupFailed = true;
+    diary.mode = "failed";
+    render(
+      <QueryClientProvider client={client}>
+        <QuickLogV2Sheet open onOpenChange={() => undefined} defaultTargetKey="plant:plant-1" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    fireEvent.change(screen.getByTestId("qlv2-note"), { target: { value: "canopy looks even" } });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(2));
+  });
+
+  it("does not cache a Quick Log V2 maturity-evidence caption as a plain note", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const first = render(
+      <QueryClientProvider client={client}>
+        <QuickLogV2Sheet open onOpenChange={() => undefined} defaultTargetKey="plant:plant-1" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    fireEvent.change(screen.getByTestId("qlv2-note"), { target: { value: "canopy looks even" } });
+    fireEvent.click(screen.getByText("Maturity evidence"));
+    fireEvent.change(screen.getByLabelText("Clear %"), { target: { value: "10" } });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
+    first.unmount();
+
+    diary.page = [];
+    diary.lookup = [];
+    diary.lookupFailed = true;
+    diary.mode = "failed";
+    const reloaded = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    render(
+      <QueryClientProvider client={reloaded}>
+        <QuickLogV2Sheet open onOpenChange={() => undefined} defaultTargetKey="plant:plant-1" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    fireEvent.change(screen.getByTestId("qlv2-note"), { target: { value: "canopy looks even" } });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(2));
   });
 });

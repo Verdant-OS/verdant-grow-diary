@@ -82,7 +82,11 @@ import {
   buildQuickLogSavedNoteExcerpt,
   isDuplicateOfPanelSavedNote,
 } from "@/lib/quickLogNoteSaveRules";
-import { QuickLogPlainNoteRepeatGuard } from "@/lib/quickLogPlainNoteRepeatGuard";
+import { QuickLogPlainNoteHistoryLookup } from "@/lib/quickLogPlainNoteHistoryLookup";
+import {
+  QuickLogPlainNoteRepeatGuard,
+  type QuickLogPlainNoteLookupSnapshot,
+} from "@/lib/quickLogPlainNoteRepeatGuard";
 import { QuickLogPlainNoteSessionCache } from "@/lib/quickLogPlainNoteSessionCache";
 import { QuickLogReadingLostReplyRecovery } from "@/lib/quickLogReadingLostReplyRecovery";
 import { buildQuickLogPhotoSavedToast } from "@/lib/quickLogPhotoSavedToastRules";
@@ -478,6 +482,13 @@ export default function QuickLog({
   const queryClient = useQueryClient();
   const diaryEntries = useOptionalDiaryEntries();
   const recentDiaryRef = diaryEntries.rowsRef;
+  const plainNoteLookupRef = useRef<QuickLogPlainNoteLookupSnapshot>({
+    plantId: null,
+    settled: false,
+    queryable: false,
+    failed: false,
+    rows: [],
+  });
   const { save: saveViaRpc } = useQuickLogV2Save();
   const verifiedPublicStarterWatering = isVerifiedPublicStarterWateringHandoff(
     prefill,
@@ -645,6 +656,44 @@ export default function QuickLog({
   // Signature (key + timestamp excluded) of the last FAILED attempt's
   // payload, so an edited retry is distinguished from a pure retry.
   const lastFailedSaveSigRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const lookupPlantId = typeof plantId === "string" && plantId.length > 0 ? plantId : null;
+    if (!open || !lookupPlantId) {
+      plainNoteLookupRef.current = {
+        plantId: null,
+        settled: false,
+        queryable: false,
+        failed: false,
+        rows: [],
+      };
+      return;
+    }
+    let cancelled = false;
+    plainNoteLookupRef.current = {
+      plantId: lookupPlantId,
+      settled: false,
+      queryable: false,
+      failed: false,
+      rows: [],
+    };
+    void QuickLogPlainNoteHistoryLookup.lookupRecentSamePlant({
+      plantId: lookupPlantId,
+      now: new Date(),
+    }).then((lookup) => {
+      if (cancelled) return;
+      plainNoteLookupRef.current = {
+        plantId: lookupPlantId,
+        settled: true,
+        queryable: lookup.queryable,
+        failed: lookup.failed,
+        rows: lookup.rows,
+      };
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, plantId]);
 
   useEffect(() => {
     if (!open || !user?.id) {
@@ -1152,12 +1201,15 @@ export default function QuickLog({
             savedAt,
           }),
         );
-        QuickLogPlainNoteSessionCache.remember({
-          plantId: result.target.plantId as string,
-          note: result.noteText as string,
-          eventType: "note",
-          savedAt,
-        });
+        if (user?.id) {
+          QuickLogPlainNoteSessionCache.remember({
+            ownerId: user.id,
+            plantId: result.target.plantId as string,
+            note: result.noteText as string,
+            eventType: "note",
+            savedAt,
+          });
+        }
       }
       if (result.noteText) {
         setPanelSavedNote({ text: result.noteText, plantId: result.target.plantId ?? null });
@@ -1898,14 +1950,10 @@ export default function QuickLog({
       const hardwareReadingSave = hasAnyHardwareReading(hardware);
       const plainNoteSave = isPlainNoteSavePayload(built.payload) && !hardwareReadingSave;
       if (hardwareReadingSave && user?.id) {
-        const readingSignature = QuickLogReadingLostReplyRecovery.signature({
-          plantId: savePlant.id,
-          readings: { ...hardware },
-        });
         const recoveredReadingKey = QuickLogReadingLostReplyRecovery.matchingKey({
           ownerId: user.id,
           plantId: savePlant.id,
-          signature: readingSignature,
+          signature: attemptSig,
           nowMs: Date.now(),
         });
         if (recoveredReadingKey) {
@@ -1915,22 +1963,38 @@ export default function QuickLog({
         QuickLogReadingLostReplyRecovery.remember({
           ownerId: user.id,
           plantId: savePlant.id,
-          signature: readingSignature,
+          signature: attemptSig,
           key: saveIdempotencyKeyRef.current,
           savedAt: Date.now(),
         });
       }
+      const settledLookup = QuickLogPlainNoteRepeatGuard.settledSnapshot(
+        plainNoteLookupRef.current,
+        savePlant.id,
+      );
+      const recentEntries = settledLookup
+        ? QuickLogPlainNoteRepeatGuard.recentEntriesFromKnown({
+            plantId: savePlant.id,
+            diaryRows: recentDiaryRef.current,
+            ownerId: user?.id ?? null,
+            lookupRows: settledLookup.rows,
+            lookupQueryable: settledLookup.queryable,
+            lookupFailed: settledLookup.failed,
+            now: new Date(),
+          })
+        : await QuickLogPlainNoteRepeatGuard.recentEntries({
+            plantId: savePlant.id,
+            diaryRows: recentDiaryRef.current,
+            ownerId: user?.id ?? null,
+            now: new Date(),
+          });
       if (
         plainNoteSave &&
         QuickLogNoteRepeatSaveRules.isRepeatOfRecentSavedNote({
           note: persistedNote,
           plantId: savePlant.id,
           eventType: saveEventType,
-          recentEntries: await QuickLogPlainNoteRepeatGuard.recentEntries({
-            plantId: savePlant.id,
-            diaryRows: recentDiaryRef.current,
-            now: new Date(),
-          }),
+          recentEntries,
           now: new Date(),
           sameSaveRetry: lastFailedSaveSigRef.current === attemptSig,
         })
@@ -2078,15 +2142,18 @@ export default function QuickLog({
             savedAt,
           }),
         );
-        QuickLogPlainNoteSessionCache.remember({
-          plantId: savePlant.id,
-          note: persistedNote,
-          eventType: saveEventType,
-          savedAt,
-        });
+        if (user?.id) {
+          QuickLogPlainNoteSessionCache.remember({
+            ownerId: user.id,
+            plantId: savePlant.id,
+            note: persistedNote,
+            eventType: saveEventType,
+            savedAt,
+          });
+        }
       }
       if (user?.id && hasAnyHardwareReading(hardware)) {
-        QuickLogReadingLostReplyRecovery.clear(user.id);
+        QuickLogReadingLostReplyRecovery.clear(user.id, attemptSig);
       }
 
       const confirmedTarget = result.savedWaterTarget ?? saveTarget;

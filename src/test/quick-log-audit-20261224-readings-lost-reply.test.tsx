@@ -258,20 +258,91 @@ describe("Quick Log audit 2026-12-24 finding 2 — readings lost reply", () => {
     });
     const lost = renderPlantDetail();
     await savePlantHumidity("55");
-    await waitFor(() => expect(readingsAt("plant-1")).toHaveLength(3));
+    await waitFor(() => expect(readingsAt("plant-1")).toHaveLength(2));
     lost.unmount();
 
     const pendingKey = "verdant:quick-log:pending-reading:v1:user-1";
-    const pending = JSON.parse(window.sessionStorage.getItem(pendingKey) ?? "null") as {
-      savedAt: number;
-    } | null;
+    const pending = JSON.parse(window.sessionStorage.getItem(pendingKey) ?? "null") as
+      Array<{ savedAt: number }> | { savedAt: number } | null;
     expect(pending).toBeTruthy();
-    window.sessionStorage.setItem(
-      pendingKey,
-      JSON.stringify({ ...pending, savedAt: Date.now() - 11 * 60_000 }),
-    );
+    const expired = Array.isArray(pending)
+      ? pending.map((row) => ({ ...row, savedAt: Date.now() - 11 * 60_000 }))
+      : { ...pending, savedAt: Date.now() - 11 * 60_000 };
+    window.sessionStorage.setItem(pendingKey, JSON.stringify(expired));
     renderPlantDetail();
     await savePlantHumidity("55");
-    await waitFor(() => expect(readingsAt("plant-1")).toHaveLength(4));
+    await waitFor(() => expect(readingsAt("plant-1")).toHaveLength(3));
+  });
+
+  it("mints a fresh Plant Detail key when the caption changes after a lost reading reply", async () => {
+    saveMock.mockImplementationOnce(async (payload: Record<string, unknown>) => {
+      persistReading(payload);
+      return { ok: false, reason: "network", definitiveRejected: false };
+    });
+    const first = renderPlantDetail();
+    fireEvent.change(screen.getByTestId("plant-quick-log-note"), {
+      target: { value: "first caption" },
+    });
+    await savePlantHumidity("55");
+    await waitFor(() => expect(ledger.readings).toHaveLength(1));
+    const firstKey = String(saveMock.mock.calls[0]?.[0]?.p_idempotency_key ?? "");
+    first.unmount();
+
+    renderPlantDetail();
+    fireEvent.change(screen.getByTestId("plant-quick-log-note"), {
+      target: { value: "edited caption" },
+    });
+    await savePlantHumidity("55");
+    await waitFor(() => expect(saveMock.mock.calls.length).toBeGreaterThan(1));
+    const secondKey = String(saveMock.mock.calls[1]?.[0]?.p_idempotency_key ?? "");
+    expect(secondKey).not.toBe(firstKey);
+    expect(readingsAt("plant-1")).toHaveLength(2);
+  });
+
+  it("keeps a pending Plant Detail reading after a different reading saves", async () => {
+    saveMock.mockImplementationOnce(async (payload: Record<string, unknown>) => {
+      persistReading(payload);
+      return { ok: false, reason: "network", definitiveRejected: false };
+    });
+    const first = renderPlantDetail();
+    await savePlantHumidity("55");
+    await waitFor(() => expect(ledger.readings).toHaveLength(1));
+    const firstKey = String(saveMock.mock.calls[0]?.[0]?.p_idempotency_key ?? "");
+    first.unmount();
+
+    const second = renderPlantDetail();
+    await savePlantHumidity("61");
+    await waitFor(() => expect(readingsAt("plant-1")).toHaveLength(2));
+    second.unmount();
+
+    renderPlantDetail();
+    await savePlantHumidity("55");
+    await waitFor(() => expect(saveMock.mock.calls.length).toBeGreaterThan(2));
+    expect(String(saveMock.mock.calls[2]?.[0]?.p_idempotency_key ?? "")).toBe(firstKey);
+    expect(readingsAt("plant-1")).toHaveLength(2);
+  });
+
+  it("mints a fresh Daily Grow Check key when the note changes after a lost reading reply", async () => {
+    saveMock.mockImplementation(async (payload: Record<string, unknown>) => {
+      persistReading(payload);
+      if (saveMock.mock.calls.length === 1) {
+        return { ok: false, reason: "network", definitiveRejected: false };
+      }
+      return { ok: true, growEventId: "event-1" };
+    });
+    const first = renderDailyCheck();
+    await saveDailyCheckPh("6.2");
+    await waitFor(() => expect(ledger.readings).toHaveLength(1));
+    const firstKey = String(saveMock.mock.calls[0]?.[0]?.p_idempotency_key ?? "");
+    first.unmount();
+
+    renderDailyCheck();
+    fireEvent.change(screen.getByTestId("quicklog-note"), { target: { value: "Edited reading" } });
+    fireEvent.click(screen.getByTestId("quicklog-hardware-toggle"));
+    fireEvent.change(screen.getByPlaceholderText("6.2"), { target: { value: "6.2" } });
+    fireEvent.click(screen.getByTestId("quick-log-save"));
+    await waitFor(() => expect(saveMock.mock.calls.length).toBeGreaterThan(1));
+    expect(String(saveMock.mock.calls[1]?.[0]?.p_idempotency_key ?? "")).not.toBe(firstKey);
+    expect(readingsAt("plant-1")).toHaveLength(2);
   });
 });

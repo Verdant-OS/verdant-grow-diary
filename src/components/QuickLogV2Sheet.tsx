@@ -582,9 +582,12 @@ function QuickLogV2SheetForOwner({
   >([]);
   const plainNoteLookupRef = useRef<{
     plantId: string | null;
+    settled: boolean;
     queryable: boolean;
+    failed: boolean;
     rows: unknown[];
-  }>({ plantId: null, queryable: false, rows: [] });
+  }>({ plantId: null, settled: false, queryable: false, failed: false, rows: [] });
+  const videoAttachmentFailureRef = useRef<string | null>(null);
   const temperatureUnit = useTemperatureUnitPreference();
   const inRouter = useInRouterContext();
   // `useNavigate` throws when called outside a Router. The sheet is
@@ -1032,10 +1035,23 @@ function QuickLogV2SheetForOwner({
     resolvedTarget.ok && typeof resolvedTarget.plantId === "string" ? resolvedTarget.plantId : null;
   useEffect(() => {
     if (!open || !plainNoteLookupPlantId) {
-      plainNoteLookupRef.current = { plantId: null, queryable: false, rows: [] };
+      plainNoteLookupRef.current = {
+        plantId: null,
+        settled: false,
+        queryable: false,
+        failed: false,
+        rows: [],
+      };
       return;
     }
     let cancelled = false;
+    plainNoteLookupRef.current = {
+      plantId: plainNoteLookupPlantId,
+      settled: false,
+      queryable: false,
+      failed: false,
+      rows: [],
+    };
     void QuickLogPlainNoteHistoryLookup.lookupRecentSamePlant({
       plantId: plainNoteLookupPlantId,
       now: new Date(),
@@ -1043,7 +1059,9 @@ function QuickLogV2SheetForOwner({
       if (cancelled) return;
       plainNoteLookupRef.current = {
         plantId: plainNoteLookupPlantId,
+        settled: true,
         queryable: lookup.queryable,
+        failed: lookup.failed,
         rows: lookup.rows,
       };
     });
@@ -2122,34 +2140,6 @@ function QuickLogV2SheetForOwner({
     }
   }
 
-  async function handleAttachmentRetry() {
-    const pending = pendingAttachmentRef.current;
-    if (!pending || photoDiaryInFlightRef.current) return;
-    const photoEntry = await createPhotoDiaryEntry(pending);
-    if (!photoEntry.ok) {
-      const failure = photoEntry as { message: string; ambiguous?: boolean };
-      setLocalError(
-        failure.ambiguous
-          ? `Log saved — attachment status uncertain: ${failure.message}`
-          : `Log saved — attachment failed: ${failure.message}`,
-      );
-      return;
-    }
-    pendingAttachmentRef.current = null;
-    setAttachmentRetryPending(false);
-    setLocalError(null);
-    applyQuickLogV2Refresh(queryClient, {
-      targetType: pending.plantId ? "plant" : "tent",
-      targetId: pending.plantId ?? pending.tentId ?? pending.growId,
-      tentId: pending.tentId,
-    });
-    dispatchQuickLogV2EntryCreated({
-      createdAt: new Date().toISOString(),
-      growEventId: null,
-      source: pending.action === "water" ? "quick_log_v2_water" : "quick_log_v2",
-    });
-  }
-
   function restorePendingNote(record: PendingQuickLogNote) {
     manualRetrySubmissionRef.current = restoredNoteSubmission(record);
     setForm(restoredNoteForm(record));
@@ -2419,6 +2409,14 @@ function QuickLogV2SheetForOwner({
       [form.temperatureC, form.humidityPct, form.vpdKpa].every(
         (value) => String(value ?? "").trim().length === 0,
       );
+    const lookupSnapshot = QuickLogPlainNoteRepeatGuard.settledSnapshot(
+      plainNoteLookupRef.current,
+      resolved.plantId,
+    );
+    // The locked same-tick save contract requires the first RPC before any
+    // await. A settled prefetch decides the repeat here. Until that prefetch
+    // lands, diary rows and the session cache still decide, and the cache
+    // stays on so a confirmed note in this session cannot slip through.
     const repeatNote =
       !pendingManualSubmission &&
       form.action === "note" &&
@@ -2432,13 +2430,11 @@ function QuickLogV2SheetForOwner({
           ...QuickLogPlainNoteRepeatGuard.recentEntriesFromKnown({
             plantId: resolved.plantId,
             diaryRows: recentDiaryRef.current,
-            lookupRows:
-              plainNoteLookupRef.current.plantId === resolved.plantId
-                ? plainNoteLookupRef.current.rows
-                : [],
-            lookupQueryable:
-              plainNoteLookupRef.current.plantId === resolved.plantId &&
-              plainNoteLookupRef.current.queryable,
+            ownerId: user?.id ?? null,
+            lookupRows: lookupSnapshot?.rows ?? [],
+            lookupQueryable: lookupSnapshot?.queryable === true,
+            lookupFailed: lookupSnapshot?.failed === true,
+            useCache: lookupSnapshot ? undefined : true,
             now: new Date(),
           }),
         ],
@@ -3218,7 +3214,13 @@ function QuickLogV2SheetForOwner({
       return;
     }
 
-    if (submissionAction === "note" && resolved.plantId && submissionNote.trim()) {
+    const committedPlainNote =
+      submissionAction === "note" &&
+      !submissionPhotoFile &&
+      !submissionVideoFile &&
+      plainNoteForm &&
+      !hasQuickLogMaturityEvidence(maturityEvidenceForm);
+    if (committedPlainNote && resolved.plantId && submissionNote.trim()) {
       const savedAt = new Date().toISOString();
       sessionNotesRef.current = [
         {
@@ -3229,12 +3231,15 @@ function QuickLogV2SheetForOwner({
         },
         ...sessionNotesRef.current,
       ];
-      QuickLogPlainNoteSessionCache.remember({
-        plantId: resolved.plantId,
-        note: submissionNote,
-        eventType: "note",
-        savedAt,
-      });
+      if (user?.id) {
+        QuickLogPlainNoteSessionCache.remember({
+          ownerId: user.id,
+          plantId: resolved.plantId,
+          note: submissionNote,
+          eventType: "note",
+          savedAt,
+        });
+      }
     }
 
     setExactRetryPending(false);
@@ -3345,6 +3350,7 @@ function QuickLogV2SheetForOwner({
       }
       if (!upload.ok) {
         mediaFailure = (upload as { message: string }).message;
+        videoAttachmentFailureRef.current = mediaFailure;
       } else {
         const videoEntry = await createVideoDiaryEntry({
           growId: confirmedScope.growId,
@@ -3360,6 +3366,7 @@ function QuickLogV2SheetForOwner({
         if (exactSubmission && !canContinueNote()) return;
         if (videoEntry.ok) {
           videoAttached = true;
+          videoAttachmentFailureRef.current = null;
         } else {
           const failure = videoEntry as { message: string; ambiguous?: boolean };
           if (!failure.ambiguous) {
@@ -3370,6 +3377,7 @@ function QuickLogV2SheetForOwner({
           }
           mediaFailure = failure.message;
           mediaFailureAmbiguous = failure.ambiguous === true;
+          videoAttachmentFailureRef.current = failure.message;
         }
       }
     }
@@ -3475,6 +3483,47 @@ function QuickLogV2SheetForOwner({
       savedAt: new Date().toISOString(),
     });
   };
+
+  async function handleAttachmentRetry() {
+    const pending = pendingAttachmentRef.current;
+    if (!pending || photoDiaryInFlightRef.current) return;
+    const photoEntry = await createPhotoDiaryEntry(pending);
+    if (pendingAttachmentRef.current !== pending) return;
+    if (!photoEntry.ok) {
+      const failure = photoEntry as { message: string; ambiguous?: boolean };
+      setLocalError(
+        failure.ambiguous
+          ? `Log saved — attachment status uncertain: ${failure.message}`
+          : `Log saved — attachment failed: ${failure.message}`,
+      );
+      return;
+    }
+    pendingAttachmentRef.current = null;
+    setAttachmentRetryPending(false);
+    if (recoveryStorageFence) {
+      setLocalError(
+        wateringStorageFence
+          ? WATERING_RECOVERY_CLEAR_FAILED
+          : feedingStorageFence
+            ? FEEDING_RECOVERY_CLEAR_FAILED
+            : NOTE_RECOVERY_CLEAR_FAILED,
+      );
+    } else if (videoAttachmentFailureRef.current) {
+      setLocalError(`Log saved — attachment failed: ${videoAttachmentFailureRef.current}`);
+    } else {
+      setLocalError(null);
+    }
+    applyQuickLogV2Refresh(queryClient, {
+      targetType: pending.plantId ? "plant" : "tent",
+      targetId: pending.plantId ?? pending.tentId ?? pending.growId,
+      tentId: pending.tentId,
+    });
+    dispatchQuickLogV2EntryCreated({
+      createdAt: new Date().toISOString(),
+      growEventId: null,
+      source: pending.action === "water" ? "quick_log_v2_water" : "quick_log_v2",
+    });
+  }
 
   /**
    * Post-save "Log another" — rotates the client idempotency key and
@@ -3649,6 +3698,7 @@ function QuickLogV2SheetForOwner({
     if (recoveryStorageFence) return;
     pendingAttachmentRef.current = null;
     setAttachmentRetryPending(false);
+    videoAttachmentFailureRef.current = null;
     setRestoredMediaPending(false);
     idempotencyKeyRef.current = rotateQuickLogIdempotencyKey(idempotencyKeyRef.current);
     setPostSave(null);

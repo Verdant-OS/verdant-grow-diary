@@ -6,6 +6,7 @@
 
 import { supabase } from "@/integrations/supabase/client";
 import { QUICK_LOG_NOTE_REPEAT_WINDOW_MINUTES } from "@/lib/quickLogNoteSaveRules";
+import { selectWithRetractionCompat } from "@/lib/quick-log/retractionFilterCompat";
 
 type QueryLike = {
   select?: (columns: string) => QueryLike;
@@ -30,11 +31,13 @@ async function settle(value: unknown): Promise<{ data: unknown; error: unknown }
 
 export type QuickLogPlainNoteLookupResult = {
   queryable: boolean;
+  failed: boolean;
   rows: unknown[];
 };
 
 export class QuickLogPlainNoteHistoryLookup {
   static readonly PAGE_LIMIT = 40;
+  private static readonly inflight = new Map<string, Promise<QuickLogPlainNoteLookupResult>>();
 
   static async fetchRecentSamePlant(input: {
     plantId: unknown;
@@ -50,41 +53,78 @@ export class QuickLogPlainNoteHistoryLookup {
     windowMinutes?: number;
   }): Promise<QuickLogPlainNoteLookupResult> {
     if (typeof input.plantId !== "string" || input.plantId.length === 0) {
-      return { queryable: false, rows: [] };
+      return { queryable: false, failed: false, rows: [] };
     }
     if (!(input.now instanceof Date) || !Number.isFinite(input.now.getTime())) {
-      return { queryable: false, rows: [] };
+      return { queryable: false, failed: false, rows: [] };
     }
     const windowMinutes = input.windowMinutes ?? QUICK_LOG_NOTE_REPEAT_WINDOW_MINUTES;
     if (!Number.isFinite(windowMinutes) || windowMinutes < 0) {
-      return { queryable: false, rows: [] };
+      return { queryable: false, failed: false, rows: [] };
     }
     const sinceIso = new Date(input.now.getTime() - windowMinutes * 60_000).toISOString();
+    const inflightKey = input.plantId;
+    const existing = QuickLogPlainNoteHistoryLookup.inflight.get(inflightKey);
+    if (existing) return existing;
+    const pending = QuickLogPlainNoteHistoryLookup.runLookup({
+      plantId: input.plantId,
+      sinceIso,
+    }).finally(() => {
+      if (QuickLogPlainNoteHistoryLookup.inflight.get(inflightKey) === pending) {
+        QuickLogPlainNoteHistoryLookup.inflight.delete(inflightKey);
+      }
+    });
+    QuickLogPlainNoteHistoryLookup.inflight.set(inflightKey, pending);
+    return pending;
+  }
 
+  private static async runLookup(input: {
+    plantId: string;
+    sinceIso: string;
+  }): Promise<QuickLogPlainNoteLookupResult> {
     try {
       const table = asQuery(supabase.from("diary_entries"));
-      if (!table || typeof table.select !== "function") return { queryable: false, rows: [] };
-      let query = asQuery(table.select("*"));
-      if (!query) return { queryable: false, rows: [] };
-      if (typeof query.eq === "function")
-        query = asQuery(query.eq("plant_id", input.plantId)) ?? query;
-      if (typeof query.gte === "function") {
-        query = asQuery(query.gte("created_at", sinceIso)) ?? query;
+      if (!table || typeof table.select !== "function") {
+        return { queryable: false, failed: false, rows: [] };
       }
-      if (typeof query.is === "function") {
-        query = asQuery(query.is("retracted_at", null)) ?? query;
-      }
-      const ordered =
-        typeof query.order === "function" ? query.order("created_at", { ascending: false }) : query;
-      const limited =
-        ordered && typeof ordered === "object" && typeof (ordered as QueryLike).limit === "function"
-          ? (ordered as QueryLike).limit!(QuickLogPlainNoteHistoryLookup.PAGE_LIMIT)
-          : ordered;
-      const result = await settle(limited);
-      if (result.error) return { queryable: true, rows: [] };
-      return { queryable: true, rows: Array.isArray(result.data) ? result.data : [] };
+      const result = await selectWithRetractionCompat(async (withRetractionFilter) => {
+        let query = asQuery(table.select!("*"));
+        if (!query) return { data: [], error: null };
+        if (typeof query.eq === "function") {
+          query = asQuery(query.eq("plant_id", input.plantId)) ?? query;
+        }
+        if (typeof query.gte === "function") {
+          query = asQuery(query.gte("created_at", input.sinceIso)) ?? query;
+        }
+        if (typeof query.is === "function")
+          query = asQuery(withRetractionFilter ? query.is("retracted_at", null) : query) ?? query;
+        const ordered =
+          typeof query.order === "function"
+            ? query.order("created_at", { ascending: false })
+            : query;
+        const limited =
+          ordered &&
+          typeof ordered === "object" &&
+          typeof (ordered as QueryLike).limit === "function"
+            ? (ordered as QueryLike).limit!(QuickLogPlainNoteHistoryLookup.PAGE_LIMIT)
+            : ordered;
+        const settled = await settle(limited);
+        return {
+          data: settled.data,
+          error: (settled.error ?? null) as {
+            code?: string | null;
+            message?: string | null;
+          } | null,
+        };
+      });
+      if (result.error) return { queryable: true, failed: true, rows: [] };
+      return {
+        queryable: true,
+        failed: false,
+        rows: Array.isArray(result.data) ? result.data : [],
+      };
     } catch {
-      return { queryable: true, rows: [] };
+      return { queryable: true, failed: true, rows: [] };
     }
   }
 }

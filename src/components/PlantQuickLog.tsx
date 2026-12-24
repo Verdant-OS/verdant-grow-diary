@@ -544,6 +544,7 @@ export default function PlantQuickLog({
       const recentEntries = await QuickLogPlainNoteRepeatGuard.recentEntries({
         plantId,
         diaryRows: recentDiaryRef.current,
+        ownerId: user?.id ?? null,
         now: new Date(),
       });
       if (!canContinue()) return;
@@ -574,12 +575,7 @@ export default function PlantQuickLog({
       releaseSaveLock();
       return;
     }
-    const readingSignature = hasManualReadings
-      ? QuickLogReadingLostReplyRecovery.signature({
-          plantId,
-          readings: { ...sensorsForPayload },
-        })
-      : null;
+    const readingSignature = hasManualReadings ? saveSignature : null;
     const recoveredReadingKey =
       readingSignature && user?.id
         ? QuickLogReadingLostReplyRecovery.matchingKey({
@@ -772,10 +768,11 @@ export default function PlantQuickLog({
       }
       saveConfirmed = true;
       if (user?.id && readingSignature) {
-        QuickLogReadingLostReplyRecovery.clear(user.id);
+        QuickLogReadingLostReplyRecovery.clear(user.id, readingSignature);
       }
-      if (!hasPhoto && !hasManualReadings && timelineNote.trim()) {
+      if (!hasPhoto && !hasManualReadings && timelineNote.trim() && user?.id) {
         QuickLogPlainNoteSessionCache.remember({
+          ownerId: user.id,
           plantId,
           note: timelineNote,
           eventType: "note",

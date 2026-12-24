@@ -25,6 +25,7 @@ const storageUpload = vi.fn();
 const storageRemove = vi.fn();
 const diaryInsert = vi.fn();
 const toastSuccess = vi.fn();
+const videoValidationMock = vi.fn();
 const authState = vi.hoisted(() => ({ ownerId: "11111111-1111-4111-8111-111111111111" }));
 
 const ledger = {
@@ -155,6 +156,14 @@ vi.mock("@/hooks/useRecentWateringsForVolumeDefaults", () => ({
   useRecentWateringsForVolumeDefaults: () => ({ data: [] }),
 }));
 
+vi.mock("@/lib/videoAttachmentRules", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/videoAttachmentRules")>();
+  return {
+    ...actual,
+    validateVideoAttachment: (...args: unknown[]) => videoValidationMock(...args),
+  };
+});
+
 vi.mock("sonner", () => ({
   toast: {
     success: (...args: unknown[]) => toastSuccess(...args),
@@ -241,6 +250,13 @@ beforeEach(() => {
   storageRemove.mockReset();
   diaryInsert.mockReset();
   toastSuccess.mockReset();
+  videoValidationMock.mockReset();
+  videoValidationMock.mockResolvedValue({
+    ok: true,
+    mime: "video/mp4",
+    sizeBytes: 1,
+    durationS: 10,
+  });
   wateringWriterMock.mockImplementation(async (payload: { idempotencyKey?: string }) => {
     const key = String(payload?.idempotencyKey ?? `water-${ledger.waterings.length + 1}`);
     const existing = ledger.waterings.find((row) => row.key === key);
@@ -452,5 +468,98 @@ describe("Quick Log audit 2026-12-24 finding 1 — water + photo", () => {
     } finally {
       blockedRemoval.mockRestore();
     }
+  });
+
+  it("keeps the storage recovery control after a successful attachment retry", async () => {
+    diaryInsert.mockImplementationOnce(async () => {
+      throw new Error("insert transport reset");
+    });
+    renderStatefulSheet();
+    fillWaterAndPhoto();
+    const originalRemove = Storage.prototype.removeItem;
+    const blockedRemoval = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+    ) {
+      if (this === window.sessionStorage) throw new Error("cleanup unavailable");
+      originalRemove.call(this, key);
+    });
+    try {
+      fireEvent.click(screen.getByTestId("qlv2-save"));
+      await waitFor(() => expect(ledger.waterings).toHaveLength(1));
+      expect(await screen.findByTestId("qlv2-attachment-retry")).toBeEnabled();
+      expect(screen.getByTestId("qlv2-note-storage-recheck")).toBeVisible();
+
+      fireEvent.click(screen.getByTestId("qlv2-attachment-retry"));
+      await waitFor(() => expect(ledger.attachments).toHaveLength(1));
+      expect(screen.getByTestId("qlv2-note-storage-recheck")).toBeVisible();
+      expect(screen.getByTestId("qlv2-error")).toHaveTextContent(/saved.*next Watering/i);
+    } finally {
+      blockedRemoval.mockRestore();
+    }
+  });
+
+  it("drops a stale attachment retry that settles after the draft is replaced", async () => {
+    diaryInsert.mockImplementationOnce(async () => {
+      throw new Error("insert transport reset");
+    });
+    renderStatefulSheet();
+    fillWaterAndPhoto();
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    await waitFor(() => expect(ledger.waterings).toHaveLength(1));
+    expect(await screen.findByTestId("qlv2-attachment-retry")).toBeEnabled();
+
+    let releaseInsert: (() => void) | null = null;
+    diaryInsert.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseInsert = () => resolve({ data: null, error: null });
+        }),
+    );
+    fireEvent.click(screen.getByTestId("qlv2-attachment-retry"));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.getByTestId("quick-log-post-save-another")).toBeVisible();
+    fireEvent.click(screen.getByTestId("quick-log-post-save-another"));
+    expect(await screen.findByTestId("qlv2-save")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    fireEvent.change(screen.getByTestId("qlv2-note"), { target: { value: "canopy looks even" } });
+    rpcMock.mockResolvedValue({ data: null, error: { message: "note save failed" } });
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    expect(await screen.findByTestId("qlv2-error")).toBeVisible();
+    const noteError = screen.getByTestId("qlv2-error").textContent;
+
+    await act(async () => {
+      releaseInsert?.();
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId("qlv2-error").textContent).toBe(noteError);
+    expect(screen.queryByTestId("qlv2-attachment-retry")).toBeNull();
+  });
+
+  it("keeps an unresolved video failure after a successful photo retry", async () => {
+    diaryInsert.mockImplementationOnce(async () => {
+      throw new Error("insert transport reset");
+    });
+    storageUpload.mockImplementation(
+      async (_path: string, _file: File, opts?: { contentType?: string }) => {
+        if (opts?.contentType?.startsWith("video/")) {
+          return { data: null, error: { message: "video down" } };
+        }
+        return { data: { path: "saved.jpg" }, error: null };
+      },
+    );
+    renderStatefulSheet();
+    fillWaterAndPhoto();
+    const video = new File([new Uint8Array([1])], "roots.mp4", { type: "video/mp4" });
+    fireEvent.change(screen.getByTestId("qlv2-video-input"), { target: { files: [video] } });
+    expect(await screen.findByTestId("qlv2-video-preview")).toBeVisible();
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    await waitFor(() => expect(ledger.waterings).toHaveLength(1));
+    expect(await screen.findByTestId("qlv2-attachment-retry")).toBeEnabled();
+    expect(screen.getByTestId("qlv2-error")).toHaveTextContent(/video/i);
+
+    fireEvent.click(screen.getByTestId("qlv2-attachment-retry"));
+    await waitFor(() => expect(ledger.attachments).toHaveLength(1));
+    expect(screen.getByTestId("qlv2-error")).toHaveTextContent(/video/i);
   });
 });

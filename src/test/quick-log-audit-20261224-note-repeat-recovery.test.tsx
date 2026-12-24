@@ -340,6 +340,9 @@ describe("Quick Log audit 2026-12-24 finding 3 — repeated plain notes", () => 
     );
     fireEvent.click(screen.getByRole("button", { name: "Note" }));
     fireEvent.change(screen.getByTestId("qlv2-note"), { target: { value: "canopy looks even" } });
+    await act(async () => {
+      await Promise.resolve();
+    });
     fireEvent.click(screen.getByTestId("qlv2-save"));
     expect(await screen.findByText(QUICK_LOG_NOTE_ALREADY_SAVED_COPY)).toBeTruthy();
     expect(screen.getByTestId("qlv2-note")).toHaveValue("canopy looks even");

@@ -125,6 +125,7 @@ import {
   QUICK_LOG_NOTE_ALREADY_SAVED_COPY,
   QuickLogNoteRepeatSaveRules,
 } from "@/lib/quickLogNoteSaveRules";
+import { QuickLogPlainNoteHistoryLookup } from "@/lib/quickLogPlainNoteHistoryLookup";
 import { QuickLogPlainNoteRepeatGuard } from "@/lib/quickLogPlainNoteRepeatGuard";
 import { QuickLogPlainNoteSessionCache } from "@/lib/quickLogPlainNoteSessionCache";
 import { useInRouterContext, useNavigate } from "@/lib/react-router-compat";
@@ -579,6 +580,11 @@ function QuickLogV2SheetForOwner({
   const sessionNotesRef = useRef<
     Array<{ plantId: string; note: string; eventType: string; savedAt: string }>
   >([]);
+  const plainNoteLookupRef = useRef<{
+    plantId: string | null;
+    queryable: boolean;
+    rows: unknown[];
+  }>({ plantId: null, queryable: false, rows: [] });
   const temperatureUnit = useTemperatureUnitPreference();
   const inRouter = useInRouterContext();
   // `useNavigate` throws when called outside a Router. The sheet is
@@ -1022,6 +1028,29 @@ function QuickLogV2SheetForOwner({
     () => resolveQuickLogV2Target(options, form.selectedKey),
     [options, form.selectedKey],
   );
+  const plainNoteLookupPlantId =
+    resolvedTarget.ok && typeof resolvedTarget.plantId === "string" ? resolvedTarget.plantId : null;
+  useEffect(() => {
+    if (!open || !plainNoteLookupPlantId) {
+      plainNoteLookupRef.current = { plantId: null, queryable: false, rows: [] };
+      return;
+    }
+    let cancelled = false;
+    void QuickLogPlainNoteHistoryLookup.lookupRecentSamePlant({
+      plantId: plainNoteLookupPlantId,
+      now: new Date(),
+    }).then((lookup) => {
+      if (cancelled) return;
+      plainNoteLookupRef.current = {
+        plantId: plainNoteLookupPlantId,
+        queryable: lookup.queryable,
+        rows: lookup.rows,
+      };
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, plainNoteLookupPlantId]);
   // A remembered plant is an offer on a genuinely global/null-target open,
   // never an implicit default. Pair the record with the account key that
   // produced it so an account switch fails closed during the effect boundary.
@@ -2388,11 +2417,18 @@ function QuickLogV2SheetForOwner({
         eventType: "note",
         recentEntries: [
           ...sessionNotesRef.current,
-          ...(await QuickLogPlainNoteRepeatGuard.recentEntries({
+          ...QuickLogPlainNoteRepeatGuard.recentEntriesFromKnown({
             plantId: resolved.plantId,
             diaryRows: recentDiaryRef.current,
+            lookupRows:
+              plainNoteLookupRef.current.plantId === resolved.plantId
+                ? plainNoteLookupRef.current.rows
+                : [],
+            lookupQueryable:
+              plainNoteLookupRef.current.plantId === resolved.plantId &&
+              plainNoteLookupRef.current.queryable,
             now: new Date(),
-          })),
+          }),
         ],
         now: new Date(),
       });

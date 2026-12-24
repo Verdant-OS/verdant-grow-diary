@@ -29,9 +29,34 @@ export class QuickLogPlainNoteRepeatGuard {
     // previous fail-open path so an unrelated save is not blocked.
     const historyUnavailable = !Array.isArray(input.diaryRows);
     const useCache = historyUnavailable && lookup.queryable;
+    return QuickLogPlainNoteRepeatGuard.recentEntriesFromKnown({
+      plantId: input.plantId,
+      diaryRows: input.diaryRows,
+      lookupRows: lookup.rows,
+      lookupQueryable: lookup.queryable,
+      useCache,
+      now: input.now,
+    });
+  }
+
+  /**
+   * Same candidate set as `recentEntries`, using lookup rows already fetched.
+   * Quick Log V2 must decide a repeat before the first await so a same-tick
+   * second save still sees the in-flight lock and the first RPC call.
+   */
+  static recentEntriesFromKnown(input: {
+    plantId: unknown;
+    diaryRows: unknown;
+    lookupRows: unknown;
+    lookupQueryable: boolean;
+    useCache?: boolean;
+    now: Date;
+  }): RecentSavedNoteEntry[] {
+    const historyUnavailable = !Array.isArray(input.diaryRows);
+    const useCache = input.useCache ?? (historyUnavailable && input.lookupQueryable);
     return [
       ...(useCache ? QuickLogPlainNoteSessionCache.candidates(input.plantId, input.now) : []),
-      ...QuickLogNoteRepeatSaveRules.candidatesFromDiaryRows(lookup.rows),
+      ...QuickLogNoteRepeatSaveRules.candidatesFromDiaryRows(input.lookupRows),
       ...QuickLogNoteRepeatSaveRules.candidatesFromDiaryRows(input.diaryRows),
     ];
   }

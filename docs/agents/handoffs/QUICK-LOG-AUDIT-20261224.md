@@ -7,11 +7,11 @@ why: The Dec 24 audit found the sheet closing over a partial water+photo warning
 branch: cursor/quick-log-audit-20261224-d302
 base: verdant-grow-diary at 1574825666f05f436c4bf0935c8f1ed68ed3ab4b
 checkout: git fetch origin cursor/quick-log-audit-20261224-d302 verdant-grow-diary && git switch cursor/quick-log-audit-20261224-d302 && git merge --ff-only "$VERIFIED_SHA" && test "$(git rev-parse HEAD)" = "$VERIFIED_SHA" && git merge origin/verdant-grow-diary
-pr: NOT_MEASURED until the draft PR is opened
-head_sha: uncommitted local work on top of 1574825666f05f436c4bf0935c8f1ed68ed3ab4b
-state: local only
-current_step: commit, push, open draft PR
-next_action: commit the scoped files, push cursor/quick-log-audit-20261224-d302, open one draft PR against verdant-grow-diary
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3279 (draft)
+head_sha: recorded in the latest dated correction; the block header below this line is the original open record
+state: draft PR pushed
+current_step: draft hold; wait for Seat A + Seat C exact-head review
+next_action: keep the PR draft; do not mark ready, queue, or merge
 post_merge_check: After merge and publish, a signed-in grower watering with a photo whose attachment fails still sees the warning, and a lost-reply reading resubmit does not write a second reading. Live production check is NOT_MEASURED from this session.
 active_writer: Cursor cloud agent bc-6c968fad-7f13-57fc-ad8a-4cc9409fd302
 decisions:
@@ -48,14 +48,14 @@ gotchas:
   - HOLD #3240 at 3836adcc76c92499c1ccdadf0ac60f15844eba5e and #3242 at 485818fbc8962b28c6efcb785cfee6da341412f3. Both still touch QuickLogV2Sheet.tsx. Do not merge or cherry-pick them.
   - Locked watering test expects post-save UI after a rejected photo insert.
   - src/test/setup.ts does not clear the new session cache key.
-links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3240 https://github.com/Verdant-OS/verdant-grow-diary/pull/3242
+links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3279 https://github.com/Verdant-OS/verdant-grow-diary/pull/3240 https://github.com/Verdant-OS/verdant-grow-diary/pull/3242
 artifacts: local vitest and typecheck logs in this session
 reviewer_seat: Seat A + Seat C exact-head, then owner Antigravity recheck
 reviewer_sha: none yet
 session_state: cloud agent bc-6c968fad-7f13-57fc-ad8a-4cc9409fd302; draft PR only; no merge
 claimed_by: Cursor cloud agent, 2026-12-24
 owner: Cursor cloud agent for this draft slice
-last_updated: 2026-12-24 14:36 UTC, Cursor cloud agent
+last_updated: 2026-12-24 15:00 UTC, Cursor cloud agent
 ```
 
 ## Correction 2026-12-24 14:44 UTC

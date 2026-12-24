@@ -57,3 +57,8 @@ claimed_by: Cursor cloud agent, 2026-12-24
 owner: Cursor cloud agent for this draft slice
 last_updated: 2026-12-24 14:36 UTC, Cursor cloud agent
 ```
+
+## Correction 2026-12-24 14:44 UTC
+
+The first commit `38abf798d05e59ec68efe42cfb12cd68a1a7864b` awaited the plain-note lookup inside Quick Log V2 save. That broke the locked same-tick recovery check in `src/test/quick-log-v2-exact-recovery.test.tsx` (2 failed). Quick Log V2 now prefetches the created_at lookup and decides the repeat synchronously. The new note-repeat test waits one microtask before the V2 save so the prefetch can land. Unlock reason recorded in `.claude/scorer-unlock.json` (gitignored). Head SHA and draft PR URL are recorded after the follow-up push.
+

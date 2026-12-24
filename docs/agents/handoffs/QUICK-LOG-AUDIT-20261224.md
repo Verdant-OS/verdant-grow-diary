@@ -7,11 +7,11 @@ why: The Dec 24 audit found the sheet closing over a partial water+photo warning
 branch: cursor/quick-log-audit-20261224-d302
 base: verdant-grow-diary at 1574825666f05f436c4bf0935c8f1ed68ed3ab4b
 checkout: git fetch origin cursor/quick-log-audit-20261224-d302 verdant-grow-diary && git switch cursor/quick-log-audit-20261224-d302 && git merge --ff-only "$VERIFIED_SHA" && test "$(git rev-parse HEAD)" = "$VERIFIED_SHA" && git merge origin/verdant-grow-diary
-pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3279 (draft)
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3279 (ready for review; owner marked ready)
 head_sha: see the latest dated correction on this file
-state: draft PR pushed
-current_step: draft hold; wait for Seat A + Seat C exact-head review
-next_action: keep the PR draft; do not mark ready, queue, or merge
+state: ready PR; CI and review fixes in progress
+current_step: push the ready-head fixes, then wait for required CI
+next_action: do not change draft/ready state; do not approve, queue, or merge
 post_merge_check: After merge and publish, a signed-in grower watering with a photo whose attachment fails still sees the warning, and a lost-reply reading resubmit does not write a second reading. Live production check is NOT_MEASURED from this session.
 active_writer: Cursor cloud agent bc-6c968fad-7f13-57fc-ad8a-4cc9409fd302
 decisions:
@@ -55,7 +55,7 @@ reviewer_sha: Seat A FAIL at 69c2a46a6ffd87b8fd40925f26780eb0a0c4d3f9; successor
 session_state: cloud agent bc-6c968fad-7f13-57fc-ad8a-4cc9409fd302; draft PR only; no merge
 claimed_by: Cursor cloud agent, 2026-12-24
 owner: Cursor cloud agent for this draft slice
-last_updated: 2026-12-24 16:28 UTC, Cursor cloud agent
+last_updated: 2026-12-24 23:46 UTC, Cursor cloud agent
 ```
 
 ## Correction 2026-12-24 14:44 UTC
@@ -102,3 +102,23 @@ Code commit for this correction: `6fd2624be4dd84a092345493533de02eda16b078`. A d
 ## Correction 2026-12-24 15:02 UTC
 
 Head after the resume-field update: `e1032746437c803d519487ca6079f3e27d2e0dbc`. A later docs-only commit may follow this note; the pull request body records the pushed head. At `bebf96658011e901e346692ca5c1eebbafbe4ea5`, `gh pr checks 3279 -R Verdant-OS/verdant-grow-diary --required` again returned `no required checks reported`. Related Quick Log tests at that head: 7 files, 155 passed. `bun run typecheck` passed. Scorer-lock strict against `origin/verdant-grow-diary` reported no tracked scorer modified. Aikido scan stayed `BLOCKED` because Aikido is not signed in.
+
+## Correction 2026-12-24 23:46 UTC
+
+The owner marked PR #3279 ready. Full CI run `51683736009` at `fc1f4a997e8c410c202265f4c08057b743865985` failed 5 of 32 shards. Codex review `6501920215` and Copilot review `6501943171` posted 12 inline comments. This correction does not rewrite the earlier notes. The PR stays ready. This agent does not approve, queue, or merge.
+
+Code commit for this correction: `b171dafe2f901b039a54a08b94f16387d427a760`. A docs-only handoff commit follows. The pull request body records the pushed head and the required-check tally.
+
+Production fixes, without editing any pre-existing `src/test` or `e2e` file:
+
+- Quick Log and All Activities prefetch the created_at lookup and decide a settled repeat before the first await, so the locked same-tick RPC checks still see one call. An unsettled lookup still awaits.
+- All Activities prefetches only after the note activity is selected, so locked photo tests that count `diary_entries` selects stay unchanged.
+- The session cache is consulted when the lookup is queryable and failed, including when React Query still holds a stale empty diary array. A successful empty lookup does not use a leftover cache entry. Cache rows are scoped to the signed-in owner.
+- Reading lost-reply recovery matches the full submission signature, keeps one pending record per signature, and clears only the confirmed signature.
+- Quick Log V2 caches only a committed plain note, preserves storage-recovery and video-failure warnings after a photo retry, and ignores a stale attachment retry after the pending draft is replaced.
+- `src/lib/quickLogPlainNoteHistoryLookup.ts` applies `retracted_at` through `selectWithRetractionCompat`.
+- `handleAttachmentRetry` sits below the save writers so the locked timeline source-order check still sees the first dispatch after the first save.
+
+Copilot `5050910522` is only partly closed. Quick Log V2 still decides the repeat synchronously, because the locked same-tick check in `src/test/quick-log-v2-exact-recovery.test.tsx` asserts the first RPC before any await. While the prefetch is unsettled, the session cache stays on, so a note confirmed in this session is blocked. A note that exists only in the still-pending lookup can still save on that first click. After the lookup settles, a later repeat is blocked. Awaiting that lookup would fail the locked same-tick check.
+
+Local proof before this handoff commit, on the code commit above plus the working tree that became this note: the five previously failing files and the three audit files passed inside a 12-file run, 240 passed. `bun run typecheck` passed. `node scripts/scorer-lock.mjs --report --strict --base origin/verdant-grow-diary` reported no tracked scorer modified. Mutation proof is in `/opt/cursor/artifacts/quick-log-audit-ci-review-mutations.log`. Aikido scan stayed `BLOCKED` because Aikido is not signed in. Required CI at the pushed head is recorded on the pull request after it settles. Live production behavior is `NOT_MEASURED`.

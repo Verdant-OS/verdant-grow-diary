@@ -89,6 +89,44 @@ export class RequiredCheckAudit {
     }
     return normalized;
   }
+
+  /**
+   * A landed result is vacuous for one source only. A successful commit status
+   * does not make a skipped or absent check run authoritative, and the reverse
+   * holds too. An unfinished landed observation on that source is not vacuous.
+   */
+  static landedSourceIsVacuous({ settled, inFlight, landedSha, context, source }) {
+    const unfinished = [...inFlight.values()].some(
+      (observation) =>
+        observation.sha === landedSha &&
+        observation.context === context &&
+        observation.source === source,
+    );
+    if (unfinished) return false;
+    const landed = [...settled.values()].filter(
+      (observation) =>
+        observation.sha === landedSha &&
+        observation.context === context &&
+        observation.source === source,
+    );
+    return (
+      landed.length === 0 ||
+      landed.every((observation) => observation.status === CHECK_STATUS.NOT_MEASURED)
+    );
+  }
+
+  /**
+   * Late PR-head evidence still means that source exists on the PR head.
+   * The match is per source so a commit status cannot stand in for a check run.
+   */
+  static prHeadHasSource({ settled, inFlight, late, prHeadSha, context, source }) {
+    return [...settled.values(), ...inFlight.values(), ...late.values()].some(
+      (observation) =>
+        observation.sha === prHeadSha &&
+        observation.context === context &&
+        observation.source === source,
+    );
+  }
 }
 
 /** Legacy commit-status states. `pending` is a FAIL: it merged before finishing. */
@@ -254,33 +292,32 @@ export function normalizeObservedChecks({
   );
   const landedContextsAtMerge = new Set(landedAtMerge.map((observation) => observation.context));
   // A conditional PR-only guard can be skipped on the merge-group SHA while
-  // the real result lives on the PR head. A landed skip that settled by
-  // mergedAt, or an absent landed result, is not authoritative for those
-  // contexts. An unfinished landed run is not vacuous: it stays unfinished
-  // and fails the audit. A landed result that actually ran stays authoritative.
-  const landedIsVacuous = (context) => {
-    const unfinished = [...inFlight.values()].some(
-      (observation) =>
-        observation.sha === authoritativeLandedSha && observation.context === context,
-    );
-    if (unfinished) return false;
-    const landed = [...settled.values()].filter(
-      (observation) =>
-        observation.sha === authoritativeLandedSha && observation.context === context,
-    );
-    return (
-      landed.length === 0 ||
-      landed.every((observation) => observation.status === CHECK_STATUS.NOT_MEASURED)
-    );
-  };
-  // Late PR-head evidence still means that context exists on the PR head.
+  // the real result lives on the PR head. Vacuousness is per source: a landed
+  // skip that settled by mergedAt, or an absent landed result, is not
+  // authoritative for that source. A successful landed commit status does not
+  // make the check-run source authoritative. An unfinished landed run on that
+  // source is not vacuous: it stays unfinished and fails the audit. A landed
+  // result that actually ran on that source stays authoritative.
+  const landedSourceIsVacuous = (context, source) =>
+    RequiredCheckAudit.landedSourceIsVacuous({
+      settled,
+      inFlight,
+      landedSha: authoritativeLandedSha,
+      context,
+      source,
+    });
+  // Late PR-head evidence still means that source exists on the PR head.
   // Ignoring it leaves a settled landed skip selected, and the late run is
   // then dropped because that skip already occupies the context.
-  const prHeadHasContext = (context) =>
-    [...settled.values(), ...inFlight.values(), ...late.values()].some(
-      (observation) =>
-        observation.sha === authoritativePrHeadSha && observation.context === context,
-    );
+  const prHeadHasSource = (context, source) =>
+    RequiredCheckAudit.prHeadHasSource({
+      settled,
+      inFlight,
+      late,
+      prHeadSha: authoritativePrHeadSha,
+      context,
+      source,
+    });
   const useLandedEvidence = Boolean(
     gateAtMerge &&
     authoritativeLandedSha &&
@@ -298,15 +335,18 @@ export function normalizeObservedChecks({
       if (
         fallbackPrHeadContexts.has(observation.context) &&
         observation.status === CHECK_STATUS.NOT_MEASURED &&
-        landedIsVacuous(observation.context) &&
-        prHeadHasContext(observation.context)
+        landedSourceIsVacuous(observation.context, observation.source) &&
+        prHeadHasSource(observation.context, observation.source)
       ) {
         return false;
       }
       return true;
     }
     if (!authoritativePrHeadSha || observation.sha !== authoritativePrHeadSha) return false;
-    if (fallbackPrHeadContexts.has(observation.context) && landedIsVacuous(observation.context)) {
+    if (
+      fallbackPrHeadContexts.has(observation.context) &&
+      landedSourceIsVacuous(observation.context, observation.source)
+    ) {
       return true;
     }
     return (

@@ -1728,4 +1728,91 @@ describe("ruleset 26731444 supplemental contexts and neutral (#3222)", () => {
       expect(finding?.observed).toBe(conclusion);
     },
   );
+
+  it.each(["skipped", "absent"] as const)(
+    "fails when a landed commit status success hides a failed PR-head Claude locked paths check run: %s",
+    (landedCheckRun) => {
+      const resolution = {
+        kind: PR_RESOLUTION.PULL_REQUEST,
+        number: 3222,
+        headSha: "pr-head",
+        landedSha: "landed",
+        mergedAt: "2026-09-29T02:18:08Z",
+      };
+      const shaRuns = (sha: string, idBase: number, claude: string) =>
+        allGreen(EVERY_PINNED).map((run, index) => ({
+          ...run,
+          head_sha: sha,
+          id: idBase + index,
+          conclusion: run.name === "Claude locked paths" ? claude : "success",
+          started_at: "2026-09-29T00:35:39Z",
+          completed_at: "2026-09-29T01:00:00Z",
+        }));
+
+      const landedRuns = shaRuns("landed", 12000, "skipped");
+      const result = auditRequiredChecks({
+        pinned: PINNED,
+        checkRuns: [
+          ...shaRuns("pr-head", 11000, "failure"),
+          ...(landedCheckRun === "absent"
+            ? landedRuns.filter((run) => run.name !== "Claude locked paths")
+            : landedRuns),
+        ],
+        commitStatuses: [
+          {
+            context: "Claude locked paths",
+            sha: "landed",
+            state: "success",
+            id: 13000,
+            created_at: "2026-09-29T00:40:00Z",
+            updated_at: "2026-09-29T01:00:00Z",
+          },
+        ],
+        prResolution: resolution,
+      });
+      expect(result.verdict).toBe(AUDIT_VERDICT.FAIL);
+      const finding = result.failingFindings.find((item) => item.context === "Claude locked paths");
+      expect(finding?.status).toBe(CHECK_STATUS.FAIL);
+      expect(finding?.source).toBe("check_run");
+    },
+  );
+
+  it("keeps a landed Claude locked paths check run that actually ran authoritative beside a commit status", () => {
+    const resolution = {
+      kind: PR_RESOLUTION.PULL_REQUEST,
+      number: 3222,
+      headSha: "pr-head",
+      landedSha: "landed",
+      mergedAt: "2026-09-29T02:18:08Z",
+    };
+    const shaRuns = (sha: string, idBase: number, claude: string) =>
+      allGreen(EVERY_PINNED).map((run, index) => ({
+        ...run,
+        head_sha: sha,
+        id: idBase + index,
+        conclusion: run.name === "Claude locked paths" ? claude : "success",
+        started_at: "2026-09-29T00:35:39Z",
+        completed_at: "2026-09-29T01:00:00Z",
+      }));
+
+    const result = auditRequiredChecks({
+      pinned: PINNED,
+      checkRuns: [...shaRuns("pr-head", 14000, "failure"), ...shaRuns("landed", 15000, "success")],
+      commitStatuses: [
+        {
+          context: "Claude locked paths",
+          sha: "landed",
+          state: "success",
+          id: 16000,
+          created_at: "2026-09-29T00:40:00Z",
+          updated_at: "2026-09-29T01:00:00Z",
+        },
+      ],
+      prResolution: resolution,
+    });
+    expect(result.verdict).toBe(AUDIT_VERDICT.PASS);
+    expect(result.findings.find((item) => item.context === "Claude locked paths")?.status).toBe(
+      CHECK_STATUS.PASS,
+    );
+  });
 });

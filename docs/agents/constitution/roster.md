@@ -31,9 +31,9 @@ Governance docs define seats and duties. `docs/agents/constitution/roster.md` is
 These are Matthew's own GitHub accounts, not seats.
 
 - `cheekhimself`: Matthew's owner account (also the shared account used by the seats above).
-- `cheekhimselfonetent-boop`: Matthew's own second account. Its approval counts as owner sign-off only, never an independent review.
-- `matt816cheek-bit`: Matthew's own account (Matthew, 2026-11-24). It no longer holds a Reviewer seat. Its approval is Matthew's owner sign-off, never an independent seat review, under the same conditions as `VReviewer` below.
-- `VReviewer`: Matthew's own account. Its approval is Matthew's owner sign-off and the counting GitHub approve click, never an independent seat review. Matthew clicks it himself, only after an independent seat pass at the exact head plus his own-words yes naming the PR and SHA. No agent or app holds its login (Matthew, 2026-11-23 6:44 AM CT).
+- `cheekhimselfonetent-boop`: Matthew's own second account and his active GitHub approval account (Matthew, 2026-12-24 6:36 AM CT). Its approval is Matthew's owner sign-off and the counting GitHub approve click, never an independent seat review. Matthew clicks it himself, only after an independent seat pass at the exact head plus his own-words yes naming the PR and SHA. GitHub counts the click only while this account has write access to the repository.
+- `matt816cheek-bit`: Matthew's own account (Matthew, 2026-11-24). It no longer holds a Reviewer seat. It is read-only (Matthew, 2026-12-24 6:36 AM CT), so do not ask for or wait on its approval.
+- `VReviewer`: Matthew's own account, retired (Matthew, 2026-12-24 6:36 AM CT). Do not ask for or wait on its approval. Approvals it gave before then stay on record as Matthew's owner sign-off, never an independent seat review. No agent or app holds its login (Matthew, 2026-11-23 6:44 AM CT).
 
 ## Rules
 

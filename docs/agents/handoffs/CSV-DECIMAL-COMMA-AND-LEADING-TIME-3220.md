@@ -7,11 +7,11 @@ why: Issue #3220. parseNumber stripped every comma, so quoted "1,5" under Soil E
 branch: cursor/csv-decimal-comma-leading-time-503f
 base: verdant-grow-diary
 checkout: git fetch origin cursor/csv-decimal-comma-leading-time-503f verdant-grow-diary && git switch cursor/csv-decimal-comma-leading-time-503f && git merge --ff-only "$VERIFIED_SHA" && test "$(git rev-parse HEAD)" = "$VERIFIED_SHA" && git merge origin/verdant-grow-diary
-pr: NOT_MEASURED
-head_sha: unpushed at handoff write; confirm the PR head after push
-state: implemented / local only
-current_step: local tests, typecheck, lint, and scorer-lock passed; commit, push, and open the ready-for-review PR
-next_action: git push -u origin cursor/csv-decimal-comma-leading-time-503f, then open a ready-for-review PR against verdant-grow-diary with Fixes #3220
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3278
+head_sha: 75a23994b4313fc84815470f5085c96f6d379015 (code commit; this handoff update will move the head)
+state: pushed / CI
+current_step: ready-for-review PR open; wait for required checks at the exact head
+next_action: read https://github.com/Verdant-OS/verdant-grow-diary/pull/3278 Checks tab; if required checks fail, fix on this branch
 post_merge_check: after the merge is live (/version.json reports the merge SHA), import a synthetic CSV with Soil EC (mS/cm) "1,5" and confirm the preview names row 1 and does not save EC 15; import a Time,Temp,Humidity file whose first Time cell is N/A and confirm the later valid row remains importable. NOT_MEASURED until then.
 active_writer: Cursor cloud agent on cursor/csv-decimal-comma-leading-time-503f
 decisions: Reject ambiguous comma grouping instead of guessing a locale, because the environment CSV parser has no locale flag. Keep well-formed thousands groups, including quoted "1,500" µS/cm -> 1.5 mS/cm. Keep the existing unreadable-EC contract: a row with another readable metric still imports, soil_ec stays null, and the parser plus preview now name the row with ambiguous_comma_grouping. Scan every standalone Time cell for a datetime, and treat a non-empty invalid Time cell as invalid_timestamp.

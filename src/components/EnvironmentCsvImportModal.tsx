@@ -85,6 +85,7 @@ import {
   buildCsvExcludedRowsNote,
   buildCsvUnresolvedTimeMessage,
   csvTimeZoneNote,
+  csvAmbiguousCommaGroupingNote,
   csvSoilMeaningNote,
   csvUnsupportedColumnsNote,
   mergeCsvImportFailureReceipts,
@@ -381,6 +382,7 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
   const timeBlocked = timeBlocksWrite(state.parsed, state.timeExclusion);
   const canOfferExclusion = timeBlocked && (state.parsed?.validRows.length ?? 0) > 0;
   const unsupportedNote = csvUnsupportedColumnsNote(state.parsed?.unsupportedColumns ?? []);
+  const commaGroupingNote = csvAmbiguousCommaGroupingNote(coverage.rowWarnings);
   const parsedRows = state.parsed?.validRows ?? [];
   const soilNote = csvSoilMeaningNote(
     parsedRows.some((r) => r.soil_moisture_pct != null),
@@ -547,6 +549,11 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
               >
                 {coverage.partialMessage}
               </div>
+            ) : null}
+            {commaGroupingNote ? (
+              <p data-testid="csv-import-comma-grouping" className="text-xs" role="note">
+                {commaGroupingNote}
+              </p>
             ) : null}
             {soilNote ? (
               <p data-testid="csv-import-soil-meaning" className="text-xs" role="note">

@@ -141,6 +141,8 @@ import {
   QuickLogNoteRepeatSaveRules,
   buildQuickLogSavedNoteExcerpt,
 } from "@/lib/quickLogNoteSaveRules";
+import { QuickLogPlainNoteRepeatGuard } from "@/lib/quickLogPlainNoteRepeatGuard";
+import { QuickLogPlainNoteSessionCache } from "@/lib/quickLogPlainNoteSessionCache";
 import { useOptionalDiaryEntries } from "@/hooks/useOptionalDiaryEntries";
 import {
   buildSymptomTimelineHref,
@@ -1290,9 +1292,11 @@ export default function QuickLogAllActivitiesSection({
           note,
           plantId: capturedTarget.plantId,
           eventType: "note",
-          recentEntries: QuickLogNoteRepeatSaveRules.candidatesFromDiaryRows(
-            recentDiaryRef.current,
-          ),
+          recentEntries: await QuickLogPlainNoteRepeatGuard.recentEntries({
+            plantId: capturedTarget.plantId,
+            diaryRows: recentDiaryRef.current,
+            now: new Date(),
+          }),
           now: new Date(),
           sameSaveRetry: activitySaveKeyRef.current?.signature === attemptSignature,
         })
@@ -1550,6 +1554,14 @@ export default function QuickLogAllActivitiesSection({
           growEventId: savedGrowEventId,
           ...(selected.id === "note" && activityInput.note ? { noteText: activityInput.note } : {}),
         });
+        if (selected.id === "note" && activityInput.note && capturedTarget.plantId) {
+          QuickLogPlainNoteSessionCache.remember({
+            plantId: capturedTarget.plantId,
+            note: activityInput.note,
+            eventType: "note",
+            savedAt: new Date().toISOString(),
+          });
+        }
       } catch {
         // Persistence already succeeded. A caller-owned local cleanup
         // failure must not turn a confirmed write into a false save error.

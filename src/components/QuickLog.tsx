@@ -82,6 +82,9 @@ import {
   buildQuickLogSavedNoteExcerpt,
   isDuplicateOfPanelSavedNote,
 } from "@/lib/quickLogNoteSaveRules";
+import { QuickLogPlainNoteRepeatGuard } from "@/lib/quickLogPlainNoteRepeatGuard";
+import { QuickLogPlainNoteSessionCache } from "@/lib/quickLogPlainNoteSessionCache";
+import { QuickLogReadingLostReplyRecovery } from "@/lib/quickLogReadingLostReplyRecovery";
 import { buildQuickLogPhotoSavedToast } from "@/lib/quickLogPhotoSavedToastRules";
 import {
   appendHardwareReadingsToNote,
@@ -1149,6 +1152,12 @@ export default function QuickLog({
             savedAt,
           }),
         );
+        QuickLogPlainNoteSessionCache.remember({
+          plantId: result.target.plantId as string,
+          note: result.noteText as string,
+          eventType: "note",
+          savedAt,
+        });
       }
       if (result.noteText) {
         setPanelSavedNote({ text: result.noteText, plantId: result.target.plantId ?? null });
@@ -1886,16 +1895,42 @@ export default function QuickLog({
       const persistedNote = typeof built.payload.p_note === "string" ? built.payload.p_note : note;
       // Only a plain note can repeat: readings, a photo, water or a check
       // make a new entry even with the same text.
-      const plainNoteSave = isPlainNoteSavePayload(built.payload);
+      const hardwareReadingSave = hasAnyHardwareReading(hardware);
+      const plainNoteSave = isPlainNoteSavePayload(built.payload) && !hardwareReadingSave;
+      if (hardwareReadingSave && user?.id) {
+        const readingSignature = QuickLogReadingLostReplyRecovery.signature({
+          plantId: savePlant.id,
+          readings: { ...hardware },
+        });
+        const recoveredReadingKey = QuickLogReadingLostReplyRecovery.matchingKey({
+          ownerId: user.id,
+          plantId: savePlant.id,
+          signature: readingSignature,
+          nowMs: Date.now(),
+        });
+        if (recoveredReadingKey) {
+          saveIdempotencyKeyRef.current = recoveredReadingKey;
+          built.payload.p_idempotency_key = recoveredReadingKey;
+        }
+        QuickLogReadingLostReplyRecovery.remember({
+          ownerId: user.id,
+          plantId: savePlant.id,
+          signature: readingSignature,
+          key: saveIdempotencyKeyRef.current,
+          savedAt: Date.now(),
+        });
+      }
       if (
         plainNoteSave &&
         QuickLogNoteRepeatSaveRules.isRepeatOfRecentSavedNote({
           note: persistedNote,
           plantId: savePlant.id,
           eventType: saveEventType,
-          recentEntries: QuickLogNoteRepeatSaveRules.candidatesFromDiaryRows(
-            recentDiaryRef.current,
-          ),
+          recentEntries: await QuickLogPlainNoteRepeatGuard.recentEntries({
+            plantId: savePlant.id,
+            diaryRows: recentDiaryRef.current,
+            now: new Date(),
+          }),
           now: new Date(),
           sameSaveRetry: lastFailedSaveSigRef.current === attemptSig,
         })
@@ -2043,6 +2078,15 @@ export default function QuickLog({
             savedAt,
           }),
         );
+        QuickLogPlainNoteSessionCache.remember({
+          plantId: savePlant.id,
+          note: persistedNote,
+          eventType: saveEventType,
+          savedAt,
+        });
+      }
+      if (user?.id && hasAnyHardwareReading(hardware)) {
+        QuickLogReadingLostReplyRecovery.clear(user.id);
       }
 
       const confirmedTarget = result.savedWaterTarget ?? saveTarget;

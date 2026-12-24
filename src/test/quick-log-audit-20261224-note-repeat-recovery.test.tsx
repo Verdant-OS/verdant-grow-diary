@@ -1,0 +1,347 @@
+/**
+ * Dec 24 2026 Quick Log audit — Finding 3, carrying #3105 once.
+ * Repeated plain-note protection must hold when history is delayed or failed
+ * after reload, including backdated rows beyond the first diary page. A
+ * plain-note session cache must not suppress structured saves. Drafts, the
+ * 10-minute rule, and exact retries stay intact.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+import PlantQuickLog from "@/components/PlantQuickLog";
+import QuickLog from "@/components/QuickLog";
+import QuickLogV2Sheet from "@/components/QuickLogV2Sheet";
+import { QUICK_LOG_NOTE_ALREADY_SAVED_COPY } from "@/lib/quickLogNoteSaveRules";
+import { toast } from "sonner";
+
+const saveMock = vi.fn();
+const diary = vi.hoisted(() => ({
+  mode: "ready" as "ready" | "delayed" | "failed",
+  page: [] as Array<Record<string, unknown>>,
+  lookup: [] as Array<Record<string, unknown>>,
+  release: null as null | (() => void),
+}));
+const persisted = { notes: [] as Array<{ plantId: string; note: string; structured: boolean }> };
+
+vi.mock("@/hooks/useQuickLogV2Save", () => ({
+  useQuickLogV2Save: () => ({ save: saveMock, saving: false, error: null }),
+}));
+vi.mock("sonner", () => ({
+  toast: { success: vi.fn(), error: vi.fn(), message: vi.fn() },
+}));
+vi.mock("@/store/auth", () => ({
+  useAuth: () => ({ user: { id: "user-1" } }),
+}));
+vi.mock("@/hooks/usePlantManualSensorHistory", () => ({
+  usePlantManualSensorLogs: () => ({ data: [] }),
+}));
+vi.mock("@/hooks/useTemperatureUnitPreference", () => ({
+  useTemperatureUnitPreference: () => ({ preference: "celsius" }),
+}));
+vi.mock("@/store/grows", () => ({
+  useGrows: () => ({
+    grows: [{ id: "grow-1", name: "Grow 1", stage: "veg" }],
+    activeGrow: { id: "grow-1", name: "Grow 1", stage: "veg" },
+    activeGrowId: "grow-1",
+    archivedGrows: [],
+    setActiveGrowId: vi.fn(),
+  }),
+}));
+vi.mock("@/hooks/use-plants", () => ({
+  usePlants: () => ({
+    isLoading: false,
+    isError: false,
+    data: [
+      { id: "plant-1", name: "Plant 1", tent_id: "tent-1", grow_id: "grow-1" },
+      { id: "plant-2", name: "Plant 2", tent_id: "tent-1", grow_id: "grow-1" },
+    ],
+  }),
+}));
+vi.mock("@/hooks/use-tents", () => ({
+  useTents: () => ({ data: [{ id: "tent-1", name: "Tent 1", grow_id: "grow-1" }] }),
+}));
+vi.mock("@/hooks/useRecentFeedingsForDefaults", () => ({
+  useRecentFeedingsForDefaults: () => ({ data: [] }),
+}));
+vi.mock("@/hooks/useRecentWateringsForVolumeDefaults", () => ({
+  useRecentWateringsForVolumeDefaults: () => ({ data: [] }),
+}));
+
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: {
+    rpc: vi.fn(),
+    storage: {
+      from: () => ({
+        upload: vi.fn().mockResolvedValue({ data: { path: "p" }, error: null }),
+        remove: vi.fn().mockResolvedValue({}),
+      }),
+    },
+    from: () => {
+      const state = { plantId: null as string | null, createdAtBound: false };
+      const chain: Record<string, unknown> = {};
+      chain.select = () => chain;
+      chain.is = () => chain;
+      chain.eq = (column: string, value: unknown) => {
+        if (column === "plant_id" && typeof value === "string") state.plantId = value;
+        return chain;
+      };
+      chain.gte = (column: string) => {
+        if (column === "created_at") state.createdAtBound = true;
+        return chain;
+      };
+      chain.order = (column: string) => {
+        const run = async () => {
+          const lookupQuery = state.createdAtBound || column === "created_at";
+          if (!lookupQuery && diary.mode === "failed") {
+            return { data: null, error: { message: "history failed" } };
+          }
+          if (!lookupQuery && diary.mode === "delayed") {
+            await new Promise<void>((resolve) => {
+              diary.release = resolve;
+            });
+          }
+          if (lookupQuery) {
+            const rows = diary.lookup.filter(
+              (row) => !state.plantId || row.plant_id === state.plantId,
+            );
+            return { data: rows, error: null };
+          }
+          return { data: [...diary.page], error: null };
+        };
+        const pending = run();
+        return Object.assign(pending, {
+          limit: () => {
+            if (!state.createdAtBound) {
+              return Promise.resolve({ data: [...diary.page], error: null });
+            }
+            return pending;
+          },
+        });
+      };
+      chain.update = () => ({ filter: vi.fn().mockResolvedValue({ error: null }) });
+      chain.insert = vi.fn().mockResolvedValue({ error: null });
+      return chain;
+    },
+  },
+}));
+
+function savedNote(note: string, plantId = "plant-1", createdAt = new Date().toISOString()) {
+  return {
+    plant_id: plantId,
+    note,
+    entry_at: createdAt,
+    created_at: createdAt,
+    details: { event_type: "note", quick_log_activity: "note" },
+  };
+}
+
+function renderPlant(plantId = "plant-1") {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <PlantQuickLog
+        open
+        onOpenChange={() => undefined}
+        plantId={plantId}
+        plantName="Plant 1"
+        growId="grow-1"
+        tentId="tent-1"
+      />
+    </QueryClientProvider>,
+  );
+}
+
+function typePlantNote(note: string) {
+  fireEvent.change(screen.getByTestId("plant-quick-log-note"), { target: { value: note } });
+}
+
+beforeEach(() => {
+  diary.mode = "ready";
+  diary.page = [];
+  diary.lookup = [];
+  diary.release = null;
+  persisted.notes = [];
+  window.sessionStorage.clear();
+  saveMock.mockReset();
+  saveMock.mockImplementation(
+    async (payload: { p_note?: string; p_target_id?: string; p_humidity_pct?: unknown }) => {
+      const structured = payload.p_humidity_pct != null && payload.p_humidity_pct !== "";
+      persisted.notes.push({
+        plantId: String(payload.p_target_id ?? "plant-1"),
+        note: String(payload.p_note ?? ""),
+        structured,
+      });
+      const row = savedNote(String(payload.p_note ?? ""), String(payload.p_target_id ?? "plant-1"));
+      diary.lookup = [row, ...diary.lookup];
+      if (!structured) diary.page = [row, ...diary.page];
+      return { ok: true, growEventId: `event-${persisted.notes.length}` };
+    },
+  );
+  Element.prototype.scrollIntoView ??= () => undefined;
+});
+
+afterEach(async () => {
+  diary.release?.();
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+});
+
+describe("Quick Log audit 2026-12-24 finding 3 — repeated plain notes", () => {
+  it("blocks a repeated plain note after reload when history is still delayed", async () => {
+    diary.lookup = [savedNote("leaf tips yellowing")];
+    diary.page = [];
+    diary.mode = "delayed";
+    const first = renderPlant();
+    typePlantNote("leaf tips yellowing");
+    fireEvent.click(screen.getByTestId("plant-quick-log-save"));
+    await act(async () => {
+      diary.release?.();
+      diary.mode = "ready";
+    });
+    first.unmount();
+
+    diary.mode = "delayed";
+    diary.page = [];
+    renderPlant();
+    typePlantNote("leaf tips yellowing");
+    fireEvent.click(screen.getByTestId("plant-quick-log-save"));
+    expect(await screen.findByText(QUICK_LOG_NOTE_ALREADY_SAVED_COPY)).toBeTruthy();
+    expect(persisted.notes.filter((row) => !row.structured)).toHaveLength(0);
+    expect(screen.getByTestId("plant-quick-log-note")).toHaveValue("leaf tips yellowing");
+  });
+
+  it("blocks a repeated plain note after reload when history failed", async () => {
+    diary.lookup = [savedNote("leaf tips yellowing")];
+    diary.mode = "failed";
+    renderPlant();
+    typePlantNote("leaf tips yellowing");
+    fireEvent.click(screen.getByTestId("plant-quick-log-save"));
+    expect(await screen.findByText(QUICK_LOG_NOTE_ALREADY_SAVED_COPY)).toBeTruthy();
+    expect(saveMock).not.toHaveBeenCalled();
+    expect(screen.getByTestId("plant-quick-log-note")).toHaveValue("leaf tips yellowing");
+  });
+
+  it("finds a backdated same-plant note that is missing from the first entry_at page", async () => {
+    const createdAt = new Date().toISOString();
+    diary.page = Array.from({ length: 3 }, (_, index) =>
+      savedNote(`recent page row ${index}`, "plant-1", new Date().toISOString()),
+    );
+    diary.lookup = [
+      {
+        plant_id: "plant-1",
+        note: "leaf tips yellowing",
+        entry_at: "2024-01-01T00:00:00.000Z",
+        created_at: createdAt,
+        details: { event_type: "note" },
+      },
+    ];
+    renderPlant();
+    typePlantNote("leaf tips yellowing");
+    fireEvent.click(screen.getByTestId("plant-quick-log-save"));
+    expect(await screen.findByText(QUICK_LOG_NOTE_ALREADY_SAVED_COPY)).toBeTruthy();
+    expect(saveMock).not.toHaveBeenCalled();
+  });
+
+  it("uses the plain-note session cache after reload when history and lookup are empty", async () => {
+    diary.mode = "ready";
+    const first = renderPlant();
+    typePlantNote("leaf tips yellowing");
+    fireEvent.click(screen.getByTestId("plant-quick-log-save"));
+    await waitFor(() => expect(persisted.notes).toHaveLength(1));
+    first.unmount();
+
+    diary.page = [];
+    diary.lookup = [];
+    diary.mode = "failed";
+    renderPlant();
+    typePlantNote("leaf tips yellowing");
+    fireEvent.click(screen.getByTestId("plant-quick-log-save"));
+    expect(await screen.findByText(QUICK_LOG_NOTE_ALREADY_SAVED_COPY)).toBeTruthy();
+    expect(persisted.notes).toHaveLength(1);
+  });
+
+  it("does not let the plain-note cache block a structured reading with the same caption", async () => {
+    const first = renderPlant();
+    typePlantNote("leaf tips yellowing");
+    fireEvent.click(screen.getByTestId("plant-quick-log-save"));
+    await waitFor(() => expect(persisted.notes).toHaveLength(1));
+    first.unmount();
+
+    renderPlant();
+    typePlantNote("leaf tips yellowing");
+    fireEvent.change(screen.getByLabelText("Humidity (%)"), { target: { value: "55" } });
+    fireEvent.click(screen.getByTestId("plant-quick-log-save"));
+    await waitFor(() => expect(persisted.notes).toHaveLength(2));
+    expect(persisted.notes[1]?.structured).toBe(true);
+  });
+
+  it("allows the same note after 10 minutes and on a different plant", async () => {
+    const old = new Date(Date.now() - 11 * 60_000).toISOString();
+    diary.lookup = [savedNote("leaf tips yellowing", "plant-1", old)];
+    diary.page = [...diary.lookup];
+    const first = renderPlant();
+    typePlantNote("leaf tips yellowing");
+    fireEvent.click(screen.getByTestId("plant-quick-log-save"));
+    await waitFor(() => expect(persisted.notes).toHaveLength(1));
+    first.unmount();
+
+    diary.lookup = [savedNote("leaf tips yellowing", "plant-1")];
+    renderPlant("plant-2");
+    typePlantNote("leaf tips yellowing");
+    fireEvent.click(screen.getByTestId("plant-quick-log-save"));
+    await waitFor(() => expect(persisted.notes).toHaveLength(2));
+    expect(persisted.notes[1]?.plantId).toBe("plant-2");
+  });
+
+  it("still retries an uncertain plain-note save instead of treating it as a repeat", async () => {
+    saveMock.mockImplementationOnce(async (payload: { p_note?: string }) => {
+      diary.lookup = [savedNote(String(payload.p_note ?? ""))];
+      diary.page = [...diary.lookup];
+      return { ok: false, reason: "network", definitiveRejected: false };
+    });
+    renderPlant();
+    typePlantNote("leaf tips yellowing");
+    fireEvent.click(screen.getByTestId("plant-quick-log-save"));
+    await screen.findByTestId("plant-quick-log-error");
+    fireEvent.click(screen.getByTestId("plant-quick-log-save"));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(2));
+  });
+
+  it("covers QuickLog and QuickLogV2Sheet delayed-history repeats after reload", async () => {
+    diary.lookup = [savedNote("canopy looks even")];
+    diary.mode = "failed";
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const quick = render(
+      <QueryClientProvider client={client}>
+        <QuickLog
+          open
+          onOpenChange={() => undefined}
+          prefill={{ plantId: "plant-1", growId: "grow-1", tentId: "tent-1" }}
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.change(screen.getByTestId("quicklog-note"), {
+      target: { value: "canopy looks even" },
+    });
+    fireEvent.click(screen.getByTestId("quick-log-save"));
+    await waitFor(() =>
+      expect(toast.message).toHaveBeenCalledWith(QUICK_LOG_NOTE_ALREADY_SAVED_COPY),
+    );
+    expect(saveMock).not.toHaveBeenCalled();
+    expect(screen.getByTestId("quicklog-note")).toHaveValue("canopy looks even");
+    quick.unmount();
+
+    render(
+      <QueryClientProvider client={client}>
+        <QuickLogV2Sheet open onOpenChange={() => undefined} defaultTargetKey="plant:plant-1" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    fireEvent.change(screen.getByTestId("qlv2-note"), { target: { value: "canopy looks even" } });
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    expect(await screen.findByText(QUICK_LOG_NOTE_ALREADY_SAVED_COPY)).toBeTruthy();
+    expect(screen.getByTestId("qlv2-note")).toHaveValue("canopy looks even");
+  });
+});

@@ -1,0 +1,277 @@
+/**
+ * Dec 24 2026 Quick Log audit — Finding 2.
+ * After a lost reply, reload plus manual resubmit must reconcile the original
+ * reading on Plant Detail sensor Update (PlantQuickLog) and Daily Grow Check
+ * → Add plant note (QuickLog). Exactly one reading persists at the intended
+ * target; different values, targets, or an expired window still save.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
+
+import PlantQuickLog from "@/components/PlantQuickLog";
+import QuickLog from "@/components/QuickLog";
+
+const saveMock = vi.fn();
+const ledger = {
+  readings: [] as Array<{
+    key: string;
+    plantId: string;
+    humidity: string;
+    savedAt: number;
+  }>,
+};
+
+vi.mock("@/hooks/useQuickLogV2Save", () => ({
+  useQuickLogV2Save: () => ({ save: saveMock, saving: false, error: null }),
+}));
+vi.mock("sonner", () => ({
+  toast: { success: vi.fn(), error: vi.fn(), message: vi.fn() },
+}));
+vi.mock("@/store/auth", () => ({
+  useAuth: () => ({ user: { id: "user-1" } }),
+}));
+vi.mock("@/hooks/usePlantManualSensorHistory", () => ({
+  usePlantManualSensorLogs: () => ({ data: [] }),
+}));
+vi.mock("@/hooks/useTemperatureUnitPreference", () => ({
+  useTemperatureUnitPreference: () => ({ preference: "celsius" }),
+}));
+vi.mock("@/store/grows", () => ({
+  useGrows: () => ({
+    grows: [{ id: "grow-1", name: "Test Grow", stage: "veg" }],
+    activeGrow: { id: "grow-1", name: "Test Grow", stage: "veg" },
+    activeGrowId: "grow-1",
+    archivedGrows: [],
+    setActiveGrowId: vi.fn(),
+  }),
+}));
+vi.mock("@/hooks/use-plants", () => ({
+  usePlants: () => ({
+    data: [
+      { id: "plant-1", name: "Test Plant", tent_id: "tent-1", grow_id: "grow-1" },
+      { id: "plant-2", name: "Other Plant", tent_id: "tent-1", grow_id: "grow-1" },
+    ],
+  }),
+}));
+vi.mock("@/hooks/use-tents", () => ({
+  useTents: () => ({ data: [{ id: "tent-1", name: "Tent 1", grow_id: "grow-1" }] }),
+}));
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: {
+    storage: {
+      from: () => ({
+        upload: vi.fn().mockResolvedValue({ data: { path: "p" }, error: null }),
+        remove: vi.fn().mockResolvedValue({}),
+      }),
+    },
+    from: () => {
+      const chain = {
+        select: () => chain,
+        is: () => chain,
+        eq: () => chain,
+        gte: () => chain,
+        order: () => Promise.resolve({ data: [], error: null }),
+        update: () => ({ filter: vi.fn().mockResolvedValue({ error: null }) }),
+        insert: vi.fn().mockResolvedValue({ error: null }),
+      };
+      return chain;
+    },
+  },
+}));
+
+function humidityOf(payload: Record<string, unknown>): string {
+  if (payload.p_humidity_pct != null && payload.p_humidity_pct !== "") {
+    return String(payload.p_humidity_pct);
+  }
+  const details = (payload.p_details ?? {}) as Record<string, unknown>;
+  const snap = (details.manual_sensor_snapshot ?? {}) as Record<string, unknown>;
+  return String(snap.humidity_percent ?? "");
+}
+
+function plantOf(payload: Record<string, unknown>): string {
+  return String(payload.p_target_id ?? payload.p_plant_id ?? "");
+}
+
+function persistReading(payload: Record<string, unknown>) {
+  const key = String(payload.p_idempotency_key ?? "");
+  const existing = ledger.readings.find((row) => row.key === key);
+  if (existing) return existing;
+  const row = {
+    key,
+    plantId: plantOf(payload),
+    humidity: humidityOf(payload),
+    savedAt: Date.now(),
+  };
+  ledger.readings.push(row);
+  return row;
+}
+
+function readingsAt(plantId: string) {
+  return ledger.readings.filter((row) => row.plantId === plantId);
+}
+
+function PlantDetailSensorParent({ plantId }: { plantId: string }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <PlantQuickLog
+      open={open}
+      onOpenChange={setOpen}
+      plantId={plantId}
+      plantName={plantId === "plant-2" ? "Other Plant" : "Test Plant"}
+      growId="grow-1"
+      tentId="tent-1"
+    />
+  );
+}
+
+function DailyCheckNoteParent({ plantId }: { plantId: string }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <QuickLog
+      open={open}
+      onOpenChange={setOpen}
+      prefill={{ plantId, growId: "grow-1", tentId: "tent-1" }}
+    />
+  );
+}
+
+function renderPlantDetail(plantId = "plant-1") {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <PlantDetailSensorParent plantId={plantId} />
+    </QueryClientProvider>,
+  );
+}
+
+function renderDailyCheck(plantId = "plant-1") {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <DailyCheckNoteParent plantId={plantId} />
+    </QueryClientProvider>,
+  );
+}
+
+async function savePlantHumidity(value: string) {
+  fireEvent.change(screen.getByLabelText("Humidity (%)"), { target: { value } });
+  fireEvent.click(screen.getByTestId("plant-quick-log-save"));
+}
+
+async function saveDailyCheckPh(value: string) {
+  fireEvent.change(screen.getByTestId("quicklog-note"), { target: { value: "Daily reading" } });
+  fireEvent.click(screen.getByTestId("quicklog-hardware-toggle"));
+  fireEvent.change(screen.getByPlaceholderText("6.2"), { target: { value } });
+  fireEvent.click(screen.getByTestId("quick-log-save"));
+}
+
+beforeEach(() => {
+  ledger.readings = [];
+  window.sessionStorage.clear();
+  saveMock.mockReset();
+  saveMock.mockImplementation(async (payload: Record<string, unknown>) => {
+    persistReading(payload);
+    return { ok: true, growEventId: "event-1" };
+  });
+  Element.prototype.scrollIntoView ??= () => undefined;
+});
+
+afterEach(async () => {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+});
+
+describe("Quick Log audit 2026-12-24 finding 2 — readings lost reply", () => {
+  it("keeps one Plant Detail reading after double-tap", async () => {
+    renderPlantDetail();
+    fireEvent.change(screen.getByLabelText("Humidity (%)"), { target: { value: "55" } });
+    const save = screen.getByTestId("plant-quick-log-save");
+    fireEvent.click(save);
+    fireEvent.click(save);
+    await waitFor(() => expect(ledger.readings.length).toBeGreaterThan(0));
+    expect(readingsAt("plant-1")).toHaveLength(1);
+  });
+
+  it("reconciles a Plant Detail lost reply after reload and manual resubmit", async () => {
+    saveMock.mockImplementationOnce(async (payload: Record<string, unknown>) => {
+      persistReading(payload);
+      return { ok: false, reason: "network", definitiveRejected: false };
+    });
+    const first = renderPlantDetail();
+    await savePlantHumidity("55");
+    await waitFor(() => expect(ledger.readings).toHaveLength(1));
+    first.unmount();
+
+    renderPlantDetail();
+    await savePlantHumidity("55");
+    await waitFor(() => expect(saveMock.mock.calls.length).toBeGreaterThan(0));
+    expect(readingsAt("plant-1")).toHaveLength(1);
+    expect(readingsAt("plant-1")[0]?.humidity).toBe("55");
+  });
+
+  it("reconciles a Daily Grow Check reading lost reply after reload and resubmit", async () => {
+    saveMock.mockImplementation(async (payload: Record<string, unknown>) => {
+      persistReading(payload);
+      if (ledger.readings.length === 1 && saveMock.mock.calls.length === 1) {
+        return { ok: false, reason: "network", definitiveRejected: false };
+      }
+      return { ok: true, growEventId: "event-1" };
+    });
+    const first = renderDailyCheck();
+    await saveDailyCheckPh("6.2");
+    await waitFor(() => expect(ledger.readings).toHaveLength(1));
+    first.unmount();
+
+    renderDailyCheck();
+    await saveDailyCheckPh("6.2");
+    await waitFor(() => expect(saveMock.mock.calls.length).toBeGreaterThan(1));
+    expect(readingsAt("plant-1")).toHaveLength(1);
+  });
+
+  it("allows a different value, a different plant, and a reading outside the window", async () => {
+    saveMock.mockImplementationOnce(async (payload: Record<string, unknown>) => {
+      persistReading(payload);
+      return { ok: false, reason: "network", definitiveRejected: false };
+    });
+    const first = renderPlantDetail();
+    await savePlantHumidity("55");
+    await waitFor(() => expect(ledger.readings).toHaveLength(1));
+    first.unmount();
+
+    const second = renderPlantDetail();
+    await savePlantHumidity("61");
+    await waitFor(() => expect(readingsAt("plant-1")).toHaveLength(2));
+    second.unmount();
+
+    const otherPlant = renderPlantDetail("plant-2");
+    await savePlantHumidity("55");
+    await waitFor(() => expect(readingsAt("plant-2")).toHaveLength(1));
+    expect(readingsAt("plant-1")).toHaveLength(2);
+    otherPlant.unmount();
+
+    saveMock.mockImplementationOnce(async (payload: Record<string, unknown>) => {
+      persistReading(payload);
+      return { ok: false, reason: "network", definitiveRejected: false };
+    });
+    const lost = renderPlantDetail();
+    await savePlantHumidity("55");
+    await waitFor(() => expect(readingsAt("plant-1")).toHaveLength(3));
+    lost.unmount();
+
+    const pendingKey = "verdant:quick-log:pending-reading:v1:user-1";
+    const pending = JSON.parse(window.sessionStorage.getItem(pendingKey) ?? "null") as {
+      savedAt: number;
+    } | null;
+    expect(pending).toBeTruthy();
+    window.sessionStorage.setItem(
+      pendingKey,
+      JSON.stringify({ ...pending, savedAt: Date.now() - 11 * 60_000 }),
+    );
+    renderPlantDetail();
+    await savePlantHumidity("55");
+    await waitFor(() => expect(readingsAt("plant-1")).toHaveLength(4));
+  });
+});

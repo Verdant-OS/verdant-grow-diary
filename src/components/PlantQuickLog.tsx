@@ -35,6 +35,9 @@ import {
   QUICK_LOG_NOTE_ALREADY_SAVED_COPY,
   QuickLogNoteRepeatSaveRules,
 } from "@/lib/quickLogNoteSaveRules";
+import { QuickLogPlainNoteRepeatGuard } from "@/lib/quickLogPlainNoteRepeatGuard";
+import { QuickLogPlainNoteSessionCache } from "@/lib/quickLogPlainNoteSessionCache";
+import { QuickLogReadingLostReplyRecovery } from "@/lib/quickLogReadingLostReplyRecovery";
 import { useOptionalDiaryEntries } from "@/hooks/useOptionalDiaryEntries";
 import { QUICK_LOG_MANUAL_READINGS_NOTE } from "@/constants/quickLogGeneratedNoteCopy";
 import { applyQuickLogV2Refresh } from "@/lib/quickLogV2RefreshRules";
@@ -525,20 +528,25 @@ export default function PlantQuickLog({
     // Only a plain note can repeat: a photo or typed readings make a new
     // entry even with the same caption. A retry of this exact unconfirmed
     // save keeps its key, so the server returns the original entry instead.
-    if (
-      !hasPhoto &&
-      !hasManualReadings &&
-      QuickLogNoteRepeatSaveRules.isRepeatOfRecentSavedNote({
-        note: timelineNote,
+    if (!hasPhoto && !hasManualReadings) {
+      const recentEntries = await QuickLogPlainNoteRepeatGuard.recentEntries({
         plantId,
-        eventType: "note",
-        recentEntries: QuickLogNoteRepeatSaveRules.candidatesFromDiaryRows(recentDiaryRef.current),
+        diaryRows: recentDiaryRef.current,
         now: new Date(),
-        sameSaveRetry: saveKeyRef.current?.signature === saveSignature,
-      })
-    ) {
-      setError(QUICK_LOG_NOTE_ALREADY_SAVED_COPY);
-      return;
+      });
+      if (
+        QuickLogNoteRepeatSaveRules.isRepeatOfRecentSavedNote({
+          note: timelineNote,
+          plantId,
+          eventType: "note",
+          recentEntries,
+          now: new Date(),
+          sameSaveRetry: saveKeyRef.current?.signature === saveSignature,
+        })
+      ) {
+        setError(QUICK_LOG_NOTE_ALREADY_SAVED_COPY);
+        return;
+      }
     }
 
     // #2159: the inline EC error names the field; never save a negative EC.
@@ -553,12 +561,39 @@ export default function PlantQuickLog({
     setBusy(true);
     const submissionRevision = saveContextRevisionRef.current;
     const canContinue = () => saveContextRevisionRef.current === submissionRevision;
+    const readingSignature = hasManualReadings
+      ? QuickLogReadingLostReplyRecovery.signature({
+          plantId,
+          readings: { ...sensorsForPayload },
+        })
+      : null;
+    const recoveredReadingKey =
+      readingSignature && user?.id
+        ? QuickLogReadingLostReplyRecovery.matchingKey({
+            ownerId: user.id,
+            plantId,
+            signature: readingSignature,
+            nowMs: Date.now(),
+          })
+        : null;
+    if (recoveredReadingKey && readingSignature) {
+      saveKeyRef.current = { key: recoveredReadingKey, signature: saveSignature };
+    }
     const resolvedSaveKey = resolveQuickLogSaveKey({
       current: saveKeyRef.current,
       signature: saveSignature,
       mint: newQuickLogSaveKey,
     });
     saveKeyRef.current = resolvedSaveKey.state;
+    if (readingSignature && user?.id) {
+      QuickLogReadingLostReplyRecovery.remember({
+        ownerId: user.id,
+        plantId,
+        signature: readingSignature,
+        key: resolvedSaveKey.state.key,
+        savedAt: Date.now(),
+      });
+    }
     const pending = pendingPhotoSaveRef.current;
     const retry =
       pending?.key === resolvedSaveKey.state.key && pending.file === photoFile ? pending : null;
@@ -723,6 +758,17 @@ export default function PlantQuickLog({
         return;
       }
       saveConfirmed = true;
+      if (user?.id && readingSignature) {
+        QuickLogReadingLostReplyRecovery.clear(user.id);
+      }
+      if (!hasPhoto && !hasManualReadings && timelineNote.trim()) {
+        QuickLogPlainNoteSessionCache.remember({
+          plantId,
+          note: timelineNote,
+          eventType: "note",
+          savedAt: new Date().toISOString(),
+        });
+      }
 
       const photoAttachmentFailed = !!uploadedPath && !result.growEventId;
       if (uploadedPath && result.growEventId) {

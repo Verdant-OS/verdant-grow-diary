@@ -8,7 +8,7 @@ branch: cursor/csv-decimal-comma-leading-time-503f
 base: verdant-grow-diary
 checkout: git fetch origin cursor/csv-decimal-comma-leading-time-503f verdant-grow-diary && git switch cursor/csv-decimal-comma-leading-time-503f && git merge --ff-only "$VERIFIED_SHA" && test "$(git rev-parse HEAD)" = "$VERIFIED_SHA" && git merge origin/verdant-grow-diary
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3278
-head_sha: pending this commit
+head_sha: 591f656af09b66e32303ee72d9251e5c2b7435e1
 state: review follow-up
 current_step: Copilot review on b1374865 found "0,015" still inflated to 15, "+1,500" was rejected, and an EC-only "1,5" file hid the row warning on the error phase. Those three cases are fixed in this follow-up.
 next_action: push this follow-up, wait for required checks at the new head, and keep the PR unmerged

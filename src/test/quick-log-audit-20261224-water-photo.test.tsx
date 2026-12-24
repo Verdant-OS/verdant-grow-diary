@@ -174,12 +174,17 @@ function readTimeline() {
 function StatefulWaterPhotoParent() {
   const [open, setOpen] = useState(true);
   return (
-    <QuickLogV2Sheet
-      open={open}
-      onOpenChange={setOpen}
-      defaultTargetKey="plant:33333333-3333-4333-8333-333333333333"
-      defaultAction="water"
-    />
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Reopen Quick Log
+      </button>
+      <QuickLogV2Sheet
+        open={open}
+        onOpenChange={setOpen}
+        defaultTargetKey="plant:33333333-3333-4333-8333-333333333333"
+        defaultAction="water"
+      />
+    </>
   );
 }
 
@@ -389,5 +394,30 @@ describe("Quick Log audit 2026-12-24 finding 1 — water + photo", () => {
     await act(async () => {
       await Promise.resolve();
     });
+  });
+
+  it("drops a stale attachment retry after the sheet closes and reopens", async () => {
+    diaryInsert.mockImplementationOnce(async () => {
+      throw new Error("insert transport reset");
+    });
+    renderStatefulSheet();
+    fillWaterAndPhoto();
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    await waitFor(() => expect(ledger.waterings).toHaveLength(1));
+    expect(await screen.findByTestId("qlv2-attachment-retry")).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByTestId("qlv2-save")).toBeNull());
+
+    fireEvent.click(screen.getByRole("button", { name: "Reopen Quick Log" }));
+    expect(await screen.findByTestId("qlv2-save")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    fireEvent.change(screen.getByTestId("qlv2-note"), { target: { value: "canopy looks even" } });
+    rpcMock.mockResolvedValue({ data: null, error: { message: "note save failed" } });
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    expect(await screen.findByTestId("qlv2-error")).toBeVisible();
+    expect(screen.queryByTestId("qlv2-attachment-retry")).toBeNull();
+    expect(ledger.attachments).toHaveLength(0);
+    expect(ledger.waterings).toHaveLength(1);
   });
 });

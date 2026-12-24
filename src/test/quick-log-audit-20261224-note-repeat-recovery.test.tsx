@@ -11,7 +11,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import PlantQuickLog from "@/components/PlantQuickLog";
 import QuickLog from "@/components/QuickLog";
+import QuickLogAllActivitiesSection from "@/components/QuickLogAllActivitiesSection";
 import QuickLogV2Sheet from "@/components/QuickLogV2Sheet";
+import { MemoryRouter } from "@/lib/react-router-compat";
 import { QUICK_LOG_NOTE_ALREADY_SAVED_COPY } from "@/lib/quickLogNoteSaveRules";
 import { toast } from "sonner";
 
@@ -21,6 +23,9 @@ const diary = vi.hoisted(() => ({
   page: [] as Array<Record<string, unknown>>,
   lookup: [] as Array<Record<string, unknown>>,
   release: null as null | (() => void),
+  holdLookup: false,
+  releaseLookup: null as null | (() => void),
+  lookupWaiters: [] as Array<() => void>,
 }));
 const persisted = { notes: [] as Array<{ plantId: string; note: string; structured: boolean }> };
 
@@ -102,6 +107,15 @@ vi.mock("@/integrations/supabase/client", () => ({
             });
           }
           if (lookupQuery) {
+            if (diary.holdLookup) {
+              await new Promise<void>((resolve) => {
+                diary.lookupWaiters.push(resolve);
+                diary.releaseLookup = () => {
+                  const waiters = diary.lookupWaiters.splice(0);
+                  for (const waiter of waiters) waiter();
+                };
+              });
+            }
             const rows = diary.lookup.filter(
               (row) => !state.plantId || row.plant_id === state.plantId,
             );
@@ -161,6 +175,9 @@ beforeEach(() => {
   diary.page = [];
   diary.lookup = [];
   diary.release = null;
+  diary.holdLookup = false;
+  diary.releaseLookup = null;
+  diary.lookupWaiters = [];
   persisted.notes = [];
   window.sessionStorage.clear();
   saveMock.mockReset();
@@ -183,6 +200,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   diary.release?.();
+  diary.releaseLookup?.();
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
@@ -346,5 +364,95 @@ describe("Quick Log audit 2026-12-24 finding 3 — repeated plain notes", () => 
     fireEvent.click(screen.getByTestId("qlv2-save"));
     expect(await screen.findByText(QUICK_LOG_NOTE_ALREADY_SAVED_COPY)).toBeTruthy();
     expect(screen.getByTestId("qlv2-note")).toHaveValue("canopy looks even");
+  });
+
+  it("keeps one Plant Detail plain note when Save is tapped twice during the lookup", async () => {
+    diary.holdLookup = true;
+    renderPlant();
+    typePlantNote("leaf tips yellowing");
+    const save = screen.getByTestId("plant-quick-log-save");
+    fireEvent.click(save);
+    fireEvent.click(save);
+    expect(diary.lookupWaiters).toHaveLength(1);
+    expect(saveMock).not.toHaveBeenCalled();
+    await act(async () => {
+      diary.holdLookup = false;
+      diary.releaseLookup?.();
+    });
+    await waitFor(() => expect(persisted.notes.filter((row) => !row.structured)).toHaveLength(1));
+    expect(saveMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not save a Plant Detail note after the plant changes during the lookup", async () => {
+    diary.holdLookup = true;
+    const view = renderPlant();
+    typePlantNote("leaf tips yellowing");
+    fireEvent.click(screen.getByTestId("plant-quick-log-save"));
+    expect(diary.lookupWaiters).toHaveLength(1);
+    view.rerender(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}
+      >
+        <PlantQuickLog
+          open
+          onOpenChange={() => undefined}
+          plantId="plant-2"
+          plantName="Plant 2"
+          growId="grow-1"
+          tentId="tent-1"
+        />
+      </QueryClientProvider>,
+    );
+    await act(async () => {
+      diary.holdLookup = false;
+      diary.releaseLookup?.();
+      await Promise.resolve();
+    });
+    expect(saveMock).not.toHaveBeenCalled();
+    expect(persisted.notes).toHaveLength(0);
+  });
+
+  it("keeps one All Activities plain note when Save is clicked twice during the lookup", async () => {
+    const { supabase } = await import("@/integrations/supabase/client");
+    vi.mocked(supabase.rpc).mockImplementation((async (
+      _name: string,
+      payload?: { p_note?: string },
+    ) => {
+      persisted.notes.push({
+        plantId: "plant-1",
+        note: String(payload?.p_note ?? ""),
+        structured: false,
+      });
+      return {
+        data: { ok: true, grow_event_id: "77777777-7777-4777-8777-000000000011" },
+        error: null,
+      };
+    }) as unknown as typeof supabase.rpc);
+    diary.holdLookup = true;
+    render(
+      <MemoryRouter>
+        <QuickLogAllActivitiesSection
+          growId="grow-1"
+          tentId="tent-1"
+          plantId="plant-1"
+          plantStage="veg"
+        />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByTestId("quick-log-all-activities-picker-note"));
+    fireEvent.change(await screen.findByTestId("quick-log-all-activities-note"), {
+      target: { value: "leaf tips yellowing" },
+    });
+    const save = screen.getByTestId("quick-log-all-activities-save");
+    fireEvent.click(save);
+    fireEvent.click(save);
+    expect(diary.lookupWaiters).toHaveLength(1);
+    window.sessionStorage.clear();
+    await act(async () => {
+      diary.holdLookup = false;
+      diary.releaseLookup?.();
+    });
+    await waitFor(() => expect(persisted.notes).toHaveLength(1));
+    expect(supabase.rpc).toHaveBeenCalledTimes(1);
   });
 });

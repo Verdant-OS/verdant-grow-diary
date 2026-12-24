@@ -51,11 +51,11 @@ gotchas:
 links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3279 https://github.com/Verdant-OS/verdant-grow-diary/pull/3240 https://github.com/Verdant-OS/verdant-grow-diary/pull/3242
 artifacts: local vitest and typecheck logs in this session
 reviewer_seat: Seat A + Seat C exact-head, then owner Antigravity recheck
-reviewer_sha: none yet
+reviewer_sha: Seat A FAIL at d44d0796e6804bc28b37808d1b1548804c972399; successor review not yet recorded
 session_state: cloud agent bc-6c968fad-7f13-57fc-ad8a-4cc9409fd302; draft PR only; no merge
 claimed_by: Cursor cloud agent, 2026-12-24
 owner: Cursor cloud agent for this draft slice
-last_updated: 2026-12-24 15:00 UTC, Cursor cloud agent
+last_updated: 2026-12-24 15:44 UTC, Cursor cloud agent
 ```
 
 ## Correction 2026-12-24 14:44 UTC
@@ -67,6 +67,24 @@ The first commit `38abf798d05e59ec68efe42cfb12cd68a1a7864b` awaited the plain-no
 Draft PR: https://github.com/Verdant-OS/verdant-grow-diary/pull/3279
 Head before this handoff note: `3462fef0ee88b71233470286e1afccd8ab37488d`
 Draft state: draft. `gh pr checks 3279 -R Verdant-OS/verdant-grow-diary --required` returned `no required checks reported` while the PR stayed draft, because `ci.yml` skips the lint/typecheck/build job and the 32 shards on drafts.
+
+## Correction 2026-12-24 15:44 UTC
+
+Seat A exact-head review FAIL at `d44d0796e6804bc28b37808d1b1548804c972399` (P1:3 P2:1). This correction does not rewrite the earlier notes.
+
+Verified and fixed:
+- P1-1 PlantQuickLog now takes the save lock, busy flag, and submission revision before the plain-note lookup, rechecks continuation after the await, and releases the lock on an early exit.
+- P1-2 All Activities takes the in-flight lock before the plain-note lookup. The existing `finally` releases it when the repeat guard returns.
+- P1-3 Quick Log V2 clears `pendingAttachmentRef` and `attachmentRetryPending` on open reset and on close.
+- P2-1 Plant Detail lost-reply test now waits for a second save call (`toBeGreaterThan(1)`).
+
+P3-1 and P3-2 were left unchanged, as the review asked.
+
+RED before the fix, command `bunx vitest run src/test/quick-log-audit-20261224-note-repeat-recovery.test.tsx src/test/quick-log-audit-20261224-water-photo.test.tsx src/test/quick-log-audit-20261224-readings-lost-reply.test.tsx --reporter=dot`: Test Files 2 failed | 1 passed (3); Tests 3 failed | 17 passed (20). Failures: Plant Detail double tap during lookup, All Activities double click during lookup, stale attachment retry after close and reopen.
+
+GREEN after the fix, same three files plus related Quick Log files, 11 files, 267 passed. `bun run typecheck` passed. Mutation results are in the session artifact `quick-log-audit-review-mutations.log`. Removing either attachment clear alone still passed, because the other clear remained; removing both failed the reopen test.
+
+The pushed head SHA and required-check tally are recorded on the pull request after this commit.
 
 ## Correction 2026-12-24 15:02 UTC
 

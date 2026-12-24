@@ -525,6 +525,18 @@ export default function PlantQuickLog({
       sensors: sensorsForPayload,
       photo: buildQuickLogPhotoIdentity(photoFile),
     });
+    // Lock before the repeat lookup. A second tap during that await must
+    // not start another write, and a close or plant switch must be visible
+    // when the lookup returns.
+    saveInFlightRef.current = true;
+    setBusy(true);
+    const submissionRevision = saveContextRevisionRef.current;
+    const canContinue = () => saveContextRevisionRef.current === submissionRevision;
+    const releaseSaveLock = () => {
+      if (!canContinue()) return;
+      saveInFlightRef.current = false;
+      setBusy(false);
+    };
     // Only a plain note can repeat: a photo or typed readings make a new
     // entry even with the same caption. A retry of this exact unconfirmed
     // save keeps its key, so the server returns the original entry instead.
@@ -534,6 +546,7 @@ export default function PlantQuickLog({
         diaryRows: recentDiaryRef.current,
         now: new Date(),
       });
+      if (!canContinue()) return;
       if (
         QuickLogNoteRepeatSaveRules.isRepeatOfRecentSavedNote({
           note: timelineNote,
@@ -545,22 +558,22 @@ export default function PlantQuickLog({
         })
       ) {
         setError(QUICK_LOG_NOTE_ALREADY_SAVED_COPY);
+        releaseSaveLock();
         return;
       }
     }
 
     // #2159: the inline EC error names the field; never save a negative EC.
-    if (ecError) return;
-
-    if (photoFile && !user) {
-      setError("Sign in to attach photos.");
+    if (ecError) {
+      releaseSaveLock();
       return;
     }
 
-    saveInFlightRef.current = true;
-    setBusy(true);
-    const submissionRevision = saveContextRevisionRef.current;
-    const canContinue = () => saveContextRevisionRef.current === submissionRevision;
+    if (photoFile && !user) {
+      setError("Sign in to attach photos.");
+      releaseSaveLock();
+      return;
+    }
     const readingSignature = hasManualReadings
       ? QuickLogReadingLostReplyRecovery.signature({
           plantId,

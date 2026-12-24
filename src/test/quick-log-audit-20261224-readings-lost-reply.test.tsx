@@ -207,7 +207,7 @@ describe("Quick Log audit 2026-12-24 finding 2 — readings lost reply", () => {
 
     renderPlantDetail();
     await savePlantHumidity("55");
-    await waitFor(() => expect(saveMock.mock.calls.length).toBeGreaterThan(0));
+    await waitFor(() => expect(saveMock.mock.calls.length).toBeGreaterThan(1));
     expect(readingsAt("plant-1")).toHaveLength(1);
     expect(readingsAt("plant-1")[0]?.humidity).toBe("55");
   });

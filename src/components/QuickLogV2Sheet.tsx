@@ -1540,6 +1540,8 @@ function QuickLogV2SheetForOwner({
       setFailedWaterPhotoUpload(false);
       setWaterPhotoOmitted(false);
       setExactRetryPending(false);
+      pendingAttachmentRef.current = null;
+      setAttachmentRetryPending(false);
       setHistoryCheckRequired(false);
       setPersistedNote(undefined);
       setMismatchedReceipt(null);
@@ -1568,6 +1570,8 @@ function QuickLogV2SheetForOwner({
       setTentPlantAutoApplied(false);
       resetPhotoSelection();
     } else {
+      pendingAttachmentRef.current = null;
+      setAttachmentRetryPending(false);
       setTargetFilterQuery("");
       setTentPlantAutoApplied(false);
     }

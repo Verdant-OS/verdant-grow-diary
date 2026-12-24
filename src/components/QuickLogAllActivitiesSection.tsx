@@ -1275,42 +1275,42 @@ export default function QuickLogAllActivitiesSection({
       tentId: tentId ?? null,
       plantId: plantId ?? null,
     });
-    if (selected.id === "note") {
-      // A retry of this exact unconfirmed save keeps its key, so it is never
-      // blocked as a repeat: the server returns the original entry instead.
-      const attemptSignature = buildQuickLogSaveSignature({
-        ownerId: user?.id ?? null,
-        activityId: selected.id,
-        growId: capturedTarget.growId,
-        tentId: capturedTarget.tentId,
-        plantId: capturedTarget.plantId,
-        note: note.trim().length > 0 ? note.trim() : null,
-        extraDetails: Object.keys(extraDetails).length > 0 ? extraDetails : null,
-      });
-      if (
-        QuickLogNoteRepeatSaveRules.isRepeatOfRecentSavedNote({
-          note,
-          plantId: capturedTarget.plantId,
-          eventType: "note",
-          recentEntries: await QuickLogPlainNoteRepeatGuard.recentEntries({
-            plantId: capturedTarget.plantId,
-            diaryRows: recentDiaryRef.current,
-            now: new Date(),
-          }),
-          now: new Date(),
-          sameSaveRetry: activitySaveKeyRef.current?.signature === attemptSignature,
-        })
-      ) {
-        setErrorReason(QUICK_LOG_NOTE_ALREADY_SAVED_COPY);
-        setErrorForActivity(selected.id);
-        return;
-      }
-    }
     const acquired = onSaveStart ? onSaveStart(capturedTarget) : !localSaveInFlightRef.current;
     if (!acquired) return;
     localSaveInFlightRef.current = true;
 
     try {
+      if (selected.id === "note") {
+        // A retry of this exact unconfirmed save keeps its key, so it is never
+        // blocked as a repeat: the server returns the original entry instead.
+        const attemptSignature = buildQuickLogSaveSignature({
+          ownerId: user?.id ?? null,
+          activityId: selected.id,
+          growId: capturedTarget.growId,
+          tentId: capturedTarget.tentId,
+          plantId: capturedTarget.plantId,
+          note: note.trim().length > 0 ? note.trim() : null,
+          extraDetails: Object.keys(extraDetails).length > 0 ? extraDetails : null,
+        });
+        if (
+          QuickLogNoteRepeatSaveRules.isRepeatOfRecentSavedNote({
+            note,
+            plantId: capturedTarget.plantId,
+            eventType: "note",
+            recentEntries: await QuickLogPlainNoteRepeatGuard.recentEntries({
+              plantId: capturedTarget.plantId,
+              diaryRows: recentDiaryRef.current,
+              now: new Date(),
+            }),
+            now: new Date(),
+            sameSaveRetry: activitySaveKeyRef.current?.signature === attemptSignature,
+          })
+        ) {
+          setErrorReason(QUICK_LOG_NOTE_ALREADY_SAVED_COPY);
+          setErrorForActivity(selected.id);
+          return;
+        }
+      }
       const activityInput = {
         activityId: selected.id,
         growId: capturedTarget.growId,

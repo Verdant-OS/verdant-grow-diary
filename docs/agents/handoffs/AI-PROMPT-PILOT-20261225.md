@@ -6,7 +6,7 @@ goal: Compare current code, candidate prompts and experimental settings on the s
 why: The existing 40-case Doctor runner is a separate release gate. The golden script uses a different provider request.
 branch: codex/verdant-ai-pilot-20261225
 base: verdant-grow-diary at c981bbcb4156ca15e73e664894a001db76910333
-head_sha: 0d7864941b8a79b7f7f981caf5da7270dbdd2d8d (verified parent of this cleanup, 2026-12-25 UTC). Check the resulting full PR and branch head again before review or approval.
+head_sha: c67da96d3a33a6a382a75dc57be5cfef57d73812 (verified repair parent). The review target is the resulting remote PR head. Re-read its full SHA before acceptance.
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3290 (open for review at the parent, auto-merge off).
 active_writer: Codex, pilot tooling only. No edits to the product branch or the output-limit PR.
 state: BLOCKED for paid execution. The Coach ceiling on the exact chat endpoint is unverified. Offline work only. No paid run, merge or deployment authorized. Billed cost, quality and latency are NOT_MEASURED.
@@ -19,6 +19,27 @@ blockers: BLOCKED. The Coach billed-output ceiling, all-in per-request bounds an
 next_action: Confirm the PR heads, the four-file diff and the pinned offline result. Stop on drift, especially if a generator reintroduces the restored paths. A paid run requires separate approval naming PR, full SHA and dollar limit after all cost gates pass.
 last_updated: 2026-12-25 UTC
 ```
+
+## December 25 scope and Coach pin check
+
+The repair parent included five unrelated paths. Restore the three environment
+files, the MCP manifest and generated Supabase types byte-for-byte from the
+pinned base. The resulting base comparison contains exactly the four pilot
+paths above. Verify this again on the remote review head.
+
+At #3289 `79f2af9018f8d1a81a54f922e075790fec6e5aa7`, Coach A/B request
+`gemini-2.5-flash` and C explicitly requests `gemini-3.5-flash-lite`.
+At #3302 `c51be3537a06c27498b5eb1a456101583edc4fd4`, Coach requests
+`gemini-3.5-flash-lite` and records `google/gemini-3.5-flash-lite`.
+A separate offline Coach-only probe against that checkout completed the A
+fixture through fake transport. B stopped at request validation before its
+transport callback. Keep #3289 as the pinned candidate. If incorporating
+#3302 later, re-pin the comparison, review arm semantics, and rerun offline.
+
+Deno 2.9.9 ran all 11 pilot tests in each of standalone and pinned-candidate
+modes on the restored tree with network denied and no provider credentials.
+UK Cheese coordinates independent review of all four paths at the resulting
+exact head. Paid calls remain held.
 
 ## Offline verification
 

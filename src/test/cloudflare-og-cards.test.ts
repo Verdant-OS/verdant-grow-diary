@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -16,6 +16,7 @@ import {
   assertCloudflareOgCards,
   stageCloudflareOgCards,
 } from "../../scripts/lib/cloudflareOgCards.mjs";
+import { MAX_IMAGE_BYTES } from "../../scripts/validate-public-image-budget.mjs";
 
 const generator = resolve("scripts/generate-seo-artifacts.ts");
 let root: string;
@@ -69,13 +70,6 @@ describe("Cloudflare share images (#2982)", () => {
     }
   }, 120_000);
 
-  it("stages only after the postbuild validators finish", () => {
-    const runner = readFileSync(resolve("scripts/run-postbuild-seo.mjs"), "utf8");
-    const lastValidator = runner.lastIndexOf('run("node", takesDist');
-    expect(lastValidator).toBeGreaterThan(0);
-    expect(runner.indexOf("stageCloudflareOgCards(distDir)")).toBeGreaterThan(lastValidator);
-  });
-
   function sample() {
     const doc = { metadata: { url: "https://verdantgrowdiary.com/pricing" } };
     json(join(dist, "seo-manifest.json"), { documents: [doc, doc] });
@@ -84,6 +78,52 @@ describe("Cloudflare share images (#2982)", () => {
       writeFileSync(join(dist, "client/og", name), "fixture");
     }
   }
+
+  function runPostbuild() {
+    writeFileSync(join(dist, "index.html"), "<html/>");
+    // Keep the runner, final image-budget gate and staging real. Only the
+    // runner's subprocesses before that gate use our prebuilt fixture.
+    const preload = join(root, "fixture.cjs");
+    writeFileSync(
+      preload,
+      `
+        const child = require("node:child_process");
+        const { basename } = require("node:path");
+        const { syncBuiltinESMExports } = require("node:module");
+        const spawn = child.spawnSync;
+        child.spawnSync = (command, args, options) =>
+          basename(args[0]) === "validate-public-image-budget.mjs"
+            ? spawn(command, args, options)
+            : { status: 0 };
+        syncBuiltinESMExports();
+      `,
+    );
+    const runner = resolve("scripts/run-postbuild-seo.mjs");
+    return spawnSync(process.execPath, ["--require", preload, runner, dist], {
+      encoding: "utf8",
+      timeout: 15_000,
+    });
+  }
+
+  it("stages the required cards when the final postbuild validator passes", () => {
+    sample();
+    const result = runPostbuild();
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("[validate-public-image-budget] OK");
+    expect(readdirSync(upload).sort()).toEqual(["home.png", "pricing.png"]);
+    for (const name of ["home.png", "pricing.png"]) {
+      expect(readFileSync(join(upload, name))).toEqual(readFileSync(join(dist, "client/og", name)));
+    }
+  });
+
+  it("leaves the upload untouched when the final postbuild validator fails", () => {
+    sample();
+    writeFileSync(join(dist, "oversize.png"), Buffer.alloc(MAX_IMAGE_BYTES + 1));
+    const result = runPostbuild();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/Image budget exceeded.*oversize\.png/);
+    expect(existsSync(upload)).toBe(false);
+  });
 
   it("deduplicates aliases, stages the separate home card, and catches altered bytes", () => {
     sample();

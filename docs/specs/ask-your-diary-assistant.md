@@ -54,10 +54,14 @@ same provider. It adds no provider and no SDK.
     `uncertainty`: whether an owned-read helper for this already exists was not checked.
   A `since?` argument on the diary lookup is new; without it, "this week" cannot be answered
   honestly. It is a filter on observation time, added in the helper, not in the edge function.
-- **A5. Bounded loop.** At most 3 model rounds and at most 6 tool calls per question. On reaching
-  either bound the server stops calling tools and asks for the final answer from what it has. A
-  malformed, unknown or out-of-scope tool call is answered with a refusal result and counts
-  toward the bound. No retries beyond the bound.
+- **A5. Bounded loop.** At most 3 model calls and at most 6 tool calls per question. The last
+  model call is reserved for the answer: calls 1 and 2 may request tools; call 3 is always sent
+  with the answer function forced and no lookup tools offered, so it cannot ask for another
+  lookup. If the 6-call bound is reached in call 1, call 2 is skipped and the forced answer call
+  follows. A model that answers in call 1 or 2 ends the loop early. A malformed, unknown or
+  out-of-scope tool call is answered with a refusal result and counts toward the 6. There is no
+  fourth model call and no retry. If the forced call returns no valid answer, the response is the
+  calm failure in A13 and the credit is refunded.
 - **A6. Answer contract.** The final answer is a forced function call, as in `ai-doctor-review`,
   with these fields:
   - `answer`: plain text, short.
@@ -73,6 +77,11 @@ same provider. It adds no provider and no SDK.
   statement is dropped the response says so. An answer with no surviving statement returns the
   calm "not enough in your diary to answer that" message. The model cannot cite a record it was
   not shown.
+  The server, not the model, supplies the evidence metadata. The model's `evidence[]` is read for
+  `record_type` and `record_id` only. `observed_at`, `source`, `metric`, `value` and `unit` in the
+  response are copied from the matched tool record, and anything the model wrote in those fields
+  is discarded. A cited id whose `record_type` does not match the returned record fails the check.
+  So a stale reading cannot be relabeled `live`, and a value cannot be altered, by citing a real id.
 - **A8. Sensor truth is preserved.** Values pass through as stored, with their unit and both
   timestamps (observed and ingested) and the time zone the records carry. Zero is a value, not
   missing. Missing, stale and invalid are three different things and are labeled separately. A
@@ -82,6 +91,16 @@ same provider. It adds no provider and no SDK.
   `ai-coach` (`established fact`: `ai-coach` calls the `ai_credit_spend`, `ai_credit_refund` and
   `ai_credit_attach_result` RPCs). The client cannot set weight, tier, model or plan. The weight is
   Matthew's decision (D1). Quota denial is a calm response.
+  **This requirement cannot be built without a schema decision (D5).** `established fact` at the
+  base: the ledger accepts only two feature names. `feature` carries
+  `CHECK (feature IN ('ai_doctor_review','ai_coach'))` in
+  `supabase/migrations/20260605230401_45a4c0c5-1c7f-4d79-8490-d2649114ed83.sql`,
+  `20260719043000_ai_credit_result_cache.sql` and
+  `20260721190434_d4c06065-8426-4d69-aac6-f1135e381aee.sql`, and
+  `20260728090736_ai_credit_pack_portability.sql` raises `invalid_feature`. Whether production
+  matches the committed migrations is `NOT_MEASURED`. A third metered feature therefore needs
+  either a new additive migration that widens those checks and the RPC allowlists, or metering
+  under an existing feature name. Both are Matthew's call; neither is assumed here.
 - **A10. Pinned route, fail closed.** The model call goes through `geminiDirectChat.ts` under a new
   pinned feature name. A missing key or an unpinned feature fails before any network call, as
   today. There is no model escalation.
@@ -118,7 +137,9 @@ same provider. It adds no provider and no SDK.
 
 ### 2.3 Out of scope
 
-Schema, row-level security, auth and migrations. The MCP server and its generated bundle. Photos.
+Row-level security and auth. Schema and migrations, with one possible exception: the credit-ledger
+change described in A9, which exists only if Matthew picks that option in D5 and names it. No
+existing migration is edited under any option. The MCP server and its generated bundle. Photos.
 Voice. Conversation memory across questions. Writing diary entries. Alerts. Action Queue items.
 Device commands. Pricing copy, paywall UI and checkout. Any provider other than the one in use.
 
@@ -131,6 +152,7 @@ Device commands. Pricing copy, paywall UI and checkout. Any provider other than 
 | `src/lib/operatorAccountReadModels.ts` | Add the optional `since` filter to `listRecentDiaryEntriesForOwnedGrow`. Old callers unchanged. |
 | `supabase/functions/_shared/lib/...` | Mirror of the two new `src/lib` files, by the existing sync script. Never hand-edited. |
 | `supabase/functions/_shared/geminiDirectChat.ts` | Add the pinned feature and its route. |
+| `supabase/migrations/<new>.sql` | Only under D5 option 1: one new additive migration widening the ledger `feature` checks and the spend, refund and attach-result RPC allowlists. A separate migration pull request, held for Matthew, applied by the operator. |
 | `supabase/functions/ask-diary/index.ts` | New edge function: verify user, check ownership, meter, run the bounded loop, check evidence, refund on failure. |
 | `src/lib/askDiaryService.ts` | New. The one client call. |
 | `src/constants/askDiaryCopy.ts` | New. Every user-facing string, pinned for tests. |
@@ -161,7 +183,11 @@ land or records each holder's agreement; it does not edit another holder's branc
 
 Each new test is proven red before its fix, with the failing count in the pull request body.
 
-- Rules, pure: loop stops at 3 rounds and at 6 calls; unknown tool, wrong grow and malformed
+- Rules, pure: the loop makes at most 3 model calls and 6 tool calls; when calls 1 and 2 both
+  request tools, call 3 is sent with the answer forced and no lookup tools, and an answer is
+  still returned; reaching 6 tool calls in call 1 skips call 2; a forced call with no valid answer
+  yields the calm failure; a cited real id with an altered value, unit, timestamp or source comes
+  back with the stored metadata, not the model's; unknown tool, wrong grow and malformed
   arguments are refused and counted; evidence check drops a statement citing an unseen id, a
   seen id of the wrong type, and an empty evidence list; zero survives as a value; missing, stale
   and invalid stay distinct; ordering is stable on equal timestamps; old rows without source or
@@ -212,8 +238,11 @@ review. It is gated work: an edge function, a new metered feature and an AI prov
 | Provider outage. | A13: calm error, refund, diary unaffected. |
 
 Rollback: the feature is one edge function, one pinned route and one UI entry point. Removing the
-entry point hides it; reverting the pull request removes it. It adds no schema, so there is nothing
-to migrate back. Credit ledger rows it wrote stay, as append-only history.
+entry point hides it; reverting the code pull request removes it. Credit ledger rows it wrote stay,
+as append-only history. Under D5 option 2 there is no schema change and nothing to migrate back.
+Under D5 option 1 the widened ledger checks stay in place after a code revert: a merged migration
+is permanent, and narrowing the checks again would need another additive migration and would fail
+while rows with the new feature name exist. That is the cost of option 1.
 
 ## 9. Decisions waiting on Matthew
 
@@ -223,6 +252,12 @@ to migrate back. Credit ledger rows it wrote stay, as append-only history.
   edge-function change. Say so in words that name this feature, and who writes it.
 - **D3. Where it lives.** A box on the grow or tent timeline, or its own page. The timeline is the
   recommendation: it is where the grower is already looking when the question comes up.
+- **D5. How the ledger learns about a third feature.** The ledger accepts only
+  `ai_doctor_review` and `ai_coach` today (A9). Option 1: a new additive migration adds a third
+  feature name; clean reporting, but it is a migration pull request held for you, applied by the
+  operator, and not reversible by a code revert. Option 2: meter questions under the existing
+  `ai_coach` name; no migration, but AI Coach and Ask your diary spend become indistinguishable
+  in the ledger. The build cannot start until one is chosen.
 - **D4. Model.** Reuse the id AI Coach uses, or a different one. Whichever is chosen is re-checked
   against Google's model page at build time.
 

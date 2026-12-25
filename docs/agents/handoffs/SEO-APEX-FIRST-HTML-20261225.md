@@ -8,31 +8,32 @@ branch: codex/seo-home-ssr-visibility
 base: verdant-grow-diary
 checkout: Before switching, run git fetch origin codex/seo-home-ssr-visibility verdant-grow-diary and verify the remote branch against head_sha, the live PR head and ancestry per docs/agents/HANDOFF_LOG.md. Stop on drift or a dirty worktree. Set VERIFIED_SHA to the verified full SHA. Run git switch codex/seo-home-ssr-visibility && git merge --ff-only "$VERIFIED_SHA" && test "$(git rev-parse HEAD)" = "$VERIFIED_SHA". Only the active writer may then sync the base per the handoff protocol.
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3292
-head_sha: 1ac54c9e40efd4753b7fff6b81529dc49732570e (remote implementation observed 2026-12-25 10:30 UTC, see PR for subsequent documentation-only head)
-state: Draft, implementation pushed. Independent review pending.
-current_step: Cold test failed on base with zero h1s. At 1ac54c9e, 20 suites, 156 passed and 14 legacy index.html checks skipped. ESLint, tsgo and clean production build passed. Local Worker response is 200 with a visible h1 and 21 anchors. At 390 and 1366 px, JS off and on, one Quick Log, guides and help link each, no overflow or hydration errors. With JS the FAQ expands. The full hero remains in a separate client Landing chunk. No private shell or dashboard chunks loaded in the public test.
-next_action: Keep as draft. Check the exact head and current CI. Resolve shared dependency findings separately and obtain independent exact-head review. After approval and release, follow the production check.
+head_sha: 45b6af796f0266919c943572cb5058408f8ad338 (remote before this revision, 2026-12-25 13:00 UTC. See the PR resume note for the resulting commit.)
+state: Open for review. Author follow-up on delayed hydration. No change to review status.
+current_step: Node 24 ran 43 suites with 418 passes and 14 legacy index.html skips. ESLint and Prettier on Git file contents, tsgo and production build passed. At 390 and 1366 px the local Worker kept the heading and all 21 links visible with scripts disabled, enabled and the Landing download held for 1.8 s. Hydration reused the heading, the FAQ expanded and no private bundles or hydration errors appeared. Tests with fixtures covered a cached sign-in, sign-out, tracking and navigation from onboarding.
+next_action: Verify the current PR head and CI, then recheck the delayed download and cached-session transition in independent review. Follow the release check only after separate approval.
 post_merge_check: After a separately approved release verify the deployed SHA and inspect the first response to /. Confirm the public h1 and direct Quick Log, guides and help anchors are visible without scripts, then hydrate, check signed-in routing and rerun mobile PageSpeed.
-active_writer: Codex on this draft only
-decisions: Limit this draft to the public Landing module selection in RootEntry and a new cold server-render test. Keep authenticated navigation, lazy private chunks, client-side splitting, consent, metadata, landing copy, discovery links and the loading fallback intact.
-tried_and_rejected: An import.meta.env.SSR conditional alone produced a re-export stub that bundled the public code with routes. Use TanStack’s server and client split. Font changes cannot reveal the hidden segment. Preserve the authenticated loading fallback.
-commands: node node_modules/vitest/vitest.mjs run src/test/root-entry src/test/landing- src/test/auth-sign-out-navigation-race.test.tsx src/test/production-domain-landing.test.ts src/test/seo-contextual-internal-links.test.tsx src/test/request-hostname-client-graph-guard.test.ts src/test/v0-operating-loop-contract.test.ts src/test/seo-metadata.test.ts src/test/homepage-paddle-merchant-copy.test.ts src/test/brand-logo.test.ts --reporter=dot
-node node_modules/eslint/bin/eslint.js src/components/RootEntry.tsx src/test/root-entry-server-visibility.test.tsx
+active_writer: Codex on this PR only
+decisions: Render the landing page synchronously on the server. Register RootEntry directly on the homepage so TanStack can await its browser preload before hydration. Skip preloading Landing when the initial document was a different page. Preserve the lazy private components, session policy, copy, metadata and analytics rules.
+tried_and_rejected: The prior split passed the server-only test but replaced the heading and links with Loading during a delayed import. Four of five new cases failed on 45b6af79. A component-only workaround added 41 script requests. Direct route registration kept Landing separate and used 108 scripts versus 110 previously in the isolated homepage check.
+commands: node node_modules/vitest/vitest.mjs run src/test/root-entry src/test/landing- src/test/auth-sign-out-navigation-race.test.tsx src/test/production-domain-landing.test.ts src/test/seo-contextual-internal-links.test.tsx src/test/request-hostname-client-graph-guard.test.ts src/test/v0-operating-loop-contract.test.ts src/test/seo-metadata.test.ts src/test/homepage-paddle-merchant-copy.test.ts src/test/brand-logo.test.ts src/test/google-analytics- src/test/analytics-consent src/test/analytics-route-teardown.test.ts src/test/funnel-event-db-sink-hydration-race.test.tsx src/test/funnel-analytics.test.ts src/test/pricing-analytics-events.test.ts src/test/route-manifest-sync.test.ts src/test/alerts-route-quick-link-contract.test.tsx --reporter=dot --maxWorkers=4 --no-color
+node node_modules/eslint/bin/eslint.js src/components/RootEntry.tsx src/routes/index.tsx src/test/root-entry-lazy-hydration.test.tsx src/test/root-entry-server-visibility.test.tsx --max-warnings 0
+node node_modules/prettier/bin/prettier.cjs --check src/components/RootEntry.tsx src/routes/index.tsx src/test/root-entry-lazy-hydration.test.tsx src/test/root-entry-server-visibility.test.tsx
 bun run typecheck:tsgo
 bun run build
-files_touched: docs/agents/handoffs/SEO-APEX-FIRST-HTML-20261225.md, src/components/RootEntry.tsx, src/test/root-entry-server-visibility.test.tsx
+files_touched: docs/agents/handoffs/SEO-APEX-FIRST-HTML-20261225.md, src/components/RootEntry.tsx, src/routes/index.tsx, src/test/root-entry-lazy-hydration.test.tsx, src/test/root-entry-server-visibility.test.tsx
 files_remaining: None planned. Verify any new review findings before changes.
-blockers: Dependency audit failed on five advisories also seen on earlier builds. No dependency changes here. Require independent review, owner approval on the exact head and separate release approval. Do not queue.
-open_questions: None for the scoped draft.
-gotchas: The public Worker test runs offline with third parties blocked. Mocked auth routing tests cover signed-in behavior. Live signed-in behavior on this draft, speed gains and indexing remain unmeasured.
-links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3292 | https://verdantgrowdiary.com/ | https://pagespeed.web.dev/analysis/https-verdantgrowdiary-com/qq63y8vn22h0isygge68dr?form_factor=mobile | #2851 | #3280 | https://github.com/Verdant-OS/verdant-grow-diary/actions/runs/51770855287/job/160047628518
-artifacts: Local cold-render regression, exact clean build, public Cloudflare Worker HTML and isolated browser checks. No credentials or user records.
+blockers: Required CI, independent review and founder approval of the current commit remain open. Resolve the shared dependency issue separately. Keep auto-merge off. Deployment requires separate approval.
+open_questions: None for this scoped review response.
+gotchas: The signed-in tests use fixtures. Live sign-in, field speed and indexing remain unmeasured. Shared router code grew by about 1 KiB compressed. Guides, Quick Log and Help retained their request counts and loaded neither Landing nor the dashboard. Three storage-spy assertions fail on Node 26 on both the prior and revised code and pass on Node 24.
+links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3292 | https://verdantgrowdiary.com/ | https://pagespeed.web.dev/analysis/https-verdantgrowdiary-com/qq63y8vn22h0isygge68dr?form_factor=mobile | #2851 | #3280 | https://github.com/Verdant-OS/verdant-grow-diary/pull/3292#discussion_r5054799050 | https://github.com/Verdant-OS/verdant-grow-diary/actions/runs/51780198701/job/160077633012
+artifacts: Local controlled hydration regression and isolated compiled Worker comparisons at both viewport sizes. No private data or credentials.
 reviewer_seat: Pending independent reviewer. Codex is an author.
 reviewer_sha: NOT_MEASURED
-session_state: Draft only. No merge, release, credential, setting, analytics, authentication or database change.
+session_state: Open for review. No merge, deployment, credential, setting, authentication policy, tracking rule or database change.
 claimed_by: Codex, 2026-12-25 10:25 UTC
-owner: Codex for this draft only
-last_updated: 2026-12-25 10:30 UTC
+owner: Codex for this PR only
+last_updated: 2026-12-25 13:00 UTC
 ```
 
 ## Resume note
@@ -40,11 +41,11 @@ last_updated: 2026-12-25 10:30 UTC
 ```text
 task: SEO-APEX-FIRST-HTML-20261225 | Make the signed-out homepage heading and its navigation visible in the first server response without waiting for a script to reveal a hidden fragment.
 branch: codex/seo-home-ssr-visibility
-head: 1ac54c9e40efd4753b7fff6b81529dc49732570e (remote, 2026-12-25 10:30 UTC)
+head: 45b6af796f0266919c943572cb5058408f8ad338 (remote before this revision, 2026-12-25 13:00 UTC. See the PR resume note for the resulting commit.)
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3292
-done: TanStack selects Landing synchronously on the server and lazy-loads it in the browser. No change to auth, copy, metadata, the protected shell or private data.
-verified: Cold test failed on base with zero h1s. At 1ac54c9e, 20 suites, 156 passed and 14 legacy index.html checks skipped. ESLint, tsgo and clean production build passed. Local Worker response is 200 with a visible h1 and 21 anchors. At 390 and 1366 px, JS off and on, one Quick Log, guides and help link each, no overflow or hydration errors. With JS the FAQ expands. The full hero remains in a separate client Landing chunk. No private shell or dashboard chunks loaded in the public test.
+done: Render the landing page synchronously on the server. Register RootEntry directly on the homepage so TanStack can await its browser preload before hydration. Skip preloading Landing when the initial document was a different page. Preserve the lazy private components, session policy, copy, metadata and analytics rules.
+verified: Node 24 ran 43 suites with 418 passes and 14 legacy index.html skips. ESLint and Prettier on Git file contents, tsgo and production build passed. At 390 and 1366 px the local Worker kept the heading and all 21 links visible with scripts disabled, enabled and the Landing download held for 1.8 s. Hydration reused the heading, the FAQ expanded and no private bundles or hydration errors appeared. Tests with fixtures covered a cached sign-in, sign-out, tracking and navigation from onboarding.
 not_done: No authenticated production session test, independent review, production release, live speed measurement of this change, or confirmed indexing improvement.
-next: Keep as draft. Check the exact head and current CI. Resolve shared dependency findings separately and obtain independent exact-head review. After approval and release, follow the production check.
-holds: Dependency audit failed on five advisories also seen on earlier builds. No dependency changes here. Require independent review, owner approval on the exact head and separate release approval. Do not queue.
+next: Verify the current PR head and CI, then recheck the delayed download and cached-session transition in independent review. Follow the release check only after separate approval.
+holds: Required CI, independent review and founder approval of the current commit remain open. Resolve the shared dependency issue separately. Keep auto-merge off. Deployment requires separate approval.
 ```

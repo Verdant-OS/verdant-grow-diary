@@ -8,9 +8,8 @@ export const Route = createFileRoute("/")({
   // foreign canonical without removing it; this is the same ownership model
   // already exercised by the other static public routes.
   head: () => staticRouteHead("/"),
-  component: RouteComponent,
+  // Expose RootEntry.preload to the router during hydration. The page and
+  // both private surfaces keep their own dynamic imports.
+  codeSplitGroupings: [],
+  component: RootEntry,
 });
-
-function RouteComponent() {
-  return <RootEntry />;
-}

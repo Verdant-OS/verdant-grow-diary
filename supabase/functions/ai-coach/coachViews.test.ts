@@ -25,7 +25,7 @@ const result = {
 
 Deno.test("one assessment yields consistent sparse views and preserves uncertainty", () => {
   const views = coachViews(result, true);
-  assert(views && validateAiCoachResult(views).ok);
+  assert(views && validateAiCoachResult(views, "fresh").ok);
   const card = validateAndSanitizeDiagnosis(views.diagnosis).diagnosis;
   assert(card);
   assert(views.analysis.confidence === "low" && card.confidence === 0.3);
@@ -59,11 +59,15 @@ Deno.test(
     );
     for (const bad of [
       { recommended_actions: ["Turn on the fan"] },
+      { recommended_actions: ["Turn the exhaust fan on"] },
+      { checks_3_day: ["Do not wait. Open the valve"] },
+      { checks_24h: ["Increase the fan speed"] },
+      { summary: "Run the pump" },
       { checks_24h: ["Adjust your lights"] },
       { suggested_actions: [{ ...draft, detail: "Start the pump." }] },
       { summary: "Guaranteed recovery" },
     ])
-      assert(!validateAiCoachResult(coachViews({ ...result, ...bad }, false)).ok);
+      assert(!validateAiCoachResult(coachViews({ ...result, ...bad }, false), "fresh").ok);
     assert(
       !validateAiCoachResult({
         ...views,
@@ -72,6 +76,34 @@ Deno.test(
     );
   },
 );
+
+Deno.test("historical drafts tolerate absent reasons and never replay unsafe suggestions", () => {
+  const views = coachViews({ ...result, do_not_do: ["Do not turn on the pump."] }, false);
+  assert(views && validateAiCoachResult(views, "fresh").ok);
+  const old = {
+    type: "note",
+    title: "Observe",
+    detail: "Check the same leaf.",
+    priority: "low",
+    approvalRequired: true,
+  };
+  const legacy = {
+    ...views,
+    diagnosis: {
+      ...views.diagnosis,
+      suggestedActions: [old, { ...old, detail: "Open the valve." }],
+    },
+  };
+  assert(!validateAiCoachResult(legacy, "fresh").ok);
+  const replay = validateAiCoachResult(legacy);
+  assert(replay.ok);
+  const card = validateAndSanitizeDiagnosis(replay.result.diagnosis).diagnosis;
+  assert(card && card.suggestedActions.length === 1);
+  assert(
+    card.suggestedActions[0].approvalRequired && card.suggestedActions[0].reason === result.summary,
+  );
+  assert(legacy.diagnosis.suggestedActions.length === 2);
+});
 
 Deno.test("a stalled JSON body cannot outlive the provider deadline", async () => {
   const controller = new AbortController();

@@ -202,8 +202,36 @@ export function coachViews(input: Record<string, unknown>, sparse: boolean) {
   return { analysis, diagnosis, sparse, empty: false };
 }
 
+// Old credited results allowed optional draft reasons. Preserve the approved
+// analysis, discard malformed or unsafe optional suggestions, and never attach
+// this display-only normalization back to an existing spend.
+function replayDiagnosis(value: unknown, summary: string): unknown {
+  const card = asObject(value);
+  if (!card || card.suggestedActions === undefined) return value;
+  const items = Array.isArray(card.suggestedActions) ? card.suggestedActions : [];
+  const suggestedActions = items.slice(0, 2).flatMap((item) => {
+    const draft = asObject(item);
+    if (!draft || draft.approvalRequired !== true) return [];
+    const reason =
+      draft.reason == null || draft.reason === "" ? summary.slice(0, 400) : draft.reason;
+    const restored = {
+      type: draft.type,
+      title: draft.title,
+      detail: draft.detail,
+      priority: draft.priority,
+      reason,
+      approvalRequired: true,
+    };
+    return validDraft(restored) && safeView(restored) ? [restored] : [];
+  });
+  return { ...card, suggestedActions };
+}
+
 /** Shared guard for new results and already credited historical responses. */
-export function validateAiCoachResult(value: unknown): ValidatedCoachResult {
+export function validateAiCoachResult(
+  value: unknown,
+  mode: "replay" | "fresh" = "replay",
+): ValidatedCoachResult {
   const root = asObject(value);
   const analysis = asObject(root?.analysis);
   if (!root || !analysis) return { ok: false, reason: "shape" };
@@ -226,7 +254,8 @@ export function validateAiCoachResult(value: unknown): ValidatedCoachResult {
     return { ok: false, reason: "analysis" };
   }
 
-  const diagnosis = root.diagnosis;
+  const diagnosis =
+    mode === "fresh" ? root.diagnosis : replayDiagnosis(root.diagnosis, analysis.summary);
   const drafts = asObject(diagnosis)?.suggestedActions;
   if (
     !safeView(analysis) ||
@@ -857,7 +886,7 @@ ${body.mode === "next_steps" ? "Bias toward forward-looking next steps in recomm
       return failureAfterRefund(spendId, "upstream_parse", "parse");
     }
 
-    const validated = validateAiCoachResult(coachViews(parsed, sparse));
+    const validated = validateAiCoachResult(coachViews(parsed, sparse), "fresh");
     if (validated.ok === false) {
       return failureAfterRefund(spendId, "invalid_model_result", "invalid");
     }

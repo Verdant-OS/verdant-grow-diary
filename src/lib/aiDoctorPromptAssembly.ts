@@ -76,6 +76,8 @@ export function buildAiDoctorPromptMessages(packet: unknown): AiDoctorPromptMess
   const hasFreshManualEvidence = Boolean(
     snapshot &&
     snapshot.severity !== "invalid" &&
+    Array.isArray(snapshot.readings) &&
+    snapshot.readings.some((reading) => Number.isFinite(asRecord(reading)?.value)) &&
     annotation?.source === "manual" &&
     annotation.stale === false &&
     annotation.includesValues === true &&

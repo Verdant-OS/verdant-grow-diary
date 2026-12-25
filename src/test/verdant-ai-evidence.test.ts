@@ -13,9 +13,16 @@ import {
 describe("Verdant evidence contracts", () => {
   it("separates a fresh manual reading from missing device data and sends history once", () => {
     const packet = {
-      recentSensorSnapshot: { humidity_pct: 52 },
+      recentSensorSnapshot: {
+        capturedAt: "2026-12-25T10:00:00Z",
+        severity: "ok",
+        readings: [{ field: "humidity_pct", value: 52, unit: "%" }],
+      },
       recentSensorSnapshotAnnotation: {
+        line: "Manual observation",
         source: "manual",
+        safetyNotes: [],
+        missingInformationHints: [],
         trust: "medium",
         stale: false,
         includesValues: true,
@@ -39,6 +46,15 @@ describe("Verdant evidence contracts", () => {
     expect(AI_DOCTOR_REQUIRED_OUTPUT_SECTIONS).toHaveLength(11);
     expect(system).not.toContain("Action Queue suggestion");
     expect(system.match(/Summary \| Likely issue/g)).toHaveLength(1);
+    for (const readings of [[], [{ field: "humidity_pct", value: NaN, unit: "%" }]]) {
+      const empty = buildAiDoctorPromptMessages({
+        ...packet,
+        recentSensorSnapshot: { ...packet.recentSensorSnapshot, readings },
+      });
+      expect(empty.user).not.toContain("fresh manual observation");
+      expect(empty.user).toContain("Missing current sensor readings");
+      expect(empty.system).toContain("cap Confidence");
+    }
     packet.recentSensorSnapshotAnnotation.stale = true;
     expect(buildAiDoctorPromptMessages(packet).user).toContain("Missing current sensor readings");
   });

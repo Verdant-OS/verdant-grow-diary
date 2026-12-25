@@ -8,7 +8,7 @@ branch: cursor/csv-import-preview-calculated-vpd-641c
 base: verdant-grow-diary at 1574825666f05f436c4bf0935c8f1ed68ed3ab4b
 checkout: git fetch origin cursor/csv-import-preview-calculated-vpd-641c verdant-grow-diary && git switch cursor/csv-import-preview-calculated-vpd-641c
 pr: draft; URL recorded on the pull request after create
-head_sha: fill after push
+head_sha: 382b2cb29ac6b944f5d32e8852f1d21ef22385e7 is the implementation commit; the branch tip is this paperwork commit
 state: local implementation; draft PR next
 current_step: push and open draft PR
 next_action: git fetch origin cursor/csv-import-preview-calculated-vpd-641c && git switch cursor/csv-import-preview-calculated-vpd-641c && bunx vitest run src/test/csv-import-preview-calculated-vpd-2920.test.tsx --reporter=dot

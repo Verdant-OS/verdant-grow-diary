@@ -102,9 +102,11 @@ import {
 } from "@/lib/environmentStageTargetRules";
 import { cn } from "@/lib/utils";
 import GlanceNameList from "@/components/GlanceNameList";
+import TentPlantGlanceRow from "@/components/TentPlantGlanceRow";
 import TentSensorStrip from "@/components/TentSensorStrip";
 import TentDetailQuickLogButton from "@/components/TentDetailQuickLogButton";
 import { buildGlanceNameListView } from "@/lib/glanceNameListRules";
+import { buildTentPlantLastSeen, TENT_PLANT_LAST_SEEN_COPY } from "@/lib/tentPlantLastSeenRules";
 import {
   resolveTentSensorStripFreshness,
   resolveTentSensorStripVpd,
@@ -413,8 +415,18 @@ export default function TentDetail() {
   useEffect(() => {
     setPlantsGlanceExpanded(false);
   }, [id]);
+  // Each row at the top reuses what the page already loaded: the same photo the
+  // plant's card shows below, and the last log from the roster rows above.
+  const glancePlants = filterVisiblePlants(visibilityPlants, { showArchived: false });
+  const glancePlantById = new Map(glancePlants.map((p) => [p.id, p]));
+  const glanceLastSeen = buildTentPlantLastSeen({
+    plantIds: glancePlants.map((p) => p.id),
+    diaryRows: rosterActivity.rows,
+    readStateByPlantId: rosterActivity.readStateByPlantId,
+    nowMs,
+  });
   const plantsGlance = buildGlanceNameListView({
-    items: filterVisiblePlants(visibilityPlants, { showArchived: false }).map((p) => ({
+    items: glancePlants.map((p) => ({
       id: p.id,
       label: p.name,
       href: plantDetailPath(p.id, { tentId: tent?.id ?? id ?? null }),
@@ -620,8 +632,9 @@ export default function TentDetail() {
       />
 
       {/* Plants first, right under the tent name: compact, tappable plant
-          names, then a compact sensor strip with the latest readings and
-          their freshness (Cheek, 2026-11-28). Detailed metrics follow below. */}
+          rows (photo, last log, one-tap log), then a compact sensor strip with
+          the latest readings and their freshness (Cheek, 2026-11-28 and
+          2026-12-25). Detailed metrics follow below. */}
       <GlanceNameList
         view={plantsGlance}
         title="Plants"
@@ -631,6 +644,23 @@ export default function TentDetail() {
         unknownText={plantListRead.message ?? "Plant list not loaded yet."}
         onToggle={() => setPlantsGlanceExpanded((open) => !open)}
         testId="tent-detail-plants-glance"
+        renderRow={(item, itemTestId) => (
+          <TentPlantGlanceRow
+            name={item.label}
+            href={item.href}
+            status={glanceLastSeen.get(item.id)?.text ?? TENT_PLANT_LAST_SEEN_COPY.unavailable}
+            diaryPhotoUrl={plantCardPhotos.fallbackByPlantId.get(item.id) ?? null}
+            profilePhoto={glancePlantById.get(item.id)?.photo ?? null}
+            quickLogPrefill={buildPlantQuickLogPrefill({
+              plantId: item.id,
+              plantName: item.label,
+              growId: glancePlantById.get(item.id)?.growId ?? tent.growId ?? null,
+              tentId: tent.id,
+              tentName: tent.name,
+            })}
+            testId={itemTestId}
+          />
+        )}
       />
       <TentSensorStrip
         climateFreshness={sensorStripFreshness}

@@ -1,5 +1,5 @@
 import { renderToString } from "react-dom/server";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 
 vi.mock("@/store/auth", () => ({ useAuth: () => ({ user: null, loading: true }) }));
 vi.mock("@/hooks/usePageSeo", () => ({ usePageSeo: () => undefined }));
@@ -7,15 +7,10 @@ vi.mock("@/lib/pricingAnalytics", () => ({ trackPricingEvent: vi.fn() }));
 vi.mock("@/components/LeadCaptureForm", () => ({ default: () => null }));
 vi.mock("@/components/LandingAuthedOnboardingBridge", () => ({ default: () => null }));
 
+import RootEntry from "@/components/RootEntry";
 import { MemoryRouter } from "@/lib/react-router-compat";
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
-it("puts the homepage heading and discovery links in the cold server shell", async () => {
-  vi.stubEnv("SSR", true);
-  const { default: RootEntry } = await import("@/components/RootEntry");
+it("puts the homepage heading and discovery links in the cold server shell", () => {
   // A full stream can contain the right anchors inside a hidden segment that
   // needs a script to reveal it. A synchronous first render catches that case.
   const shell = renderToString(

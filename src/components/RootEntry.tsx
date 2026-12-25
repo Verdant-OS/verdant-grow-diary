@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { createIsomorphicFn } from "@tanstack/react-start";
 import { Link } from "@/lib/react-router-compat";
 import { AuthLinkErrorNotice } from "@/components/AuthLinkErrorNotice";
 import { AUTH_LINK_ERROR_LANDING_ACTION } from "@/constants/authLinkErrorCopy";
@@ -22,8 +23,12 @@ const AppShell = lazy(() => import("@/components/AppShell"));
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
 
 // A cold lazy import suspends on the server and hides the entire public page
-// behind a script. Keep the browser import lazy for signed-in navigation.
-const Landing = import.meta.env.SSR ? ServerLanding : lazy(() => import("@/pages/Landing"));
+// behind a script. Start removes the server import from the browser build,
+// so a signed-in navigation still skips the public landing chunk.
+const resolveLanding = createIsomorphicFn()
+  .server(() => ServerLanding)
+  .client(() => lazy(() => import("@/pages/Landing")));
+const Landing = resolveLanding();
 
 function RootEntryLoader() {
   return (

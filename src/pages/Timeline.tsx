@@ -1097,7 +1097,9 @@ export default function Timeline() {
             : entriesTotalRef.current + hiddenFetchedRowsRef.current.length,
         firstPageServerCount: typeof entriesResult.count === "number" ? entriesResult.count : null,
       });
-      const committedRows = refreshed.rows;
+      const committedRows = refreshed.rows.map((row) =>
+        TimelineDiaryDetailsReadback.withCardDetails(row),
+      );
       entriesReadKeyRef.current = requestedReadKey;
       discardLoadedPagesRef.current = false;
       hiddenFetchedRowsRef.current = refreshed.hiddenRows;
@@ -1468,9 +1470,12 @@ export default function Timeline() {
       );
       const rawOlder = olderPage.rows;
       const olderPhotoIds = collectTimelineDiaryPhotoIds(rawOlder, user);
-      const { rows: older, privatePhotoPathById } = buildTimelineDiaryPhotoDisplayRows(
+      const { rows: olderDisplayRows, privatePhotoPathById } = buildTimelineDiaryPhotoDisplayRows(
         rawOlder,
         user,
+      );
+      const older = olderDisplayRows.map((row) =>
+        TimelineDiaryDetailsReadback.withCardDetails(row),
       );
       const paths = [...new Set(privatePhotoPathById.values())];
       if (paths.length) {
@@ -3320,8 +3325,7 @@ export default function Timeline() {
                 <div className="h-px flex-1 bg-border/50" />
               </div>
               <ul className="space-y-3">
-                {group.items.map((row) => {
-                  const e = TimelineDiaryDetailsReadback.withCardDetails(row);
+                {group.items.map((e) => {
                   const isHighlighted = diaryEntryMatchesHighlight(e, highlight);
                   const primaryAnchorId =
                     buildTimelineEntryAnchorId(e.id) ?? `timeline-entry-${e.id}`;

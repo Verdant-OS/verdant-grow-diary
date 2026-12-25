@@ -420,6 +420,34 @@ describe("Timeline (mounted) — V2 note saved with a stale tent reading", () =>
     );
   });
 
+  it("shows Manual snapshot and hides the no-sensor badge when JSON-string details share a same-save sibling", async () => {
+    mockTimelineReads({
+      diary: [{ ...V2_MARKER_ENTRY, details: JSON.stringify(V2_MARKER_DETAILS) }],
+      growEvents: [OBSERVATION_SPINE],
+      sensorEvents: [
+        {
+          id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          grow_id: GROW_A.id,
+          plant_id: "plant-blue-dream",
+          tent_id: "tent-a",
+          event_type: "environment",
+          source: "manual",
+          occurred_at: NOTE_AT,
+          created_at: NOTE_AT,
+          note: null,
+          is_deleted: false,
+          environment_events: { temperature_c: 24, humidity_pct: 55, vpd_kpa: 1.1 },
+        },
+      ],
+    });
+    renderTimeline();
+    const entry = await entryFor("Blue Dream QA note after a stale tent reading.");
+    const snapshot = within(entry).getByTestId("timeline-manual-snapshot");
+    expect(snapshot).toHaveTextContent("Manual snapshot");
+    expect(snapshot).toHaveTextContent("55% RH");
+    expect(within(entry).queryByTestId("timeline-no-sensor-data")).toBeNull();
+  });
+
   it("does not treat a 16-day-old environment row as a reading saved with the note", () => {
     const attached = TimelineQuickLogEnvironmentSnapshotReadback.attach(
       [V2_MARKER_ENTRY],

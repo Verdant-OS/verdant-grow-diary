@@ -7,9 +7,10 @@
  * a JSON object string, those readers see no marker and the gray
  * "No recent sensor data" badge stays hidden even though the save recorded it.
  *
- * This class parses a JSON object string back to a record. It does not invent
- * a marker, does not treat a status string as a marker, and leaves a real
- * object unchanged. Pure: no React, no I/O, no clock.
+ * This class parses a JSON object string back to a record. Timeline applies
+ * it when diary rows load, before linked-id collection and snapshot attach.
+ * It does not invent a marker, does not treat a status string as a marker,
+ * and leaves a real object unchanged. Pure: no React, no I/O, no clock.
  */
 
 export class TimelineDiaryDetailsReadback {

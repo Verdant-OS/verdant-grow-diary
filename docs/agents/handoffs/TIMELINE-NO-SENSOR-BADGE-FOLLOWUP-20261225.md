@@ -15,3 +15,5 @@ reviewer_seat: Seat A at the exact head, then Matthew's Approve before merge. Ro
 claimed_by: Cursor cloud agent, 2026-12-25
 last_updated: 2026-12-25
 ```
+
+Correction 2026-12-25: Seat A review `6505341139` found render-time `withCardDetails` ran after `linkedEnvironmentEventIds`, `enrichedEntries`, and `TimelineQuickLogEnvironmentSnapshotReadback.attach`. JSON-string details then missed a same-`created_at` manual environment sibling and could show "No recent sensor data" beside a reading saved with the note. Normalization now runs when diary rows load, before those readers. The card render map no longer calls `withCardDetails`.

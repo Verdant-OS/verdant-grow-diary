@@ -6,8 +6,8 @@ goal: Compare current code, candidate prompts and experimental settings on the s
 why: The existing 40-case Doctor runner is a separate release gate. The golden script uses a different provider request.
 branch: codex/verdant-ai-pilot-20261225
 base: verdant-grow-diary at c981bbcb4156ca15e73e664894a001db76910333
-head_sha: c981bbcb4156ca15e73e664894a001db76910333 is the pinned base. The Gemini-only pilot change lands in the commit that updates this entry; read the remote draft head for the exact SHA.
-pr: #3290 (named by the owner; not verified from this checkout)
+head_sha: b6a28e87324dfa4587fcca2784276b0c59143285 (verified local/origin checkpoint, 2026-12-25; includes Gemini-only pilot and Quick Log repair). This receipt follows that checkpoint. A commit cannot contain its own SHA; use the resulting full SHA reported after this receipt is committed, and verify the PR head before paid approval.
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3290 — Verdant-OS/verdant-grow-diary#3290; verified through Linear's synced PullRequest entity on 2026-12-25, draft.
 active_writer: Codex, pilot tooling only. No edits to the product branch or the output-limit PR.
 state: local offline checks complete on the Gemini-only live run. Paid results NOT_MEASURED.
 files_touched: scripts/ai-doctor-eval/pilot.ts, pilotLive.ts, pilot_test.ts and this entry.
@@ -20,6 +20,11 @@ last_updated: 2026-12-25
 ```
 
 ## Offline verification
+
+Receipt refreshed 2026-12-25: pilot offline tests **7 passed / 0 failed / 0 skipped** without a candidate argument (harness-only coverage, no candidate-checkout claim); Deno check PASS; Deno lint PASS, 3 files. Quick Log regression tests **65 passed / 0 failed / 0 skipped**, 3 files. Total targeted tests **72 passed / 0 failed / 0 skipped**. No paid request or network permission was used. Full suite and paid Doctor/Coach/cultivar Q&A results remain NOT_MEASURED. Any later head change invalidates exact-head approval.
+
+Quick Log command: `bunx vitest run src/test/quicklog-revision-json-null-previous-state.test.ts src/test/quicklog-revision-rules.test.ts src/test/quicklog-revision-client-contract.test.tsx --maxWorkers=2`.
+Pilot command actually run: the Deno test command below **without** `-- ../verdant`.
 
 From the tooling checkout with a separate candidate checkout at `../verdant`, run
 

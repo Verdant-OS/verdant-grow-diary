@@ -34,14 +34,11 @@ import {
 import { updateEcPpm500Pair, type EcPpm500EditSource } from "@/lib/ecPpm500PairRules";
 import {
   DEFAULT_FEEDING_ENTRY_UNIT,
+  feedingEntryDisplayText,
   feedingEntryToCanonicalMlText,
   feedingSavesAsMlAmount,
 } from "@/lib/quickLogFeedingVolumeUnitRules";
-import {
-  WATER_ENTRY_UNITS,
-  waterEntryDisplayText,
-  type WaterEntryUnit,
-} from "@/lib/quickLogWaterVolumeUnitRules";
+import { WATER_ENTRY_UNITS, type WaterEntryUnit } from "@/lib/quickLogWaterVolumeUnitRules";
 import {
   loadPickedWaterVolumeEntryUnit,
   saveWaterVolumeEntryUnit,
@@ -129,8 +126,8 @@ export default function QuickLogFeedingForm({
     () => loadPickedWaterVolumeEntryUnit() ?? DEFAULT_FEEDING_ENTRY_UNIT,
   );
   const unit = value.volumeEntryUnit ?? rememberedUnit;
-  const volumeText = waterEntryDisplayText(value.volumeEntryText, value.volumeMl, unit);
-  const runoffText = waterEntryDisplayText(value.runoffEntryText, value.runoffMl, unit);
+  const volumeText = feedingEntryDisplayText(value.volumeEntryText, value.volumeMl, unit);
+  const runoffText = feedingEntryDisplayText(value.runoffEntryText, value.runoffMl, unit);
   const savedVolumeMl = unit === "ml" ? null : feedingSavesAsMlAmount(value.volumeMl);
   const savedRunoffMl = unit === "ml" ? null : feedingSavesAsMlAmount(value.runoffMl);
 

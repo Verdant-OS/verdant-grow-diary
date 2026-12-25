@@ -18,6 +18,7 @@ import {
 } from "@/lib/quickLogFeedingFormViewModel";
 import {
   DEFAULT_FEEDING_ENTRY_UNIT,
+  feedingEntryDisplayText,
   feedingEntryToCanonicalMlText,
   feedingSavesAsMlAmount,
   maxFeedingEntryAmount,
@@ -172,6 +173,22 @@ describe("copy", () => {
     expect(feedingSavesAsMlAmount("1000000")).toBe("1,000,000");
     for (const text of ["", " ", "0", "-1", "1e3 L", "1000001"]) {
       expect(feedingSavesAsMlAmount(text)).toBeNull();
+    }
+  });
+
+  it("shows typed text as typed, a stored ml in the unit, and never hides a stored amount", () => {
+    expect(feedingEntryDisplayText("0.50", "1893", "gal")).toBe("0.50");
+    expect(feedingEntryDisplayText("", "", "L")).toBe("");
+    for (const [ml, shown] of [
+      ["", ["", "", ""]],
+      ["0", ["0", "0", "0"]],
+      ["750", ["750", "0.75", "0.2"]],
+      ["-1", ["-1", "-1", "-1"]],
+      ["abc", ["abc", "abc", "abc"]],
+    ] as const) {
+      expect(WATER_ENTRY_UNITS.map((unit) => feedingEntryDisplayText(undefined, ml, unit))).toEqual(
+        shown,
+      );
     }
   });
 });

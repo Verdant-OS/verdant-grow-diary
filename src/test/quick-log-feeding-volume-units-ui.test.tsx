@@ -211,6 +211,43 @@ describe("Quick Log Feed amounts in ml, L or gal", () => {
     expect(writeFeedingMock.mock.calls[0][0].volume_ml).toBe(750);
   });
 
+  it("shows a negative runoff from an older entry, so it can be cleared and the feeding saved", async () => {
+    openFeed();
+    fillRecipe();
+    type(amount(), "750");
+    type(runoff(), "-1");
+    await waitFor(() =>
+      expect(Object.values({ ...window.sessionStorage }).join()).toContain('"runoffMl":"-1"'),
+    );
+    cleanup();
+    // The same draft as the version before this change stored it: ml text, no unit.
+    for (let i = 0; i < window.sessionStorage.length; i += 1) {
+      const key = window.sessionStorage.key(i) as string;
+      const stored = window.sessionStorage.getItem(key) as string;
+      window.sessionStorage.setItem(
+        key,
+        stored
+          .replace(/,"volumeEntryUnit":"ml"/, "")
+          .replace(/,"volumeEntryText":"750"/, "")
+          .replace(/,"runoffEntryText":"-1"/, ""),
+      );
+      expect(window.sessionStorage.getItem(key)).not.toMatch(/volumeEntry|runoffEntry/);
+    }
+    setLocalStorageItemForTest(WATER_VOLUME_ENTRY_UNIT_STORAGE_KEY, "L");
+
+    openSheet();
+    expect(await screen.findByLabelText("Runoff (L)")).toHaveValue("-1");
+    save();
+    await waitFor(() => expect(screen.getByTestId("qlv2-error")).toHaveTextContent(/Runoff/));
+    expect(writeFeedingMock).not.toHaveBeenCalled();
+    type(runoff(), "");
+    save();
+    await waitFor(() => expect(writeFeedingMock).toHaveBeenCalledTimes(1));
+    const payload = writeFeedingMock.mock.calls[0][0];
+    expect(payload.volume_ml).toBe(750);
+    expect(payload.runoff_ml ?? null).toBeNull();
+  });
+
   it("reaches the units and the amount from the keyboard, in reading order", () => {
     openFeed();
     const stops = [unitButton("ml"), unitButton("L"), unitButton("gal"), amount()];

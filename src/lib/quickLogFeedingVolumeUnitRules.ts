@@ -11,6 +11,7 @@ import { FEEDING_SERVER_NUMERIC_BOUNDS } from "./quickLogFeedingFormViewModel";
 import {
   isWaterEntryUnit,
   maxInWaterEntryUnit,
+  waterEntryDisplayText,
   waterEntryToCanonicalMlText,
   type WaterEntryUnit,
 } from "./quickLogWaterVolumeUnitRules";
@@ -37,6 +38,20 @@ export function feedingEntryToCanonicalMlText(text: string, unit: WaterEntryUnit
   const converted = waterEntryToCanonicalMlText(trimmed, unit);
   if (trimmed.length <= MAX_WATER_VOLUME_TEXT_LENGTH && WHOLE_ML.test(converted)) return converted;
   return Number(trimmed) < 0 ? trimmed : `${trimmed} ${unit}`;
+}
+
+/**
+ * The text a feed amount or runoff field shows. Watering's display text, except
+ * that a stored amount it cannot show in L or gal (a negative one from an older
+ * draft) appears as stored, so the grower can see and clear what blocks the save.
+ */
+export function feedingEntryDisplayText(
+  enteredText: string | undefined,
+  canonicalMlText: string,
+  unit: WaterEntryUnit,
+): string {
+  if (enteredText !== undefined) return enteredText;
+  return waterEntryDisplayText(undefined, canonicalMlText, unit) || canonicalMlText.trim();
 }
 
 /** "3,785" for an amount feeding would save, else null (blank, zero, invalid, too large). */

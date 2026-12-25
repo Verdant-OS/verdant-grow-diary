@@ -160,6 +160,18 @@ export function csvUnsupportedColumnsNote(columns: readonly string[]): string | 
  * Preview disclosure for soil values whose meaning the export does not state.
  * Shown whenever a file carries soil moisture or soil EC.
  */
+/** Row-specific preview warning when a comma group is not thousands grouping. */
+export function csvAmbiguousCommaGroupingNote(
+  warnings: readonly { rowNumber: number; field: string }[],
+): string | null {
+  const soilEcRows = warnings
+    .filter((warning) => warning.field === "soil_ec")
+    .map((warning) => warning.rowNumber);
+  if (soilEcRows.length === 0) return null;
+  const label = soilEcRows.length === 1 ? "Row" : "Rows";
+  return `${label} ${soilEcRows.join(", ")}: soil EC used a comma that is not a thousands group, so that EC value was not imported.`;
+}
+
 export function csvSoilMeaningNote(hasMoisture: boolean, hasEc: boolean): string | null {
   const parts: string[] = [];
   if (hasMoisture) {

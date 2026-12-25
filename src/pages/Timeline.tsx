@@ -12,7 +12,11 @@ import { CriticalReadDeadlineError, withCriticalReadDeadline } from "@/lib/bound
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import TimelineEmptyState from "@/components/TimelineEmptyState";
 import TimelineUnloggedGap from "@/components/TimelineUnloggedGap";
-import { buildTimelineUnloggedGaps, type TimelineLogLane } from "@/lib/timelineUnloggedGapRules";
+import {
+  buildTimelineUnloggedGaps,
+  timelineGapLanes,
+  type TimelineGapLogSource,
+} from "@/lib/timelineUnloggedGapRules";
 import { resolveSensorObservationTime } from "@/lib/sensorObservationTimeRules";
 import TimelineLightingGuideCard from "@/components/TimelineLightingGuideCard";
 import SymptomEvidenceChecklistCard from "@/components/SymptomEvidenceChecklistCard";
@@ -692,7 +696,9 @@ export default function Timeline() {
   const [manualSensorHistoryLimited, setManualSensorHistoryLimited] = useState(false);
   // When every hand-typed reading was taken, for the unlogged-gap line. `null`
   // until that read succeeds, so a failed read never looks like an empty one.
-  const [manualSensorLogLane, setManualSensorLogLane] = useState<TimelineLogLane | null>(null);
+  const [manualSensorLogSource, setManualSensorLogSource] = useState<TimelineGapLogSource | null>(
+    null,
+  );
   // Keyset pagination (audit M1): the diary is unbounded but the page used
   // to silently cap at the newest 100 rows and report "Showing 100 of 100".
   // Server count minus the blank Quick Log mirrors hidden from fetched pages,
@@ -1112,7 +1118,7 @@ export default function Timeline() {
           ? unionTimelineDiaryPhotoIds(current, nextDiaryPhotoIds)
           : nextDiaryPhotoIds,
       );
-      setManualSensorLogLane(null);
+      setManualSensorLogSource(null);
       setManualSensorMeasurementEntries([]);
       setManualSensorHistoryLimited(false);
       setEntriesTotal(
@@ -1327,7 +1333,7 @@ export default function Timeline() {
         setPartialReadSources((current) => mergeTimelinePartialSources(current, [source]));
       };
       setDirectorySensorsLoading(true);
-      setManualSensorLogLane(null);
+      setManualSensorLogSource(null);
       try {
         // The tent lookup is bounded too: a hung lookup would otherwise never
         // reach the reading deadline below or mark the source partial.
@@ -1345,7 +1351,7 @@ export default function Timeline() {
           .map((row) => (typeof row.id === "string" ? row.id : null))
           .filter((id): id is string => Boolean(id));
         if (tentIds.length === 0) {
-          setManualSensorLogLane({ times: [], hasMore: false, oldestLoadedAt: null });
+          setManualSensorLogSource({ logs: [], hasMore: false, oldestLoadedAt: null });
           setManualSensorMeasurementEntries([]);
           setManualSensorHistoryLimited(false);
           return;
@@ -1407,11 +1413,14 @@ export default function Timeline() {
         }
         setManualSensorMeasurementEntries(receipts as Entry[]);
         setManualSensorHistoryLimited(manualPage.hasOlderRows);
-        const manualLogTimes = manualPage.rows.map((row) => resolveSensorObservationTime(row));
-        setManualSensorLogLane({
-          times: manualLogTimes,
+        const manualLogs = manualPage.rows.map((row) => ({
+          at: resolveSensorObservationTime(row),
+          tentId: row.tent_id,
+        }));
+        setManualSensorLogSource({
+          logs: manualLogs,
           hasMore: manualPage.hasOlderRows,
-          oldestLoadedAt: manualLogTimes[manualLogTimes.length - 1] ?? null,
+          oldestLoadedAt: manualLogs[manualLogs.length - 1]?.at ?? null,
         });
       } catch {
         if (!isCurrentRequest()) return;
@@ -2413,42 +2422,58 @@ export default function Timeline() {
     });
     return groups;
   }, [filtered]);
-  // Only on the whole diary: a filtered list hides entries, it does not lack them.
-  const wholeDiaryShown =
+  // Only on the whole diary, or all of one plant's: any other filter hides
+  // entries, it does not mean they are missing.
+  const everyLogShown =
     coreCommittedForActiveScope &&
-    !evidenceActive &&
+    !isTimelineEvidenceFilterActive({ ...evidenceFilterInput, plantId: "" }) &&
     stageFilter === "all" &&
     eventFilter === "all";
   const unloggedGapByEntryId = useMemo(
     () =>
       buildTimelineUnloggedGaps({
-        enabled: wholeDiaryShown,
+        enabled: everyLogShown,
         rows: filtered,
-        lanes: [
-          {
-            times: entries.map((row) => row.entry_at),
-            hasMore: entriesTotal === null ? null : entriesTotal > entries.length,
-            oldestLoadedAt: oldestFetchedCursor?.entryAt ?? null,
-          },
-          {
-            times: growEvents.map((row) => row.occurred_at),
-            hasMore: growEventsTotal === null ? null : growEventsTotal > growEvents.length,
-            oldestLoadedAt: growEvents[growEvents.length - 1]?.occurred_at ?? null,
-          },
-          manualSensorLogLane,
-        ],
+        lanes: timelineGapLanes(
+          [
+            {
+              logs: entries.map((row) => ({
+                at: row.entry_at,
+                plantId: row.plant_id,
+                tentId: row.tent_id,
+              })),
+              hasMore: entriesTotal === null ? null : entriesTotal > entries.length,
+              oldestLoadedAt: oldestFetchedCursor?.entryAt ?? null,
+            },
+            {
+              logs: growEvents.map((row) => ({
+                at: row.occurred_at,
+                plantId: row.plant_id,
+                tentId: row.tent_id,
+              })),
+              hasMore: growEventsTotal === null ? null : growEventsTotal > growEvents.length,
+              oldestLoadedAt: growEvents[growEvents.length - 1]?.occurred_at ?? null,
+            },
+            manualSensorLogSource,
+          ],
+          plantFilter
+            ? { plantId: plantFilter, tentId: plantTentIdsById?.get(plantFilter) ?? null }
+            : null,
+        ),
         timeZone: TIMELINE_LOCAL_TIME_ZONE,
         now: new Date(),
       }),
     [
-      wholeDiaryShown,
+      everyLogShown,
       filtered,
       entries,
       entriesTotal,
       oldestFetchedCursor,
       growEvents,
       growEventsTotal,
-      manualSensorLogLane,
+      manualSensorLogSource,
+      plantFilter,
+      plantTentIdsById,
     ],
   );
   // Item 10 (#2785): only the newest photos load on their own; older ones on tap.
@@ -4132,7 +4157,14 @@ export default function Timeline() {
                   );
                   const gap = unloggedGapByEntryId.get(e.id);
                   return gap
-                    ? [card, <TimelineUnloggedGap key={`${e.id}-unlogged-gap`} gap={gap} />]
+                    ? [
+                        card,
+                        <TimelineUnloggedGap
+                          key={`${e.id}-unlogged-gap`}
+                          gap={gap}
+                          plantId={plantFilter || null}
+                        />,
+                      ]
                     : [card];
                 })}
               </ul>

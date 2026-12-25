@@ -7,7 +7,10 @@
 import { describe, expect, it } from "vitest";
 import {
   buildTimelineUnloggedGaps,
+  timelineGapLanes,
   timelineUnloggedGapLabel,
+  timelineUnloggedGapNoteDetail,
+  type TimelineGapLog,
   type TimelineLogLane,
   type TimelineUnloggedGapInput,
 } from "@/lib/timelineUnloggedGapRules";
@@ -208,5 +211,85 @@ describe("buildTimelineUnloggedGaps: never a guess", () => {
   it("has nothing to say about none or one entry", () => {
     expect(gaps({ rows: [] }).size).toBe(0);
     expect(gaps({ rows: rows(NEWER) }).size).toBe(0);
+  });
+});
+
+describe("timelineGapLanes: whose logs count", () => {
+  const PLANT = "plant-1";
+  const TENT = "tent-1";
+  const own = (at: unknown, tentId: string | null = TENT): TimelineGapLog => ({
+    at,
+    plantId: PLANT,
+    tentId,
+  });
+  const source = (...logs: TimelineGapLog[]) => ({ logs, hasMore: false, oldestLoadedAt: null });
+  const DAY_BETWEEN = "2026-10-12T14:00:00.000Z";
+
+  /** The plant's list shows its entries on Oct 15 and Oct 10; `log` is on Oct 12. */
+  const lineFor = (
+    log: TimelineGapLog,
+    plant: { plantId: string; tentId: string | null } | null = { plantId: PLANT, tentId: TENT },
+    entries = [own(NEWER), own(OLDER)],
+  ) => gaps({ lanes: timelineGapLanes([source(...entries), source(log)], plant) }).size;
+
+  it("counts every log when the list is the whole grow", () => {
+    expect(lineFor({ at: DAY_BETWEEN, plantId: "plant-2", tentId: "tent-2" }, null)).toBe(0);
+  });
+
+  it("counts the plant's own logs, and not another plant's", () => {
+    expect(lineFor(own(DAY_BETWEEN))).toBe(0);
+    expect(lineFor({ at: DAY_BETWEEN, plantId: "plant-2", tentId: TENT })).toBe(1);
+  });
+
+  it("counts a log for the plant's whole tent, and not another tent's", () => {
+    for (const plantId of [null, undefined, "", " "]) {
+      expect(lineFor({ at: DAY_BETWEEN, plantId, tentId: TENT })).toBe(0);
+      expect(lineFor({ at: DAY_BETWEEN, plantId, tentId: "tent-2" })).toBe(1);
+    }
+  });
+
+  it("counts a log for a tent the plant used to be in", () => {
+    const moved = [own(NEWER), own(OLDER, "tent-old")];
+    const log = { at: DAY_BETWEEN, plantId: null, tentId: "tent-old" };
+    expect(lineFor(log, { plantId: PLANT, tentId: TENT }, moved)).toBe(0);
+  });
+
+  it("counts a log whose place, or the plant's tent, is not known", () => {
+    expect(lineFor({ at: DAY_BETWEEN, plantId: null, tentId: null })).toBe(0);
+    expect(lineFor({ at: DAY_BETWEEN })).toBe(0);
+    const elsewhere = { at: DAY_BETWEEN, plantId: null, tentId: "tent-2" };
+    expect(lineFor(elsewhere, { plantId: PLANT, tentId: null })).toBe(0);
+  });
+
+  it("still says nothing for one plant when a source is unread or cut off", () => {
+    const plant = { plantId: PLANT, tentId: TENT };
+    const entries = source(own(NEWER), own(OLDER));
+    const line = (other: Parameters<typeof timelineGapLanes>[0][number]) =>
+      gaps({ lanes: timelineGapLanes([entries, other], plant) }).size;
+    expect(line(source())).toBe(1);
+    expect(line(null)).toBe(0);
+    expect(line({ logs: [], hasMore: true, oldestLoadedAt: NEWER })).toBe(0);
+    expect(line({ logs: [], hasMore: null, oldestLoadedAt: null })).toBe(0);
+    // How far the read reached is about the read, not about this plant's rows.
+    expect(line({ logs: [], hasMore: true, oldestLoadedAt: OLDER })).toBe(1);
+  });
+
+  it("stays silent when a log that counts has no readable time", () => {
+    expect(lineFor(own("not a time"))).toBe(0);
+    expect(lineFor({ at: "not a time", plantId: "plant-2", tentId: TENT })).toBe(1);
+  });
+});
+
+describe("timelineUnloggedGapNoteDetail", () => {
+  it("asks for a plain note and brings no text and no date", () => {
+    expect(timelineUnloggedGapNoteDetail(null)).toEqual({
+      eventType: "observation",
+      source: "timeline-unlogged-gap",
+    });
+    expect(timelineUnloggedGapNoteDetail("plant-1")).toEqual({
+      eventType: "observation",
+      source: "timeline-unlogged-gap",
+      plantId: "plant-1",
+    });
   });
 });

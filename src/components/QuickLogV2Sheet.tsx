@@ -125,6 +125,10 @@ import {
   QUICK_LOG_NOTE_ALREADY_SAVED_COPY,
   QuickLogNoteRepeatSaveRules,
 } from "@/lib/quickLogNoteSaveRules";
+import { QuickLogPlainNoteHistoryLookup } from "@/lib/quickLogPlainNoteHistoryLookup";
+import { QuickLogPlainNoteRepeatGuard } from "@/lib/quickLogPlainNoteRepeatGuard";
+import { QuickLogPlainNoteSessionCache } from "@/lib/quickLogPlainNoteSessionCache";
+import { QuickLogCommittedPlainNoteRules } from "@/lib/quickLogCommittedPlainNoteRules";
 import { useInRouterContext, useNavigate } from "@/lib/react-router-compat";
 import {
   buildQuickLogTimelineNavTarget,
@@ -585,6 +589,14 @@ function QuickLogV2SheetForOwner({
   const sessionNotesRef = useRef<
     Array<{ plantId: string; note: string; eventType: string; savedAt: string }>
   >([]);
+  const plainNoteLookupRef = useRef<{
+    plantId: string | null;
+    settled: boolean;
+    queryable: boolean;
+    failed: boolean;
+    rows: unknown[];
+  }>({ plantId: null, settled: false, queryable: false, failed: false, rows: [] });
+  const videoAttachmentFailureRef = useRef<string | null>(null);
   const temperatureUnit = useTemperatureUnitPreference();
   const inRouter = useInRouterContext();
   // `useNavigate` throws when called outside a Router. The sheet is
@@ -616,6 +628,7 @@ function QuickLogV2SheetForOwner({
       growEventId?: string | null;
     },
     description: string | null = null,
+    keepOpen = false,
   ) {
     const nav = buildQuickLogTimelineNavTarget({
       growId: scope.growId,
@@ -628,7 +641,7 @@ function QuickLogV2SheetForOwner({
     if (!nav) {
       if (description) toast.success(message, { description });
       else toast.success(message);
-      onOpenChange(false);
+      if (!keepOpen) onOpenChange(false);
       return;
     }
     const matched = options.find(
@@ -654,7 +667,7 @@ function QuickLogV2SheetForOwner({
         onClick: () => navigateToTimeline(nav.href, nav.hash, nav.path),
       },
     });
-    onOpenChange(false);
+    if (!keepOpen) onOpenChange(false);
   }
 
   // Seed from open props on first paint so tent:/plant: defaultTargetKey is
@@ -916,6 +929,16 @@ function QuickLogV2SheetForOwner({
   // rapid re-taps during photo capture/upload cannot enqueue a second
   // insert before the first resolves. Reset in try/finally.
   const photoDiaryInFlightRef = useRef(false);
+  const pendingAttachmentRef = useRef<{
+    entryId: string;
+    growId: string;
+    tentId: string | null;
+    plantId: string | null;
+    photoPath: string;
+    noteRaw: string;
+    action: QuickLogV2Action;
+  } | null>(null);
+  const [attachmentRetryPending, setAttachmentRetryPending] = useState(false);
   // Pattern-A draft-input race guards (temperature unit reactivity): each
   // pins the ACTIVE temperatureUnit at the moment its paired raw draft
   // transitions from empty to non-empty, so a live preference flip (e.g.
@@ -1020,6 +1043,44 @@ function QuickLogV2SheetForOwner({
     () => resolveQuickLogV2Target(options, form.selectedKey),
     [options, form.selectedKey],
   );
+  const plainNoteLookupPlantId =
+    resolvedTarget.ok && typeof resolvedTarget.plantId === "string" ? resolvedTarget.plantId : null;
+  useEffect(() => {
+    if (!open || !plainNoteLookupPlantId) {
+      plainNoteLookupRef.current = {
+        plantId: null,
+        settled: false,
+        queryable: false,
+        failed: false,
+        rows: [],
+      };
+      return;
+    }
+    let cancelled = false;
+    plainNoteLookupRef.current = {
+      plantId: plainNoteLookupPlantId,
+      settled: false,
+      queryable: false,
+      failed: false,
+      rows: [],
+    };
+    void QuickLogPlainNoteHistoryLookup.lookupRecentSamePlant({
+      plantId: plainNoteLookupPlantId,
+      now: new Date(),
+    }).then((lookup) => {
+      if (cancelled) return;
+      plainNoteLookupRef.current = {
+        plantId: plainNoteLookupPlantId,
+        settled: true,
+        queryable: lookup.queryable,
+        failed: lookup.failed,
+        rows: lookup.rows,
+      };
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, plainNoteLookupPlantId]);
   // A remembered plant is an offer on a genuinely global/null-target open,
   // never an implicit default. Pair the record with the account key that
   // produced it so an account switch fails closed during the effect boundary.
@@ -1534,6 +1595,8 @@ function QuickLogV2SheetForOwner({
       setFailedWaterPhotoUpload(false);
       setWaterPhotoOmitted(false);
       setExactRetryPending(false);
+      pendingAttachmentRef.current = null;
+      setAttachmentRetryPending(false);
       setHistoryCheckRequired(false);
       setPersistedNote(undefined);
       setMismatchedReceipt(null);
@@ -1562,10 +1625,21 @@ function QuickLogV2SheetForOwner({
       setTentPlantAutoApplied(false);
       resetPhotoSelection();
     } else {
+      pendingAttachmentRef.current = null;
+      setAttachmentRetryPending(false);
       setTargetFilterQuery("");
       setTentPlantAutoApplied(false);
     }
   }, [open, defaultTargetKey, defaultAction, seedNote, seedWaterVolumeMl, user?.id]);
+
+  // The draft reset above returns early while a recovery fence is set, so a
+  // close in that state would otherwise keep the prior photo retry.
+  useEffect(() => {
+    if (open) return;
+    pendingAttachmentRef.current = null;
+    setAttachmentRetryPending(false);
+    videoAttachmentFailureRef.current = null;
+  }, [open]);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -2068,6 +2142,7 @@ function QuickLogV2SheetForOwner({
     photoPath: string;
     noteRaw: string;
     action: QuickLogV2Action;
+    entryId?: string;
   }): Promise<QuickLogAttachmentWriteResult> {
     // Sync re-entry guard: if a photo-diary insert is already in
     // flight, drop the second call rather than creating a duplicate
@@ -2090,6 +2165,7 @@ function QuickLogV2SheetForOwner({
         photoPath: input.photoPath,
         noteRaw: input.noteRaw,
         action: input.action,
+        entryId: input.entryId,
       });
     } catch {
       return {
@@ -2424,9 +2500,19 @@ function QuickLogV2SheetForOwner({
     // Only a plain note can repeat: typed readings or a photo make a new entry.
     const plainNoteForm =
       !photoFile &&
+      !structuredHasContent &&
+      !hasQuickLogMaturityEvidence(maturityEvidenceForm) &&
       [form.temperatureC, form.humidityPct, form.vpdKpa].every(
         (value) => String(value ?? "").trim().length === 0,
       );
+    const lookupSnapshot = QuickLogPlainNoteRepeatGuard.settledSnapshot(
+      plainNoteLookupRef.current,
+      resolved.plantId,
+    );
+    // The locked same-tick save contract requires the first RPC before any
+    // await. A settled prefetch decides the repeat here. Until that prefetch
+    // lands, diary rows and the session cache still decide, and the cache
+    // stays on so a confirmed note in this session cannot slip through.
     const repeatNote =
       !pendingManualSubmission &&
       (form.action === "note" || Boolean(queuedRepeat)) &&
@@ -2437,7 +2523,16 @@ function QuickLogV2SheetForOwner({
         eventType: "note",
         recentEntries: [
           ...sessionNotesRef.current,
-          ...QuickLogNoteRepeatSaveRules.candidatesFromDiaryRows(recentDiaryRef.current),
+          ...QuickLogPlainNoteRepeatGuard.recentEntriesFromKnown({
+            plantId: resolved.plantId,
+            diaryRows: recentDiaryRef.current,
+            ownerId: user?.id ?? null,
+            lookupRows: lookupSnapshot?.rows ?? [],
+            lookupQueryable: lookupSnapshot?.queryable === true,
+            lookupFailed: lookupSnapshot?.failed === true,
+            useCache: lookupSnapshot ? undefined : true,
+            now: new Date(),
+          }),
         ],
         now: new Date(),
       });
@@ -3222,7 +3317,15 @@ function QuickLogV2SheetForOwner({
       return;
     }
 
-    if (submissionAction === "note" && resolved.plantId && submissionNote.trim()) {
+    const committedPlainNote =
+      submissionAction === "note" &&
+      exactManualSubmission != null &&
+      QuickLogCommittedPlainNoteRules.isCommittedPlainNote({
+        payload: exactManualSubmission.payload,
+        attachments: exactManualSubmission.recovery.attachments,
+        uploadedPath: exactManualSubmission.uploadedPath,
+      });
+    if (committedPlainNote && resolved.plantId && submissionNote.trim()) {
       const savedAt = new Date().toISOString();
       sessionNotesRef.current = [
         {
@@ -3233,6 +3336,15 @@ function QuickLogV2SheetForOwner({
         },
         ...sessionNotesRef.current,
       ];
+      if (user?.id) {
+        QuickLogPlainNoteSessionCache.remember({
+          ownerId: user.id,
+          plantId: resolved.plantId,
+          note: submissionNote,
+          eventType: "note",
+          savedAt,
+        });
+      }
     }
 
     setExactRetryPending(false);
@@ -3282,6 +3394,8 @@ function QuickLogV2SheetForOwner({
         if (exactSubmission && !canContinueNote()) return;
       }
     } else if (uploadedPath && confirmedScope.growId) {
+      const minted = globalThis.crypto?.randomUUID?.();
+      const photoEntryId = typeof minted === "string" && minted.trim() !== "" ? minted : undefined;
       const photoEntry = await createPhotoDiaryEntry({
         growId: confirmedScope.growId,
         tentId: confirmedScope.tentId,
@@ -3289,10 +3403,13 @@ function QuickLogV2SheetForOwner({
         photoPath: uploadedPath,
         noteRaw: submissionNote,
         action: submissionAction,
+        entryId: photoEntryId,
       });
       if (exactSubmission && !canContinueNote()) return;
       if (photoEntry.ok) {
         photoAttached = true;
+        pendingAttachmentRef.current = null;
+        setAttachmentRetryPending(false);
       } else {
         const failure = photoEntry as { message: string; ambiguous?: boolean };
         mediaFailure = failure.message;
@@ -3305,6 +3422,17 @@ function QuickLogV2SheetForOwner({
             .from("diary-photos")
             .remove([uploadedPath])
             .catch(() => {});
+        } else if (photoEntryId) {
+          pendingAttachmentRef.current = {
+            entryId: photoEntryId,
+            growId: confirmedScope.growId,
+            tentId: confirmedScope.tentId,
+            plantId: confirmedScope.plantId,
+            photoPath: uploadedPath,
+            noteRaw: submissionNote,
+            action: submissionAction,
+          };
+          setAttachmentRetryPending(true);
         }
       }
     }
@@ -3327,6 +3455,7 @@ function QuickLogV2SheetForOwner({
       }
       if (!upload.ok) {
         mediaFailure = (upload as { message: string }).message;
+        videoAttachmentFailureRef.current = mediaFailure;
       } else {
         const videoEntry = await createVideoDiaryEntry({
           growId: confirmedScope.growId,
@@ -3342,6 +3471,7 @@ function QuickLogV2SheetForOwner({
         if (exactSubmission && !canContinueNote()) return;
         if (videoEntry.ok) {
           videoAttached = true;
+          videoAttachmentFailureRef.current = null;
         } else {
           const failure = videoEntry as { message: string; ambiguous?: boolean };
           if (!failure.ambiguous) {
@@ -3352,6 +3482,7 @@ function QuickLogV2SheetForOwner({
           }
           mediaFailure = failure.message;
           mediaFailureAmbiguous = failure.ambiguous === true;
+          videoAttachmentFailureRef.current = failure.message;
         }
       }
     }
@@ -3428,6 +3559,7 @@ function QuickLogV2SheetForOwner({
       },
       // Only a confirmed note save carries persistedNote; Water keeps its fixed message.
       buildQuickLogNoteSavedToast(res.persistedNote).description,
+      Boolean(mediaFailure),
     );
     applyQuickLogV2Refresh(queryClient, {
       targetType: resolved.targetType as "plant" | "tent",
@@ -3456,6 +3588,47 @@ function QuickLogV2SheetForOwner({
       savedAt: new Date().toISOString(),
     });
   };
+
+  async function handleAttachmentRetry() {
+    const pending = pendingAttachmentRef.current;
+    if (!pending || photoDiaryInFlightRef.current) return;
+    const photoEntry = await createPhotoDiaryEntry(pending);
+    if (pendingAttachmentRef.current !== pending) return;
+    if (!photoEntry.ok) {
+      const failure = photoEntry as { message: string; ambiguous?: boolean };
+      setLocalError(
+        failure.ambiguous
+          ? `Log saved — attachment status uncertain: ${failure.message}`
+          : `Log saved — attachment failed: ${failure.message}`,
+      );
+      return;
+    }
+    pendingAttachmentRef.current = null;
+    setAttachmentRetryPending(false);
+    if (recoveryStorageFence) {
+      setLocalError(
+        wateringStorageFence
+          ? WATERING_RECOVERY_CLEAR_FAILED
+          : feedingStorageFence
+            ? FEEDING_RECOVERY_CLEAR_FAILED
+            : NOTE_RECOVERY_CLEAR_FAILED,
+      );
+    } else if (videoAttachmentFailureRef.current) {
+      setLocalError(`Log saved — attachment failed: ${videoAttachmentFailureRef.current}`);
+    } else {
+      setLocalError(null);
+    }
+    applyQuickLogV2Refresh(queryClient, {
+      targetType: pending.plantId ? "plant" : "tent",
+      targetId: pending.plantId ?? pending.tentId ?? pending.growId,
+      tentId: pending.tentId,
+    });
+    dispatchQuickLogV2EntryCreated({
+      createdAt: new Date().toISOString(),
+      growEventId: null,
+      source: pending.action === "water" ? "quick_log_v2_water" : "quick_log_v2",
+    });
+  }
 
   /**
    * Post-save "Log another" — rotates the client idempotency key and
@@ -3628,6 +3801,9 @@ function QuickLogV2SheetForOwner({
 
   function handleLogAnother() {
     if (recoveryStorageFence) return;
+    pendingAttachmentRef.current = null;
+    setAttachmentRetryPending(false);
+    videoAttachmentFailureRef.current = null;
     setRestoredMediaPending(false);
     idempotencyKeyRef.current = rotateQuickLogIdempotencyKey(idempotencyKeyRef.current);
     setPostSave(null);
@@ -4730,6 +4906,18 @@ function QuickLogV2SheetForOwner({
                   onClick={handleRecheckNoteStorage}
                 >
                   Try again
+                </Button>
+              )}
+              {attachmentRetryPending && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  data-testid="qlv2-attachment-retry"
+                  disabled={saveBusy || photoDiaryInFlightRef.current}
+                  onClick={() => void handleAttachmentRetry()}
+                >
+                  Retry attachment
                 </Button>
               )}
               {!postSave && !historyCheckRequired && (

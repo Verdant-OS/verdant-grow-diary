@@ -141,6 +141,12 @@ import {
   QuickLogNoteRepeatSaveRules,
   buildQuickLogSavedNoteExcerpt,
 } from "@/lib/quickLogNoteSaveRules";
+import { QuickLogPlainNoteHistoryLookup } from "@/lib/quickLogPlainNoteHistoryLookup";
+import {
+  QuickLogPlainNoteRepeatGuard,
+  type QuickLogPlainNoteLookupSnapshot,
+} from "@/lib/quickLogPlainNoteRepeatGuard";
+import { QuickLogPlainNoteSessionCache } from "@/lib/quickLogPlainNoteSessionCache";
 import { useOptionalDiaryEntries } from "@/hooks/useOptionalDiaryEntries";
 import {
   buildSymptomTimelineHref,
@@ -326,6 +332,13 @@ export default function QuickLogAllActivitiesSection({
 }: QuickLogAllActivitiesSectionProps) {
   const diaryEntries = useOptionalDiaryEntries();
   const recentDiaryRef = diaryEntries.rowsRef;
+  const plainNoteLookupRef = useRef<QuickLogPlainNoteLookupSnapshot>({
+    plantId: null,
+    settled: false,
+    queryable: false,
+    failed: false,
+    rows: [],
+  });
   const currentTarget = useMemo(
     () => buildQuickLogTargetIdentity({ growId, tentId, plantId }),
     [growId, plantId, tentId],
@@ -496,11 +509,54 @@ export default function QuickLogAllActivitiesSection({
   const liveTargetKeyRef = useRef(currentTargetKey);
   const liveRecoveryScopeRef = useRef(buildQuickLogRecoveryScopeKey(currentTarget));
   const liveOwnerIdRef = useRef(user?.id ?? null);
+  const saveLifetimeRef = useRef(0);
   useLayoutEffect(() => {
+    saveLifetimeRef.current += 1;
     liveTargetKeyRef.current = currentTargetKey;
     liveRecoveryScopeRef.current = buildQuickLogRecoveryScopeKey(currentTarget);
     liveOwnerIdRef.current = user?.id ?? null;
+    return () => {
+      saveLifetimeRef.current += 1;
+    };
   }, [currentTarget, currentTargetKey, user?.id]);
+  useEffect(() => {
+    const lookupPlantId =
+      selected?.id === "note" && typeof plantId === "string" && plantId.length > 0 ? plantId : null;
+    if (!lookupPlantId) {
+      plainNoteLookupRef.current = {
+        plantId: null,
+        settled: false,
+        queryable: false,
+        failed: false,
+        rows: [],
+      };
+      return;
+    }
+    let cancelled = false;
+    plainNoteLookupRef.current = {
+      plantId: lookupPlantId,
+      settled: false,
+      queryable: false,
+      failed: false,
+      rows: [],
+    };
+    void QuickLogPlainNoteHistoryLookup.lookupRecentSamePlant({
+      plantId: lookupPlantId,
+      now: new Date(),
+    }).then((lookup) => {
+      if (cancelled) return;
+      plainNoteLookupRef.current = {
+        plantId: lookupPlantId,
+        settled: true,
+        queryable: lookup.queryable,
+        failed: lookup.failed,
+        rows: lookup.rows,
+      };
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [plantId, selected?.id]);
   useEffect(() => {
     // Selecting/cancelling an editor, completing a save, or changing owner
     // starts a new logical draft. Field edits are compared at submission.
@@ -1273,40 +1329,64 @@ export default function QuickLogAllActivitiesSection({
       tentId: tentId ?? null,
       plantId: plantId ?? null,
     });
-    if (selected.id === "note") {
-      // A retry of this exact unconfirmed save keeps its key, so it is never
-      // blocked as a repeat: the server returns the original entry instead.
-      const attemptSignature = buildQuickLogSaveSignature({
-        ownerId: user?.id ?? null,
-        activityId: selected.id,
-        growId: capturedTarget.growId,
-        tentId: capturedTarget.tentId,
-        plantId: capturedTarget.plantId,
-        note: note.trim().length > 0 ? note.trim() : null,
-        extraDetails: Object.keys(extraDetails).length > 0 ? extraDetails : null,
-      });
-      if (
-        QuickLogNoteRepeatSaveRules.isRepeatOfRecentSavedNote({
-          note,
-          plantId: capturedTarget.plantId,
-          eventType: "note",
-          recentEntries: QuickLogNoteRepeatSaveRules.candidatesFromDiaryRows(
-            recentDiaryRef.current,
-          ),
-          now: new Date(),
-          sameSaveRetry: activitySaveKeyRef.current?.signature === attemptSignature,
-        })
-      ) {
-        setErrorReason(QUICK_LOG_NOTE_ALREADY_SAVED_COPY);
-        setErrorForActivity(selected.id);
-        return;
-      }
-    }
     const acquired = onSaveStart ? onSaveStart(capturedTarget) : !localSaveInFlightRef.current;
     if (!acquired) return;
     localSaveInFlightRef.current = true;
+    const submissionLifetime = saveLifetimeRef.current;
 
     try {
+      if (selected.id === "note") {
+        // A retry of this exact unconfirmed save keeps its key, so it is never
+        // blocked as a repeat: the server returns the original entry instead.
+        const attemptSignature = buildQuickLogSaveSignature({
+          ownerId: user?.id ?? null,
+          activityId: selected.id,
+          growId: capturedTarget.growId,
+          tentId: capturedTarget.tentId,
+          plantId: capturedTarget.plantId,
+          note: note.trim().length > 0 ? note.trim() : null,
+          extraDetails: Object.keys(extraDetails).length > 0 ? extraDetails : null,
+        });
+        const settledLookup = QuickLogPlainNoteRepeatGuard.settledSnapshot(
+          plainNoteLookupRef.current,
+          capturedTarget.plantId,
+        );
+        const recentEntries = settledLookup
+          ? QuickLogPlainNoteRepeatGuard.recentEntriesFromKnown({
+              plantId: capturedTarget.plantId,
+              diaryRows: recentDiaryRef.current,
+              ownerId: user?.id ?? null,
+              lookupRows: settledLookup.rows,
+              lookupQueryable: settledLookup.queryable,
+              lookupFailed: settledLookup.failed,
+              now: new Date(),
+            })
+          : await QuickLogPlainNoteRepeatGuard.recentEntries({
+              plantId: capturedTarget.plantId,
+              diaryRows: recentDiaryRef.current,
+              ownerId: user?.id ?? null,
+              now: new Date(),
+            });
+        const stillCurrentAfterLookup =
+          saveLifetimeRef.current === submissionLifetime &&
+          liveOwnerIdRef.current === (user?.id ?? null) &&
+          liveTargetKeyRef.current === buildQuickLogTargetKey(capturedTarget);
+        if (!stillCurrentAfterLookup) return;
+        if (
+          QuickLogNoteRepeatSaveRules.isRepeatOfRecentSavedNote({
+            note,
+            plantId: capturedTarget.plantId,
+            eventType: "note",
+            recentEntries,
+            now: new Date(),
+            sameSaveRetry: activitySaveKeyRef.current?.signature === attemptSignature,
+          })
+        ) {
+          setErrorReason(QUICK_LOG_NOTE_ALREADY_SAVED_COPY);
+          setErrorForActivity(selected.id);
+          return;
+        }
+      }
       const activityInput = {
         activityId: selected.id,
         growId: capturedTarget.growId,
@@ -1550,6 +1630,17 @@ export default function QuickLogAllActivitiesSection({
           growEventId: savedGrowEventId,
           ...(selected.id === "note" && activityInput.note ? { noteText: activityInput.note } : {}),
         });
+        if (selected.id === "note" && activityInput.note && capturedTarget.plantId) {
+          if (user?.id) {
+            QuickLogPlainNoteSessionCache.remember({
+              ownerId: user.id,
+              plantId: capturedTarget.plantId,
+              note: activityInput.note,
+              eventType: "note",
+              savedAt: new Date().toISOString(),
+            });
+          }
+        }
       } catch {
         // Persistence already succeeded. A caller-owned local cleanup
         // failure must not turn a confirmed write into a false save error.

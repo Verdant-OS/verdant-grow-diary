@@ -272,6 +272,7 @@ import {
   resolveTimelineCardVpdStageValue,
 } from "@/lib/timelineSensorSnapshotViewModel";
 import { resolveTimelineNoSensorBadge } from "@/lib/timelineCardSensorPresenceRules";
+import { TimelineDiaryDetailsReadback } from "@/lib/timelineDiaryDetailsReadback";
 import {
   classifyTimelineSensorSource,
   type TimelineSensorSourceKind,
@@ -3319,7 +3320,8 @@ export default function Timeline() {
                 <div className="h-px flex-1 bg-border/50" />
               </div>
               <ul className="space-y-3">
-                {group.items.map((e) => {
+                {group.items.map((row) => {
+                  const e = TimelineDiaryDetailsReadback.withCardDetails(row);
                   const isHighlighted = diaryEntryMatchesHighlight(e, highlight);
                   const primaryAnchorId =
                     buildTimelineEntryAnchorId(e.id) ?? `timeline-entry-${e.id}`;

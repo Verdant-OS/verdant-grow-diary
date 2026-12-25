@@ -14,3 +14,9 @@
 - [x] Apply verified sources, fixed amounts (owner confirmed: daily log 25, photo 15, quick log 10, sensor reading 10, AI Coach 20) and one award per source.
 - [x] Live definitions verified; 92 focused tests pass across six files; only this finding marked fixed; saved in Git. Signed-in production claim not measured.
 - Owner-held: harvest and quest rewards stay closed until a verifiable record exists; no app screen calls rewards yet.
+
+# Harvest progression (lov_finding_921caf13e99ce6a4)
+- [x] Prove on an isolated database that self-entered harvest records raised the level limit (baseline: 5 failed, 13 passed).
+- [x] Apply verified harvest counting: one per owned grow, harvest log recorded 30+ days after an earlier log (owner confirmed 30 days), on the database's own record time.
+- [x] Verify live definitions, run focused tests, mark only this finding fixed, save in Git. Signed-in production flow not measured.
+- Owner-held: harvest point rewards stay closed; only the level limit uses verified harvests.

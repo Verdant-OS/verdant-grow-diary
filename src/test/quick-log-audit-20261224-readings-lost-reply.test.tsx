@@ -6,13 +6,14 @@
  * target; different values, targets, or an expired window still save.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 
 import PlantQuickLog from "@/components/PlantQuickLog";
 import QuickLog from "@/components/QuickLog";
 import { QuickLogReadingLostReplyRecovery } from "@/lib/quickLogReadingLostReplyRecovery";
+import { QuickLogReadingSignatureRules } from "@/lib/quickLogReadingSignatureRules";
 
 const saveMock = vi.fn();
 const storageUpload = vi.fn();
@@ -168,6 +169,56 @@ async function saveDailyCheckPh(value: string) {
   fireEvent.click(screen.getByTestId("quicklog-hardware-toggle"));
   fireEvent.change(screen.getByPlaceholderText("6.2"), { target: { value } });
   fireEvent.click(screen.getByTestId("quick-log-save"));
+}
+
+function openDailyCheckDetails() {
+  fireEvent.click(screen.getByText("Add more details"));
+}
+
+function dailyCheckDetailsInput(label: string): HTMLInputElement {
+  return screen.getByText(label).parentElement!.querySelector("input") as HTMLInputElement;
+}
+
+async function saveDailyCheckPhWithLegacy(input: {
+  ph: string;
+  ec?: string;
+  nutrients?: string;
+  training?: string;
+}) {
+  fireEvent.change(screen.getByTestId("quicklog-note"), { target: { value: "Daily reading" } });
+  fireEvent.click(screen.getByTestId("quicklog-hardware-toggle"));
+  fireEvent.change(screen.getByPlaceholderText("6.2"), { target: { value: input.ph } });
+  openDailyCheckDetails();
+  if (input.ec !== undefined) {
+    fireEvent.change(screen.getByTestId("quicklog-details-ec-value"), {
+      target: { value: input.ec },
+    });
+  }
+  if (input.nutrients !== undefined) {
+    fireEvent.change(dailyCheckDetailsInput("Nutrients"), { target: { value: input.nutrients } });
+  }
+  if (input.training !== undefined) {
+    fireEvent.change(dailyCheckDetailsInput("Training / actions"), {
+      target: { value: input.training },
+    });
+  }
+  fireEvent.click(screen.getByTestId("quick-log-save"));
+}
+
+function dailyGrowCheckPayload(overrides: {
+  note: string;
+  sensor?: Record<string, unknown>;
+  sensorContext?: Record<string, unknown>;
+}): Record<string, unknown> {
+  const details: Record<string, unknown> = { quick_log_note: true };
+  if (overrides.sensor) details.sensor = overrides.sensor;
+  if (overrides.sensorContext) details.sensor_context = overrides.sensorContext;
+  return {
+    p_note: overrides.note,
+    p_idempotency_key: "key-1",
+    p_occurred_at: "2026-12-24T00:00:00.000Z",
+    p_details: details,
+  };
 }
 
 beforeEach(() => {
@@ -635,12 +686,27 @@ describe("Quick Log audit 2026-12-24 finding 2 — readings lost reply", () => {
   });
 
   it("reconciles a Daily Grow Check lost reply when the retyped pH is 6.20", async () => {
+    const savedNotes = new Map<string, string>();
+    const results: Array<{ ok: boolean; reason?: string }> = [];
     saveMock.mockImplementation(async (payload: Record<string, unknown>) => {
-      persistReading(payload);
-      if (ledger.readings.length === 1 && saveMock.mock.calls.length === 1) {
-        return { ok: false, reason: "network", definitiveRejected: false };
+      const key = String(payload.p_idempotency_key ?? "");
+      const note = String(payload.p_note ?? "");
+      const savedNote = savedNotes.get(key);
+      if (savedNote !== undefined && savedNote !== note) {
+        const mismatch = { ok: false, reason: "receipt_mismatch" };
+        results.push(mismatch);
+        return mismatch;
       }
-      return { ok: true, growEventId: "event-1" };
+      persistReading(payload);
+      savedNotes.set(key, note);
+      if (ledger.readings.length === 1 && saveMock.mock.calls.length === 1) {
+        const lost = { ok: false, reason: "network", definitiveRejected: false };
+        results.push(lost);
+        return lost;
+      }
+      const ok = { ok: true, growEventId: "event-1" };
+      results.push(ok);
+      return ok;
     });
     const first = renderDailyCheck();
     await saveDailyCheckPh("6.2");
@@ -650,6 +716,10 @@ describe("Quick Log audit 2026-12-24 finding 2 — readings lost reply", () => {
     renderDailyCheck();
     await saveDailyCheckPh("6.20");
     await waitFor(() => expect(saveMock.mock.calls.length).toBeGreaterThan(1));
+    const firstPayload = saveMock.mock.calls[0]?.[0] as { p_note?: string };
+    const secondPayload = saveMock.mock.calls[1]?.[0] as { p_note?: string };
+    expect(secondPayload.p_note).toBe(firstPayload.p_note);
+    expect(results.at(-1)).toEqual({ ok: true, growEventId: "event-1" });
     expect(readingsAt("plant-1")).toHaveLength(1);
   });
 
@@ -770,5 +840,121 @@ describe("Quick Log audit 2026-12-24 finding 2 — readings lost reply", () => {
     expect(stored).toHaveLength(21);
     expect(stored.some((row) => row.signature === "sig-0")).toBe(true);
     expect(stored.some((row) => row.signature === "sig-new")).toBe(true);
+  });
+
+  it("matches a Daily Grow Check pending key after sensor time-drift and the 60m sensor_context flip", () => {
+    const hardware = { inputPh: "6.2" };
+    const note = "Daily reading\n\nHardware readings (manual handheld):\n- Feed/Input pH: 6.2";
+    const identity = "snap-1";
+    const fresh = QuickLogReadingSignatureRules.dailyGrowCheckReadingSignature({
+      plantId: "plant-1",
+      note: "Daily reading",
+      hardware,
+      attachRetryIdentity: identity,
+      payload: dailyGrowCheckPayload({
+        note,
+        sensor: {
+          sensor_snapshot_id: identity,
+          age_minutes: 5,
+          freshness: "fresh",
+          status: "ok",
+          badge_label: "Live",
+        },
+      }),
+    });
+    const drifted = QuickLogReadingSignatureRules.dailyGrowCheckReadingSignature({
+      plantId: "plant-1",
+      note: "Daily reading",
+      hardware,
+      attachRetryIdentity: identity,
+      payload: dailyGrowCheckPayload({
+        note,
+        sensor: {
+          sensor_snapshot_id: identity,
+          age_minutes: 18,
+          freshness: "stale",
+          status: "stale",
+          badge_label: "Stale",
+        },
+      }),
+    });
+    const flipped = QuickLogReadingSignatureRules.dailyGrowCheckReadingSignature({
+      plantId: "plant-1",
+      note: "Daily reading",
+      hardware,
+      attachRetryIdentity: identity,
+      payload: dailyGrowCheckPayload({
+        note,
+        sensorContext: { status: "no_recent_sensor_data", window_minutes: 60 },
+      }),
+    });
+    expect(drifted).toBe(fresh);
+    expect(flipped).toBe(fresh);
+  });
+
+  it("mints a fresh Daily Grow Check key when EC, EC unit, nutrients, or training change after a lost reply", async () => {
+    saveMock.mockImplementation(async (payload: Record<string, unknown>) => {
+      persistReading(payload);
+      if (saveMock.mock.calls.length % 2 === 1) {
+        return { ok: false, reason: "network", definitiveRejected: false };
+      }
+      return { ok: true, growEventId: "event-1" };
+    });
+
+    const cases: Array<{
+      first: { ph: string; ec?: string; nutrients?: string; training?: string };
+      second: { ph: string; ec?: string; nutrients?: string; training?: string };
+      changeUnit?: boolean;
+    }> = [
+      { first: { ph: "6.2", ec: "1.4" }, second: { ph: "6.2", ec: "1.6" } },
+      { first: { ph: "6.2", ec: "1.4" }, second: { ph: "6.2", ec: "1.4" }, changeUnit: true },
+      {
+        first: { ph: "6.2", nutrients: "Bloom A" },
+        second: { ph: "6.2", nutrients: "Bloom B" },
+      },
+      {
+        first: { ph: "6.2", training: "LST" },
+        second: { ph: "6.2", training: "Defoliation" },
+      },
+    ];
+
+    for (const testCase of cases) {
+      cleanup();
+      ledger.readings = [];
+      window.sessionStorage.clear();
+      saveMock.mockClear();
+      const first = renderDailyCheck();
+      await saveDailyCheckPhWithLegacy(testCase.first);
+      await waitFor(() => expect(ledger.readings).toHaveLength(1));
+      const firstKey = String(
+        (saveMock.mock.calls[0]?.[0] as { p_idempotency_key?: string }).p_idempotency_key ?? "",
+      );
+      first.unmount();
+
+      renderDailyCheck();
+      if (testCase.changeUnit) {
+        fireEvent.change(screen.getByTestId("quicklog-note"), { target: { value: "Daily reading" } });
+        fireEvent.click(screen.getByTestId("quicklog-hardware-toggle"));
+        fireEvent.change(screen.getByPlaceholderText("6.2"), { target: { value: "6.2" } });
+        openDailyCheckDetails();
+        fireEvent.change(screen.getByTestId("quicklog-details-ec-value"), {
+          target: { value: "1.4" },
+        });
+        const trigger = screen.getByTestId("quicklog-details-ec-unit");
+        trigger.focus();
+        fireEvent.keyDown(trigger, { key: "ArrowDown", code: "ArrowDown" });
+        fireEvent.click(screen.getByRole("option", { name: "EC µS/cm" }));
+        fireEvent.click(screen.getByTestId("quick-log-save"));
+      } else {
+        await saveDailyCheckPhWithLegacy(testCase.second);
+      }
+      await waitFor(() => expect(saveMock.mock.calls.length).toBeGreaterThan(1));
+      const secondKey = String(
+        (saveMock.mock.calls[1]?.[0] as { p_idempotency_key?: string }).p_idempotency_key ?? "",
+      );
+      expect(secondKey).not.toBe(firstKey);
+      expect(readingsAt("plant-1")).toHaveLength(2);
+      cleanup();
+    }
   });
 });

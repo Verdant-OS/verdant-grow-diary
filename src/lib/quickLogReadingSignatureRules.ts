@@ -4,7 +4,10 @@
  * pending key must be keyed by the parsed value, not the raw input.
  */
 
-import { type QuickLogHardwareReadings } from "@/lib/quickLogHardwareReadingsRules";
+import {
+  HARDWARE_READINGS_HEADER,
+  type QuickLogHardwareReadings,
+} from "@/lib/quickLogHardwareReadingsRules";
 import {
   buildManualSensorSnapshot,
   parseOptionalNumber,
@@ -22,6 +25,18 @@ const HARDWARE_KEYS: ReadonlyArray<keyof QuickLogHardwareReadings> = [
 
 const LIGHT_DISTANCE_RE =
   /^(-?(?:\d+(?:\.\d+)?|\.\d+))\s*(in|inch|inches|"|cm|mm|ft|')?$/i;
+
+const HARDWARE_NOTE_LABELS: ReadonlyArray<{
+  key: keyof QuickLogHardwareReadings;
+  label: string;
+}> = [
+  { key: "inputPh", label: "Feed/Input pH" },
+  { key: "inputEc", label: "Feed/Input EC (mS/cm)" },
+  { key: "runoffPh", label: "Runoff pH" },
+  { key: "runoffEc", label: "Runoff EC (mS/cm)" },
+  { key: "ppfdCanopy", label: "PPFD canopy" },
+  { key: "lightDistance", label: "Light distance" },
+];
 
 export class QuickLogReadingSignatureRules {
   static canonicalPlantDetailSensors(sensors: QuickLogSensorInput): {
@@ -57,12 +72,16 @@ export class QuickLogReadingSignatureRules {
     note: string;
     hardware: QuickLogHardwareReadings | null | undefined;
     payload: unknown;
+    attachRetryIdentity?: string | null;
   }): string {
     return JSON.stringify({
       plantId: input.plantId,
       note: String(input.note ?? "").trim(),
       hardware: QuickLogReadingSignatureRules.canonicalHardwareReadings(input.hardware),
-      payload: QuickLogReadingSignatureRules.payloadWithoutVolatile(input.payload),
+      payload: QuickLogReadingSignatureRules.payloadWithoutVolatile(
+        input.payload,
+        input.attachRetryIdentity ?? null,
+      ),
     });
   }
 
@@ -84,13 +103,53 @@ export class QuickLogReadingSignatureRules {
     return Number.isFinite(value) ? value : trimmed;
   }
 
-  private static payloadWithoutVolatile(payload: unknown): unknown {
+  private static canonicalizeHardwareNote(note: string): string {
+    const headerIndex = note.indexOf(HARDWARE_READINGS_HEADER);
+    if (headerIndex < 0) return note;
+    const before = note.slice(0, headerIndex);
+    const lines = note.slice(headerIndex).split("\n");
+    const rewritten = lines.map((line) => {
+      for (const { key, label } of HARDWARE_NOTE_LABELS) {
+        const prefix = `- ${label}: `;
+        if (!line.startsWith(prefix)) continue;
+        const canonical = QuickLogReadingSignatureRules.canonicalHardwareValue(
+          key,
+          line.slice(prefix.length),
+        );
+        return `${prefix}${canonical ?? ""}`;
+      }
+      return line;
+    });
+    return `${before}${rewritten.join("\n")}`;
+  }
+
+  private static sensorSnapshotId(sensor: unknown): string | null {
+    if (!sensor || typeof sensor !== "object" || Array.isArray(sensor)) return null;
+    const id = (sensor as Record<string, unknown>).sensor_snapshot_id;
+    return typeof id === "string" && id.length > 0 ? id : null;
+  }
+
+  private static payloadWithoutVolatile(
+    payload: unknown,
+    attachRetryIdentity: string | null,
+  ): unknown {
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) return payload ?? null;
     const copy = { ...(payload as Record<string, unknown>) };
     copy.p_idempotency_key = null;
     copy.p_occurred_at = null;
     if (typeof copy.p_note === "string") {
-      copy.p_note = null;
+      copy.p_note = QuickLogReadingSignatureRules.canonicalizeHardwareNote(copy.p_note);
+    }
+    const details = copy.p_details;
+    if (details && typeof details === "object" && !Array.isArray(details)) {
+      const detailsCopy = { ...(details as Record<string, unknown>) };
+      if ("sensor" in detailsCopy || "sensor_context" in detailsCopy) {
+        const sensorId = QuickLogReadingSignatureRules.sensorSnapshotId(detailsCopy.sensor);
+        delete detailsCopy.sensor;
+        delete detailsCopy.sensor_context;
+        detailsCopy.attach_retry_identity = attachRetryIdentity ?? sensorId;
+      }
+      copy.p_details = detailsCopy;
     }
     return copy;
   }

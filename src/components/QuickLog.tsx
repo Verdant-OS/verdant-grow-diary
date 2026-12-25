@@ -1966,6 +1966,7 @@ export default function QuickLog({
             note,
             hardware,
             payload: built.payload,
+            attachRetryIdentity: persistedSnapshot?.sensor_snapshot_id ?? null,
           })
         : null;
       if (hardwareReadingSave && user?.id && readingSignature) {
@@ -1983,15 +1984,18 @@ export default function QuickLog({
           );
           return;
         }
-        const recoveredReadingKey = QuickLogReadingLostReplyRecovery.matchingKey({
+        const recoveredReading = QuickLogReadingLostReplyRecovery.matchingRecord({
           ownerId: user.id,
           plantId: savePlant.id,
           signature: readingSignature,
           nowMs: Date.now(),
         });
-        if (recoveredReadingKey) {
-          saveIdempotencyKeyRef.current = recoveredReadingKey;
-          built.payload.p_idempotency_key = recoveredReadingKey;
+        if (recoveredReading) {
+          saveIdempotencyKeyRef.current = recoveredReading.key;
+          built.payload.p_idempotency_key = recoveredReading.key;
+          if (typeof recoveredReading.note === "string") {
+            built.payload.p_note = recoveredReading.note;
+          }
         }
         const stored = QuickLogReadingLostReplyRecovery.remember({
           ownerId: user.id,
@@ -1999,6 +2003,7 @@ export default function QuickLog({
           signature: readingSignature,
           key: saveIdempotencyKeyRef.current,
           savedAt: Date.now(),
+          ...(typeof built.payload.p_note === "string" ? { note: built.payload.p_note } : {}),
         });
         if (!stored) {
           setSaveError(

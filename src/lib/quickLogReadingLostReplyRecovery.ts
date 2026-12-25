@@ -15,6 +15,7 @@ export interface PendingQuickLogReading {
   key: string;
   savedAt: number;
   photoPath?: string;
+  note?: string;
   confirmed?: boolean;
 }
 
@@ -32,6 +33,7 @@ function isPendingRecord(value: unknown, ownerId: string): value is PendingQuick
     typeof record.key === "string" &&
     typeof record.savedAt === "number" &&
     (record.photoPath === undefined || typeof record.photoPath === "string") &&
+    (record.note === undefined || typeof record.note === "string") &&
     (record.confirmed === undefined || typeof record.confirmed === "boolean")
   );
 }

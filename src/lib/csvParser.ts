@@ -330,6 +330,16 @@ export function parseEnvironmentCSVText(
     const rec = rowRecord(headers, cells);
 
     const timeText = readTimestampText(rec, detected);
+    // A later full datetime can enable a standalone Time column. A date-only
+    // or other non-datetime cell in that column is still not a clock time.
+    if (
+      standaloneDateTime &&
+      timeText !== null &&
+      !CsvStandaloneTimeColumn.looksLikeDateTime(timeText)
+    ) {
+      skipped.push({ rowNumber, reason: "invalid_timestamp" });
+      return;
+    }
     const time = timeText ? interpretCsvTimestamp(timeText, sourceTimeZone) : null;
     if (!timeText || !time || time.kind === "invalid") {
       skipped.push({
@@ -873,6 +883,9 @@ function readTimestampText(rec: Record<string, string>, detected: DetectedColumn
   }
   if (detected.time) {
     const t = (rec[detected.time] ?? "").trim();
+    // Return the original non-empty text so a bad standalone Time cell is
+    // reported as invalid_timestamp. The row loop still requires a full
+    // datetime before interpreting a standalone Time value.
     return t || null;
   }
   return null;

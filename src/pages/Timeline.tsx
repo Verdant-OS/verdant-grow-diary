@@ -1036,9 +1036,10 @@ export default function Timeline() {
       if (hasTimelineRequiredReadError(entriesResult)) throw entriesResult.error;
       if (hasTimelineRequiredReadError(growEventsResult)) throw growEventsResult.error;
 
-      const entriesPage = projectTimelineDiaryPage(
-        (entriesResult.data as Entry[]).map((row) => ({ ...row })),
+      const fetchedDiaryRows = (entriesResult.data as Entry[]).map((row) =>
+        TimelineDiaryDetailsReadback.withCardDetails({ ...row }),
       );
+      const entriesPage = projectTimelineDiaryPage(fetchedDiaryRows);
       const rows = entriesPage.rows;
       const nextDiaryPhotoIds = collectTimelineDiaryPhotoIds(rows, user);
       const { rows: coreRows, privatePhotoPathById } = buildTimelineDiaryPhotoDisplayRows(
@@ -1089,7 +1090,7 @@ export default function Timeline() {
         previousHiddenRows: hiddenFetchedRowsRef.current,
         firstPageRows: coreRows,
         firstPageCursor: entriesPage.oldestFetchedCursor,
-        firstPageHiddenRows: timelineHiddenFetchedRows(entriesResult.data as Entry[], rows),
+        firstPageHiddenRows: timelineHiddenFetchedRows(fetchedDiaryRows, rows),
         // entriesTotal is the server count minus the hidden fetched rows.
         previousServerCount:
           entriesTotalRef.current === null
@@ -1465,9 +1466,10 @@ export default function Timeline() {
       });
       if (!isCurrentPage()) return;
       if (hasTimelineRequiredReadError(olderResult)) throw olderResult.error;
-      const olderPage = projectTimelineDiaryPage(
-        ((olderResult.data as Entry[] | null) ?? []).map((row) => ({ ...row })),
+      const fetchedOlderRows = ((olderResult.data as Entry[] | null) ?? []).map((row) =>
+        TimelineDiaryDetailsReadback.withCardDetails({ ...row }),
       );
+      const olderPage = projectTimelineDiaryPage(fetchedOlderRows);
       const rawOlder = olderPage.rows;
       const olderPhotoIds = collectTimelineDiaryPhotoIds(rawOlder, user);
       const { rows: olderDisplayRows, privatePhotoPathById } = buildTimelineDiaryPhotoDisplayRows(
@@ -1509,7 +1511,7 @@ export default function Timeline() {
         setOldestFetchedCursor(olderPage.oldestFetchedCursor);
         hiddenFetchedRowsRef.current = [
           ...hiddenFetchedRowsRef.current,
-          ...timelineHiddenFetchedRows(olderResult.data as Entry[] | null, rawOlder),
+          ...timelineHiddenFetchedRows(fetchedOlderRows, rawOlder),
         ];
         if (olderPage.hiddenCount > 0) {
           setEntriesTotal((total) => (total === null ? null : total - olderPage.hiddenCount));

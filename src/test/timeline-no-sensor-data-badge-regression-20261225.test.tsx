@@ -7,12 +7,16 @@
  * grow_events. Production V2 notes always carry the RPC's linked id, and
  * Timeline then loads the observation spine plus any environment siblings.
  */
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "@/lib/react-router-compat";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveTimelineNoSensorBadge } from "@/lib/timelineCardSensorPresenceRules";
 import { TimelineDiaryDetailsReadback } from "@/lib/timelineDiaryDetailsReadback";
 import { TimelineQuickLogEnvironmentSnapshotReadback } from "@/lib/timelineQuickLogEnvironmentSnapshotReadback";
+import {
+  projectTimelineDiaryPage,
+  type TimelineQuickLogPlaceholderRow,
+} from "@/lib/timelineQuickLogPlaceholderDedupeRules";
 
 const harness = vi.hoisted(() => ({
   executeQuery: vi.fn(),
@@ -30,6 +34,7 @@ interface QueryResult {
 
 vi.mock("@/integrations/supabase/client", () => {
   function queryFor(table: string) {
+    const queryState = { orFilter: null as string | null };
     const query = {
       select() {
         return query;
@@ -52,6 +57,10 @@ vi.mock("@/integrations/supabase/client", () => {
       lt() {
         return query;
       },
+      or(filter: string) {
+        queryState.orFilter = filter;
+        return query;
+      },
       in() {
         return query;
       },
@@ -65,7 +74,10 @@ vi.mock("@/integrations/supabase/client", () => {
         onfulfilled?: ((value: QueryResult) => TResult1 | PromiseLike<TResult1>) | null,
         onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
       ): Promise<TResult1 | TResult2> {
-        return Promise.resolve(harness.executeQuery(table)).then(onfulfilled, onrejected);
+        return Promise.resolve(harness.executeQuery(table, { orFilter: queryState.orFilter })).then(
+          onfulfilled,
+          onrejected,
+        );
       },
     };
     return query;
@@ -460,5 +472,146 @@ describe("Timeline (mounted) — V2 note saved with a stale tent reading", () =>
         hasResolvedSensor: false,
       })?.label,
     ).toBe("No recent sensor data");
+  });
+});
+
+type MirrorDiaryRow = {
+  id: string;
+  note: string;
+  photo_url: string | null;
+  stage: string;
+  entry_at: string;
+  plant_id: string;
+  tent_id: string;
+  details: Record<string, unknown> | string;
+};
+
+function photoMirrorPair(
+  key: string,
+  photoAt: string,
+  mirrorAt: string,
+  detailsAsJsonString: boolean,
+): [MirrorDiaryRow, MirrorDiaryRow] {
+  const photoDetails = {
+    event_type: "quicklog_photo_attachment",
+    source: "manual",
+    linked_grow_event_id: `event-${key}`,
+  };
+  const mirrorDetails = {
+    event_type: "observation",
+    source: "manual",
+    linked_grow_event_id: `event-${key}`,
+  };
+  return [
+    {
+      id: `photo-${key}`,
+      note: `Photo ${key} from Quick Log.`,
+      photo_url: `https://example.test/${key}.jpg`,
+      stage: "veg",
+      entry_at: photoAt,
+      plant_id: "plant-blue-dream",
+      tent_id: "tent-a",
+      details: detailsAsJsonString ? JSON.stringify(photoDetails) : photoDetails,
+    },
+    {
+      id: `mirror-${key}`,
+      note: "(quick log)",
+      photo_url: null,
+      stage: "veg",
+      entry_at: mirrorAt,
+      plant_id: "plant-blue-dream",
+      tent_id: "tent-a",
+      details: detailsAsJsonString ? JSON.stringify(mirrorDetails) : mirrorDetails,
+    },
+  ];
+}
+
+function normalizedPlaceholderRows(rows: MirrorDiaryRow[]): TimelineQuickLogPlaceholderRow[] {
+  return rows.map((row) => {
+    const normalized = TimelineDiaryDetailsReadback.withCardDetails(row);
+    return {
+      ...normalized,
+      details: TimelineDiaryDetailsReadback.forCard(normalized.details),
+    };
+  });
+}
+
+function serveMirrorPages(
+  total: number,
+  firstPage: MirrorDiaryRow[],
+  olderPages: Record<string, MirrorDiaryRow[]>,
+) {
+  harness.executeQuery.mockImplementation((table: string, query?: { orFilter: string | null }) => {
+    if (table !== "diary_entries") return { data: [], error: null, count: 0 };
+    const match = query?.orFilter ? /^entry_at\.lt\."([^"]+)"/.exec(query.orFilter) : null;
+    if (!match) return { data: firstPage, error: null, count: total };
+    return { data: olderPages[match[1]] ?? [], error: null };
+  });
+}
+
+describe("Timeline (mounted) — JSON-string Quick Log mirror counts", () => {
+  it("counts a JSON-string photo and mirror the same as object details on initial load", async () => {
+    const objectPair = photoMirrorPair(
+      "a",
+      "2026-10-14T14:47:05.000Z",
+      "2026-10-14T14:47:00.000Z",
+      false,
+    );
+    const jsonPair = photoMirrorPair(
+      "a",
+      "2026-10-14T14:47:05.000Z",
+      "2026-10-14T14:47:00.000Z",
+      true,
+    );
+    const objectPage = projectTimelineDiaryPage(normalizedPlaceholderRows(objectPair));
+    const jsonPage = projectTimelineDiaryPage(normalizedPlaceholderRows(jsonPair));
+    expect(jsonPage.hiddenCount).toBe(objectPage.hiddenCount);
+    expect(jsonPage.hiddenCount).toBe(1);
+
+    serveMirrorPages(2, jsonPair, {});
+    renderTimeline();
+    expect(await screen.findByText("Photo a from Quick Log.")).toBeInTheDocument();
+    expect(screen.queryByText("(quick log)")).not.toBeInTheDocument();
+    expect(screen.getByTestId("timeline-results-count")).toHaveTextContent(
+      "Detailed diary: showing 1 of 1 entry",
+    );
+    expect(screen.queryByTestId("timeline-load-older")).not.toBeInTheDocument();
+  });
+
+  it("counts a JSON-string photo and mirror the same as object details after loadOlder", async () => {
+    const firstJson = photoMirrorPair(
+      "a",
+      "2026-10-14T14:47:05.000Z",
+      "2026-10-14T14:47:00.000Z",
+      true,
+    );
+    const olderJson = photoMirrorPair(
+      "b",
+      "2026-10-13T10:00:05.000Z",
+      "2026-10-13T10:00:00.000Z",
+      true,
+    );
+    const olderObject = photoMirrorPair(
+      "b",
+      "2026-10-13T10:00:05.000Z",
+      "2026-10-13T10:00:00.000Z",
+      false,
+    );
+    expect(projectTimelineDiaryPage(normalizedPlaceholderRows(olderJson)).hiddenCount).toBe(
+      projectTimelineDiaryPage(normalizedPlaceholderRows(olderObject)).hiddenCount,
+    );
+
+    serveMirrorPages(4, firstJson, { [firstJson[1].entry_at]: olderJson });
+    renderTimeline();
+    const older = await screen.findByTestId("timeline-load-older");
+    fireEvent.click(older);
+    expect(await screen.findByText("Photo b from Quick Log.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByTestId("timeline-load-older")).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText("(quick log)")).not.toBeInTheDocument();
+    expect(screen.getByTestId("timeline-results-count")).toHaveTextContent(
+      "Detailed diary: showing 2 of 2 entries",
+    );
   });
 });

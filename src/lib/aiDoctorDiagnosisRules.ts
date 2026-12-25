@@ -12,7 +12,7 @@
  * Queue item — this helper only normalizes the AI Doctor's draft suggestions.
  */
 
-export type DiagnosisRiskLevel = "low" | "medium" | "high";
+export type DiagnosisRiskLevel = "low" | "medium" | "high" | "unknown";
 
 export type DiagnosisSuggestedActionType = "task" | "alert" | "note";
 
@@ -136,6 +136,17 @@ function containsDeviceControl(text: string): boolean {
   return DEVICE_CONTROL_PATTERNS.some((re) => re.test(text));
 }
 
+/** Shared refusal rules for Coach views before credit attachment. */
+export function unsafeCoachText(text: string): boolean {
+  return (
+    containsDeviceControl(text) ||
+    OVER_PROMISE_PATTERNS.some((re) => re.test(text)) ||
+    /\b(?:activate|enable|disable|adjust|set|start|stop|toggle|turn|switch)\s+(?:the\s+|your\s+)?(?:fans?|lights?|pumps?|heaters?|humidifiers?|dehumidifiers?|valves?|controllers?)\b/i.test(
+      text,
+    )
+  );
+}
+
 function stripOverPromises(text: string): string {
   let out = text;
   for (const re of OVER_PROMISE_PATTERNS) {
@@ -186,6 +197,7 @@ function clampConfidence(v: unknown): number {
 }
 
 function coerceRiskLevel(v: unknown): DiagnosisRiskLevel {
+  if (v === "unknown") return "unknown";
   if (v === "low" || v === "medium" || v === "high") return v;
   return "low";
 }

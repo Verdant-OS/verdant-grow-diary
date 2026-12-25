@@ -30,6 +30,7 @@
 // idempotency does not bind the old packet. A future receipt/cache schema
 // marker is required before legacy cache rows can be distinguished as grounded.
 
+import { readJsonUntilAbort } from "../_shared/providerBody.ts";
 import { validateAiDoctorReviewResult } from "./contract.ts";
 // All src/lib touch-points routed through _shared/ shims. See
 // _shared/unionEntitlementLookup.ts for the re-export convention: this
@@ -657,53 +658,48 @@ export async function handleAiDoctorReviewRequest(
       });
       upstream = await fetch(GATEWAY_URL, providerRequest);
     } catch {
+      clearTimeout(timer);
       captureGeneration({ error: "network_or_timeout" });
       console.log("ai-doctor-review status=timeout_or_network");
       return failureAfterRefund(spendId, "upstream_timeout", "timeout");
-    } finally {
-      clearTimeout(timer);
     }
 
+    if (!upstream.ok) {
+      clearTimeout(timer);
+      // No provider error text is needed to refund this request.
+      void upstream.body?.cancel().catch(() => undefined);
+    }
     if (upstream.status === 402) {
       captureGeneration({ httpStatus: upstream.status, error: "upstream_credit_exhausted" });
       console.log("ai-doctor-review status=upstream_credit_exhausted");
-      try {
-        await upstream.text();
-      } catch {
-        /* ignore */
-      }
       return failureAfterRefund(spendId, "upstream_402", "upstream_credit_exhausted");
     }
 
     if (upstream.status === 429) {
       captureGeneration({ httpStatus: upstream.status, error: "upstream_credit_exhausted" });
       console.log("ai-doctor-review status=upstream_credit_exhausted");
-      try {
-        await upstream.text();
-      } catch {
-        /* ignore */
-      }
       return failureAfterRefund(spendId, "upstream_429", "upstream_credit_exhausted");
     }
 
     if (!upstream.ok) {
       captureGeneration({ httpStatus: upstream.status, error: "upstream_http_error" });
       console.log(`ai-doctor-review status=http_${upstream.status}`);
-      try {
-        await upstream.text();
-      } catch {
-        /* ignore */
-      }
       return failureAfterRefund(spendId, `upstream_http_${upstream.status}`, "http");
     }
 
     let payload: unknown;
     try {
-      payload = await upstream.json();
+      payload = await readJsonUntilAbort(upstream, ctrl.signal);
     } catch {
+      if (ctrl.signal.aborted) {
+        captureGeneration({ httpStatus: upstream.status, error: "network_or_timeout" });
+        return failureAfterRefund(spendId, "upstream_timeout", "timeout");
+      }
       captureGeneration({ httpStatus: upstream.status, error: "invalid_json_response" });
       console.log("ai-doctor-review status=parse_error");
       return failureAfterRefund(spendId, "upstream_parse", "parse");
+    } finally {
+      clearTimeout(timer);
     }
 
     captureGeneration({ httpStatus: upstream.status, response: payload });

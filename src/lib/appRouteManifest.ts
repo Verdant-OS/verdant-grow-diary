@@ -491,6 +491,11 @@ export const APP_ROUTES: ReadonlyArray<AppRouteEntry> = [
     requiredFeature: "pheno_tracker",
     description: "New pheno hunt entry.",
   },
+  {
+    path: "/phone-test-report",
+    access: "public",
+    description: "Copy-only Week 1 phone-test checklist; no stored reports or grow data access.",
+  },
   { path: "/pi-ingest-status", access: "operator" },
   { path: "/plants", access: "auth" },
   { path: "/plants/:id", access: "auth" },

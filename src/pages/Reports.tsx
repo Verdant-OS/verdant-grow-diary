@@ -114,6 +114,13 @@ export default function Reports() {
         icon={<LineChart className="h-5 w-5" />}
       />
 
+      <Link
+        to="/phone-test-report"
+        className="mb-4 inline-flex min-h-11 items-center rounded-md border border-border px-4 text-sm text-primary"
+      >
+        Open Week 1 phone-test report
+      </Link>
+
       {grow && (
         <div
           className="glass rounded-2xl px-4 py-2 mb-4 flex items-center justify-between text-xs gap-2 flex-wrap"

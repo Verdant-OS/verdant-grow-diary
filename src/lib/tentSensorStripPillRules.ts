@@ -15,7 +15,7 @@ import { isVerifiedSnapshotLiveRowSource } from "@/lib/sensorLiveMembership";
 import type { SensorTruthAssessment } from "@/lib/sensorTruthRules";
 import { TENT_SENSOR_STRIP_COPY, type TentSensorStripFreshness } from "@/lib/tentSensorStripRules";
 
-/** A sensor read still unanswered after this long is shown as offline. */
+/** A read still unanswered after this long counts as failed. */
 export const TENT_SENSOR_STRIP_READ_TIMEOUT_MS = 10_000;
 
 export type TentSensorReadState = "loading" | "ready" | "failed";
@@ -23,6 +23,7 @@ export type TentSensorReadState = "loading" | "ready" | "failed";
 export type TentSensorStripPillKind =
   | "loading"
   | "offline"
+  | "unchecked"
   | "not-linked"
   | "no-reading"
   | "untimed"
@@ -34,11 +35,15 @@ export type TentSensorStripPillKind =
 export interface TentSensorStripPillView {
   kind: TentSensorStripPillKind;
   label: string;
+  /** A line under the reading, when the pill alone would leave something out. */
+  note?: string;
 }
 
 export const TENT_SENSOR_STRIP_PILL_COPY = {
   loading: "Checking…",
   offline: "Sensor offline",
+  offlineNote: "Couldn't load sensor readings.",
+  unchecked: "Couldn't check",
   notLinked: "No sensor linked",
   noReading: "No reading",
   untimed: "Time unknown",
@@ -71,13 +76,15 @@ export function resolveTentSensorReadState(input: {
   return input.isPending ? "loading" : "ready";
 }
 
-/** Compact age: "just now", "4m ago", "6h ago", "3d ago". */
+const DAY_MS = 24 * 60 * 60_000;
+
+/** Compact age: "just now", "4m ago", "6h ago", and days only past 24 hours ("3d ago"). */
 export function formatTentSensorStripAge(ageMs: number): string {
   const minutes = Math.floor(ageMs / 60_000);
   if (minutes < 1) return "just now";
   if (minutes < 60) return `${minutes}m ago`;
   const hours = Math.floor(minutes / 60);
-  return hours < 24 ? `${hours}h ago` : `${Math.floor(hours / 24)}d ago`;
+  return ageMs > DAY_MS ? `${Math.floor(hours / 24)}d ago` : `${hours}h ago`;
 }
 
 function sourceWord(source: string | null): string {
@@ -102,9 +109,14 @@ export function tentSensorStripClimateQuality(
   return "ok";
 }
 
+/** Sources a grower writes. Their values do not come from the sensor. */
+const GROWER_SOURCES: ReadonlySet<string> = new Set(["manual", "diary"]);
+
 export function buildTentSensorStripPill(input: {
   /** The tent's sensor read. */
   read: TentSensorReadState;
+  /** The tent's separate read of hand-typed Quick Log readings. */
+  manualRead: TentSensorReadState;
   /** Freshness of the value the strip shows, from `tentSensorStripRules`. */
   freshness: TentSensorStripFreshness;
   /** Raw source of that value. Ignored for a mixed manual and sensor reading. */
@@ -119,11 +131,21 @@ export function buildTentSensorStripPill(input: {
 }): TentSensorStripPillView {
   const copy = TENT_SENSOR_STRIP_PILL_COPY;
   const { freshness } = input;
-  // A failed read says nothing about what the sensor is doing now, so a value
-  // kept from an earlier read never reads as live here.
-  if (input.read === "failed") return { kind: "offline", label: copy.offline };
+  if (input.read === "failed") {
+    // A failed read says nothing about what the sensor is doing now, so a
+    // sensor value kept from an earlier read never reads as live here. A value
+    // the grower wrote does not depend on that read: it keeps its own source
+    // and age, and the note says the sensor's readings are missing.
+    const growerWrote =
+      freshness.kind === "single" && GROWER_SOURCES.has(input.source?.trim().toLowerCase() ?? "");
+    if (!growerWrote) return { kind: "offline", label: copy.offline };
+    return { ...buildTentSensorStripPill({ ...input, read: "ready" }), note: copy.offlineNote };
+  }
   if (freshness.kind === "none") {
-    if (input.read === "loading") return { kind: "loading", label: copy.loading };
+    if (input.read === "loading" || input.manualRead === "loading")
+      return { kind: "loading", label: copy.loading };
+    // Without both answers the strip cannot say that nothing is there.
+    if (input.manualRead === "failed") return { kind: "unchecked", label: copy.unchecked };
     return input.hasStoredReadings
       ? { kind: "no-reading", label: copy.noReading }
       : { kind: "not-linked", label: copy.notLinked };
@@ -154,9 +176,9 @@ export function tentSensorStripPillStatesAge(pill: TentSensorStripPillView): boo
   return pill.kind === "live" || pill.kind === "other" || pill.kind === "stale";
 }
 
-/** The line shown when the strip has no reading: never "none yet" before the read answers. */
-export function tentSensorStripEmptyCopy(read: TentSensorReadState): string {
-  if (read === "failed") return TENT_SENSOR_STRIP_PILL_COPY.emptyFailed;
-  if (read === "loading") return TENT_SENSOR_STRIP_PILL_COPY.emptyLoading;
+/** The line shown when the strip has no reading: never "none yet" before every read answers. */
+export function tentSensorStripEmptyCopy(reads: readonly TentSensorReadState[]): string {
+  if (reads.includes("loading")) return TENT_SENSOR_STRIP_PILL_COPY.emptyLoading;
+  if (reads.includes("failed")) return TENT_SENSOR_STRIP_PILL_COPY.emptyFailed;
   return TENT_SENSOR_STRIP_COPY.none;
 }

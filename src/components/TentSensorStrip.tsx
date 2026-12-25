@@ -59,6 +59,11 @@ function Reading({
   );
 }
 
+/** The pill's note, for the layout whose value it describes. */
+function PillNote({ pill }: { pill: TentSensorStripPillView | undefined }) {
+  return pill?.note ? <p className="text-xs text-muted-foreground">{pill.note}</p> : null;
+}
+
 /**
  * Compact sensor strip directly under Plants on Grow → Tent (Cheek,
  * 2026-11-28). When two values fit at a readable size it shows air temperature
@@ -125,6 +130,7 @@ export default function TentSensorStrip({
           emptyCopy={emptyCopy}
           ageShownAbove={pills ? tentSensorStripPillStatesAge(pills.climate) : false}
         />
+        <PillNote pill={pills?.climate} />
       </div>
       <div className="block @min-[15rem]:hidden" data-testid="tent-detail-sensor-strip-vpd-only">
         {vpd.value === null || vpdDisplay === null ? (
@@ -156,6 +162,7 @@ export default function TentSensorStrip({
             />
           </>
         )}
+        <PillNote pill={pills?.vpd} />
       </div>
     </section>
   );

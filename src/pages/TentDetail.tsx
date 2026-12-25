@@ -461,10 +461,22 @@ export default function TentDetail() {
       TENT_SENSOR_STRIP_READ_TIMEOUT_MS,
     ),
   });
+  // Hand-typed Quick Log readings are a separate read. The strip says that
+  // nothing is there only after both have answered.
+  const manualReadState = resolveTentSensorReadState({
+    isPending: quickLogManuals.isPending,
+    isError: quickLogManuals.isError,
+    timedOut: useReadTimedOut(
+      quickLogManuals.isPending,
+      id ?? "none",
+      TENT_SENSOR_STRIP_READ_TIMEOUT_MS,
+    ),
+  });
   const stripPillInput = {
     read: sensorReadState,
+    manualRead: manualReadState,
     sensorCapturedAt: sensorHeader.capturedAt,
-    hasStoredReadings: readings.length > 0,
+    hasStoredReadings: readings.length > 0 || quickLogManuals.data.length > 0,
     nowMs,
   };
   const climatePill = buildTentSensorStripPill({
@@ -694,7 +706,7 @@ export default function TentDetail() {
             : formatSensorValue("vpd_kpa", sensorStripVpd.value).replace(/\s*kPa$/, "")
         }
         pills={sensorStripPills}
-        emptyCopy={tentSensorStripEmptyCopy(sensorReadState)}
+        emptyCopy={tentSensorStripEmptyCopy([sensorReadState, manualReadState])}
       />
 
       {/* One-Tent Loop continuity card. Enable "Open plant" only when

@@ -16,8 +16,7 @@ import { join } from "node:path";
 const USER = "00000000-0000-4000-8000-000000000011";
 const OTHER = "00000000-0000-4000-8000-000000000012";
 const OPERATOR = "00000000-0000-4000-8000-000000000013";
-const MARKER =
-  "-- Only lov_finding_20b7b9596bc5cc0a and lov_finding_2ec1a3a60c83703f.";
+const MARKER = "-- Only lov_finding_20b7b9596bc5cc0a and lov_finding_2ec1a3a60c83703f.";
 let dir = "";
 let started = false;
 const root = process.getuid?.() === 0;
@@ -33,26 +32,28 @@ function run(binary: string, args: string[], input?: string) {
 }
 
 function sql(input: string) {
-  return run("psql", [
-    "-X",
-    "-qAt",
-    "-h",
-    dir,
-    "-p",
-    "55441",
-    "-U",
-    "test_admin",
-    "-d",
-    "postgres",
-    "-v",
-    "ON_ERROR_STOP=1",
-  ], input);
+  return run(
+    "psql",
+    [
+      "-X",
+      "-qAt",
+      "-h",
+      dir,
+      "-p",
+      "55441",
+      "-U",
+      "test_admin",
+      "-d",
+      "postgres",
+      "-v",
+      "ON_ERROR_STOP=1",
+    ],
+    input,
+  );
 }
 
 function asUser(userId: string, statement: string) {
-  return sql(
-    `SET ROLE authenticated; SET request.jwt.claim.sub = '${userId}'; ${statement}`,
-  );
+  return sql(`SET ROLE authenticated; SET request.jwt.claim.sub = '${userId}'; ${statement}`);
 }
 
 function selectedMigration() {
@@ -169,6 +170,16 @@ describe("role disclosure protection", () => {
 
   it("fails closed without an authenticated identity", () => {
     expect(asUser("", `SELECT public.has_role('${USER}', 'customer');`)).toBe("f");
+  });
+
+  it("does not give staff accounts cross-account role access", () => {
+    expect(asUser(OTHER, `SELECT public.has_role('${OPERATOR}', 'operator');`)).toBe("f");
+  });
+
+  it("fails closed for null target accounts and roles", () => {
+    expect(
+      asUser(USER, "SELECT public.has_role(NULL, 'customer'), public.has_role(auth.uid(), NULL);"),
+    ).toBe("f|f");
   });
 
   it("preserves operator checks for another account", () => {

@@ -15,6 +15,13 @@
       "when": 1798189390165,
       "tag": "0001_google_verified_staff_referrals_correction",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798191234755,
+      "tag": "0002_restrict_role_disclosure",
+      "breakpoints": true
     }
   ]
 }

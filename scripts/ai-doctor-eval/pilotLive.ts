@@ -1,8 +1,12 @@
-// Only run with dedicated, externally capped accounts. A price estimate is
-// not a spending limit. No production configuration or keys are used here.
-import { baseRevision, direct, gateway, pilot, type Send, sources } from "./pilot.ts";
+// Only run with a dedicated, externally capped Google account. A price estimate
+// is not a spending limit. No production configuration or keys are used here.
+import { baseRevision, direct, type Feature, pilot, type Send, sources } from "./pilot.ts";
 
-type Bounds = { doctor: number; coach: number; catalog: number };
+export type Bounds = { doctor: number; coach: number };
+
+// Cultivar Q&A stays offline in this run: it reserves nothing and sends no
+// request, and its paid result is recorded as NOT_MEASURED.
+export const liveFeatures: readonly Feature[] = ["doctor", "coach"];
 
 // Always anchor the exclusive receipt to this tooling checkout, even when the
 // operator starts the command from another working directory.
@@ -15,13 +19,18 @@ export function receiptUrl() {
 
 // Bounds are verified all-in upper charges per capped request (micro-USD).
 // Reserve every slot before network access. Never refund a failed reservation.
+// This $1 ceiling is the binding control: a provider-side spend cap can lag by
+// about ten minutes, so it is never treated as a hard stop.
 export function reserve(bounds: Bounds) {
-  for (const n of [bounds.doctor, bounds.coach, bounds.catalog]) {
+  if (Object.keys(bounds).sort().join(",") !== "coach,doctor") {
+    throw Error("Bounds must name exactly doctor and coach");
+  }
+  for (const n of [bounds.doctor, bounds.coach]) {
     if (!Number.isSafeInteger(n) || n <= 0 || n > 1_000_000) {
       throw Error("Missing verified per-request upper cost");
     }
   }
-  const total = 18 * bounds.doctor + 9 * bounds.coach + 9 * bounds.catalog;
+  const total = 18 * bounds.doctor + 9 * bounds.coach;
   if (total > 1_000_000) throw Error("Pilot exceeds $1");
   return total;
 }
@@ -36,6 +45,37 @@ async function git(cwd: string, ...args: string[]) {
   }).output();
   if (!output.success) throw Error("Cannot verify checkout");
   return new TextDecoder().decode(output.stdout).trim();
+}
+
+// Every live request goes straight to Google with the dedicated evaluation key.
+// The Lovable gateway is never contacted, and no production key is ever read.
+export function liveSend(
+  geminiKey: string,
+  bounds: Bounds,
+  started: (row: unknown) => Promise<void>,
+): Send {
+  const ceiling: Record<Feature, number> = {
+    doctor: bounds.doctor,
+    coach: bounds.coach,
+    catalog: 0,
+  };
+  const left: Record<Feature, number> = { doctor: 18, coach: 9, catalog: 0 };
+  const original = globalThis.fetch;
+  return async (url, body, signal, trial) => {
+    if (left[trial.feature] <= 0 || url !== direct) throw Error("Unexpected request");
+    left[trial.feature] -= 1;
+    await started({ ...trial, reserved: ceiling[trial.feature], state: "started" });
+    return original(url, {
+      method: "POST",
+      signal,
+      redirect: "error",
+      headers: {
+        Authorization: "Bearer " + geminiKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  };
 }
 
 async function main() {
@@ -59,14 +99,9 @@ async function main() {
     }
   }
   const gemini = Deno.env.get("AI_DOCTOR_EVAL_GEMINI_API_KEY")?.trim();
-  const lovable = Deno.env.get("LOVABLE_EVAL_API_KEY")?.trim();
-  if (
-    !gemini || !lovable || gemini === lovable || Deno.env.get("GEMINI_API_KEY") ||
-    Deno.env.get("LOVABLE_API_KEY")
-  ) {
-    throw Error("Require distinct dedicated evaluation keys only");
+  if (!gemini || Deno.env.get("GEMINI_API_KEY") || Deno.env.get("LOVABLE_API_KEY")) {
+    throw Error("Require the dedicated evaluation key only");
   }
-  const original = globalThis.fetch;
   const file = receiptUrl();
   await Deno.mkdir(new URL(".", file), { recursive: true });
   // A fixed exclusive receipt survives interruption. Never start a replacement
@@ -78,6 +113,7 @@ async function main() {
       candidate: sha,
       reservedMicroUSD,
       bounds,
+      features: liveFeatures,
       started: new Date(),
       synthetic: true,
     }) + "\n",
@@ -85,28 +121,18 @@ async function main() {
   );
   const append = (data: unknown) =>
     Deno.writeTextFile(file, JSON.stringify(data) + "\n", { append: true });
-  const left = { doctor: 18, coach: 9, catalog: 9 };
-  const send: Send = async (url, body, signal, trial) => {
-    if (--left[trial.feature] < 0 || url !== (trial.feature === "catalog" ? gateway : direct)) {
-      throw Error("Unexpected request");
-    }
-    await append({ ...trial, reserved: bounds[trial.feature], state: "started" });
-    return original(url, {
-      method: "POST",
-      signal,
-      redirect: "error",
-      headers: {
-        Authorization: "Bearer " + (url === gateway ? lovable : gemini),
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-    });
-  };
-  await pilot(await sources(base, true), await sources(next, false), send, append);
+  await pilot(
+    await sources(base, true),
+    await sources(next, false),
+    liveSend(gemini, bounds, append),
+    append,
+    liveFeatures,
+  );
   await append({
     completed: new Date(),
     manualQualityReview: "PENDING",
     actualCharges: "NOT_MEASURED",
+    cultivarQa: "NOT_MEASURED (offline in this run)",
   });
   console.log("Synthetic comparison recorded in", file.href);
 }

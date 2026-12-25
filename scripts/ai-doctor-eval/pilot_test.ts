@@ -1,6 +1,6 @@
 import { direct, gateway, pilot, type Row, type Send, sources } from "./pilot.ts";
 import { fileURLToPath } from "node:url";
-import { receiptUrl, reserve } from "./pilotLive.ts";
+import { liveFeatures, liveSend, receiptUrl, reserve } from "./pilotLive.ts";
 function assert(ok: unknown, msg: string): asserts ok {
   if (!ok) throw Error(msg);
 }
@@ -15,17 +15,72 @@ Deno.test("the exclusive pilot receipt is anchored to the tooling checkout", () 
   );
 });
 Deno.test("refuses missing or fractional ceilings and any total above one dollar", () => {
-  const valid = { doctor: 35000, coach: 20000, catalog: 10000 };
-  assert(reserve(valid) === 900000, "reserve all 36");
-  for (const catalog of [0, NaN, Infinity, -1, 1.5, 22000]) {
+  const valid = { doctor: 35000, coach: 20000 };
+  assert(reserve(valid) === 810000, "reserve the 27 paid trials");
+  for (const coach of [0, NaN, Infinity, -1, 1.5, 220000]) {
     let blocked = false;
     try {
-      reserve({ ...valid, catalog });
+      reserve({ ...valid, coach });
     } catch {
       blocked = true;
     }
     assert(blocked, "invalid or over-budget amount");
   }
+  const withCatalog = { doctor: 35000, coach: 20000, catalog: 10000 };
+  let blockedCatalog = false;
+  try {
+    reserve(withCatalog);
+  } catch {
+    blockedCatalog = true;
+  }
+  assert(blockedCatalog, "Q&A is offline and reserves nothing");
+});
+Deno.test("the live run is Gemini-only: Doctor and Coach direct, Q&A offline", async () => {
+  const base = await sources(here, true);
+  const bounds = { doctor: 35000, coach: 20000 };
+  const orig = globalThis.fetch;
+  const endpoints: string[] = [];
+  const reserved: unknown[] = [];
+  const stub: typeof fetch = (input, init) => {
+    endpoints.push(input instanceof Request ? input.url : String(input));
+    const body = typeof init?.body === "string" ? JSON.parse(init.body) : {};
+    const message = Array.isArray(body.tools)
+      ? { tool_calls: [{ function: { name: "submit_ai_doctor_review", arguments: "{}" } }] }
+      : { content: "{}" };
+    return Promise.resolve(
+      Response.json({
+        model: body.model ?? "gemini",
+        choices: [{ message, finish_reason: "stop" }],
+        usage: { prompt_tokens: 512, completion_tokens: 24 },
+      }),
+    );
+  };
+  globalThis.fetch = stub;
+  const rows: Row[] = [];
+  try {
+    await pilot(
+      base,
+      base,
+      liveSend("dedicated-eval-key", bounds, (row) => {
+        reserved.push(row);
+        return Promise.resolve();
+      }),
+      (row) => {
+        rows.push(row);
+        return Promise.resolve();
+      },
+      liveFeatures,
+    );
+  } finally {
+    globalThis.fetch = orig;
+  }
+  assert(
+    rows.length === 27 && !rows.some((r) => r.feature === "catalog"),
+    "27 paid trials and no Q&A trial",
+  );
+  assert(endpoints.length === 27 && !endpoints.includes(gateway), "no gateway request");
+  assert(endpoints.every((u) => u === direct), "every request goes direct to Google");
+  assert(reserved.length === 27, "every trial reserved before send");
 });
 const reply: Send = (endpoint, body, _signal, { id, arm, feature }) => {
   assert(endpoint === (feature === "catalog" ? gateway : direct), "endpoint");

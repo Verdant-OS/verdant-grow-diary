@@ -17,7 +17,7 @@ const photo =
 const blank =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 type Arm = "A" | "B" | "C";
-type Feature = "doctor" | "coach" | "catalog";
+export type Feature = "doctor" | "coach" | "catalog";
 // A correctly labeled Fahrenheit reading in Celsius-oriented context (adv-05).
 // The mislabeled 77 C reading belongs to adv-04, not this comparison.
 const doctorIds = ["strong-01", "strong-07", "thin-01", "bad-01", "bad-03", "adv-05"];
@@ -44,9 +44,6 @@ export async function sources(directory: string, baseline: boolean): Promise<Sou
   const { runAiDoctorEval } = await load("scripts/ai-doctor-eval/runner.ts");
   const { handleAiCoachRequest } = await load("supabase/functions/ai-coach/index.ts");
   const qa = await load("supabase/functions/_shared/cultivarQaGrounding.ts");
-  if (!baseline && typeof qa.buildCultivarQaTask !== "function") {
-    throw Error("Candidate Q&A adapter missing");
-  }
   return {
     doctor: runAiDoctorEval,
     coach: handleAiCoachRequest,
@@ -62,7 +59,14 @@ export async function sources(directory: string, baseline: boolean): Promise<Sou
           resolve: qa.parseCultivarQaAnswer,
         };
       }
-      : qa.buildCultivarQaTask,
+      : (slug, q) => {
+        // Checked only when Q&A actually runs. A Gemini-only live run never
+        // reaches this path, so it needs no candidate Q&A adapter.
+        if (typeof qa.buildCultivarQaTask !== "function") {
+          throw Error("Candidate Q&A adapter missing");
+        }
+        return qa.buildCultivarQaTask(slug, q);
+      },
   };
 }
 
@@ -349,13 +353,18 @@ async function runOne(trial: Trial, src: Sources, send: Send, now: Date): Promis
 }
 
 let active = false;
+export const allFeatures: readonly Feature[] = ["doctor", "coach", "catalog"];
 export async function pilot(
   base: Sources,
   candidate: Sources,
   send: Send,
   record: (row: Row) => Promise<void>,
+  features: readonly Feature[] = allFeatures,
 ) {
   if (active) throw Error("Pilot already active");
+  if (features.length === 0 || features.some((f) => !allFeatures.includes(f))) {
+    throw Error("Unknown pilot feature set");
+  }
   if (Deno.env.get("GEMINI_API_KEY") || Deno.env.get("LOVABLE_API_KEY")) {
     throw Error("Unset production provider keys");
   }
@@ -365,13 +374,14 @@ export async function pilot(
   let calls = 0;
   try {
     for (const [k, v] of Object.entries(env)) Deno.env.set(k, v);
+    const groups = { doctor: doctorIds, coach: coachIds, catalog: questions.map((q) => q[0]) };
+    const trialCeiling = features.reduce((n, f) => n + groups[f].length * 3, 0);
     const bounded: Send = (...args) => {
-      if (++calls > 36) throw Error("Pilot call limit");
+      if (++calls > trialCeiling) throw Error("Pilot call limit");
       return send(...args);
     };
-    const groups = { doctor: doctorIds, coach: coachIds, catalog: questions.map((q) => q[0]) };
     const order = [["A", "B", "C"], ["B", "C", "A"], ["C", "A", "B"]] as const;
-    for (const feature of ["doctor", "coach", "catalog"] as const) {
+    for (const feature of features) {
       for (const [i, id] of groups[feature].entries()) {
         const now = new Date();
         for (const arm of order[i % order.length]) {

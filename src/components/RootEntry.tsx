@@ -9,6 +9,7 @@ import {
 } from "@/lib/authLinkErrorNoticeService";
 import { useHydrated } from "@/hooks/useHydrated";
 import { useAuth } from "@/store/auth";
+import ServerLanding from "@/pages/Landing";
 import {
   resolveRootEntrySurface,
   ROOT_ENTRY_PRE_HYDRATION_SURFACE,
@@ -19,7 +20,10 @@ import {
 // only requested after AuthProvider resolves an authenticated user.
 const AppShell = lazy(() => import("@/components/AppShell"));
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
-const Landing = lazy(() => import("@/pages/Landing"));
+
+// A cold lazy import suspends on the server and hides the entire public page
+// behind a script. Keep the browser import lazy for signed-in navigation.
+const Landing = import.meta.env.SSR ? ServerLanding : lazy(() => import("@/pages/Landing"));
 
 function RootEntryLoader() {
   return (

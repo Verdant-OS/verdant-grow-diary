@@ -138,11 +138,39 @@ beforeAll(() => {
     ALTER FUNCTION public.action_queue_create_stub(text, timestamptz) OWNER TO postgres;
     GRANT EXECUTE ON FUNCTION public.action_queue_create_stub(text, timestamptz) TO authenticated;
   `);
+  sql(`
+    CREATE TABLE public.grows(id uuid PRIMARY KEY, user_id uuid);
+    CREATE TABLE public.tents(id uuid PRIMARY KEY, user_id uuid, grow_id uuid);
+    CREATE TABLE public.plants(id uuid PRIMARY KEY, user_id uuid, grow_id uuid, tent_id uuid);
+    ALTER TABLE public.action_queue
+      ADD COLUMN grow_id uuid, ADD COLUMN tent_id uuid, ADD COLUMN plant_id uuid,
+      ADD COLUMN action_type text, ADD COLUMN target_metric text, ADD COLUMN target_device text,
+      ADD COLUMN reason text, ADD COLUMN risk_level text, ADD COLUMN source text,
+      ADD COLUMN originating_timeline_events jsonb, ADD COLUMN dedupe_key text;
+    CREATE TABLE public.action_queue_events(
+      id uuid DEFAULT gen_random_uuid(), user_id uuid, action_queue_id uuid,
+      grow_id uuid, event_type text, previous_status text, new_status text,
+      note text, created_at timestamptz
+    );
+    GRANT ALL ON public.grows, public.tents, public.plants, public.action_queue_events TO postgres;
+    INSERT INTO public.grows VALUES ('${USER}', '${USER}'), ('${OTHER}', '${OTHER}');
+  `);
+  const prerequisite = readFileSync(
+    "supabase/migrations/20260807140000_action_queue_create_allow_ai_coach.sql",
+    "utf8",
+  );
+  const start = prerequisite.indexOf("CREATE OR REPLACE FUNCTION public.action_queue_create(");
+  const end = prerequisite.indexOf("$function$;", start) + "$function$;".length;
+  if (start < 0 || end <= start) throw new Error("Missing controlled creation prerequisite");
+  sql(prerequisite.slice(start, end));
+  sql(
+    `ALTER FUNCTION public.action_queue_create(uuid,text,text,text,text,text,text,uuid,uuid,jsonb,text,text) OWNER TO postgres;`,
+  );
   sql(selectedMigration());
 }, 60000);
 
 beforeEach(() => {
-  sql("TRUNCATE public.action_queue;");
+  sql("TRUNCATE public.action_queue, public.action_queue_events;");
 });
 
 afterAll(() => {
@@ -202,6 +230,33 @@ describe("Action Queue creation time is set by the database", () => {
     expect(
       sql(`SELECT created_at = '${PAST}'::timestamptz FROM public.action_queue WHERE id = '${id}'`),
     ).toBe("t");
+  });
+
+  it("the real controlled creation RPC keeps row and audit timestamps identical", () => {
+    const result = JSON.parse(
+      asUser(
+        USER,
+        `SELECT public.action_queue_create('${USER}', 'advisory', 'observe', 'test', 'low', 'manual', 'general');`,
+      ),
+    ) as { ok: boolean; action_queue_id: string; event_id: string };
+    expect(result.ok).toBe(true);
+    expect(isServerTime("created_at", result.action_queue_id)).toBe("t");
+    expect(
+      sql(`SELECT aq.created_at = e.created_at AND aq.status = 'pending_approval'
+      FROM public.action_queue aq JOIN public.action_queue_events e ON e.action_queue_id = aq.id
+      WHERE aq.id = '${result.action_queue_id}' AND e.id = '${result.event_id}'`),
+    ).toBe("t");
+  });
+
+  it("the real controlled creation RPC rejects another account's grow", () => {
+    const result = JSON.parse(
+      asUser(
+        USER,
+        `SELECT public.action_queue_create('${OTHER}', 'advisory', 'observe', 'test', 'low', 'manual', 'general');`,
+      ),
+    ) as { ok: boolean; reason: string };
+    expect(result).toEqual({ ok: false, reason: "grow_not_found" });
+    expect(sql("SELECT count(*) FROM public.action_queue")).toBe("0");
   });
 
   it("keeps trusted server sessions able to write historical rows", () => {

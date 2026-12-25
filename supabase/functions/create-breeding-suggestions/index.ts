@@ -2,6 +2,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildBreedingActionQueuePayloads } from "../_shared/genetics/breedingActionQueue.ts";
 import type { BreedingEvent } from "../_shared/genetics/breedingTypes.ts";
+import { createBreedingQueueItems } from "./createBreedingQueueItems.ts";
 
 interface Body {
   event_id?: string;
@@ -84,45 +85,21 @@ Deno.serve(async (req) => {
       return json({ ok: true, inserted: 0 });
     }
 
-    // 4. Insert into action_queue, returning IDs for per-row audit events
-    const { data: insertedRows, error: insertErr } = await supabase
-      .from("action_queue")
-      .insert(payloads)
-      .select("id, plant_id");
-
-    if (insertErr) {
-      console.error("insertErr", insertErr);
+    // The existing atomic RPC decides identity, status and timestamps, and
+    // commits each queue item together with its created audit event.
+    const result = await createBreedingQueueItems(payloads, async (args) => {
+      const { data, error } = await supabase.rpc("action_queue_create", args);
+      return { data, error };
+    });
+    if (!result.ok) {
+      console.error("breeding_queue_create_failed");
       return json({ error: "database error inserting suggestions" }, 500);
-    }
-
-    const rows = insertedRows ?? [];
-
-    // Persist a 'created' Action Queue audit event per row so breeding
-    // follow-ups appear in the Action Queue timeline/detail history like the
-    // AI Coach and alert hand-off paths. Best-effort: an audit failure must not
-    // fail the response or roll back the action_queue rows (append-only log).
-    if (rows.length > 0) {
-      const auditRows = rows.map((r: { id: string; plant_id: string | null }) => ({
-        action_queue_id: r.id,
-        grow_id: eventRow.grow_id,
-        event_type: "created",
-        previous_status: null,
-        new_status: "pending_approval",
-        note: "Breeding follow-up suggested",
-      }));
-      const { error: auditErr } = await supabase.from("action_queue_events").insert(auditRows);
-      if (auditErr) {
-        console.error("action_queue_events insert error", auditErr);
-      }
     }
 
     return json({
       ok: true,
-      inserted: rows.length,
-      actionIds: rows.map((r: { id: string; plant_id: string | null }) => ({
-        id: r.id,
-        plantId: r.plant_id,
-      })),
+      inserted: result.actionIds.length,
+      actionIds: result.actionIds,
     });
   } catch (e) {
     console.error("create-breeding-suggestions unhandled_error", e);

@@ -305,8 +305,8 @@ describe("tentSensorStripClimateQuality", () => {
 });
 
 describe("strip copy around the pill", () => {
-  it("drops the word Live under any pill that does not say Live", () => {
-    const live = { ...single(4 * MINUTE), sourceLabel: "Live" } as TentSensorStripFreshness;
+  it("calls a live source Sensor under any pill that does not say Live", () => {
+    const live = { ...single(4 * MINUTE), sourceLabel: "Live sensor" } as TentSensorStripFreshness;
     expect(tentSensorStripShownFreshness(live, pill())).toEqual(live);
     for (const other of [
       pill({ quality: "rejected" }),
@@ -318,7 +318,7 @@ describe("strip copy around the pill", () => {
         ...live,
         sourceLabel: "Sensor",
       });
-    const mixed = { kind: "mixed", sensorSourceLabel: "Live", stale: false } as const;
+    const mixed = { kind: "mixed", sensorSourceLabel: "Live sensor", stale: false } as const;
     expect(tentSensorStripShownFreshness(mixed, pill({ freshness: mixed }))).toEqual({
       ...mixed,
       sensorSourceLabel: "Sensor",
@@ -329,7 +329,7 @@ describe("strip copy around the pill", () => {
   });
 
   it("says Unverified when the sensor half of a mixed reading is doubted", () => {
-    const mixed = { kind: "mixed", sensorSourceLabel: "Live", stale: false } as const;
+    const mixed = { kind: "mixed", sensorSourceLabel: "Live sensor", stale: false } as const;
     expect(pill({ freshness: mixed }).label).toBe("Mixed · 4m ago");
     expect(pill({ freshness: mixed, quality: "suspicious" }).label).toBe("Unverified · 4m ago");
   });

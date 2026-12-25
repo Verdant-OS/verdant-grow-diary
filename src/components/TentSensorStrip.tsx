@@ -2,6 +2,7 @@ import TentSensorStripFreshnessLine from "@/components/TentSensorStripFreshnessL
 import TentSensorStripPill from "@/components/TentSensorStripPill";
 import {
   tentSensorStripPillStatesAge,
+  tentSensorStripShownFreshness,
   type TentSensorStripPillView,
 } from "@/lib/tentSensorStripPillRules";
 import {
@@ -126,7 +127,11 @@ export default function TentSensorStrip({
           </dl>
         ) : null}
         <TentSensorStripFreshnessLine
-          freshness={climateFreshness}
+          freshness={
+            pills
+              ? tentSensorStripShownFreshness(climateFreshness, pills.climate)
+              : climateFreshness
+          }
           emptyCopy={emptyCopy}
           ageShownAbove={pills ? tentSensorStripPillStatesAge(pills.climate) : false}
         />
@@ -156,7 +161,9 @@ export default function TentSensorStrip({
               </p>
             ) : null}
             <TentSensorStripFreshnessLine
-              freshness={vpd.freshness}
+              freshness={
+                pills ? tentSensorStripShownFreshness(vpd.freshness, pills.vpd) : vpd.freshness
+              }
               testIdPrefix="tent-detail-sensor-strip-vpd"
               ageShownAbove={pills ? tentSensorStripPillStatesAge(pills.vpd) : false}
             />

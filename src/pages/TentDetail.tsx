@@ -114,6 +114,7 @@ import {
   TENT_SENSOR_STRIP_READ_TIMEOUT_MS,
   buildTentSensorStripPill,
   resolveTentSensorReadState,
+  tentSensorReadWaiting,
   tentSensorStripClimateQuality,
   tentSensorStripEmptyCopy,
 } from "@/lib/tentSensorStripPillRules";
@@ -456,7 +457,7 @@ export default function TentDetail() {
     isPending: sensorReadings.isPending,
     isError: sensorReadings.isError,
     timedOut: useReadTimedOut(
-      sensorReadings.isPending,
+      tentSensorReadWaiting(sensorReadings),
       id ?? "none",
       TENT_SENSOR_STRIP_READ_TIMEOUT_MS,
     ),
@@ -467,7 +468,7 @@ export default function TentDetail() {
     isPending: quickLogManuals.isPending,
     isError: quickLogManuals.isError,
     timedOut: useReadTimedOut(
-      quickLogManuals.isPending,
+      tentSensorReadWaiting(quickLogManuals),
       id ?? "none",
       TENT_SENSOR_STRIP_READ_TIMEOUT_MS,
     ),
@@ -483,7 +484,12 @@ export default function TentDetail() {
     ...stripPillInput,
     freshness: sensorStripFreshness,
     source: displayedClimate.fromManual ? "manual" : (sensorSnap?.source ?? null),
-    quality: tentSensorStripClimateQuality(sensorHeader.truth, displayedClimate.manualMetrics),
+    quality: tentSensorStripClimateQuality({
+      truth: sensorHeader.truth,
+      rows: currentStateReadings,
+      capturedAt: sensorHeader.capturedAt,
+      replacedByManual: displayedClimate.manualMetrics,
+    }),
   });
   const sensorStripPills = {
     climate: climatePill,

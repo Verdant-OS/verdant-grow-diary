@@ -4,7 +4,7 @@
 // page already loads. jsdom has no layout, so touch size is pinned by class and
 // the 375px check is recorded on the pull request.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes, useLocation } from "@/lib/react-router-compat";
@@ -209,6 +209,31 @@ describe("Tent page plant rows", () => {
     fireEvent.error(photos[0]);
     expect(screen.getAllByTestId(`${ITEM}-photo`)).toHaveLength(1);
     expect(screen.getAllByTestId(`${ITEM}-no-photo`)).toHaveLength(2);
+  });
+
+  it("shows the newest log photo ahead of the profile photo, which stays on the card", () => {
+    fixture.plants = [plant("B", "Bravo", "https://cdn.example/bravo.jpg")];
+    fixture.roster = roster(
+      [log("b-new", "B", "photo", 5 * HOUR, true), log("b-old", "B", "photo", 90 * HOUR, true)],
+      { B: "ready" },
+    );
+    renderTent();
+    const photo = screen.getByTestId(`${ITEM}-photo`);
+    expect(photo).toHaveAttribute("src", "https://signed.example/owner-1/diary/b-new.jpg");
+    expect(photo).toHaveAttribute("alt", "Latest photo of Bravo");
+    expect(within(screen.getByTestId("tent-detail-plant-card")).getByRole("img")).toHaveAttribute(
+      "src",
+      "https://cdn.example/bravo.jpg",
+    );
+    // When the log photo fails to load, the row shows the profile photo and says so.
+    fireEvent.error(photo);
+    expect(screen.getByTestId(`${ITEM}-photo`)).toHaveAttribute(
+      "src",
+      "https://cdn.example/bravo.jpg",
+    );
+    expect(screen.getByTestId(`${ITEM}-photo`)).toHaveAttribute("alt", "Profile photo of Bravo");
+    fireEvent.error(screen.getByTestId(`${ITEM}-photo`));
+    expect(screen.getByTestId(`${ITEM}-no-photo`)).toBeInTheDocument();
   });
 
   it("opens the shared Quick Log on that plant from + and stays on the tent", async () => {

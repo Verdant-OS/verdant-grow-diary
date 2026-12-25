@@ -20,6 +20,10 @@ import {
   VERDANT_TRUST,
 } from "@/constants/verdantPositioningCopy";
 import { VERDANT_SEO_LANDING_SECTIONS, VERDANT_LANDING_FAQ } from "@/constants/verdantSeoCopy";
+import {
+  HOMEPAGE_DISCOVERY_LINKS,
+  HOMEPAGE_DISCOVERY_NAV_LABEL,
+} from "@/constants/homepageDiscoveryLinks";
 import { HOMEPAGE_SOFTWARE_ONLY_FOOTER } from "@/lib/homepageMerchantCopyRules";
 import { buildFaqPageJsonLd, safeJsonLdStringify } from "@/lib/seoStructuredData";
 import { trackPricingEvent } from "@/lib/pricingAnalytics";
@@ -439,6 +443,20 @@ export default function Landing({ canonicalPath = "/", trackPageView = true }: L
             verdantgrowdiary.com
           </a>
         </p>
+        <nav
+          aria-label={HOMEPAGE_DISCOVERY_NAV_LABEL}
+          className="flex flex-wrap justify-center gap-x-6"
+        >
+          {HOMEPAGE_DISCOVERY_LINKS.map(({ to, label }) => (
+            <Link
+              key={to}
+              to={to}
+              className="inline-flex min-h-11 items-center rounded-sm underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
         <nav aria-label="Legal" className="flex flex-wrap justify-center gap-x-4 gap-y-1">
           <Link to="/terms" className="hover:text-foreground">
             Terms of Service

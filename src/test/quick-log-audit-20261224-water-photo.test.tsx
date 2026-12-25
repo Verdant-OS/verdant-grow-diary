@@ -562,4 +562,45 @@ describe("Quick Log audit 2026-12-24 finding 1 — water + photo", () => {
     await waitFor(() => expect(ledger.attachments).toHaveLength(1));
     expect(screen.getByTestId("qlv2-error")).toHaveTextContent(/video/i);
   });
+
+  it("does not revive a closed draft's video failure after a later photo retry", async () => {
+    diaryInsert.mockImplementationOnce(async () => {
+      throw new Error("insert transport reset");
+    });
+    storageUpload.mockImplementation(
+      async (_path: string, _file: File, opts?: { contentType?: string }) => {
+        if (opts?.contentType?.startsWith("video/")) {
+          return { data: null, error: { message: "video down" } };
+        }
+        return { data: { path: "saved.jpg" }, error: null };
+      },
+    );
+    renderStatefulSheet();
+    fillWaterAndPhoto();
+    const video = new File([new Uint8Array([1])], "roots.mp4", { type: "video/mp4" });
+    fireEvent.change(screen.getByTestId("qlv2-video-input"), { target: { files: [video] } });
+    expect(await screen.findByTestId("qlv2-video-preview")).toBeVisible();
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    await waitFor(() => expect(ledger.waterings).toHaveLength(1));
+    expect(await screen.findByTestId("qlv2-attachment-retry")).toBeEnabled();
+    expect(screen.getByTestId("qlv2-error")).toHaveTextContent(/video/i);
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByTestId("qlv2-save")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Reopen Quick Log" }));
+    expect(await screen.findByTestId("qlv2-save")).toBeVisible();
+
+    diaryInsert.mockImplementationOnce(async () => {
+      throw new Error("insert transport reset");
+    });
+    fillWaterAndPhoto();
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    await waitFor(() => expect(ledger.waterings).toHaveLength(2));
+    expect(await screen.findByTestId("qlv2-attachment-retry")).toBeEnabled();
+
+    fireEvent.click(screen.getByTestId("qlv2-attachment-retry"));
+    await waitFor(() => expect(ledger.attachments).toHaveLength(1));
+    expect(screen.queryByTestId("qlv2-error")).toBeNull();
+    expect(ledger.waterings).toHaveLength(2);
+  });
 });

@@ -1601,6 +1601,7 @@ function QuickLogV2SheetForOwner({
     if (open) return;
     pendingAttachmentRef.current = null;
     setAttachmentRetryPending(false);
+    videoAttachmentFailureRef.current = null;
   }, [open]);
 
   useEffect(() => {

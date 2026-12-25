@@ -106,6 +106,12 @@ const SECTIONS: readonly HelpSection[] = [
     "Grows, tents and plants",
     "The records every log hangs on.",
     "the records every log hangs on.",
+    [
+      { label: "Quick Log and Timeline", href: "/help/quick-log-timeline" },
+      { label: "Sensors and CSV import", href: "/help/sensors-csv" },
+      { label: AiPlantCheckDisplayCopy.productName(), href: "/help/ai-doctor" },
+      { label: "Alerts and Action Queue", href: "/help/alerts-action-queue" },
+    ],
   ),
   section(
     "quick-log-timeline",
@@ -118,30 +124,54 @@ const SECTIONS: readonly HelpSection[] = [
     "Sensors and CSV import",
     "Getting readings in and knowing what they mean.",
     "getting readings in and knowing what they mean.",
+    [
+      {
+        label: "How to import sensor logs from a CSV file",
+        href: "/guides/import-grow-sensor-csv",
+      },
+      { label: "Hardware integrations", href: "/hardware-integrations" },
+    ],
   ),
   section(
     "ai-doctor",
     AiPlantCheckDisplayCopy.productName(),
     "Cautious, evidence-linked suggestions, not certain diagnoses.",
     "cautious, evidence-linked suggestions, not diagnoses.",
+    [
+      { label: `How ${AiPlantCheckDisplayCopy.productName()} works`, href: "/how-ai-doctor-works" },
+      { label: "Check your grow context before a review", href: "/ai-doctor-readiness-check" },
+    ],
   ),
   section(
     "alerts-action-queue",
     "Alerts and Action Queue",
     "Verdant suggests; you decide and act.",
     "Verdant suggests; you decide and act.",
+    [
+      { label: "How to check a sensor reading", href: "/guides/sensor-truth-grow-room" },
+      { label: "How sensor data informs alerts", href: "/hardware-integrations" },
+    ],
   ),
   section(
     "plans-billing",
     "Plans and billing",
     "Free, Pro, Craft, credits, and refunds.",
     "Free, Pro, Craft, credits, and refunds.",
+    [
+      { label: "Compare plans", href: "/pricing" },
+      { label: "Contact support about billing", href: "/contact" },
+    ],
   ),
   section(
     "account-privacy",
     "Account, data and privacy",
     "Your data, your account, getting help.",
     "your data, your account, getting help.",
+    [
+      { label: "Plans and billing", href: "/help/plans-billing" },
+      { label: "Developers and read-only access", href: "/help/developers" },
+      { label: "Contact support", href: "/contact" },
+    ],
   ),
   section(
     "developers",

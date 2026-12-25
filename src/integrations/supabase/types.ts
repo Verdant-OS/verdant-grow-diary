@@ -5379,6 +5379,10 @@ export type Database = {
         Args: { message_id: number; queue_name: string }
         Returns: boolean
       }
+      email_confirmation_has_receipt: {
+        Args: { confirmed_at: string; sent_at: string }
+        Returns: boolean
+      }
       email_queue_dispatch: {
         Args: Record<PropertyKey, never>
         Returns: undefined

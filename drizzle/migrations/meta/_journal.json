@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1798188538835,
+      "tag": "0000_genuine_email_verification_staff_referrals",
+      "breakpoints": true
+    }
+  ]
+}

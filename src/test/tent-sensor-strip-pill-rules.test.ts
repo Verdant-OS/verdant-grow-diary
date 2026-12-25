@@ -8,6 +8,7 @@ import {
   buildTentSensorStripPill,
   formatTentSensorStripAge,
   resolveTentSensorReadState,
+  tentSensorReadWaiting,
   tentSensorStripClimateQuality,
   tentSensorStripEmptyCopy,
   tentSensorStripPillStatesAge,
@@ -209,21 +210,96 @@ describe("buildTentSensorStripPill", () => {
   });
 });
 
+describe("tentSensorReadWaiting", () => {
+  it("waits on a first read and on a refresh of kept data", () => {
+    expect(tentSensorReadWaiting({ isPending: true, fetchStatus: "fetching" })).toBe(true);
+    expect(tentSensorReadWaiting({ isPending: false, fetchStatus: "fetching" })).toBe(true);
+    expect(tentSensorReadWaiting({ isPending: false, fetchStatus: "paused" })).toBe(true);
+    expect(tentSensorReadWaiting({ isPending: true, fetchStatus: undefined })).toBe(true);
+    expect(tentSensorReadWaiting({ isPending: false, fetchStatus: "idle" })).toBe(false);
+    expect(tentSensorReadWaiting({ isPending: false, fetchStatus: undefined })).toBe(false);
+  });
+});
+
 describe("tentSensorStripClimateQuality", () => {
   const sensorOnly = { temp: false, rh: false };
+  const at = ago(4 * MINUTE);
+  const row = (metric: string, over: Record<string, string | null> = {}) => ({
+    metric,
+    ts: at,
+    captured_at: at,
+    source: "live",
+    quality: "ok",
+    ...over,
+  });
+  const good = [row("temperature_c"), row("humidity_pct")];
+  const quality = (
+    over: Partial<Parameters<typeof tentSensorStripClimateQuality>[0]> = {},
+  ): string =>
+    tentSensorStripClimateQuality({
+      truth: null,
+      rows: good,
+      capturedAt: at,
+      replacedByManual: sensorOnly,
+      ...over,
+    });
+
   it("judges only the values the sensor still supplies", () => {
     const badTemp = { invalidFields: ["temp" as const], suspiciousFields: [] };
-    expect(tentSensorStripClimateQuality(badTemp, sensorOnly)).toBe("rejected");
-    expect(tentSensorStripClimateQuality(badTemp, { temp: true, rh: false })).toBe("ok");
+    expect(quality({ truth: badTemp })).toBe("rejected");
+    expect(quality({ truth: badTemp, replacedByManual: { temp: true, rh: false } })).toBe("ok");
     const stuckRh = { invalidFields: [], suspiciousFields: ["rh" as const] };
-    expect(tentSensorStripClimateQuality(stuckRh, sensorOnly)).toBe("suspicious");
-    expect(tentSensorStripClimateQuality(stuckRh, { temp: false, rh: true })).toBe("ok");
+    expect(quality({ truth: stuckRh })).toBe("suspicious");
+    expect(quality({ truth: stuckRh, replacedByManual: { temp: false, rh: true } })).toBe("ok");
   });
 
   it("ignores metrics the strip does not show, and a missing check", () => {
     const badSoil = { invalidFields: ["soil" as const], suspiciousFields: [] };
-    expect(tentSensorStripClimateQuality(badSoil, sensorOnly)).toBe("ok");
-    expect(tentSensorStripClimateQuality(null, sensorOnly)).toBe("ok");
+    expect(quality({ truth: badSoil })).toBe("ok");
+    expect(quality()).toBe("ok");
+    expect(quality({ rows: [...good, row("vpd_kpa", { quality: "invalid" })] })).toBe("ok");
+  });
+
+  it.each([
+    [{ quality: null }, "ok"],
+    [{ quality: "" }, "ok"],
+    [{ quality: " OK " }, "ok"],
+    [{ quality: "invalid" }, "rejected"],
+    [{ quality: "Stale" }, "stale"],
+    [{ quality: "degraded" }, "suspicious"],
+    [{ quality: "something-new" }, "suspicious"],
+    [{ source: "invalid" }, "rejected"],
+    [{ source: "stale" }, "stale"],
+  ])("reads the row's own flag %o as %s", (over, expected) => {
+    expect(quality({ rows: [row("temperature_c", over), row("humidity_pct")] })).toBe(expected);
+    expect(quality({ rows: [row("temperature_c"), row("humidity_pct", over)] })).toBe(expected);
+    expect(
+      quality({
+        rows: [row("temperature_c", over), row("humidity_pct")],
+        replacedByManual: { temp: true, rh: false },
+      }),
+    ).toBe("ok");
+  });
+
+  it("judges the shown capture, not an older one, and lets the worst flag win", () => {
+    const older = { ts: ago(HOUR), captured_at: ago(HOUR), quality: "invalid" };
+    expect(quality({ rows: [...good, row("temperature_c", older)] })).toBe("ok");
+    const both = [
+      row("temperature_c", { quality: "degraded" }),
+      row("humidity_pct", { quality: "invalid" }),
+    ];
+    expect(quality({ rows: both })).toBe("rejected");
+    // Two rows for one value at one instant: the snapshot shows the first.
+    const twin = row("temperature_c", { quality: "invalid" });
+    expect(quality({ rows: [...good, twin] })).toBe("ok");
+    expect(quality({ rows: [twin, ...good] })).toBe("rejected");
+    expect(quality({ capturedAt: null })).toBe("ok");
+  });
+
+  it("gives a flagged live reading its own label", () => {
+    expect(pill({ quality: "rejected" }).label).toBe("Invalid · 4m ago");
+    expect(pill({ quality: "stale" })).toEqual({ kind: "stale", label: "Stale · 4m ago" });
+    expect(pill({ quality: "suspicious" }).label).toBe("Unverified · 4m ago");
   });
 });
 

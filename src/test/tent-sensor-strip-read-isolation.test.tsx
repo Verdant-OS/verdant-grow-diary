@@ -19,7 +19,12 @@ const fixture = vi.hoisted(() => ({
   fetchTent: vi.fn(),
   fetchPlants: vi.fn(),
   readSensors: vi.fn(),
-  manual: { data: [] as SensorReading[], isPending: false, isError: false },
+  manual: { data: [] as SensorReading[], isPending: false, isError: false } as {
+    data: SensorReading[];
+    isPending: boolean;
+    isError: boolean;
+    fetchStatus?: "fetching" | "paused" | "idle";
+  },
 }));
 vi.mock("@/store/auth", () => ({ useAuth: () => ({ user: { id: "owner-1" } }) }));
 vi.mock("@/lib/growRepo", () => ({
@@ -37,8 +42,8 @@ vi.mock("@/hooks/use-sensor-readings", () => ({
 // Quick Log's hand-typed readings: a separate read from the sensor's.
 vi.mock("@/hooks/useSensorsQuickLogManualReadings", () => ({
   useSensorsQuickLogManualReadings: () => ({
-    ...fixture.manual,
     fetchStatus: fixture.manual.isPending ? "fetching" : "idle",
+    ...fixture.manual,
     refetch: vi.fn(),
   }),
 }));
@@ -123,7 +128,7 @@ const PLANTS: Plant[] = ["Plant 01", "Plant 02"].map((name, i) => ({
 }));
 
 /** One stored capture; `minutes` before now, negative for the future. */
-function capture(minutes: number, source: string, metrics: Record<string, number>) {
+function capture(minutes: number, source: string, metrics: Record<string, number>, quality = "ok") {
   const at = new Date(NOW.getTime() - minutes * 60_000).toISOString();
   return Object.entries(metrics).map(([metric, value]) => ({
     id: `${metric}-${at}`,
@@ -134,7 +139,7 @@ function capture(minutes: number, source: string, metrics: Record<string, number
     captured_at: at,
     created_at: at,
     source,
-    quality: "ok",
+    quality,
     device_id: null,
     raw_payload: null,
   }));
@@ -372,6 +377,83 @@ describe("Tent sensor strip never blocks the page", () => {
     expect(screen.getByTestId("tent-detail-sensor-strip")).not.toHaveTextContent(
       /No sensor linked|No readings yet/,
     );
+    await expectPageWorks();
+  });
+
+  // The reading's own quality flag, not only its number (Seat A round 2, P1).
+  it.each([
+    ["invalid", "Invalid · 4m ago"],
+    ["degraded", "Unverified · 4m ago"],
+    ["stale", "Stale · 4m ago"],
+  ])("live reading flagged %s on arrival: says %s, never Live", async (quality, label) => {
+    fixture.readSensors.mockResolvedValue([
+      ...capture(4, "live", { temperature_c: 24 }, quality),
+      ...capture(4, "live", { humidity_pct: 61 }),
+    ]);
+    await openTent();
+    await findPill(label);
+    expect(pill()).not.toHaveTextContent("Live");
+    expect(screen.getByTestId("tent-detail-sensor-strip-vpd-pill")).not.toHaveTextContent("Live");
+    await expectPageWorks();
+  });
+
+  it("flagged sensor reading replaced by newer hand-typed values: keeps Manual", async () => {
+    fixture.manual.data = [typed(2)];
+    fixture.readSensors.mockResolvedValue(
+      capture(4, "live", { temperature_c: 24, humidity_pct: 61 }, "invalid"),
+    );
+    await openTent();
+    await findPill("Manual · 2m ago");
+    await expectPageWorks();
+  });
+
+  it("flag on a value the strip does not show: leaves a good climate reading Live", async () => {
+    fixture.readSensors.mockResolvedValue([
+      ...capture(4, "live", { temperature_c: 24, humidity_pct: 61 }),
+      ...capture(4, "live", { soil_moisture_pct: 40 }, "invalid"),
+    ]);
+    await openTent();
+    await findPill("Live · 4m ago");
+  });
+
+  // React Query keeps `isPending` false while it refreshes cached data (Codex P2).
+  it("hung refresh of an empty result: stops saying No sensor linked", async () => {
+    await openTent();
+    await findPill("No sensor linked");
+    fixture.readSensors.mockReturnValue(new Promise(() => undefined));
+    act(() => void clients[0]!.invalidateQueries({ queryKey: ["sensor-read-under-test"] }));
+    await passTime(TENT_SENSOR_STRIP_READ_TIMEOUT_MS + 100);
+    expect(pill()).toHaveTextContent("Sensor offline");
+    expect(climate()).toHaveTextContent("Couldn't load readings.");
+    await expectPageWorks();
+  });
+
+  it("hung refresh of a live reading: keeps the value, says offline, recovers late", async () => {
+    fixture.readSensors.mockResolvedValue(
+      capture(4, "live", { temperature_c: 24, humidity_pct: 61 }),
+    );
+    await openTent();
+    await findPill("Live · 4m ago");
+    let answer: (rows: unknown[]) => void = () => undefined;
+    fixture.readSensors.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    act(() => void clients[0]!.invalidateQueries({ queryKey: ["sensor-read-under-test"] }));
+    await passTime(TENT_SENSOR_STRIP_READ_TIMEOUT_MS - 1_000);
+    expect(pill()).toHaveTextContent("Live · 4m ago");
+    await passTime(1_100);
+    expect(pill()).toHaveTextContent("Sensor offline");
+    expect(screen.getByTestId("tent-detail-sensor-strip-rh")).toHaveTextContent("RH61%");
+    await expectPageWorks();
+
+    await act(async () => answer(capture(1, "live", { temperature_c: 25, humidity_pct: 60 })));
+    await findPill("Live · 1m ago");
+  });
+
+  it("hung refresh of an empty hand-typed read: stops saying No sensor linked", async () => {
+    fixture.manual = { data: [], isPending: false, isError: false, fetchStatus: "fetching" };
+    await openTent();
+    await findPill("No sensor linked");
+    await passTime(TENT_SENSOR_STRIP_READ_TIMEOUT_MS);
+    expect(pill()).toHaveTextContent("Couldn't check");
     await expectPageWorks();
   });
 });

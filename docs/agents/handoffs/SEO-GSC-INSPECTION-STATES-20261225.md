@@ -7,27 +7,58 @@ why: Run #3441 completed all 68 URL inspections. The report raised 52 issues on 
 branch: codex/seo-inspection-unknown-states
 base: verdant-grow-diary
 checkout: Before switching, run git fetch origin codex/seo-inspection-unknown-states verdant-grow-diary and verify the remote branch against head_sha, the live PR head and ancestry per docs/agents/HANDOFF_LOG.md. Stop on drift or a dirty worktree. Set VERIFIED_SHA to the verified full SHA. Run git switch codex/seo-inspection-unknown-states && git merge --ff-only "$VERIFIED_SHA" && test "$(git rev-parse HEAD)" = "$VERIFIED_SHA". Only the active writer may then sync the base per the handoff protocol.
-pr: NOT_MEASURED before the ownership checkpoint
-head_sha: c981bbcb4156ca15e73e664894a001db76910333 (base verified 2026-12-25 15:12 UTC)
-state: Ownership checkpoint. No implementation on this commit.
-current_step: Read-only inspection and ownership checks complete.
-next_action: Reproduce the reported false classifications in the existing offline suite, then compare the old and new results for all 68 archived summaries locally.
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3301
+head_sha: 61e795af46182c3473d30b1c1e39f5ba0bb44315 (implementation commit verified on GitHub at 2026-12-25 16:08 UTC. The following commit updates this handoff only. Verify the full branch head against the latest PR receipt.)
+state: Draft with implementation and local evidence. Awaiting independent review.
+current_step: 22/22 focused tests, ESLint clean, 26/26 core contract checks. The full SEO suite passed 71/72 on this change and 72/72 with #3282. Replay found 20 affected URLs before and after, with 52 flags reduced to 20 and zero suppressions.
+next_action: Compare the three changed paths to the base, run the focused suite, and confirm that real fetch failures and excluded URLs are still reported.
 post_merge_check: After an approved merge, inspect the next ordinarily triggered SEO Monitoring report. Check actual fetch errors and exclusions separately. Reopen if an unknown value is presented as an observed block or an excluded page disappears. No extra live run.
 active_writer: Codex on this draft only
 decisions: Use the Search Console index verdict for excluded pages. Keep real robots, fetch, noindex, canonical, mobile and rich result findings. No workflow, allowlist, API, permission or site change.
 tried_and_rejected: Adding suppressions would hide real gaps. Changing the sitemap or robots rules would not correct the report. Keep the run archive, property identifiers and credentials out of this branch.
-commands: node --test scripts/test-seo-v14-diagnostics.mjs && git diff --check c981bbcb4156ca15e73e664894a001db76910333 HEAD
-files_touched: docs/agents/handoffs/SEO-GSC-INSPECTION-STATES-20261225.md
-files_remaining: scripts/seo/gscClient.mjs, scripts/test-seo-v14-diagnostics.mjs
-blockers: Independent review and branch checks pending. No automatic merge, deployment or added workflow run.
+commands: node --test scripts/test-seo-v14-diagnostics.mjs && node node_modules/eslint/bin/eslint.js scripts/seo/gscClient.mjs scripts/test-seo-v14-diagnostics.mjs --max-warnings 0 && git diff --check c981bbcb4156ca15e73e664894a001db76910333 HEAD
+files_touched: docs/agents/handoffs/SEO-GSC-INSPECTION-STATES-20261225.md, scripts/seo/gscClient.mjs, scripts/test-seo-v14-diagnostics.mjs
+files_remaining: None planned. Verify any new review findings before changes.
+blockers: Keep this PR in draft. Independent review and all required checks at the final head must precede any approval for merge and release.
 open_questions: None for this draft.
 gotchas: An unknown state cannot be used to infer a successful fetch. Do not turn an excluded URL green, including a neutral verdict without English coverage text. The live workflow still has a separate /welcome configuration failure tracked in #3282.
-links: https://github.com/Verdant-OS/verdant-grow-diary/actions/runs/51803488303/job/160151901859 | https://developers.google.com/webmaster-tools/v1/urlInspection.index/UrlInspectionResult | https://github.com/Verdant-OS/verdant-grow-diary/pull/3282
-artifacts: Offline tests and aggregate results only. Do not commit the report.
+links: https://github.com/Verdant-OS/verdant-grow-diary/actions/runs/51803488303/job/160151901859 | https://developers.google.com/webmaster-tools/v1/urlInspection.index/UrlInspectionResult | https://github.com/Verdant-OS/verdant-grow-diary/pull/3282 | https://github.com/Verdant-OS/verdant-grow-diary/pull/3301 | https://github.com/Verdant-OS/verdant-grow-diary/pull/3301#issuecomment-8069596974
+artifacts: The GitHub report belongs to run 3441. The branch includes only synthetic tests, source and this handoff. No report, credentials or per-URL data.
 reviewer_seat: Pending independent reviewer. Exclude contributing authors.
 reviewer_sha: NOT_MEASURED
 session_state: Draft only. No workflow, live site, release, API or credential change in this PR.
-claimed_by: Codex, 2026-12-25 15:12 UTC
+claimed_by: Codex, 2026-12-25 15:13 UTC
 owner: Codex for this draft only
-last_updated: 2026-12-25 15:12 UTC
+last_updated: 2026-12-25 16:08 UTC
 ```
+
+## Resume note
+
+```text
+task: SEO-GSC-INSPECTION-STATES-20261225 | Report actual indexing gaps without mislabeling missing robots and fetch observations.
+branch: codex/seo-inspection-unknown-states
+head: 61e795af46182c3473d30b1c1e39f5ba0bb44315 (implementation on GitHub, 2026-12-25 16:08 UTC)
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3301
+done: Distinguish unobserved robots and fetch fields from failures. Keep NEUTRAL exclusions actionable and preserve independent problems.
+verified: 22/22 focused tests, ESLint clean, 26/26 core contract checks. The full SEO suite passed 71/72 on this change and 72/72 with #3282. Replay found 20 affected URLs before and after, with 52 flags reduced to 20 and zero suppressions.
+not_done: No merge, deployment, workflow edit or repeat live run. The existing /welcome rule still fails on this branch. Full hosted checks and independent review remain open.
+next: Compare the three changed paths to the base, run the focused suite, and confirm that real fetch failures and excluded URLs are still reported.
+holds: Keep this PR in draft. Independent review and all required checks at the final head must precede any approval for merge and release.
+```
+
+## Evidence and reproduction
+
+Google defines the index verdict NEUTRAL as excluded. A robots or page-fetch state ending in UNSPECIFIED records no observation for that field. See [Google's inspection result definitions](https://developers.google.com/webmaster-tools/v1/urlInspection.index/UrlInspectionResult). Keep both raw fields in the summary. Explicit disallow rules and real failed fetches still produce findings. The classifier also catches a neutral result without English coverage text.
+
+Use Node 24.24.0 to reproduce the local checks in a clean checkout. The existing workflow uses Node 20. The tests use simulated responses and temporary directories. Leave real Google credentials unset.
+
+```sh
+node --test scripts/test-seo-v14-diagnostics.mjs
+node --test scripts/test-seo-*.mjs
+node node_modules/eslint/bin/eslint.js scripts/seo/gscClient.mjs scripts/test-seo-v14-diagnostics.mjs --max-warnings 0
+node node_modules/vitest/vitest.mjs run src/test/v0-operating-loop-contract.test.ts --reporter=dot
+```
+
+The original classifier failed the three new tests and passed the other 19. The revised classifier passed all 22. In all ten monitoring suites the base passed 68 of 69. This branch passed 71 of 72. Both failures were the same retired /welcome rule. With just the three relevant allowlist, documentation and test files from #3282 at 24085a6cdb9325e6614b0e8647d1e7030630574f applied in a separate directory, all 72 passed. ESLint checked the proposed source through stdin at the original file paths. The unchanged core contract passed 26 tests in the local review checkout. A full app build for this isolated reporting change was not run locally.
+
+For an optional offline audit, use the existing [run archive](https://github.com/Verdant-OS/verdant-grow-diary/actions/runs/51803488303) while available. Keep it outside the repository. Load the summaries from gsc-url-inspection.json into classifyIssues under the same public-URL expectations and tracked rules. Compare the affected URL set as well as the issue count. The prior classifier reproduced all 52 flags. The new one kept every affected page, reported 20 indexing gaps and left all 48 passing pages clean. No allowlist suppression occurred. The runner still fails for those gaps. Future results may differ. No new live run is needed for this comparison.

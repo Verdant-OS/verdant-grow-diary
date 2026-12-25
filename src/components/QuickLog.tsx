@@ -1993,22 +1993,24 @@ export default function QuickLog({
         plainNoteLookupRef.current,
         savePlant.id,
       );
-      const recentEntries = settledLookup
-        ? QuickLogPlainNoteRepeatGuard.recentEntriesFromKnown({
-            plantId: savePlant.id,
-            diaryRows: recentDiaryRef.current,
-            ownerId: user?.id ?? null,
-            lookupRows: settledLookup.rows,
-            lookupQueryable: settledLookup.queryable,
-            lookupFailed: settledLookup.failed,
-            now: new Date(),
-          })
-        : await QuickLogPlainNoteRepeatGuard.recentEntries({
-            plantId: savePlant.id,
-            diaryRows: recentDiaryRef.current,
-            ownerId: user?.id ?? null,
-            now: new Date(),
-          });
+      const recentEntries = !plainNoteSave
+        ? []
+        : settledLookup
+          ? QuickLogPlainNoteRepeatGuard.recentEntriesFromKnown({
+              plantId: savePlant.id,
+              diaryRows: recentDiaryRef.current,
+              ownerId: user?.id ?? null,
+              lookupRows: settledLookup.rows,
+              lookupQueryable: settledLookup.queryable,
+              lookupFailed: settledLookup.failed,
+              now: new Date(),
+            })
+          : await QuickLogPlainNoteRepeatGuard.recentEntries({
+              plantId: savePlant.id,
+              diaryRows: recentDiaryRef.current,
+              ownerId: user?.id ?? null,
+              now: new Date(),
+            });
       if (
         plainNoteSave &&
         QuickLogNoteRepeatSaveRules.isRepeatOfRecentSavedNote({

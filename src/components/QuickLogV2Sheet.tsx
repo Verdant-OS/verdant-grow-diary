@@ -2407,6 +2407,7 @@ function QuickLogV2SheetForOwner({
     // Only a plain note can repeat: typed readings or a photo make a new entry.
     const plainNoteForm =
       !photoFile &&
+      !structuredHasContent &&
       [form.temperatureC, form.humidityPct, form.vpdKpa].every(
         (value) => String(value ?? "").trim().length === 0,
       );
@@ -3219,7 +3220,11 @@ function QuickLogV2SheetForOwner({
       submissionAction === "note" &&
       !submissionPhotoFile &&
       !submissionVideoFile &&
-      plainNoteForm &&
+      !photoFile &&
+      !structuredHasContent &&
+      [form.temperatureC, form.humidityPct, form.vpdKpa].every(
+        (value) => String(value ?? "").trim().length === 0,
+      ) &&
       !hasQuickLogMaturityEvidence(maturityEvidenceForm);
     if (committedPlainNote && resolved.plantId && submissionNote.trim()) {
       const savedAt = new Date().toISOString();

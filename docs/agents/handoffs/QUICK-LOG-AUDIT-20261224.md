@@ -176,3 +176,13 @@ Code head `2a233fdac16f706262bd97d96585ce542474009f` settled the 39 named requir
 Copilot `5051334143` is a false positive. `settleConfirmed` returns success when `markConfirmed` succeeds even if `clear` fails, because `matchingRecord` ignores a confirmed row. The next identical reading then mints a new key, which is the intended result after a confirmed save. Requiring both writes would fence a legitimate second reading. The earlier fence still applies when both writes fail.
 
 This handoff note is the only change after `2a233fdac16f706262bd97d96585ce542474009f`. The pull request body records the head that includes this note. Live production behavior is `NOT_MEASURED`.
+
+## Correction 2026-12-25 01:13 UTC
+
+This note appends to the 00:43 UTC correction. It does not rewrite it. PR #3279 stays ready. This agent does not approve, queue, or merge.
+
+Seat C review `6502714348` found two P2s. A Quick Log V2 note saved with structured soil or light readings and a caption was cached as a plain note, so a later plain note with the same text was blocked. `committedPlainNote` and `plainNoteForm` now require `!structuredHasContent`. Daily Grow Check looked up recent diary rows on every save, including non-note saves, when the mount prefetch was unsettled. That lookup now runs only when `plainNoteSave` is true.
+
+New audit tests: `does not cache a Quick Log V2 soil-reading caption as a plain note`, `does not block a Quick Log V2 soil-reading note as a repeat of the same caption`, and `saves a Daily Grow Check environment reading while the note lookup is still held`.
+
+Local proof on the working tree for this correction, before the commit: required 8-file run, 8 files, 100 passed. `bun run typecheck` passed. Scorer-lock strict against `origin/verdant-grow-diary` and against `1574825666f05f436c4bf0935c8f1ed68ed3ab4b` reported no tracked scorer modified. Removing `committedPlainNote`'s `!structuredHasContent` failed the soil-reading caption test. Removing `plainNoteForm`'s `!structuredHasContent` failed the soil-reading repeat test. Removing the `plainNoteSave` gate failed the held-lookup environment test. Mutation log: `/opt/cursor/artifacts/quick-log-audit-polish-mutations.log`. The pull request body records the pushed head. Required CI at that head is recorded only in the pull request `## CI` section. Live production behavior is `NOT_MEASURED`. Seat A review `6502665127` asked that the pull request summary stay accurate to the whole diff and that CI status stay out of the summary header.

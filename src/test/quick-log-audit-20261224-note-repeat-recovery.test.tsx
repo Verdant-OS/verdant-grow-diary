@@ -703,6 +703,93 @@ describe("Quick Log audit 2026-12-24 finding 3 — repeated plain notes", () => 
     await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(2));
   });
 
+  it("does not cache a Quick Log V2 soil-reading caption as a plain note", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const first = render(
+      <QueryClientProvider client={client}>
+        <QuickLogV2Sheet open onOpenChange={() => undefined} defaultTargetKey="plant:plant-1" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    fireEvent.change(screen.getByTestId("qlv2-note"), { target: { value: "canopy looks even" } });
+    fireEvent.change(screen.getByTestId("qlv2-vwcPct"), { target: { value: "40" } });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
+    first.unmount();
+
+    diary.page = [];
+    diary.lookup = [];
+    diary.lookupFailed = true;
+    diary.mode = "failed";
+    const reloaded = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    render(
+      <QueryClientProvider client={reloaded}>
+        <QuickLogV2Sheet open onOpenChange={() => undefined} defaultTargetKey="plant:plant-1" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    fireEvent.change(screen.getByTestId("qlv2-note"), { target: { value: "canopy looks even" } });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(2));
+  });
+
+  it("does not block a Quick Log V2 soil-reading note as a repeat of the same caption", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const first = render(
+      <QueryClientProvider client={client}>
+        <QuickLogV2Sheet open onOpenChange={() => undefined} defaultTargetKey="plant:plant-1" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    fireEvent.change(screen.getByTestId("qlv2-note"), { target: { value: "canopy looks even" } });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
+    first.unmount();
+
+    const reloaded = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    render(
+      <QueryClientProvider client={reloaded}>
+        <QuickLogV2Sheet open onOpenChange={() => undefined} defaultTargetKey="plant:plant-1" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    fireEvent.change(screen.getByTestId("qlv2-note"), { target: { value: "canopy looks even" } });
+    fireEvent.change(screen.getByTestId("qlv2-vwcPct"), { target: { value: "40" } });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(2));
+  });
+
+  it("saves a Daily Grow Check environment reading while the note lookup is still held", async () => {
+    diary.holdLookup = true;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    render(
+      <QueryClientProvider client={client}>
+        <QuickLog
+          open
+          onOpenChange={() => undefined}
+          prefill={{ plantId: "plant-1", growId: "grow-1", eventType: "environment" }}
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.change(screen.getByLabelText("Short note"), { target: { value: "room check" } });
+    fireEvent.change(screen.getByTestId("quick-log-env-humidity"), { target: { value: "55" } });
+    fireEvent.click(screen.getByTestId("quick-log-save"));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
+    expect(diary.releaseLookup).not.toBeNull();
+  });
+
   it("does not cache a Quick Log V2 maturity-evidence caption as a plain note", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     const first = render(

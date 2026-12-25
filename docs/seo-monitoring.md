@@ -140,11 +140,12 @@ _new_ critical issues. Three sections:
   entries are ignored automatically).
 - **`expected_noindex`** — URLs allowed to be non-indexable. Treated
   as `--expected-noindex` on a per-URL basis.
-- **`never_allowlist`** — critical public URLs (home, `/welcome`,
-  `/pricing`, `/hardware-integrations`, `/sitemap.xml`,
-  `/robots.txt`). Issues on these URLs are **never** suppressed, and
-  `validateAllowlist` refuses any allowlist pattern that would
-  capture them.
+- **`never_allowlist`** — critical public URLs (home, `/pricing`,
+  `/hardware-integrations`, `/sitemap.xml`, `/robots.txt`). Issues on
+  these URLs are **never** suppressed, and `validateAllowlist` refuses
+  any allowlist pattern that would capture them. `/welcome` is omitted:
+  production `/welcome` is a 308 to `/`, and it is not a sitemap URL
+  (#2725, 2026-12-25).
 
 `sitemap.xml` and `robots.txt` are intentionally outside the sitemap-driven
 GSC URL Inspection input: they are crawl-control assets, not sitemap entries.

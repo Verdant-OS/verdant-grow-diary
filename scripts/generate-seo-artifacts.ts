@@ -4,12 +4,13 @@
  *
  * Emits the two build artifacts the public-SEO validators consume:
  *
- *   - dist/client/og/<slug>.png  — per-route Open Graph card (served)
+ *   - dist/client/og/<slug>.png  — per-route Open Graph card for validation
  *   - dist/seo-manifest.json     — machine-readable list of every public
  *                                  document and the exact <head> metadata it
- *                                  must expose (NOT served; dist/client is the
- *                                  public dir, so nothing here can shadow an
- *                                  SSR route)
+ *                                  must expose (never served)
+ *
+ * The postbuild runner stages validated cards in the Worker assets directory
+ * after generation. Nitro may serve static files from outside dist/client.
  *
  * Under the old SPA build these were emitted by the `staticSocialRouteDocuments`
  * vite plugin, which patched Vite's single index.html shell. That shell no

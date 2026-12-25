@@ -6,10 +6,10 @@ goal: Compare current code, candidate prompts and experimental settings on the s
 why: The existing 40-case Doctor runner is a separate release gate. The golden script uses a different provider request.
 branch: codex/verdant-ai-pilot-20261225
 base: verdant-grow-diary at c981bbcb4156ca15e73e664894a001db76910333
-head_sha: d57ba1a5c295f264afdcfb9ca5e881a09607933b (verified local and origin head, 2026-12-25; the Gemini-only pilot, the Quick Log repair and the pilot approval receipt). It supersedes the earlier b6a28e87324dfa4587fcca2784276b0c59143285 checkpoint. A commit cannot contain its own SHA; use the full SHA reported after this entry is committed, and verify the PR head before paid approval.
+head_sha: cleanup commit follows e0fe4d4ea8a3518f00ac2988203b0c29ad586002 (previous local and origin head, 2026-12-25). The new full head is reported with the cleanup commit; a commit cannot contain its own SHA. Verify the PR head before paid approval.
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3290 — Verdant-OS/verdant-grow-diary#3290; verified through Linear's synced PullRequest entity on 2026-12-25, draft.
 active_writer: Codex, pilot tooling only. No edits to the product branch or the output-limit PR.
-state: local offline checks complete on the Gemini-only live run. Paid results NOT_MEASURED.
+state: local offline checks complete on the Gemini-only live run with the pinned PR #3289 candidate. Paid results NOT_MEASURED.
 files_touched: scripts/ai-doctor-eval/pilot.ts, pilotLive.ts, pilot_test.ts and this entry.
 decisions: Coach baseline stays on gemini-2.5-flash on purpose (Matthew, 2026-12-25) so arms A and B exercise its automatic routing to gemini-3.5-flash-lite; arm C names gemini-3.5-flash-lite directly. Rates and the thinking-token cap were verified on Google's own pages the same day; see "Coach rates and routing" below.
 reviewer: coordinator to route a complete independent review at the draft head. Exclude contributors.
@@ -22,20 +22,21 @@ last_updated: 2026-12-25
 
 ## Offline verification
 
-Receipt refreshed 2026-12-25: pilot offline tests **7 passed / 0 failed / 0 skipped** without a candidate argument (harness-only coverage, no candidate-checkout claim); Deno check PASS; Deno lint PASS, 3 files. Quick Log regression tests **65 passed / 0 failed / 0 skipped**, 3 files. Total targeted tests **72 passed / 0 failed / 0 skipped**. No paid request or network permission was used. Full suite and paid Doctor/Coach/cultivar Q&A results remain NOT_MEASURED. Any later head change invalidates exact-head approval.
+Receipt refreshed 2026-12-25 after PR #3290 cleanup: pilot offline tests **7 passed / 0 failed / 0 skipped** with the pinned candidate checkout from PR #3289 at `79f2af9018f8d1a81a54f922e075790fec6e5aa7`; Deno check PASS; Deno lint PASS, 3 files. Total targeted tests **7 passed / 0 failed / 0 skipped**. No paid request or network permission was used. Full suite and paid Doctor/Coach/cultivar Q&A results remain NOT_MEASURED. Any later head change invalidates exact-head approval.
 
-Quick Log command: `bunx vitest run src/test/quicklog-revision-json-null-previous-state.test.ts src/test/quicklog-revision-rules.test.ts src/test/quicklog-revision-client-contract.test.tsx --maxWorkers=2`.
-Pilot command actually run: the Deno test command below **without** `-- ../verdant`.
+Candidate pin: https://github.com/Verdant-OS/verdant-grow-diary/pull/3289, source branch `codex/verdant-ai-evidence-20261225`. Its PR head and GitHub branch head both reported `79f2af9018f8d1a81a54f922e075790fec6e5aa7` before cloning. The clean checkout at `/tmp/verdant-pilot-candidate-79f2af9018f8` matched that full SHA and had no working-tree changes.
 
-From the tooling checkout with a separate candidate checkout at `../verdant`, run
+The earlier **65** Quick Log regression tests covered the repair removed from this PR. They are not evidence for this cleaned head. If the null handling still needs a fix, it must be proposed in its own PR.
+
+Pilot command actually run, from the tooling checkout:
 
 ```sh
-env -u GEMINI_API_KEY -u LOVABLE_API_KEY deno test --no-config --cached-only --no-lock --no-check --no-npm --allow-env --allow-read --unstable-sloppy-imports scripts/ai-doctor-eval/pilot_test.ts -- ../verdant
+env -u GEMINI_API_KEY -u LOVABLE_API_KEY deno test --no-config --cached-only --no-lock --no-check --no-npm --allow-env --allow-read --unstable-sloppy-imports scripts/ai-doctor-eval/pilot_test.ts -- /tmp/verdant-pilot-candidate-79f2af9018f8
 env -u GEMINI_API_KEY -u LOVABLE_API_KEY deno check --no-lock --no-config --cached-only --node-modules-dir=none --unstable-sloppy-imports scripts/ai-doctor-eval/pilot_test.ts
 deno lint --no-config scripts/ai-doctor-eval/pilot*.ts
 ```
 
-Seven tests passed with fake provider replies. The type check and lint passed. Tests exercise the real Doctor and Coach handlers using in-memory dependencies. They check rejection of malformed replies, validate the second tent's scope and verify the two Coach views from a single flat candidate result. They also cover spend bounds, request and response limits, order rotation, receipt location and sanitized failure recording. A dedicated test pins the live run to Doctor and Coach only: 27 trials, every request direct to Google, no gateway request and no Q&A trial. The harness refuses to start while `GEMINI_API_KEY` or `LOVABLE_API_KEY` is present, so both must be unset for the offline run as well. Without a candidate argument, only the harness itself is tested. No network permission is needed for tests. The full suite and live quality, latency and costs are NOT_MEASURED.
+Seven tests passed with fake provider replies while reading the pinned candidate. The type check and lint passed. Tests exercise the real Doctor and Coach handlers using in-memory dependencies. They check rejection of malformed replies, validate the second tent's scope and verify the two Coach views from a single flat candidate result. They also cover spend bounds, request and response limits, order rotation, receipt location and sanitized failure recording. A dedicated test pins the live run to Doctor and Coach only: 27 trials, every request direct to Google, no gateway request and no Q&A trial. The harness refuses to start while `GEMINI_API_KEY` or `LOVABLE_API_KEY` is present, so both must be unset for the offline run as well. No network permission is needed for tests. The full suite and live quality, latency and costs are NOT_MEASURED.
 
 ## Bounded comparison
 

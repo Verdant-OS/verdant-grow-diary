@@ -11,6 +11,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import QuickLogV2Sheet from "@/components/QuickLogV2Sheet";
+import { clearLocalStorageForTest } from "./helpers/localStorageTestHelper";
 
 const GROW = "66666666-6666-4666-8666-666666666666";
 const TENT_A = "55555555-5555-4555-8555-55555555555a";
@@ -116,7 +117,7 @@ const manualSaves = () =>
 
 beforeEach(() => {
   window.sessionStorage.clear();
-  window.localStorage.clear();
+  clearLocalStorageForTest();
   rpcMock.mockReset();
   rpcMock.mockResolvedValue({
     data: { ok: true, grow_event_id: "77777777-7777-4777-8777-000000000001" },

@@ -6,7 +6,7 @@ goal: Compare current code, candidate prompts and experimental settings on the s
 why: The existing 40-case Doctor runner is a separate release gate. The golden script uses a different provider request.
 branch: codex/verdant-ai-pilot-20261225
 base: verdant-grow-diary at c981bbcb4156ca15e73e664894a001db76910333
-head_sha: cleanup commit follows e0fe4d4ea8a3518f00ac2988203b0c29ad586002 (previous local and origin head, 2026-12-25). The new full head is reported with the cleanup commit; a commit cannot contain its own SHA. Verify the PR head before paid approval.
+head_sha: cleanup commit follows cfc4a01757fb1cfc0f6db0408fd242ff191ac46d (previous local and GitHub head, 2026-12-25). The new full head is reported with the cleanup commit; a commit cannot contain its own SHA. Verify the PR head before paid approval.
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3290 — Verdant-OS/verdant-grow-diary#3290; verified through Linear's synced PullRequest entity on 2026-12-25, draft.
 active_writer: Codex, pilot tooling only. No edits to the product branch or the output-limit PR.
 state: local offline checks complete on the Gemini-only live run with the pinned PR #3289 candidate. Paid results NOT_MEASURED.

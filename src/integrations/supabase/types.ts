@@ -2372,27 +2372,36 @@ export type Database = {
       nug_events: {
         Row: {
           amount: number
+          award_day: string
           created_at: string
           id: string
           kind: string
           meta: NonNullable<Json>
+          source_id: string | null
+          source_table: string | null
           user_id: string
         }
         ComputedFields: never
         Insert: {
           amount: number
+          award_day?: string
           created_at?: string
           id?: string
           kind: string
           meta?: NonNullable<Json>
+          source_id?: string | null
+          source_table?: string | null
           user_id: string
         }
         Update: {
           amount?: number
+          award_day?: string
           created_at?: string
           id?: string
           kind?: string
           meta?: NonNullable<Json>
+          source_id?: string | null
+          source_table?: string | null
           user_id?: string
         }
         Relationships: []

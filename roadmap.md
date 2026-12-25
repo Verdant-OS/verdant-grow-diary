@@ -8,3 +8,9 @@
 
 # Owner-held follow-up
 - Breeding service deployment and revoking direct creation are not authorized. Owner selected server time only for now; no deployment or access-rule change in this request.
+
+# Progression reward claims (lov_finding_6a10c12eff9a62f3)
+- [x] Prove the reward path on an isolated database (baseline: 25 failed, 6 passed).
+- [x] Apply verified sources, fixed amounts (owner confirmed: daily log 25, photo 15, quick log 10, sensor reading 10, AI Coach 20) and one award per source.
+- [x] Live definitions verified; 92 focused tests pass across six files; only this finding marked fixed; saved in Git. Signed-in production claim not measured.
+- Owner-held: harvest and quest rewards stay closed until a verifiable record exists; no app screen calls rewards yet.

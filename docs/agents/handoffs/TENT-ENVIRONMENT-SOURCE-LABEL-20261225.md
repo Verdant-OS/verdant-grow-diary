@@ -7,11 +7,37 @@ why: Matthew's request of 2026-12-25 ("Fix Environment label"), after #3299 made
 branch: claude/tent-environment-source-label-q08giq
 base: verdant-grow-diary at 76c9e503c938662e09cba4e35f5658805f109183 (#3286), with #3299 at ec58e7991df229e66355d9657910bf8b7a7cb69d merged in at be5c3199
 checkout: git fetch origin claude/tent-environment-source-label-q08giq verdant-grow-diary && git switch claude/tent-environment-source-label-q08giq
-pr: NOT_MEASURED (not opened yet)
-state: RED tests only
-next_action: push the fix, then open the draft PR
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3305
+head_sha: read the PR's live head; the last reviewed head and its CI run ids are in the PR body, because this file cannot name its own commit
+state: draft PR
+next_action: Seat A reviews `git diff be5c3199..HEAD` at the PR's exact head
+post_merge_check: on the live Tent page, a tent with a flagged live reading says "Sensor · ..." in the Environment section and a clean one says "Live sensor"
 active_writer: Claude thread session (task u4f01955b509528e7520cb6df557351e0)
+decisions:
+  - The header chip and the snapshot strip ("Source: ...") share one label from src/lib/tentEnvironmentSourceRules.ts, so they cannot disagree.
+  - The rule reuses tentSensorStripClimateQuality from #3299 and the page's storedVpdRowUntrusted verdict; it adds no thresholds of its own.
+  - The section describes the sensor capture as a whole, so a flagged temperature still counts when a hand-typed value replaced only that metric. When both are replaced the section says "Manual reading", as before.
+  - Only the live source is relabelled. CSV and manual never claimed to be live.
+  - Age alone keeps "Live sensor" beside the "Stale" badge, because src/test/tent-detail-snapshot-aging.test.tsx pins it.
+  - Base is verdant-grow-diary, not #3299's branch: the assigned branch already sat at the live head, and ci.yml, codeql.yml and claude-slices.yml run for that base. The queue merges, so after #3299 lands the diff shrinks to this change with the head unchanged.
+tried_and_rejected:
+  - bun install --frozen-lockfile: 403 from the private registry mirror, so vitest, tsc and eslint could not run locally. No alternative tree was installed; CI is the evidence for those.
+commands:
+  - bun test src/test/tent-environment-source-rules.test.ts src/test/tent-sensor-strip-pill-rules.test.ts src/test/sensor-snapshot-read-model.test.ts
+  - bunx vitest run src/test/tent-detail-environment-source-flagged.test.tsx
+  - ci.yml through workflow_dispatch on the branch (a draft PR skips the 32 shards and the build job; the dispatch needs the PR to be open)
+files_touched: src/lib/tentEnvironmentSourceRules.ts, src/lib/sensors/sensorSnapshotReadModel.ts, src/pages/TentDetail.tsx, src/test/tent-environment-source-rules.test.ts, src/test/tent-detail-environment-source-flagged.test.tsx, this file
+files_remaining: none
+blockers: #3299 must merge first. If it gains a commit, merge that commit here, then rerun CI and the Seat A review at the new head.
+open_questions:
+  - The plant list still gets the raw label (tentSensorContextLabel in TentDetail.tsx) and can say "Live sensor" for a flagged reading. Reported to Matthew, not changed here.
+  - Should an old but unflagged live reading stop saying "Live sensor"? That needs Matthew's words for tent-detail-snapshot-aging.test.tsx.
+gotchas: src/test/one-capture-freshness-3166.test.ts pins the `const environmentHeader = CaptureFreshness.environmentHeaderForDisplayedClimate(` text and that the section reads environmentHeader.*, not sensorHeader.*.
+links: RED run at eddf6f577abb2cd40775afb1eded8377af67ec1a (tests without the fix): https://github.com/Verdant-OS/verdant-grow-diary/actions/runs/51854571185 (9 of 14 page tests fail with 'Live sensor'; the rule test file cannot load)
+reviewer_seat: Seat A
+reviewer_sha: none yet
+session_state: the PR stays a draft until Matthew says otherwise for it; merge needs his yes naming the PR and full SHA; UK Cheese merges
 claimed_by: Claude thread session (task u4f01955b509528e7520cb6df557351e0), 2026-12-25
 owner: Claude thread session (task u4f01955b509528e7520cb6df557351e0)
-last_updated: 2026-12-25, by Claude thread session (holder)
+last_updated: 2026-12-25 16:15 CT, by Claude thread session (holder)
 ```

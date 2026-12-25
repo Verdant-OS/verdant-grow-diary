@@ -176,6 +176,7 @@ describe("dependency security Phase A resolution floors", () => {
     ["axios", [1, 22, 0] as const],
     ["fast-xml-parser", [5, 12, 1] as const],
     ["parse5", [8, 1, 1] as const],
+    ["postcss-selector-parser", [7, 1, 8] as const],
   ])("resolves every %s instance at or above %s in bun.lock", (packageName, minimum) => {
     const versions = resolvedVersions(packageName);
     expect(versions.length, `${packageName} must be present in bun.lock`).toBeGreaterThan(0);

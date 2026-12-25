@@ -2409,6 +2409,7 @@ function QuickLogV2SheetForOwner({
     const plainNoteForm =
       !photoFile &&
       !structuredHasContent &&
+      !hasQuickLogMaturityEvidence(maturityEvidenceForm) &&
       [form.temperatureC, form.humidityPct, form.vpdKpa].every(
         (value) => String(value ?? "").trim().length === 0,
       );

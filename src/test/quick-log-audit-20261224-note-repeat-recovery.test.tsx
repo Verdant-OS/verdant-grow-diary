@@ -917,4 +917,138 @@ describe("Quick Log audit 2026-12-24 finding 3 — repeated plain notes", () => 
     expect(created).not.toHaveBeenCalled();
     expect(persisted.notes).toHaveLength(0);
   });
+
+  it("keeps Daily Grow Check bookkeeping after QuickLog unmounts once the write commits", async () => {
+    let releaseSave: (() => void) | null = null;
+    const created = vi.fn();
+    const entryCreated = vi.fn();
+    window.addEventListener("verdant:entry-created", entryCreated);
+    saveMock.mockImplementation(
+      async (payload: { p_note?: string; p_target_id?: string; p_humidity_pct?: unknown }) => {
+        await new Promise<void>((resolve) => {
+          releaseSave = resolve;
+        });
+        persisted.notes.push({
+          plantId: String(payload.p_target_id ?? "plant-1"),
+          note: String(payload.p_note ?? ""),
+          structured: false,
+        });
+        return { ok: true, growEventId: "event-1" };
+      },
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const view = render(
+      <QueryClientProvider client={client}>
+        <QuickLog
+          open
+          onOpenChange={() => undefined}
+          onCreated={created}
+          prefill={{ plantId: "plant-1", growId: "grow-1", eventType: "observation" }}
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.change(screen.getByTestId("quicklog-note"), {
+      target: { value: "leaf tips yellowing" },
+    });
+    fireEvent.click(screen.getByTestId("quick-log-save"));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
+    view.unmount();
+    await act(async () => {
+      releaseSave?.();
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(persisted.notes).toHaveLength(1));
+    expect(created).not.toHaveBeenCalled();
+    expect(entryCreated).toHaveBeenCalled();
+    window.removeEventListener("verdant:entry-created", entryCreated);
+
+    diary.page = [];
+    diary.lookup = [];
+    diary.lookupFailed = true;
+    diary.mode = "failed";
+    const remounted = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    render(
+      <QueryClientProvider client={remounted}>
+        <QuickLog
+          open
+          onOpenChange={() => undefined}
+          prefill={{ plantId: "plant-1", growId: "grow-1", eventType: "observation" }}
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.change(screen.getByTestId("quicklog-note"), {
+      target: { value: "leaf tips yellowing" },
+    });
+    fireEvent.click(screen.getByTestId("quick-log-save"));
+    await waitFor(() =>
+      expect(toast.message).toHaveBeenCalledWith(QUICK_LOG_NOTE_ALREADY_SAVED_COPY),
+    );
+    expect(saveMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not block a Quick Log V2 maturity-evidence note as a repeat of the same caption", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const first = render(
+      <QueryClientProvider client={client}>
+        <QuickLogV2Sheet open onOpenChange={() => undefined} defaultTargetKey="plant:plant-1" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    fireEvent.change(screen.getByTestId("qlv2-note"), { target: { value: "canopy looks even" } });
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
+    first.unmount();
+
+    const second = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    render(
+      <QueryClientProvider client={second}>
+        <QuickLogV2Sheet open onOpenChange={() => undefined} defaultTargetKey="plant:plant-1" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    fireEvent.change(screen.getByTestId("qlv2-note"), { target: { value: "canopy looks even" } });
+    fireEvent.click(screen.getByText("Maturity evidence"));
+    fireEvent.change(screen.getByLabelText("Clear %"), { target: { value: "10" } });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(QUICK_LOG_NOTE_ALREADY_SAVED_COPY)).toBeNull();
+  });
+
+  it("does not treat a saved maturity-evidence row as a plain-note repeat", async () => {
+    diary.lookup = [
+      {
+        plant_id: "plant-1",
+        note: "canopy looks even",
+        entry_at: new Date().toISOString(),
+        created_at: new Date().toISOString(),
+        details: {
+          event_type: "note",
+          quick_log_activity: "note",
+          maturity_evidence: { evidence_type: "quick_log_maturity_evidence", clear_pct: 10 },
+        },
+      },
+    ];
+    diary.page = [...diary.lookup];
+    diary.holdLookup = true;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    render(
+      <QueryClientProvider client={client}>
+        <QuickLogV2Sheet open onOpenChange={() => undefined} defaultTargetKey="plant:plant-1" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    await waitFor(() => expect(diary.lookupWaiters.length).toBeGreaterThan(0));
+    await act(async () => {
+      diary.holdLookup = false;
+      diary.releaseLookup?.();
+      await Promise.resolve();
+    });
+    fireEvent.change(screen.getByTestId("qlv2-note"), { target: { value: "canopy looks even" } });
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(QUICK_LOG_NOTE_ALREADY_SAVED_COPY)).toBeNull();
+  });
 });

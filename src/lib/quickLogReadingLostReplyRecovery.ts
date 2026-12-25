@@ -75,11 +75,14 @@ export class QuickLogReadingLostReplyRecovery {
 
   static remember(record: PendingQuickLogReading): boolean {
     if (!record.ownerId || !record.plantId || !record.signature || !record.key) return false;
-    const next = [
-      record,
-      ...readAll(record.ownerId).filter((row) => row.signature !== record.signature),
-    ].slice(0, 20);
-    return writeAll(record.ownerId, next);
+    const nowMs = record.savedAt;
+    const preserved = readAll(record.ownerId).filter((row) => {
+      if (row.signature === record.signature) return false;
+      if (row.confirmed === true) return false;
+      if (!Number.isFinite(row.savedAt)) return false;
+      return Math.abs(nowMs - row.savedAt) <= QUICK_LOG_READING_RECOVERY_WINDOW_MS;
+    });
+    return writeAll(record.ownerId, [record, ...preserved]);
   }
 
   static forgetPhotoPath(ownerId: string, signature: string): boolean {

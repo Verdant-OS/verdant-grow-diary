@@ -89,6 +89,7 @@ import {
 } from "@/lib/quickLogPlainNoteRepeatGuard";
 import { QuickLogPlainNoteSessionCache } from "@/lib/quickLogPlainNoteSessionCache";
 import { QuickLogReadingLostReplyRecovery } from "@/lib/quickLogReadingLostReplyRecovery";
+import { QuickLogReadingSignatureRules } from "@/lib/quickLogReadingSignatureRules";
 import { buildQuickLogPhotoSavedToast } from "@/lib/quickLogPhotoSavedToastRules";
 import {
   appendHardwareReadingsToNote,
@@ -1959,13 +1960,21 @@ export default function QuickLog({
       // make a new entry even with the same text.
       const hardwareReadingSave = hasAnyHardwareReading(hardware);
       const plainNoteSave = isPlainNoteSavePayload(built.payload) && !hardwareReadingSave;
-      if (hardwareReadingSave && user?.id) {
+      const readingSignature = hardwareReadingSave
+        ? QuickLogReadingSignatureRules.dailyGrowCheckReadingSignature({
+            plantId: savePlant.id,
+            note,
+            hardware,
+            payload: built.payload,
+          })
+        : null;
+      if (hardwareReadingSave && user?.id && readingSignature) {
         if (
-          readingRecoveryCleanupFailedRef.current.has(attemptSig) &&
+          readingRecoveryCleanupFailedRef.current.has(readingSignature) &&
           QuickLogReadingLostReplyRecovery.matchingRecord({
             ownerId: user.id,
             plantId: savePlant.id,
-            signature: attemptSig,
+            signature: readingSignature,
             nowMs: Date.now(),
           })
         ) {
@@ -1977,7 +1986,7 @@ export default function QuickLog({
         const recoveredReadingKey = QuickLogReadingLostReplyRecovery.matchingKey({
           ownerId: user.id,
           plantId: savePlant.id,
-          signature: attemptSig,
+          signature: readingSignature,
           nowMs: Date.now(),
         });
         if (recoveredReadingKey) {
@@ -1987,7 +1996,7 @@ export default function QuickLog({
         const stored = QuickLogReadingLostReplyRecovery.remember({
           ownerId: user.id,
           plantId: savePlant.id,
-          signature: attemptSig,
+          signature: readingSignature,
           key: saveIdempotencyKeyRef.current,
           savedAt: Date.now(),
         });
@@ -2088,7 +2097,6 @@ export default function QuickLog({
           ? { expectedWaterTarget: saveTarget }
           : { telemetryIntent: saveEventType },
       );
-      if (!canContinueNote()) return;
       if (!result.ok) {
         // A history-check reason cannot confirm or rule out the original
         // Watering, so its recovery claim is kept while the form locks for
@@ -2187,12 +2195,12 @@ export default function QuickLog({
         }
       }
       let readingCleanupFailed = false;
-      if (user?.id && hasAnyHardwareReading(hardware)) {
-        if (!QuickLogReadingLostReplyRecovery.settleConfirmed(user.id, attemptSig)) {
-          readingRecoveryCleanupFailedRef.current.add(attemptSig);
+      if (user?.id && readingSignature) {
+        if (!QuickLogReadingLostReplyRecovery.settleConfirmed(user.id, readingSignature)) {
+          readingRecoveryCleanupFailedRef.current.add(readingSignature);
           readingCleanupFailed = true;
         } else {
-          readingRecoveryCleanupFailedRef.current.delete(attemptSig);
+          readingRecoveryCleanupFailedRef.current.delete(readingSignature);
         }
       }
 
@@ -2295,8 +2303,7 @@ export default function QuickLog({
         waterContextChanged,
         noteExcerpt: buildQuickLogSavedNoteExcerpt(note),
       });
-      if (!canContinueNote()) return;
-      onCreated?.();
+      if (canContinueNote()) onCreated?.();
       // Public starter handoff consume-once: the shared helper clears the
       // anonymous on-device draft only after either authenticated save path
       // confirms a write, and only when storage still has the exact revision

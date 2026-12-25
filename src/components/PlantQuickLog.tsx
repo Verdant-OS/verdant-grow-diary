@@ -38,6 +38,7 @@ import {
 import { QuickLogPlainNoteRepeatGuard } from "@/lib/quickLogPlainNoteRepeatGuard";
 import { QuickLogPlainNoteSessionCache } from "@/lib/quickLogPlainNoteSessionCache";
 import { QuickLogReadingLostReplyRecovery } from "@/lib/quickLogReadingLostReplyRecovery";
+import { QuickLogReadingSignatureRules } from "@/lib/quickLogReadingSignatureRules";
 import { useOptionalDiaryEntries } from "@/hooks/useOptionalDiaryEntries";
 import { QUICK_LOG_MANUAL_READINGS_NOTE } from "@/constants/quickLogGeneratedNoteCopy";
 import { applyQuickLogV2Refresh } from "@/lib/quickLogV2RefreshRules";
@@ -523,7 +524,7 @@ export default function PlantQuickLog({
       growId,
       tentId: tentId ?? null,
       note: timelineNote,
-      sensors: sensorsForPayload,
+      sensors: QuickLogReadingSignatureRules.canonicalPlantDetailSensors(sensorsForPayload),
       photo: buildQuickLogPhotoIdentity(photoFile),
     });
     // Lock before the repeat lookup. A second tap during that await must
@@ -896,6 +897,7 @@ export default function PlantQuickLog({
         }),
       );
       if (readingCleanupFailed) {
+        saveKeyRef.current = null;
         setError(
           "Your reading was saved, but Verdant could not clear the retry record. Refresh before saving the same reading again.",
         );

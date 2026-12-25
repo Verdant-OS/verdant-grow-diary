@@ -12,6 +12,7 @@ import { useState } from "react";
 
 import PlantQuickLog from "@/components/PlantQuickLog";
 import QuickLog from "@/components/QuickLog";
+import { QuickLogReadingLostReplyRecovery } from "@/lib/quickLogReadingLostReplyRecovery";
 
 const saveMock = vi.fn();
 const storageUpload = vi.fn();
@@ -615,5 +616,159 @@ describe("Quick Log audit 2026-12-24 finding 2 — readings lost reply", () => {
     window.removeEventListener("verdant:entry-created", created);
     Storage.prototype.setItem = originalSetItem;
     Storage.prototype.removeItem = originalRemoveItem;
+  });
+
+  it("reconciles a Plant Detail lost reply when the retyped humidity is 55.0", async () => {
+    saveMock.mockImplementationOnce(async (payload: Record<string, unknown>) => {
+      persistReading(payload);
+      return { ok: false, reason: "network", definitiveRejected: false };
+    });
+    const first = renderPlantDetail();
+    await savePlantHumidity("55");
+    await waitFor(() => expect(ledger.readings).toHaveLength(1));
+    first.unmount();
+
+    renderPlantDetail();
+    await savePlantHumidity("55.0");
+    await waitFor(() => expect(saveMock.mock.calls.length).toBeGreaterThan(1));
+    expect(readingsAt("plant-1")).toHaveLength(1);
+  });
+
+  it("reconciles a Daily Grow Check lost reply when the retyped pH is 6.20", async () => {
+    saveMock.mockImplementation(async (payload: Record<string, unknown>) => {
+      persistReading(payload);
+      if (ledger.readings.length === 1 && saveMock.mock.calls.length === 1) {
+        return { ok: false, reason: "network", definitiveRejected: false };
+      }
+      return { ok: true, growEventId: "event-1" };
+    });
+    const first = renderDailyCheck();
+    await saveDailyCheckPh("6.2");
+    await waitFor(() => expect(ledger.readings).toHaveLength(1));
+    first.unmount();
+
+    renderDailyCheck();
+    await saveDailyCheckPh("6.20");
+    await waitFor(() => expect(saveMock.mock.calls.length).toBeGreaterThan(1));
+    expect(readingsAt("plant-1")).toHaveLength(1);
+  });
+
+  it("mints a new Plant Detail key after cleanup failure once the window expires", async () => {
+    const originalSetItem = Storage.prototype.setItem;
+    const originalRemoveItem = Storage.prototype.removeItem;
+    saveMock.mockImplementationOnce(async (payload: Record<string, unknown>) => {
+      persistReading(payload);
+      Storage.prototype.setItem = () => {
+        throw new Error("blocked");
+      };
+      Storage.prototype.removeItem = () => {
+        throw new Error("blocked");
+      };
+      return { ok: true, growEventId: "event-1" };
+    });
+    renderPlantDetail();
+    await savePlantHumidity("55");
+    await screen.findByTestId("plant-quick-log-error");
+    const firstKey = String(
+      (saveMock.mock.calls[0]?.[0] as { p_idempotency_key?: string }).p_idempotency_key ?? "",
+    );
+    Storage.prototype.setItem = originalSetItem;
+    Storage.prototype.removeItem = originalRemoveItem;
+    const pendingKey = "verdant:quick-log:pending-reading:v1:user-1";
+    const pending = JSON.parse(window.sessionStorage.getItem(pendingKey) ?? "null") as
+      | Array<{ savedAt: number }>
+      | { savedAt: number }
+      | null;
+    expect(pending).toBeTruthy();
+    const expired = Array.isArray(pending)
+      ? pending.map((row) => ({ ...row, savedAt: Date.now() - 11 * 60_000 }))
+      : { ...pending, savedAt: Date.now() - 11 * 60_000 };
+    window.sessionStorage.setItem(pendingKey, JSON.stringify(expired));
+    await savePlantHumidity("55");
+    await waitFor(() => expect(saveMock.mock.calls.length).toBeGreaterThan(1));
+    const secondKey = String(
+      (saveMock.mock.calls[1]?.[0] as { p_idempotency_key?: string }).p_idempotency_key ?? "",
+    );
+    expect(secondKey).not.toBe(firstKey);
+    expect(readingsAt("plant-1")).toHaveLength(2);
+  });
+
+  it("mints a new Daily Grow Check key after cleanup failure once the window expires", async () => {
+    const originalSetItem = Storage.prototype.setItem;
+    const originalRemoveItem = Storage.prototype.removeItem;
+    saveMock.mockImplementationOnce(async (payload: Record<string, unknown>) => {
+      persistReading(payload);
+      Storage.prototype.setItem = () => {
+        throw new Error("blocked");
+      };
+      Storage.prototype.removeItem = () => {
+        throw new Error("blocked");
+      };
+      return { ok: true, growEventId: "event-1" };
+    });
+    renderDailyCheck();
+    await saveDailyCheckPh("6.2");
+    await screen.findByTestId("quick-log-save-error");
+    const firstKey = String(
+      (saveMock.mock.calls[0]?.[0] as { p_idempotency_key?: string }).p_idempotency_key ?? "",
+    );
+    Storage.prototype.setItem = originalSetItem;
+    Storage.prototype.removeItem = originalRemoveItem;
+    const pendingKey = "verdant:quick-log:pending-reading:v1:user-1";
+    const pending = JSON.parse(window.sessionStorage.getItem(pendingKey) ?? "null") as
+      | Array<{ savedAt: number }>
+      | { savedAt: number }
+      | null;
+    expect(pending).toBeTruthy();
+    const expired = Array.isArray(pending)
+      ? pending.map((row) => ({ ...row, savedAt: Date.now() - 11 * 60_000 }))
+      : { ...pending, savedAt: Date.now() - 11 * 60_000 };
+    window.sessionStorage.setItem(pendingKey, JSON.stringify(expired));
+    const storedAfterExpire = JSON.parse(window.sessionStorage.getItem(pendingKey) ?? "null") as
+      | Array<{ savedAt: number }>
+      | { savedAt: number }
+      | null;
+    const expiredSavedAt = Array.isArray(storedAfterExpire)
+      ? storedAfterExpire[0]?.savedAt
+      : storedAfterExpire?.savedAt;
+    expect(expiredSavedAt).toBeLessThan(Date.now() - 10 * 60_000);
+    fireEvent.click(screen.getByTestId("quick-log-post-save-another"));
+    await saveDailyCheckPh("6.2");
+    await waitFor(() => expect(saveMock.mock.calls.length).toBeGreaterThan(1));
+    const secondKey = String(
+      (saveMock.mock.calls[1]?.[0] as { p_idempotency_key?: string }).p_idempotency_key ?? "",
+    );
+    expect(secondKey).not.toBe(firstKey);
+    expect(readingsAt("plant-1")).toHaveLength(2);
+  });
+
+  it("keeps unexpired unconfirmed readings when a new reading is remembered", () => {
+    const now = Date.now();
+    for (let index = 0; index < 20; index += 1) {
+      expect(
+        QuickLogReadingLostReplyRecovery.remember({
+          ownerId: "user-1",
+          plantId: "plant-1",
+          signature: `sig-${index}`,
+          key: `key-${index}`,
+          savedAt: now,
+        }),
+      ).toBe(true);
+    }
+    expect(
+      QuickLogReadingLostReplyRecovery.remember({
+        ownerId: "user-1",
+        plantId: "plant-1",
+        signature: "sig-new",
+        key: "key-new",
+        savedAt: now,
+      }),
+    ).toBe(true);
+    const stored = JSON.parse(
+      window.sessionStorage.getItem("verdant:quick-log:pending-reading:v1:user-1") ?? "[]",
+    ) as Array<{ signature: string }>;
+    expect(stored).toHaveLength(21);
+    expect(stored.some((row) => row.signature === "sig-0")).toBe(true);
+    expect(stored.some((row) => row.signature === "sig-new")).toBe(true);
   });
 });

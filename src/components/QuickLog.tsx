@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { newQuickLogSaveKey } from "@/lib/quickLogIdempotencyKey";
 import {
   Dialog,
@@ -657,6 +657,13 @@ export default function QuickLog({
   // Signature (key + timestamp excluded) of the last FAILED attempt's
   // payload, so an edited retry is distinguished from a pure retry.
   const lastFailedSaveSigRef = useRef<string | null>(null);
+  const saveLifetimeRef = useRef(0);
+  useLayoutEffect(() => {
+    saveLifetimeRef.current += 1;
+    return () => {
+      saveLifetimeRef.current += 1;
+    };
+  }, [open, plantId, user?.id]);
 
   useEffect(() => {
     const lookupPlantId = typeof plantId === "string" && plantId.length > 0 ? plantId : null;
@@ -1686,6 +1693,8 @@ export default function QuickLog({
   }
 
   async function runSubmit() {
+    const submissionLifetime = saveLifetimeRef.current;
+    const canContinueNote = () => saveLifetimeRef.current === submissionLifetime;
     setSaveError(null);
 
     const effectiveEventType = eventTypeUserTouchedRef.current
@@ -2011,6 +2020,7 @@ export default function QuickLog({
               ownerId: user?.id ?? null,
               now: new Date(),
             });
+      if (!canContinueNote()) return;
       if (
         plainNoteSave &&
         QuickLogNoteRepeatSaveRules.isRepeatOfRecentSavedNote({
@@ -2078,6 +2088,7 @@ export default function QuickLog({
           ? { expectedWaterTarget: saveTarget }
           : { telemetryIntent: saveEventType },
       );
+      if (!canContinueNote()) return;
       if (!result.ok) {
         // A history-check reason cannot confirm or rule out the original
         // Watering, so its recovery claim is kept while the form locks for
@@ -2284,6 +2295,7 @@ export default function QuickLog({
         waterContextChanged,
         noteExcerpt: buildQuickLogSavedNoteExcerpt(note),
       });
+      if (!canContinueNote()) return;
       onCreated?.();
       // Public starter handoff consume-once: the shared helper clears the
       // anonymous on-device draft only after either authenticated save path

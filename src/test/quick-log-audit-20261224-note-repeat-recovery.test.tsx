@@ -826,4 +826,95 @@ describe("Quick Log audit 2026-12-24 finding 3 — repeated plain notes", () => 
     fireEvent.click(screen.getByTestId("qlv2-save"));
     await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(2));
   });
+
+  it("does not cache a restored Quick Log V2 structured-note retry as a plain note", async () => {
+    let saveCalls = 0;
+    saveMock.mockImplementation(
+      async (payload: { p_note?: string; p_target_id?: string; p_humidity_pct?: unknown }) => {
+        saveCalls += 1;
+        if (saveCalls === 1) return { ok: false, reason: "save_failed" };
+        const structured = payload.p_humidity_pct != null && payload.p_humidity_pct !== "";
+        persisted.notes.push({
+          plantId: String(payload.p_target_id ?? "plant-1"),
+          note: String(payload.p_note ?? ""),
+          structured,
+        });
+        return { ok: true, growEventId: `event-${saveCalls}` };
+      },
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const first = render(
+      <QueryClientProvider client={client}>
+        <QuickLogV2Sheet open onOpenChange={() => undefined} defaultTargetKey="plant:plant-1" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    fireEvent.change(screen.getByTestId("qlv2-note"), { target: { value: "canopy looks even" } });
+    fireEvent.change(screen.getByTestId("qlv2-vwcPct"), { target: { value: "40" } });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    await waitFor(() => expect(screen.getByTestId("qlv2-save-retry")).toBeEnabled());
+    expect(saveMock).toHaveBeenCalledTimes(1);
+    first.unmount();
+
+    const restored = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const retryView = render(
+      <QueryClientProvider client={restored}>
+        <QuickLogV2Sheet open onOpenChange={() => undefined} defaultTargetKey="plant:plant-1" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByTestId("qlv2-save-retry"));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(2));
+    retryView.unmount();
+
+    diary.page = [];
+    diary.lookup = [];
+    diary.lookupFailed = true;
+    diary.mode = "failed";
+    const reloaded = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    render(
+      <QueryClientProvider client={reloaded}>
+        <QuickLogV2Sheet open onOpenChange={() => undefined} defaultTargetKey="plant:plant-1" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    fireEvent.change(screen.getByTestId("qlv2-note"), { target: { value: "canopy looks even" } });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(screen.getByTestId("qlv2-save"));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(3));
+  });
+
+  it("does not save a Daily Grow Check note after QuickLog unmounts during the lookup", async () => {
+    diary.holdLookup = true;
+    const created = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const view = render(
+      <QueryClientProvider client={client}>
+        <QuickLog
+          open
+          onOpenChange={() => undefined}
+          onCreated={created}
+          prefill={{ plantId: "plant-1", growId: "grow-1", eventType: "observation" }}
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.change(screen.getByTestId("quicklog-note"), {
+      target: { value: "leaf tips yellowing" },
+    });
+    fireEvent.click(screen.getByTestId("quick-log-save"));
+    await waitFor(() => expect(diary.lookupWaiters.length).toBeGreaterThan(0));
+    view.unmount();
+    await act(async () => {
+      diary.holdLookup = false;
+      diary.releaseLookup?.();
+      await Promise.resolve();
+    });
+    expect(saveMock).not.toHaveBeenCalled();
+    expect(created).not.toHaveBeenCalled();
+    expect(persisted.notes).toHaveLength(0);
+  });
 });

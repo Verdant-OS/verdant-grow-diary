@@ -128,6 +128,7 @@ import {
 import { QuickLogPlainNoteHistoryLookup } from "@/lib/quickLogPlainNoteHistoryLookup";
 import { QuickLogPlainNoteRepeatGuard } from "@/lib/quickLogPlainNoteRepeatGuard";
 import { QuickLogPlainNoteSessionCache } from "@/lib/quickLogPlainNoteSessionCache";
+import { QuickLogCommittedPlainNoteRules } from "@/lib/quickLogCommittedPlainNoteRules";
 import { useInRouterContext, useNavigate } from "@/lib/react-router-compat";
 import {
   buildQuickLogTimelineNavTarget,
@@ -3218,14 +3219,12 @@ function QuickLogV2SheetForOwner({
 
     const committedPlainNote =
       submissionAction === "note" &&
-      !submissionPhotoFile &&
-      !submissionVideoFile &&
-      !photoFile &&
-      !structuredHasContent &&
-      [form.temperatureC, form.humidityPct, form.vpdKpa].every(
-        (value) => String(value ?? "").trim().length === 0,
-      ) &&
-      !hasQuickLogMaturityEvidence(maturityEvidenceForm);
+      exactManualSubmission != null &&
+      QuickLogCommittedPlainNoteRules.isCommittedPlainNote({
+        payload: exactManualSubmission.payload,
+        attachments: exactManualSubmission.recovery.attachments,
+        uploadedPath: exactManualSubmission.uploadedPath,
+      });
     if (committedPlainNote && resolved.plantId && submissionNote.trim()) {
       const savedAt = new Date().toISOString();
       sessionNotesRef.current = [

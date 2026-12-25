@@ -110,6 +110,14 @@ import {
   resolveTentSensorStripVpd,
   tentEnvironmentHeaderVisible,
 } from "@/lib/tentSensorStripRules";
+import {
+  TENT_SENSOR_STRIP_READ_TIMEOUT_MS,
+  buildTentSensorStripPill,
+  resolveTentSensorReadState,
+  tentSensorStripClimateQuality,
+  tentSensorStripEmptyCopy,
+} from "@/lib/tentSensorStripPillRules";
+import { useReadTimedOut } from "@/hooks/useReadTimedOut";
 import FirstPlantMemoryCta from "@/components/FirstPlantMemoryCta";
 import { buildPlantQuickLogPrefill } from "@/lib/plantQuickLogPrefillRules";
 import TentPlantRosterPanel from "@/components/TentPlantRosterPanel";
@@ -441,6 +449,45 @@ export default function TentDetail() {
       ? fallbackVpdSourceLabel
       : (sensorHeader.sourceLabel ?? headerVpdObservation.sourceLabel ?? null),
   });
+  const stripTemperature = convertCelsiusForDisplay(snap?.temp);
+  // Only the strip waits on this read. A slow or failed one changes the strip's
+  // words, never the plants, diary or Quick Log on this page.
+  const sensorReadState = resolveTentSensorReadState({
+    isPending: sensorReadings.isPending,
+    isError: sensorReadings.isError,
+    timedOut: useReadTimedOut(
+      sensorReadings.isPending,
+      id ?? "none",
+      TENT_SENSOR_STRIP_READ_TIMEOUT_MS,
+    ),
+  });
+  const stripPillInput = {
+    read: sensorReadState,
+    sensorCapturedAt: sensorHeader.capturedAt,
+    hasStoredReadings: readings.length > 0,
+    nowMs,
+  };
+  const climatePill = buildTentSensorStripPill({
+    ...stripPillInput,
+    freshness: sensorStripFreshness,
+    source: displayedClimate.fromManual ? "manual" : (sensorSnap?.source ?? null),
+    quality: tentSensorStripClimateQuality(sensorHeader.truth, displayedClimate.manualMetrics),
+  });
+  const sensorStripPills = {
+    climate: climatePill,
+    // Without a VPD the strip says "VPD unavailable." and the pill still says
+    // how the tent's latest reading stands.
+    vpd:
+      sensorStripVpd.value === null
+        ? climatePill
+        : buildTentSensorStripPill({
+            ...stripPillInput,
+            freshness: sensorStripVpd.freshness,
+            source: headerVpdObservation.source,
+            // The page withholds a VPD its truth checks reject.
+            quality: "ok",
+          }),
+  };
 
   // Reconcile persisted/URL selected tab against currently visible plants.
   // If the restored plant id no longer exists, or is archived while archived
@@ -635,12 +682,9 @@ export default function TentDetail() {
       <TentSensorStrip
         climateFreshness={sensorStripFreshness}
         temperature={
-          snap?.temp !== null && snap?.temp !== undefined
-            ? {
-                value: (convertCelsiusForDisplay(snap.temp) ?? 0).toFixed(1),
-                unit: getTemperatureUnitSymbol(),
-              }
-            : null
+          stripTemperature === null
+            ? null
+            : { value: stripTemperature.toFixed(1), unit: getTemperatureUnitSymbol() }
         }
         humidity={snap?.rh !== null && snap?.rh !== undefined ? String(snap.rh) : null}
         vpd={sensorStripVpd}
@@ -649,6 +693,8 @@ export default function TentDetail() {
             ? null
             : formatSensorValue("vpd_kpa", sensorStripVpd.value).replace(/\s*kPa$/, "")
         }
+        pills={sensorStripPills}
+        emptyCopy={tentSensorStripEmptyCopy(sensorReadState)}
       />
 
       {/* One-Tent Loop continuity card. Enable "Open plant" only when

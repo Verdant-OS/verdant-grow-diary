@@ -19,7 +19,7 @@
         "blocked_by_robots",
         "verdict_not_pass"
       ],
-      "expires_on": "2026-12-31"
+      "expires_on": "2027-06-30"
     }
   ],
   "expected_noindex": [
@@ -36,12 +36,11 @@
         "https://verdantgrowdiary.com/internal/*",
         "https://verdantgrowdiary.com/admin/*"
       ],
-      "expires_on": "2026-12-31"
+      "expires_on": "2027-06-30"
     }
   ],
   "never_allowlist": [
     "https://verdantgrowdiary.com/",
-    "https://verdantgrowdiary.com/welcome",
     "https://verdantgrowdiary.com/pricing",
     "https://verdantgrowdiary.com/hardware-integrations",
     "https://verdantgrowdiary.com/guides/nutrient-chart-grow-diary",

@@ -12,6 +12,7 @@ import {
   tentSensorStripClimateQuality,
   tentSensorStripEmptyCopy,
   tentSensorStripPillStatesAge,
+  tentSensorStripShownFreshness,
 } from "@/lib/tentSensorStripPillRules";
 import type { TentSensorStripFreshness } from "@/lib/tentSensorStripRules";
 
@@ -304,6 +305,35 @@ describe("tentSensorStripClimateQuality", () => {
 });
 
 describe("strip copy around the pill", () => {
+  it("drops the word Live under any pill that does not say Live", () => {
+    const live = { ...single(4 * MINUTE), sourceLabel: "Live" } as TentSensorStripFreshness;
+    expect(tentSensorStripShownFreshness(live, pill())).toEqual(live);
+    for (const other of [
+      pill({ quality: "rejected" }),
+      pill({ quality: "suspicious" }),
+      pill({ quality: "stale" }),
+      pill({ read: "failed" }),
+    ])
+      expect(tentSensorStripShownFreshness(live, other)).toEqual({
+        ...live,
+        sourceLabel: "Sensor",
+      });
+    const mixed = { kind: "mixed", sensorSourceLabel: "Live", stale: false } as const;
+    expect(tentSensorStripShownFreshness(mixed, pill({ freshness: mixed }))).toEqual({
+      ...mixed,
+      sensorSourceLabel: "Sensor",
+    });
+    const csv = { ...single(4 * MINUTE), sourceLabel: "CSV" } as TentSensorStripFreshness;
+    expect(tentSensorStripShownFreshness(csv, pill({ source: "csv" }))).toEqual(csv);
+    expect(tentSensorStripShownFreshness({ kind: "none" }, pill())).toEqual({ kind: "none" });
+  });
+
+  it("says Unverified when the sensor half of a mixed reading is doubted", () => {
+    const mixed = { kind: "mixed", sensorSourceLabel: "Live", stale: false } as const;
+    expect(pill({ freshness: mixed }).label).toBe("Mixed · 4m ago");
+    expect(pill({ freshness: mixed, quality: "suspicious" }).label).toBe("Unverified · 4m ago");
+  });
+
   it("says none yet only after every read came back empty", () => {
     expect(tentSensorStripEmptyCopy(["loading", "ready"])).toBe("Loading readings…");
     expect(tentSensorStripEmptyCopy(["ready", "loading"])).toBe("Loading readings…");

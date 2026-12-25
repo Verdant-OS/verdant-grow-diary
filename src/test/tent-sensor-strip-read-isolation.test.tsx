@@ -279,7 +279,7 @@ describe("Tent sensor strip never blocks the page", () => {
     await openTent();
     await findPill("Stale · 6h ago");
     expect(screen.getByTestId("tent-detail-sensor-strip-rh")).toHaveTextContent("61");
-    expect(screen.getByTestId("tent-detail-sensor-strip")).not.toHaveTextContent(/live ·/i);
+    expect(screen.getByTestId("tent-detail-sensor-strip")).not.toHaveTextContent("Live");
     await expectPageWorks();
   });
 
@@ -392,8 +392,8 @@ describe("Tent sensor strip never blocks the page", () => {
     ]);
     await openTent();
     await findPill(label);
-    expect(pill()).not.toHaveTextContent("Live");
-    expect(screen.getByTestId("tent-detail-sensor-strip-vpd-pill")).not.toHaveTextContent("Live");
+    // Not in either layout, and not in the source word under the reading.
+    expect(screen.getByTestId("tent-detail-sensor-strip")).not.toHaveTextContent("Live");
     await expectPageWorks();
   });
 
@@ -441,6 +441,7 @@ describe("Tent sensor strip never blocks the page", () => {
     expect(pill()).toHaveTextContent("Live · 4m ago");
     await passTime(1_100);
     expect(pill()).toHaveTextContent("Sensor offline");
+    expect(screen.getByTestId("tent-detail-sensor-strip")).not.toHaveTextContent("Live");
     expect(screen.getByTestId("tent-detail-sensor-strip-rh")).toHaveTextContent("RH61%");
     await expectPageWorks();
 

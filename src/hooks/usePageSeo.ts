@@ -60,6 +60,7 @@ function upsertMeta(selector: string, attr: "name" | "property", key: string, co
     document.head.appendChild(el);
   }
   el.setAttribute("content", content);
+  return el;
 }
 
 /**
@@ -139,13 +140,23 @@ export function usePageSeo(seo: PageSeo): void {
     if (!omitCanonical) {
       upsertMeta('meta[property="og:url"]', "property", "og:url", url);
     }
-    upsertMeta('meta[property="og:image"]', "property", "og:image", resolvedOgImage);
+    const ogImageTag = upsertMeta(
+      'meta[property="og:image"]',
+      "property",
+      "og:image",
+      resolvedOgImage,
+    );
     upsertMeta('meta[property="og:site_name"]', "property", "og:site_name", SITE_NAME);
     upsertMeta('meta[property="og:type"]', "property", "og:type", ogType);
 
     upsertMeta('meta[name="twitter:title"]', "name", "twitter:title", title);
     upsertMeta('meta[name="twitter:description"]', "name", "twitter:description", description);
-    upsertMeta('meta[name="twitter:image"]', "name", "twitter:image", resolvedOgImage);
+    const twitterImageTag = upsertMeta(
+      'meta[name="twitter:image"]',
+      "name",
+      "twitter:image",
+      resolvedOgImage,
+    );
     upsertMeta('meta[name="twitter:card"]', "name", "twitter:card", "summary_large_image");
 
     return () => {
@@ -171,7 +182,6 @@ export function usePageSeo(seo: PageSeo): void {
         DEFAULT_DESCRIPTION,
       );
       upsertMeta('meta[property="og:url"]', "property", "og:url", SITE_ORIGIN);
-      upsertMeta('meta[property="og:image"]', "property", "og:image", DEFAULT_OG_IMAGE);
       upsertMeta('meta[property="og:type"]', "property", "og:type", "website");
       upsertMeta('meta[name="twitter:title"]', "name", "twitter:title", SITE_NAME);
       upsertMeta(
@@ -180,7 +190,13 @@ export function usePageSeo(seo: PageSeo): void {
         "twitter:description",
         DEFAULT_DESCRIPTION,
       );
-      upsertMeta('meta[name="twitter:image"]', "name", "twitter:image", DEFAULT_OG_IMAGE);
+      // The next route can commit its head before this effect cleans up.
+      // Only reset nodes that still carry the image this page wrote.
+      for (const tag of [ogImageTag, twitterImageTag]) {
+        if (tag.isConnected && tag.content === resolvedOgImage) {
+          tag.content = DEFAULT_OG_IMAGE;
+        }
+      }
       void prevTitle;
     };
   }, [title, description, path, canonicalPath, ogImage, ogType, noindex, omitCanonical]);

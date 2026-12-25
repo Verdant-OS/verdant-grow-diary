@@ -8,11 +8,11 @@ why: Direct loads of all 68 sitemap pages advertised the correct cards. In an of
 branch: codex/seo-preserve-navigation-images
 base: verdant-grow-diary @ 76c9e503c938662e09cba4e35f5658805f109183
 checkout: git fetch origin codex/seo-preserve-navigation-images verdant-grow-diary && git switch --detach origin/codex/seo-preserve-navigation-images && git rev-parse HEAD
-pr: NOT_MEASURED until the draft is created. See https://github.com/Verdant-OS/verdant-grow-diary/pulls?q=head%3Acodex%2Fseo-preserve-navigation-images
-head_sha: 76c9e503c938662e09cba4e35f5658805f109183 (2026-12-25 23:28 UTC, verified deployment base before the first branch commit). The PR and Resume here record the final commit. Confirm the current head before work.
-state: Initial handoff for a separate SEO draft.
-current_step: No implementation on this branch yet. Reproduce in an isolated build before pushing the patch.
-next_action: Open the draft and check the writer claim. Run the failing case first, then verify the scoped fix in an offline build.
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3307
+head_sha: f368c8ec44df2e45b5658c00c0e3f941b794b32b (2026-12-25 23:31 UTC, last verified remote head before this update). The PR and Resume here record the final commit. Confirm the current head before work.
+state: Opened as a draft. GitHub shows the current review state. Check acceptance and release separately.
+current_step: Two new tests failed on the outgoing page cleanup. After the fix, 235 tests passed in 14 files and 14 existing cases were skipped. All 26 operating loop checks passed. In the compiled browser check, all 34 transitions preserved the expected social images and canonical URLs at both 390 and 1366 pixels. All 500 distinct non-self links between sitemap pages matched their destination’s direct social image tags on desktop. The existing comparison guide error appeared on initial load in its 12 outgoing checks. The image checks still passed.
+next_action: Compare the pushed files with the tested copies. Record the exact head on the PR and check CI.
 post_merge_check: Open /, follow the link to /guides, then follow a guide link. Compare both social image tags at each destination with a fresh load of that destination. Reopen with Codex if they fall back to the logo or the previous page.
 active_writer: Codex on this branch only.
 decisions: Limit cleanup to the original image nodes while they still contain the outgoing page’s image. Keep explicit overrides, the fallback when no image exists, and the existing title, robots and canonical behavior. The shipped asset change in #3286 fixed the missing files. The August image tests cover initial load and effect reruns. These cases cover a different page taking ownership of the head.
@@ -28,17 +28,17 @@ commands:
   node scripts/assert-release-docs-safety.mjs
   node scripts/assert-validation-docs-consistency.mjs
 browser_check: Follow / to /guides and /vpd-chart to /tools/vpd-calculator without reloading. Compare og:image and twitter:image at each destination with a direct load. Also test leaving a page when the next route supplies no image.
-files_touched: docs/agents/handoffs/SEO-NAVIGATION-IMAGES-20261225.md
-files_remaining: src/hooks/usePageSeo.ts, src/test/page-seo-social-image-ownership.test.tsx
+files_touched: src/hooks/usePageSeo.ts, src/test/page-seo-social-image-ownership.test.tsx, docs/agents/handoffs/SEO-NAVIGATION-IMAGES-20261225.md
+files_remaining: None planned. Recheck if CI or review finds a defect.
 blockers: Independent review at the final commit and required CI. Matthew decides on merge and release.
 open_questions: None for the scoped change.
 gotchas: Direct link previews and an in-page navigation are different checks. This work changes neither the renderer nor any PNG. The VPD text change remains separate. Local checks use Node 24, locked dependencies and offline fixtures. Use VITE_SUPABASE_URL=https://verdant-offline.invalid and VITE_SUPABASE_PUBLISHABLE_KEY=offline-no-service for local builds and tests. Never run against customer services.
-links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3286 https://github.com/Verdant-OS/verdant-grow-diary/actions
-artifacts: docs/agents/handoffs/SEO-NAVIGATION-IMAGES-20261225.md. Browser replay stayed local.
+links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3286 https://github.com/Verdant-OS/verdant-grow-diary/pull/3307/checks
+artifacts: https://github.com/Verdant-OS/verdant-grow-diary/pull/3307/files. Browser replay stayed local.
 reviewer_seat: Unassigned. Needs an eligible independent reviewer for this scope. Exclude this author and all repairers.
 reviewer_sha: NOT_MEASURED
 session_state: SEO draft only. No new automated job, live account access, release action or paid request.
-claimed_by: Codex, 2026-12-25 23:28 UTC
+claimed_by: Codex, 2026-12-25 23:31 UTC
 owner: Codex
-last_updated: 2026-12-25 23:28 UTC, by Codex
+last_updated: 2026-12-25 23:31 UTC, by Codex
 ```

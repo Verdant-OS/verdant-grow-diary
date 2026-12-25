@@ -27,6 +27,7 @@ type Input = Parameters<typeof buildTentSensorStripPill>[0];
 function pill(over: Partial<Input> = {}) {
   return buildTentSensorStripPill({
     read: "ready",
+    manualRead: "ready",
     freshness: single(4 * MINUTE),
     source: "live",
     sensorCapturedAt: ago(4 * MINUTE),
@@ -63,7 +64,9 @@ describe("formatTentSensorStripAge", () => {
     [59 * MINUTE + 59_999, "59m ago"],
     [HOUR, "1h ago"],
     [24 * HOUR - 1, "23h ago"],
-    [24 * HOUR, "1d ago"],
+    // Days only past 24 hours: a manual reading is still current at exactly 24.
+    [24 * HOUR, "24h ago"],
+    [24 * HOUR + 1, "1d ago"],
     [75 * HOUR, "3d ago"],
   ])("formats %i ms as %s", (ageMs, label) => {
     expect(formatTentSensorStripAge(ageMs)).toBe(label);
@@ -105,6 +108,48 @@ describe("buildTentSensorStripPill", () => {
       "Manual · 6h ago",
     );
     expect(pill({ source: "stale" })).toEqual({ kind: "stale", label: "Stale · 4m ago" });
+  });
+
+  it("keeps a hand-typed value's own label over a failed sensor read, and says so (Seat A P1)", () => {
+    const note = "Couldn't load sensor readings.";
+    const shown = { read: "failed", freshness: single(30 * MINUTE) } as const;
+    expect(pill({ ...shown, source: "manual" })).toEqual({
+      kind: "other",
+      label: "Manual · 30m ago",
+      note,
+    });
+    expect(pill({ ...shown, source: "diary" })).toEqual({
+      kind: "other",
+      label: "Diary · 30m ago",
+      note,
+    });
+    expect(pill({ read: "failed", source: "manual", freshness: single(25 * HOUR, true) })).toEqual({
+      kind: "stale",
+      label: "Stale · 1d ago",
+      note,
+    });
+    // The sensor still supplies part of a mixed reading.
+    const mixed = { kind: "mixed", sensorSourceLabel: "Sensor", stale: false } as const;
+    expect(pill({ read: "failed", source: "manual", freshness: mixed }).label).toBe(
+      "Sensor offline",
+    );
+    expect(pill({ source: "manual" }).note).toBeUndefined();
+  });
+
+  it("says nothing is missing until the hand-typed read answered too (Seat A P2)", () => {
+    const none = { kind: "none" } as const;
+    for (const hasStoredReadings of [false, true]) {
+      const empty = { freshness: none, hasStoredReadings };
+      expect(pill({ ...empty, manualRead: "loading" })).toEqual({
+        kind: "loading",
+        label: "Checking…",
+      });
+      expect(pill({ ...empty, manualRead: "failed" })).toEqual({
+        kind: "unchecked",
+        label: "Couldn't check",
+      });
+      expect(pill({ ...empty, manualRead: "failed", read: "failed" }).label).toBe("Sensor offline");
+    }
   });
 
   it("says Sensor offline when the read failed, even over a kept reading", () => {
@@ -183,10 +228,13 @@ describe("tentSensorStripClimateQuality", () => {
 });
 
 describe("strip copy around the pill", () => {
-  it("says none yet only after the read came back empty", () => {
-    expect(tentSensorStripEmptyCopy("loading")).toBe("Loading readings…");
-    expect(tentSensorStripEmptyCopy("failed")).toBe("Couldn't load readings.");
-    expect(tentSensorStripEmptyCopy("ready")).toBe("No readings yet.");
+  it("says none yet only after every read came back empty", () => {
+    expect(tentSensorStripEmptyCopy(["loading", "ready"])).toBe("Loading readings…");
+    expect(tentSensorStripEmptyCopy(["ready", "loading"])).toBe("Loading readings…");
+    expect(tentSensorStripEmptyCopy(["failed", "loading"])).toBe("Loading readings…");
+    expect(tentSensorStripEmptyCopy(["failed", "ready"])).toBe("Couldn't load readings.");
+    expect(tentSensorStripEmptyCopy(["ready", "failed"])).toBe("Couldn't load readings.");
+    expect(tentSensorStripEmptyCopy(["ready", "ready"])).toBe("No readings yet.");
   });
 
   it("drops the second age only when the pill already states one", () => {

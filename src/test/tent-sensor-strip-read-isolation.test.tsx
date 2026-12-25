@@ -9,16 +9,17 @@
 // suites. Harness copied from tent-detail-plants-first-order.test.tsx, which is
 // not edited.
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "@/lib/react-router-compat";
 import { clearGrowDataMeta } from "@/hooks/useGrowData";
-import type { Plant, Tent } from "@/mock";
+import type { Plant, SensorReading, Tent } from "@/mock";
 
 const fixture = vi.hoisted(() => ({
   fetchTent: vi.fn(),
   fetchPlants: vi.fn(),
   readSensors: vi.fn(),
+  manual: { data: [] as SensorReading[], isPending: false, isError: false },
 }));
 vi.mock("@/store/auth", () => ({ useAuth: () => ({ user: { id: "owner-1" } }) }));
 vi.mock("@/lib/growRepo", () => ({
@@ -32,6 +33,14 @@ vi.mock("@/hooks/use-sensor-readings", () => ({
       retry: false,
       queryFn: () => fixture.readSensors(),
     }),
+}));
+// Quick Log's hand-typed readings: a separate read from the sensor's.
+vi.mock("@/hooks/useSensorsQuickLogManualReadings", () => ({
+  useSensorsQuickLogManualReadings: () => ({
+    ...fixture.manual,
+    fetchStatus: fixture.manual.isPending ? "fetching" : "idle",
+    refetch: vi.fn(),
+  }),
 }));
 vi.mock("@/hooks/useImportedSensorHistory", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/useImportedSensorHistory")>()),
@@ -131,6 +140,24 @@ function capture(minutes: number, source: string, metrics: Record<string, number
   }));
 }
 
+/** One hand-typed Quick Log climate reading, `minutes` old. */
+function typed(minutes: number): SensorReading {
+  const at = new Date(NOW.getTime() - minutes * 60_000).toISOString();
+  return {
+    ts: at,
+    capturedAt: at,
+    tentId: TENT.id,
+    temp: 22,
+    rh: 55,
+    vpd: 0,
+    co2: 0,
+    soil: 0,
+    observedMetrics: ["temp", "rh"],
+    source: "manual",
+    status: "usable",
+  };
+}
+
 const clients: QueryClient[] = [];
 async function openTent() {
   const client = new QueryClient({
@@ -178,6 +205,7 @@ beforeEach(() => {
   fixture.fetchTent.mockReset().mockResolvedValue(TENT);
   fixture.fetchPlants.mockReset().mockResolvedValue(PLANTS);
   fixture.readSensors.mockReset().mockResolvedValue([]);
+  fixture.manual = { data: [], isPending: false, isError: false };
 });
 afterEach(() => {
   cleanup();
@@ -298,6 +326,52 @@ describe("Tent sensor strip never blocks the page", () => {
     const air = screen.getByTestId("tent-detail-sensor-strip-air");
     expect(air).toHaveTextContent("Not reported");
     expect(air).not.toHaveTextContent(/\d/);
+    await expectPageWorks();
+  });
+
+  it("hand-typed reading over a failed sensor read: keeps its own label (Seat A P1)", async () => {
+    fixture.manual.data = [typed(30)];
+    fixture.readSensors.mockRejectedValue(new Error("network"));
+    await openTent();
+    await waitFor(() => expect(climate()).toHaveTextContent("Couldn't load sensor readings."));
+    expect(pill()).toHaveTextContent("Manual · 30m ago");
+    expect(screen.getByTestId("tent-detail-sensor-strip-rh")).toHaveTextContent("RH55%");
+    expect(screen.getByTestId("tent-detail-sensor-strip")).not.toHaveTextContent("Sensor offline");
+    await expectPageWorks();
+  });
+
+  it("hand-typed reading over a hung sensor read: keeps its own label (Seat A P1)", async () => {
+    fixture.manual.data = [typed(30)];
+    fixture.readSensors.mockReturnValue(new Promise(() => undefined));
+    await openTent();
+    expect(pill()).toHaveTextContent("Manual · 30m ago");
+    await passTime(TENT_SENSOR_STRIP_READ_TIMEOUT_MS);
+    expect(pill()).toHaveTextContent("Manual · 30m ago");
+    expect(screen.getByTestId("tent-detail-sensor-strip")).not.toHaveTextContent("Sensor offline");
+    expect(climate()).toHaveTextContent("Couldn't load sensor readings.");
+    await expectPageWorks();
+  });
+
+  it("empty sensor read, hand-typed read unanswered: claims nothing yet (Seat A P2)", async () => {
+    fixture.manual = { data: [], isPending: true, isError: false };
+    await openTent();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+    expect(pill()).toHaveTextContent("Checking…");
+    expect(climate()).toHaveTextContent("Loading readings…");
+    await passTime(TENT_SENSOR_STRIP_READ_TIMEOUT_MS);
+    expect(pill()).toHaveTextContent("Couldn't check");
+    expect(climate()).toHaveTextContent("Couldn't load readings.");
+    await expectPageWorks();
+  });
+
+  it("empty sensor read, hand-typed read failed: does not say none exist (Seat A P2)", async () => {
+    fixture.manual = { data: [], isPending: false, isError: true };
+    await openTent();
+    await findPill("Couldn't check");
+    expect(climate()).toHaveTextContent("Couldn't load readings.");
+    expect(screen.getByTestId("tent-detail-sensor-strip")).not.toHaveTextContent(
+      /No sensor linked|No readings yet/,
+    );
     await expectPageWorks();
   });
 });

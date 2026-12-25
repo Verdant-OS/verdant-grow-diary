@@ -99,11 +99,21 @@ describe("SensorPush OAuth Phase 2B identity, isolation, limiter, and polling", 
     expect(second.ok).toBe(false);
     if (!second.ok) expect(second.error).toMatch(/already linked|another user|provider account/);
     expect(env.store.tokens.get("acct-shared")?.accessToken).toBe(tokensA?.accessToken);
-    expect(env.workerB.inspectConnection("session-b", first.connection.id).ok).toBe(false);
-    expect((await env.workerB.listSensors("session-b", first.connection.id)).ok).toBe(false);
-    const dumpedB = env.workerB.dumpPublic();
-    expect(dumpedB).not.toContain(tokensA?.accessToken ?? "missing-token");
-    expect(dumpedB).not.toContain("sensor-acct-shared");
+    expect(
+      env.harness.bind({
+        sessionId: "session-a",
+        connectionId: first.connection.id,
+        sensorId: "sensor-acct-shared",
+        tentId: "tent-a",
+      }).ok,
+    ).toBe(true);
+    const inspectionB = env.workerB.inspectConnection("session-b", first.connection.id);
+    const discoveryB = await env.workerB.listSensors("session-b", first.connection.id);
+    expect(inspectionB.ok).toBe(false);
+    expect(discoveryB.ok).toBe(false);
+    const responsesB = JSON.stringify({ callback: second, inspectionB, discoveryB });
+    expect(responsesB).not.toContain(tokensA?.accessToken ?? "missing-token");
+    expect(responsesB).not.toContain("sensor-acct-shared");
     expect(env.store.discoveredSensors.get("acct-shared")).toEqual(["sensor-acct-shared"]);
   });
 

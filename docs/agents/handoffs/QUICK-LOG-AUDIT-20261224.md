@@ -148,3 +148,21 @@ After `59cca83c28aa268cb76c99b58c18ae2377d6e133`, Copilot posted three more inli
 New audit tests: `does not save an All Activities note after the plant changes away and back during the lookup`, `reuses the uploaded photo path when a Plant Detail reading reply is lost`, `does not reuse a confirmed Plant Detail reading key when cleanup cannot write`, and `does not reuse a confirmed Daily Grow Check reading key when cleanup cannot write`.
 
 Local proof on the working tree for this correction, before the commit: related 12-file run, 245 passed. Three audit files, 3 files, 41 passed. `bun run typecheck` passed. Scorer-lock strict against `origin/verdant-grow-diary` and against `1574825666f05f436c4bf0935c8f1ed68ed3ab4b` reported no tracked scorer modified. Mutation proof is in `/opt/cursor/artifacts/quick-log-audit-later-review-mutations.log`. Aikido scan stayed `BLOCKED` because Aikido is not signed in. The pull request body records the pushed head and the required-check tally after CI settles. Live production behavior is `NOT_MEASURED`. `5050910522` and `5051099263` stay partly closed for the locked same-tick reason already recorded.
+
+## Correction 2026-12-25 00:33 UTC
+
+This note appends to the 00:18 UTC correction. It does not rewrite it. PR #3279 stays ready. This agent does not approve, queue, or merge.
+
+Head `0d1a3de0d7a3544b1b87ca1976025ad9a868932a` settled the 39 named required contexts at 38 pass and 1 skip (`Claude locked paths`). `gh pr checks 3279 -R Verdant-OS/verdant-grow-diary --required` still returned `no required checks reported`. The non-required check `Lockfile policy, dependency audit, typecheck, build, tests` failed on existing `axios`, `domutils`, `hono`, and `parse5` advisories. Lockfiles were not changed.
+
+After that head, Copilot posted five more inline comments. All five were real and are fixed in production code:
+
+- `5051272002`: a recovered Plant Detail reading replay treated the original photo as a fresh upload, so a definitive rejection could delete it. A recovered reading now keeps photo cleanup closed.
+- `5051272020`: a definitive rejection deleted the uploaded photo and left that path on the retry record. The stored photo path is now cleared after a safe delete, so the next attempt uploads again.
+- `5051272034`: the cleanup fence was one flag, so saving a different reading cleared the fence for the earlier confirmed reading. The fence is now a set of submission signatures, and a successful cleanup clears only that signature.
+- `5051272057`: a failed retry-record write was ignored and the reading RPC still ran. Both Plant Detail and Daily Grow Check now stop before the RPC when the record cannot be stored.
+- `5051272078`: a confirmed reading whose cleanup failed returned before cache refresh and `verdant:entry-created`. Both surfaces now refresh and notify, then keep the warning and the signature fence.
+
+New audit tests: `does not delete a recovered Plant Detail photo when the replay is rejected`, `uploads a new Plant Detail photo after a definitive rejection deleted the first`, `keeps a failed Plant Detail cleanup fence after a different reading saves`, `does not save a Plant Detail reading when the retry record cannot be stored`, `does not save a Daily Grow Check reading when the retry record cannot be stored`, `refreshes a confirmed Plant Detail reading when cleanup cannot write`, and `refreshes a confirmed Daily Grow Check reading when cleanup cannot write`.
+
+Local proof on the working tree for this correction, before the commit: related 12-file run, 252 passed. Three audit files, 3 files, 48 passed. `bun run typecheck` passed. Scorer-lock strict against `origin/verdant-grow-diary` and against `1574825666f05f436c4bf0935c8f1ed68ed3ab4b` reported no tracked scorer modified. Mutation proof is in `/opt/cursor/artifacts/quick-log-audit-recovery-review-mutations.log`. The pull request body records the pushed head and the required-check tally after CI settles. Live production behavior is `NOT_MEASURED`. `5050910522` and `5051099263` stay partly closed for the locked same-tick reason already recorded.

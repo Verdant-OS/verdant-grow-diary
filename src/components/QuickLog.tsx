@@ -653,7 +653,7 @@ export default function QuickLog({
   // submission, and a dedupe hit would hand back the OLD entry while the
   // edits silently never saved.
   const saveIdempotencyKeyRef = useRef<string>(newQuickLogSaveKey());
-  const readingRecoveryCleanupFailedRef = useRef(false);
+  const readingRecoveryCleanupFailedRef = useRef(new Set<string>());
   // Signature (key + timestamp excluded) of the last FAILED attempt's
   // payload, so an edited retry is distinguished from a pure retry.
   const lastFailedSaveSigRef = useRef<string | null>(null);
@@ -1952,7 +1952,7 @@ export default function QuickLog({
       const plainNoteSave = isPlainNoteSavePayload(built.payload) && !hardwareReadingSave;
       if (hardwareReadingSave && user?.id) {
         if (
-          readingRecoveryCleanupFailedRef.current &&
+          readingRecoveryCleanupFailedRef.current.has(attemptSig) &&
           QuickLogReadingLostReplyRecovery.matchingRecord({
             ownerId: user.id,
             plantId: savePlant.id,
@@ -1975,13 +1975,19 @@ export default function QuickLog({
           saveIdempotencyKeyRef.current = recoveredReadingKey;
           built.payload.p_idempotency_key = recoveredReadingKey;
         }
-        QuickLogReadingLostReplyRecovery.remember({
+        const stored = QuickLogReadingLostReplyRecovery.remember({
           ownerId: user.id,
           plantId: savePlant.id,
           signature: attemptSig,
           key: saveIdempotencyKeyRef.current,
           savedAt: Date.now(),
         });
+        if (!stored) {
+          setSaveError(
+            "Verdant could not store the reading retry record. Check browser storage and try again.",
+          );
+          return;
+        }
       }
       const settledLookup = QuickLogPlainNoteRepeatGuard.settledSnapshot(
         plainNoteLookupRef.current,
@@ -2167,15 +2173,14 @@ export default function QuickLog({
           });
         }
       }
+      let readingCleanupFailed = false;
       if (user?.id && hasAnyHardwareReading(hardware)) {
         if (!QuickLogReadingLostReplyRecovery.settleConfirmed(user.id, attemptSig)) {
-          readingRecoveryCleanupFailedRef.current = true;
-          setSaveError(
-            "Your reading was saved, but Verdant could not clear the retry record. Refresh before saving the same reading again.",
-          );
-          return;
+          readingRecoveryCleanupFailedRef.current.add(attemptSig);
+          readingCleanupFailed = true;
+        } else {
+          readingRecoveryCleanupFailedRef.current.delete(attemptSig);
         }
-        readingRecoveryCleanupFailedRef.current = false;
       }
 
       const confirmedTarget = result.savedWaterTarget ?? saveTarget;
@@ -2300,6 +2305,12 @@ export default function QuickLog({
           detail: { createdAt: new Date().toISOString() },
         }),
       );
+      if (readingCleanupFailed) {
+        setSaveError(
+          "Your reading was saved, but Verdant could not clear the retry record. Refresh before saving the same reading again.",
+        );
+        return;
+      }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to save";
       setSaveError(QUICK_LOG_SAVE_FAILED_MESSAGE);

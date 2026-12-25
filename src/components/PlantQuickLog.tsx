@@ -180,7 +180,7 @@ export default function PlantQuickLog({
   const saveKeyRef = useRef<QuickLogSaveKeyState | null>(null);
   const saveInFlightRef = useRef(false);
   const saveContextRevisionRef = useRef(0);
-  const readingRecoveryCleanupFailedRef = useRef(false);
+  const readingRecoveryCleanupFailedRef = useRef(new Set<string>());
   const pendingPhotoSaveRef = useRef<{
     key: string;
     file: File;
@@ -578,8 +578,8 @@ export default function PlantQuickLog({
     }
     const readingSignature = hasManualReadings ? saveSignature : null;
     if (
-      readingRecoveryCleanupFailedRef.current &&
       readingSignature &&
+      readingRecoveryCleanupFailedRef.current.has(readingSignature) &&
       user?.id &&
       QuickLogReadingLostReplyRecovery.matchingRecord({
         ownerId: user.id,
@@ -615,7 +615,7 @@ export default function PlantQuickLog({
     });
     saveKeyRef.current = resolvedSaveKey.state;
     if (readingSignature && user?.id) {
-      QuickLogReadingLostReplyRecovery.remember({
+      const stored = QuickLogReadingLostReplyRecovery.remember({
         ownerId: user.id,
         plantId,
         signature: readingSignature,
@@ -623,6 +623,13 @@ export default function PlantQuickLog({
         savedAt: Date.now(),
         ...(recoveredPhotoPath ? { photoPath: recoveredPhotoPath } : {}),
       });
+      if (!stored) {
+        setError(
+          "Verdant could not store the reading retry record. Check browser storage and try again.",
+        );
+        releaseSaveLock();
+        return;
+      }
     }
     const pending = pendingPhotoSaveRef.current;
     const retry =
@@ -641,7 +648,7 @@ export default function PlantQuickLog({
     let uploadedPath: string | null =
       retry?.path ?? retainedPhotoOnly?.path ?? recoveredPhotoPath ?? null;
     // A later rejection cannot disprove an earlier uncertain commit.
-    let cleanupAllowed = !retry && !retainedPhotoOnly;
+    let cleanupAllowed = !retry && !retainedPhotoOnly && !recoveredReading;
     let saveConfirmed = false;
     const photoOnlyScope =
       photoOnly && user ? { ownerId: user.id, growId, tentId: tentId ?? null, plantId } : null;
@@ -708,7 +715,7 @@ export default function PlantQuickLog({
         if (!canContinue() && !photoOnly) return;
       }
       if (readingSignature && user?.id && uploadedPath) {
-        QuickLogReadingLostReplyRecovery.remember({
+        const stored = QuickLogReadingLostReplyRecovery.remember({
           ownerId: user.id,
           plantId,
           signature: readingSignature,
@@ -716,6 +723,19 @@ export default function PlantQuickLog({
           savedAt: Date.now(),
           photoPath: uploadedPath,
         });
+        if (!stored) {
+          if (cleanupAllowed) {
+            await supabase.storage
+              .from("diary-photos")
+              .remove([uploadedPath])
+              .catch(() => {});
+          }
+          if (!canContinue()) return;
+          setError(
+            "Verdant could not store the reading retry record. Check browser storage and try again.",
+          );
+          return;
+        }
       }
 
       if (uploadedPath && user && photoFile && photoOnly && photoOnlyEntryId) {
@@ -757,6 +777,9 @@ export default function PlantQuickLog({
             .from("diary-photos")
             .remove([uploadedPath])
             .catch(() => {});
+          if (readingSignature && user?.id) {
+            QuickLogReadingLostReplyRecovery.forgetPhotoPath(user.id, readingSignature);
+          }
         }
         if (!canContinue()) return;
         setError("Add what changed, a photo, or a reading before saving.");
@@ -781,12 +804,15 @@ export default function PlantQuickLog({
       if (!canContinue()) return;
       if (!result.ok) {
         console.error("PlantQuickLog quicklog_save_manual failed", result.reason);
-        cleanupAllowed = result.definitiveRejected === true && !retry;
+        cleanupAllowed = result.definitiveRejected === true && !retry && !recoveredReading;
         if (uploadedPath && cleanupAllowed) {
           await supabase.storage
             .from("diary-photos")
             .remove([uploadedPath])
             .catch(() => {});
+          if (readingSignature && user?.id) {
+            QuickLogReadingLostReplyRecovery.forgetPhotoPath(user.id, readingSignature);
+          }
           if (!canContinue()) return;
           if (pendingPhotoSaveRef.current === prepared) pendingPhotoSaveRef.current = null;
         }
@@ -799,15 +825,14 @@ export default function PlantQuickLog({
         return;
       }
       saveConfirmed = true;
+      let readingCleanupFailed = false;
       if (user?.id && readingSignature) {
         if (!QuickLogReadingLostReplyRecovery.settleConfirmed(user.id, readingSignature)) {
-          readingRecoveryCleanupFailedRef.current = true;
-          setError(
-            "Your reading was saved, but Verdant could not clear the retry record. Refresh before saving the same reading again.",
-          );
-          return;
+          readingRecoveryCleanupFailedRef.current.add(readingSignature);
+          readingCleanupFailed = true;
+        } else {
+          readingRecoveryCleanupFailedRef.current.delete(readingSignature);
         }
-        readingRecoveryCleanupFailedRef.current = false;
       }
       if (!hasPhoto && !hasManualReadings && timelineNote.trim() && user?.id) {
         QuickLogPlainNoteSessionCache.remember({
@@ -870,6 +895,12 @@ export default function PlantQuickLog({
           detail: { plantId, createdAt: new Date().toISOString() },
         }),
       );
+      if (readingCleanupFailed) {
+        setError(
+          "Your reading was saved, but Verdant could not clear the retry record. Refresh before saving the same reading again.",
+        );
+        return;
+      }
       if (photoAttachmentFailed) {
         setPhotoAttachmentUnconfirmed(true);
         setError(
@@ -893,6 +924,9 @@ export default function PlantQuickLog({
           .from("diary-photos")
           .remove([uploadedPath])
           .catch(() => {});
+        if (readingSignature && user?.id) {
+          QuickLogReadingLostReplyRecovery.forgetPhotoPath(user.id, readingSignature);
+        }
       }
       if (!canContinue()) return;
       const failure = describeQuickLogSaveFailure(classifyQuickLogThrownSaveError(err));

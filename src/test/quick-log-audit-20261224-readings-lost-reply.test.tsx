@@ -14,6 +14,8 @@ import PlantQuickLog from "@/components/PlantQuickLog";
 import QuickLog from "@/components/QuickLog";
 
 const saveMock = vi.fn();
+const storageUpload = vi.fn();
+const storageRemove = vi.fn();
 const ledger = {
   readings: [] as Array<{
     key: string;
@@ -62,8 +64,8 @@ vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     storage: {
       from: () => ({
-        upload: vi.fn().mockResolvedValue({ data: { path: "p" }, error: null }),
-        remove: vi.fn().mockResolvedValue({}),
+        upload: (...args: unknown[]) => storageUpload(...args),
+        remove: (...args: unknown[]) => storageRemove(...args),
       }),
     },
     from: () => {
@@ -171,6 +173,10 @@ beforeEach(() => {
   ledger.readings = [];
   window.sessionStorage.clear();
   saveMock.mockReset();
+  storageUpload.mockReset();
+  storageRemove.mockReset();
+  storageUpload.mockResolvedValue({ data: { path: "p" }, error: null });
+  storageRemove.mockResolvedValue({});
   saveMock.mockImplementation(async (payload: Record<string, unknown>) => {
     persistReading(payload);
     return { ok: true, growEventId: "event-1" };
@@ -433,6 +439,180 @@ describe("Quick Log audit 2026-12-24 finding 2 — readings lost reply", () => {
     fireEvent.change(screen.getByPlaceholderText("6.2"), { target: { value: "6.2" } });
     fireEvent.click(screen.getByTestId("quick-log-save"));
     expect(saveMock).toHaveBeenCalledTimes(1);
+    Storage.prototype.setItem = originalSetItem;
+    Storage.prototype.removeItem = originalRemoveItem;
+  });
+
+  it("does not delete a recovered Plant Detail photo when the replay is rejected", async () => {
+    saveMock.mockImplementationOnce(async (payload: Record<string, unknown>) => {
+      persistReading(payload);
+      return { ok: false, reason: "network", definitiveRejected: false };
+    });
+    const file = new File(["leaf"], "leaf.jpg", {
+      type: "image/jpeg",
+      lastModified: 1_700_000_000_000,
+    });
+    const first = renderPlantDetail();
+    fireEvent.change(screen.getByTestId("plant-quick-log-photo-input"), {
+      target: { files: [file] },
+    });
+    await screen.findByTestId("plant-quick-log-photo-preview");
+    await savePlantHumidity("55");
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
+    first.unmount();
+
+    saveMock.mockImplementationOnce(async () => ({
+      ok: false,
+      reason: "rejected",
+      definitiveRejected: true,
+    }));
+    renderPlantDetail();
+    fireEvent.change(screen.getByTestId("plant-quick-log-photo-input"), {
+      target: { files: [file] },
+    });
+    await screen.findByTestId("plant-quick-log-photo-preview");
+    await savePlantHumidity("55");
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(2));
+    expect(storageRemove).not.toHaveBeenCalled();
+  });
+
+  it("uploads a new Plant Detail photo after a definitive rejection deleted the first", async () => {
+    saveMock.mockImplementationOnce(async () => ({
+      ok: false,
+      reason: "rejected",
+      definitiveRejected: true,
+    }));
+    const file = new File(["leaf"], "leaf.jpg", {
+      type: "image/jpeg",
+      lastModified: 1_700_000_000_000,
+    });
+    renderPlantDetail();
+    fireEvent.change(screen.getByTestId("plant-quick-log-photo-input"), {
+      target: { files: [file] },
+    });
+    await screen.findByTestId("plant-quick-log-photo-preview");
+    await savePlantHumidity("55");
+    await waitFor(() => expect(storageRemove).toHaveBeenCalledTimes(1));
+    expect(storageUpload).toHaveBeenCalledTimes(1);
+
+    await savePlantHumidity("55");
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(2));
+    expect(storageUpload).toHaveBeenCalledTimes(2);
+    const secondPayload = saveMock.mock.calls[1]?.[0] as { p_details?: { photo_url?: string } };
+    expect(String(secondPayload.p_details?.photo_url ?? "").length).toBeGreaterThan(0);
+  });
+
+  it("keeps a failed Plant Detail cleanup fence after a different reading saves", async () => {
+    const originalSetItem = Storage.prototype.setItem;
+    const originalRemoveItem = Storage.prototype.removeItem;
+    saveMock.mockImplementationOnce(async (payload: Record<string, unknown>) => {
+      persistReading(payload);
+      Storage.prototype.setItem = () => {
+        throw new Error("blocked");
+      };
+      Storage.prototype.removeItem = () => {
+        throw new Error("blocked");
+      };
+      return { ok: true, growEventId: "event-1" };
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    render(
+      <QueryClientProvider client={client}>
+        <PlantQuickLog
+          open
+          onOpenChange={() => undefined}
+          plantId="plant-1"
+          plantName="Test Plant"
+          growId="grow-1"
+          tentId="tent-1"
+        />
+      </QueryClientProvider>,
+    );
+    await savePlantHumidity("55");
+    await screen.findByTestId("plant-quick-log-error");
+    Storage.prototype.setItem = originalSetItem;
+    Storage.prototype.removeItem = originalRemoveItem;
+
+    await savePlantHumidity("61");
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(2));
+    await savePlantHumidity("55");
+    expect(saveMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not save a Plant Detail reading when the retry record cannot be stored", async () => {
+    const originalSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (String(key).startsWith("verdant:quick-log:pending-reading:")) {
+        throw new Error("blocked");
+      }
+      return originalSetItem.call(this, key, value);
+    };
+    renderPlantDetail();
+    await savePlantHumidity("55");
+    await screen.findByTestId("plant-quick-log-error");
+    expect(saveMock).not.toHaveBeenCalled();
+    Storage.prototype.setItem = originalSetItem;
+  });
+
+  it("refreshes a confirmed Plant Detail reading when cleanup cannot write", async () => {
+    const originalSetItem = Storage.prototype.setItem;
+    const originalRemoveItem = Storage.prototype.removeItem;
+    const created = vi.fn();
+    window.addEventListener("verdant:entry-created", created);
+    saveMock.mockImplementationOnce(async (payload: Record<string, unknown>) => {
+      persistReading(payload);
+      Storage.prototype.setItem = () => {
+        throw new Error("blocked");
+      };
+      Storage.prototype.removeItem = () => {
+        throw new Error("blocked");
+      };
+      return { ok: true, growEventId: "event-1" };
+    });
+    renderPlantDetail();
+    await savePlantHumidity("55");
+    await screen.findByTestId("plant-quick-log-error");
+    expect(created).toHaveBeenCalledTimes(1);
+    window.removeEventListener("verdant:entry-created", created);
+    Storage.prototype.setItem = originalSetItem;
+    Storage.prototype.removeItem = originalRemoveItem;
+  });
+
+  it("does not save a Daily Grow Check reading when the retry record cannot be stored", async () => {
+    const originalSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (String(key).startsWith("verdant:quick-log:pending-reading:")) {
+        throw new Error("blocked");
+      }
+      return originalSetItem.call(this, key, value);
+    };
+    renderDailyCheck();
+    await saveDailyCheckPh("6.2");
+    await screen.findByTestId("quick-log-save-error");
+    expect(saveMock).not.toHaveBeenCalled();
+    Storage.prototype.setItem = originalSetItem;
+  });
+
+  it("refreshes a confirmed Daily Grow Check reading when cleanup cannot write", async () => {
+    const originalSetItem = Storage.prototype.setItem;
+    const originalRemoveItem = Storage.prototype.removeItem;
+    const created = vi.fn();
+    window.addEventListener("verdant:entry-created", created);
+    saveMock.mockImplementationOnce(async (payload: Record<string, unknown>) => {
+      persistReading(payload);
+      Storage.prototype.setItem = () => {
+        throw new Error("blocked");
+      };
+      Storage.prototype.removeItem = () => {
+        throw new Error("blocked");
+      };
+      return { ok: true, growEventId: "event-1" };
+    });
+    renderDailyCheck();
+    await saveDailyCheckPh("6.2");
+    await screen.findByTestId("quick-log-save-error");
+    expect(created).toHaveBeenCalledTimes(1);
+    window.removeEventListener("verdant:entry-created", created);
     Storage.prototype.setItem = originalSetItem;
     Storage.prototype.removeItem = originalRemoveItem;
   });

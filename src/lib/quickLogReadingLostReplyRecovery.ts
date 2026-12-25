@@ -73,13 +73,26 @@ export class QuickLogReadingLostReplyRecovery {
     });
   }
 
-  static remember(record: PendingQuickLogReading): void {
-    if (!record.ownerId || !record.plantId || !record.signature || !record.key) return;
+  static remember(record: PendingQuickLogReading): boolean {
+    if (!record.ownerId || !record.plantId || !record.signature || !record.key) return false;
     const next = [
       record,
       ...readAll(record.ownerId).filter((row) => row.signature !== record.signature),
     ].slice(0, 20);
-    writeAll(record.ownerId, next);
+    return writeAll(record.ownerId, next);
+  }
+
+  static forgetPhotoPath(ownerId: string, signature: string): boolean {
+    if (!ownerId || !signature) return false;
+    const records = readAll(ownerId);
+    const index = records.findIndex((row) => row.signature === signature);
+    if (index < 0) return true;
+    const current = records[index];
+    if (!current) return true;
+    const next = { ...current };
+    delete next.photoPath;
+    records[index] = next;
+    return writeAll(ownerId, records);
   }
 
   static read(ownerId: string): PendingQuickLogReading | null {

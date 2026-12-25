@@ -141,7 +141,7 @@ function containsDeviceControl(text: string): boolean {
 /** Shared refusal rules for Coach views before credit attachment. */
 export function unsafeCoachText(text: string): boolean {
   return (
-    hasUnsafeDeviceDirective(text, containsDeviceControl) ||
+    hasUnsafeDeviceDirective(text, "coach", containsDeviceControl) ||
     OVER_PROMISE_PATTERNS.some((re) => re.test(text))
   );
 }

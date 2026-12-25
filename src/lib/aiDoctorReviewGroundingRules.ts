@@ -532,15 +532,19 @@ function resultHasAffirmativeEvidence(result: AiDoctorReviewResult): boolean {
 /** Shared clause boundary. Callers can add stricter rules for their own response surfaces. */
 export function hasUnsafeDeviceDirective(
   text: string,
+  surface: "doctor" | "coach" = "doctor",
   extraCheck?: (clause: string) => boolean,
 ): boolean {
   for (const rawClause of splitSafetyClauses(text)) {
     for (const directiveClause of splitCautiousDirectiveClauses(rawClause)) {
       const clause = directiveClause.trim();
       if (!clause || isCautiousDirective(clause)) continue;
+      // Doctor keeps its existing conservative match. In Coach history the
+      // noun "irrigation" can be a log label. Require a separate action.
+      const actionText = surface === "coach" ? clause.replace(/\birrigation\b/gi, " ") : clause;
       if (
         AUTOMATION_RE.test(clause) ||
-        (DEVICE_NOUN_RE.test(clause) && CONTROL_ACTION_RE.test(clause)) ||
+        (DEVICE_NOUN_RE.test(clause) && CONTROL_ACTION_RE.test(actionText)) ||
         extraCheck?.(clause)
       )
         return true;

@@ -577,6 +577,9 @@ export async function handleAiCoachRequest(
         console.log("ai-coach status=ok_replayed");
         return safeOk(cached.result, buildAiCreditReceiptContext(spendObj, true));
       }
+      // A display rule added after the original delivery is not evidence
+      // that the old spend failed. Withhold the content without a new RPC.
+      if (cached.reason === "safety") return calmFailure("invalid");
       console.log("ai-coach status=cached_result_invalid");
       return failureAfterRefund(
         spendDecision.spendId,

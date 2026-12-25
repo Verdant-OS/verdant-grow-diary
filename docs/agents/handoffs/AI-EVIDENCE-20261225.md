@@ -8,7 +8,7 @@ branch: codex/verdant-ai-evidence-20261225
 base: verdant-grow-diary at c981bbcb4156ca15e73e664894a001db76910333
 checkout: git fetch origin codex/verdant-ai-evidence-20261225 verdant-grow-diary && git switch codex/verdant-ai-evidence-20261225 && git rev-parse HEAD
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3289 (draft)
-head_sha: 21c18ff0ffebf7e709418696cdbaa5610c973861 before repair. Use the full updated PR head for review.
+head_sha: 8994d746d9babc83feb9077d77ddaa2cbb289e35 before the final replay repair. Use the full updated PR head for review.
 active_writer: Codex
 owner: Codex
 claimed_by: Codex, 2026-12-25 10:15 UTC
@@ -27,7 +27,7 @@ blockers: Dependency security gate fails at the original draft and the clean dep
 gotchas: The original allowance and daily cap still apply to templated replies. Approval drafts never actuate equipment. Never use a production key for a pilot.
 links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3271
 artifacts: tests below. No raw provider data.
-last_updated: 2026-12-25 10:22 UTC, Codex
+last_updated: 2026-12-25 10:24 UTC, Codex
 ```
 
 ## Reproduction
@@ -42,12 +42,12 @@ node scripts/check-no-src-lib-imports.mjs
 git diff --check
 ```
 
-671 Vitest and 72 Deno tests passed locally. Six synthetic pilot checks also passed on the repaired source. Type checking and targeted lint passed. Regenerate the manifest only through `node scripts/sync-edge-shared.mjs`. The declared scorer change is the generated manifest for the new helper dependencies and source hashes. No existing test was relaxed. The full build and production verification remain NOT_MEASURED.
+671 Vitest and 73 Deno tests passed locally. Six synthetic pilot checks also passed on the repaired source. Type checking and targeted lint passed. Regenerate the manifest only through `node scripts/sync-edge-shared.mjs`. The declared scorer change is the generated manifest for the new helper dependencies and source hashes. No existing test was relaxed. The full build and production verification remain NOT_MEASURED.
 
 A local application check of the two handler patches from #3271 at 6e23d55d14e3d4ccc8d2db045f2025e022c9616f passed. The patch was not applied. This does not prove that the combined behavior passes.
 
 ## Review follow-up
 
-The advisory review identified missing finite-reading validation, old credited drafts without a reason and additional equipment instructions. The repaired path requires real numeric evidence, preserves safe historic drafts, drops unsafe optional drafts, and shares the clause-level safety guard. A negative caution and a command are tested separately. The local reflection prompt follows the adapter's evidence minimum and directs the model to abstain when publication would fail the existing validator.
+The advisory review identified missing finite-reading validation, old credited drafts without a reason and additional equipment instructions. The repaired path requires real numeric evidence, preserves safe historic drafts, drops unsafe optional drafts, and shares the clause-level safety guard. A negative caution and a command are tested separately. The second review flagged a factual irrigation log being treated as a command. The injected replay test now verifies that factual notes remain visible, commands are withheld, and a display-only guard never reverses a completed spend. The local reflection prompt follows the adapter's evidence minimum and directs the model to abstain when publication would fail the existing validator.
 
 At the initial head, https://github.com/Verdant-OS/verdant-grow-diary/actions/runs/51769124709 failed the dependency scan. On an unmodified detached checkout of the pinned base, node scripts/check-dependency-security.mjs returned the same findings for axios, domutils, hono and parse5. No dependency, exception or gate changes in this PR.

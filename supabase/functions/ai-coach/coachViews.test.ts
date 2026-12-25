@@ -1,4 +1,4 @@
-import { coachViews, validateAiCoachResult } from "./index.ts";
+import { coachViews, validateAiCoachResult, handleAiCoachRequest } from "./index.ts";
 import { readJsonUntilAbort } from "../_shared/providerBody.ts";
 import { validateAndSanitizeDiagnosis } from "../_shared/lib/lib/aiDoctorDiagnosisRules.ts";
 
@@ -63,6 +63,7 @@ Deno.test(
       { checks_3_day: ["Do not wait. Open the valve"] },
       { checks_24h: ["Increase the fan speed"] },
       { summary: "Run the pump" },
+      { summary: "Start irrigation" },
       { checks_24h: ["Adjust your lights"] },
       { suggested_actions: [{ ...draft, detail: "Start the pump." }] },
       { summary: "Guaranteed recovery" },
@@ -119,4 +120,66 @@ Deno.test("a stalled JSON body cannot outlive the provider deadline", async () =
   );
   assert(caught instanceof DOMException && caught.name === "AbortError");
   assert((await readJsonUntilAbort(Response.json(7), new AbortController().signal)) === 7);
+});
+
+Deno.test("completed Coach spend is never refunded solely for a new display guard", async () => {
+  const stub: Record<string, string> = {
+    SUPABASE_URL: "https://offline-eval.invalid",
+    SUPABASE_ANON_KEY: "fake",
+    SUPABASE_SERVICE_ROLE_KEY: "fake",
+    PAYMENTS_ENVIRONMENT: "live",
+    GEMINI_API_KEY: "synthetic-test-only",
+  };
+  const previous = Object.keys(stub).map((key) => [key, Deno.env.get(key)] as const);
+  try {
+    for (const [key, value] of Object.entries(stub)) Deno.env.set(key, value);
+    for (const summary of [
+      "No irrigation record is available.",
+      "Review the irrigation log.",
+      "Start irrigation",
+    ]) {
+      const calls: string[] = [];
+      const id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+      const response = await handleAiCoachRequest(
+        new Request(stub.SUPABASE_URL + "/functions/v1/ai-coach", {
+          method: "POST",
+          headers: { Authorization: "Bearer synthetic", "Content-Type": "application/json" },
+          body: JSON.stringify({ mode: "diagnose", idempotencyKey: id, question: "What changed?" }),
+        }),
+        {
+          createClient: () => ({
+            auth: { getUser: () => Promise.resolve({ data: { user: { id } } }) },
+            from: () => {
+              throw Error("Unnecessary table read");
+            },
+            rpc: (name: string) => {
+              calls.push(name);
+              return Promise.resolve({
+                data: {
+                  status: "replayed",
+                  ok: true,
+                  feature: "ai_coach",
+                  model_tier: "standard",
+                  grow_id: null,
+                  spend_id: id,
+                  result: coachViews({ ...result, summary }, false),
+                },
+                error: null,
+              });
+            },
+          }),
+        },
+      );
+      const reply = await response.json();
+      assert(calls.join(",") === "ai_credit_spend");
+      if (summary === "Start irrigation")
+        assert(!reply.ok && reply.reason === "invalid" && !reply.result);
+      else assert(reply.ok && reply.result.analysis.summary === summary);
+    }
+  } finally {
+    for (const [key, value] of previous) {
+      if (value === undefined) Deno.env.delete(key);
+      else Deno.env.set(key, value);
+    }
+  }
 });

@@ -135,6 +135,9 @@ reviews:
         photo or single reading is weak evidence and any claim built on one should say what
         is missing. Repo-wide checks (AGENTS.md: Hard Safety Rules;
         .github/pull_request_template.md).
+        For each blocker, give a concrete trigger and the observed or inferred consequence.
+        For example, if an empty sensor response displays a healthy badge, name the
+        changed line, describe the empty input and identify the missing-state test.
         1) Verify the PR body's Security checklist and V0 Operating Loop checkboxes against
         the actual diff. If a box is ticked but the diff contradicts it (for example "No
         service_role introduced in frontend or Edge Functions" while service_role appears

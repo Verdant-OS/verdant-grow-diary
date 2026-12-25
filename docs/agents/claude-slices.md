@@ -1,12 +1,11 @@
 # Claude slices
 
-Slice: `CLAUDE-CODE-ACTION-001`. Infrastructure owner: Codex. Independent
-reviewer: Critical Mass. This is a draft-only builder integration; it does not
-authorize merging, publishing, production database access, or spend changes.
-Routing follows `docs/agents/CURRENT_STATE.md`: GDP retired on 2026-09-29, and
-the Main Coordinator seat (holder in the roster) now routes and the Merge Steward merges (Grok 91 was an earlier name); `docs/agents/OWNERSHIP.md` rows that still name
-GDP are stale until it is updated. Repository [AGENTS.md](../../AGENTS.md), [CLAUDE.md](../../CLAUDE.md), and
-[CURRENT_STATE.md](CURRENT_STATE.md) govern every run.
+The draft-only builder for `CLAUDE-CODE-ACTION-001` has no authority to merge,
+publish, access production databases or change spending. Start each run with
+[AGENTS.md](../../AGENTS.md) section 14 and [CLAUDE.md](../../CLAUDE.md).
+Check [CURRENT_STATE.md](CURRENT_STATE.md) for holds. Follow
+[OWNERSHIP.md](OWNERSHIP.md) for routing and the [roster](constitution/roster.md)
+for current seat holders. The Coordinator routes review. The Merge Steward merges.
 
 ## Routing
 
@@ -18,12 +17,13 @@ GDP are stale until it is updated. Repository [AGENTS.md](../../AGENTS.md), [CLA
   content; test-only slices; non-critical library or refactor work over 5 files,
   meaning not P1, not publish-gating and not data-integrity; and Copilot-sized
   slices when Copilot is backed up.
-- Claude stalls: 0 files about 10 minutes after starting counts as a stall. The
-  first gets a nudge from the Main Coordinator seat, and the second sends the slice to Codex.
-- Claude never reviews its own work. Claude-built PRs go to Blue Dream for any
-  `.tsx` outside `src/test/`, P1s or publish gates, and to Critical Mass for
-  everything else. Claude may still be the independent reviewer on Codex-owned
-  PRs.
+- If Claude has changed zero files about 10 minutes after starting, the
+  Coordinator nudges it once. After a second stall, return the blocker to the
+  Coordinator for a documented handoff before another writer starts.
+- Claude never reviews its own work. The Coordinator checks for an existing
+  request and routes the full scope to an available independent reviewer
+  under [OWNERSHIP.md](OWNERSHIP.md) section 4.3. Exclude all authors and
+  repairers. A verdict applies only to the full commit SHA reviewed.
 
 Plant-memory-first priority, inherited from AGENTS.md. The product promise is
 "Plant memory. Sensor truth. Better decisions." Priority order is Grow, Tent,
@@ -34,7 +34,9 @@ sensor truth) over any new surface.
 
 ## Routing entry point
 
-Claude slice: the Main Coordinator seat opens the slice issue in the same block format it uses for Copilot, then comments `@claude Implement this slice as a draft PR. Stay draft. Owner Claude; reviewer per path routing.` (or applies the `claude-slice` label). No paste.
+The Coordinator opens the slice issue in the same block format used for Copilot,
+then comments `@claude Implement this slice for a draft PR. Stay draft. Owner Claude. The Coordinator routes review.`
+or applies the `claude-slice` label.
 
 Only events performed by `cheekhimself`, the account the Main Coordinator seat posts through, can start
 the builder. Accepted events are a newly created comment (on an issue or a PR)
@@ -52,7 +54,8 @@ separate publish job, with no Claude in it, checks the committed diff against th
 locked-path policy, pushes the `claude-slice/*` branch with a normal (fast-forward)
 push and opens one draft PR into `verdant-grow-diary`; it never opens a second PR
 for the same branch. Claude's final commit message becomes the PR title and body,
-which names its owner and independent reviewer.
+which names its owner and assigned independent reviewer. If review has not
+been assigned, record that routing is pending with the Coordinator.
 
 ## Matthew: setup steps
 
@@ -99,7 +102,8 @@ spend ceiling.
 
 Claude must not edit migrations/SQL, `supabase/`, RLS, auth, Edge functions,
 Action Queue code, lockfiles, or device control. If a slice needs a locked path,
-Claude stops and writes `HOLD-CHEEK: needs locked path <path>` in its tracking comment. No production
+Claude stops before committing and returns `HOLD-CHEEK: needs locked path <path>`
+and a reason in its final response. No production
 database access on knk. HOLD #1250 remains on HOLD. PRs #1625, #1727, #1737,
 #1735, #1369 and #1767 are outside this slice.
 
@@ -337,8 +341,8 @@ keeps both credentials out of reach:
     A denylist is not a guarantee: git accepts abbreviated long options, so
     these denials cannot block every spelling, and Claude can still post through
     the action's tracking comment. They are not what protects the job token (see
-    above). `gh issue comment` is not allowed (Claude reports through the
-    action's own tracking comment).
+    above). The builder must not post comments. It returns blockers in its
+    final response. The job denies `gh issue comment`.
     `git diff` is allowed only without arguments (plain, `--stat`, `--cached`),
     so it can't use `--no-index` or a path outside the repository. `git commit`
     is allowed only with `-m`, and `-F`/`--file`/`--template`/`-C`/`-c` are denied.

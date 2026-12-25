@@ -2380,10 +2380,11 @@ jobs:
             --allowedTools "Read,Glob,Grep,Bash(git status *),Bash(git diff),Bash(git diff --stat),Bash(git diff --cached),Bash(git diff --cached --stat),Bash(git log *),Bash(git switch -c claude-slice/*),Bash(git add *),Bash(git commit -m *),Bash(gh issue view *),Bash(gh pr view *),Bash(gh pr list *),Bash(${{ runner.temp }}/claude-bin/scorer-unlock *)"
             --disallowedTools "Bash(gh issue comment),Bash(gh issue comment *),Bash(*--no-index*),Bash(*--output*),Bash(*/proc/*),Bash(*environ*),Bash(git commit *-F*),Bash(git commit *--file*),Bash(git commit *-t *),Bash(git commit *--template*),Bash(git commit *-C *),Bash(git commit *-c *),Bash(git commit *--reuse-message*),Bash(git commit *--reedit-message*),Bash(*--pathspec-from-file*),Bash(*--pathspec-file-nul*),Bash(gh pr merge),Bash(gh pr merge *),Bash(gh pr ready),Bash(gh pr ready *),Bash(gh pr review),Bash(gh pr review *),Bash(gh pr create *),Bash(git push *),Bash(git *push*),Bash(gh api *),Bash(gh workflow *),Bash(bun *),Bash(bunx *),Bash(npm *),Bash(npx *),Bash(node *),WebFetch,WebSearch"
           prompt: |
-            You are Claude, builder of one Verdant slice. Read AGENTS.md, CLAUDE.md
-            and docs/agents/CURRENT_STATE.md first, and return SENTINEL_ACK.
-            Grok 91 routes and merges (docs/agents/CURRENT_STATE.md; GDP retired on
-            2026-09-29, and OWNERSHIP.md rows naming GDP are stale).
+            You are Claude, builder of one Verdant slice. Complete the startup reads
+            in AGENTS.md section 14 and CLAUDE.md, including the current state and
+            open handoffs. Return SENTINEL_ACK. Follow docs/agents/OWNERSHIP.md
+            section 4.3 for independent review and docs/agents/constitution/roster.md
+            for current seats. The Coordinator routes review. The Merge Steward merges.
 
             Plant-memory-first priority, inherited from AGENTS.md. The product promise
             is "Plant memory. Sensor truth. Better decisions." Priority order is Grow,
@@ -2419,8 +2420,9 @@ jobs:
             Never edit migrations/SQL, supabase/, RLS, auth, Edge functions, Action Queue
             code, lockfiles or device control. Also leave governance, .github/, .claude/,
             docs/agents/OWNERSHIP.md and docs/agents/CURRENT_STATE.md alone. If the slice
-            needs a locked path, stop and write "HOLD-CHEEK: needs locked path <path>" in
-            your tracking comment (gh issue comment is not available in this job).
+            needs a locked path, stop before committing. In your final response,
+            return "HOLD-CHEEK: needs locked path <path>" and the reason. Do not
+            post a comment or try to work around the lock.
             No production database access on knk. HOLD #1250 stays on HOLD.
             Do not touch PRs #1625, #1727, #1737, #1735, #1369 or #1767.
             Never read, print or commit credentials, private environment values or tokens.
@@ -2432,9 +2434,11 @@ jobs:
             publish job also posts each declared reason. Never weaken a check to make it pass.
             Mark every unrun check NOT_MEASURED in the PR body.
             Consult docs/agents/claude-slices.md for routing.
-            The PR body names Owner: Claude and reviewer by path: Blue Dream for any
-            .tsx outside src/test/, P1s or publish gates; Critical Mass for everything
-            else. Claude never reviews its own work. A second stall goes back to Codex.
+            In the PR body give Owner: Claude, the changed files, the evidence for
+            each acceptance criterion and any remaining risks. Name the independent
+            reviewer only if assigned for this scope. Otherwise record that routing
+            is pending with the Coordinator. Never assign yourself or claim a PASS.
+            After a second stall, return the blocker to the Coordinator for handoff.
 
       - name: Bundle Claude's commits for the publish job
         id: bundle

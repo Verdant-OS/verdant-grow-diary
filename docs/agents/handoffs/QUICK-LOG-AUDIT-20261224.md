@@ -9,8 +9,8 @@ base: verdant-grow-diary at 1574825666f05f436c4bf0935c8f1ed68ed3ab4b
 checkout: git fetch origin cursor/quick-log-audit-20261224-d302 verdant-grow-diary && git switch cursor/quick-log-audit-20261224-d302 && git merge --ff-only "$VERIFIED_SHA" && test "$(git rev-parse HEAD)" = "$VERIFIED_SHA" && git merge origin/verdant-grow-diary
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3279 (ready for review; owner marked ready)
 head_sha: see the latest dated correction on this file
-state: ready PR; CI and review fixes in progress
-current_step: push the ready-head fixes, then wait for required CI
+state: ready PR; see the latest dated correction for the head and CI receipt
+current_step: required CI on the latest pushed head; do not change draft/ready state
 next_action: do not change draft/ready state; do not approve, queue, or merge
 post_merge_check: After merge and publish, a signed-in grower watering with a photo whose attachment fails still sees the warning, and a lost-reply reading resubmit does not write a second reading. Live production check is NOT_MEASURED from this session.
 active_writer: Cursor cloud agent bc-6c968fad-7f13-57fc-ad8a-4cc9409fd302
@@ -166,3 +166,13 @@ After that head, Copilot posted five more inline comments. All five were real an
 New audit tests: `does not delete a recovered Plant Detail photo when the replay is rejected`, `uploads a new Plant Detail photo after a definitive rejection deleted the first`, `keeps a failed Plant Detail cleanup fence after a different reading saves`, `does not save a Plant Detail reading when the retry record cannot be stored`, `does not save a Daily Grow Check reading when the retry record cannot be stored`, `refreshes a confirmed Plant Detail reading when cleanup cannot write`, and `refreshes a confirmed Daily Grow Check reading when cleanup cannot write`.
 
 Local proof on the working tree for this correction, before the commit: related 12-file run, 252 passed. Three audit files, 3 files, 48 passed. `bun run typecheck` passed. Scorer-lock strict against `origin/verdant-grow-diary` and against `1574825666f05f436c4bf0935c8f1ed68ed3ab4b` reported no tracked scorer modified. Mutation proof is in `/opt/cursor/artifacts/quick-log-audit-recovery-review-mutations.log`. The pull request body records the pushed head and the required-check tally after CI settles. Live production behavior is `NOT_MEASURED`. `5050910522` and `5051099263` stay partly closed for the locked same-tick reason already recorded.
+
+## Correction 2026-12-25 00:43 UTC
+
+This note appends to the 00:33 UTC correction. It does not rewrite it. PR #3279 stays ready. This agent does not approve, queue, or merge. The original `session_state` line that says `draft PR only` is historical and is not rewritten; the PR line above and this correction are the current state.
+
+Code head `2a233fdac16f706262bd97d96585ce542474009f` settled the 39 named required contexts at 38 pass and 1 skip (`Claude locked paths`). `gh pr checks 3279 -R Verdant-OS/verdant-grow-diary --required` returned `no required checks reported`. The latest EcoWitt job on that head is `https://github.com/Verdant-OS/verdant-grow-diary/actions/runs/51695969241/job/159805595187`. The non-required check `Lockfile policy, dependency audit, typecheck, build, tests` failed on `axios`, `domutils`, `hono`, and `parse5` advisories. Lockfiles were not changed. This session did not re-run `bun run check:deps`.
+
+Copilot `5051334143` is a false positive. `settleConfirmed` returns success when `markConfirmed` succeeds even if `clear` fails, because `matchingRecord` ignores a confirmed row. The next identical reading then mints a new key, which is the intended result after a confirmed save. Requiring both writes would fence a legitimate second reading. The earlier fence still applies when both writes fail.
+
+This handoff note is the only change after `2a233fdac16f706262bd97d96585ce542474009f`. The pull request body records the head that includes this note. Live production behavior is `NOT_MEASURED`.

@@ -21,6 +21,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { stageCloudflareOgCards } from "./lib/cloudflareOgCards.mjs";
 import { formatServerBundleProbe, probeServerBundleEntry } from "./lib/serverBundleEntryProbe.mjs";
 
 const distDir = resolve(process.argv[2] ?? "dist");
@@ -152,4 +153,11 @@ for (const [script, takesDist] of validators) {
     generateArtifacts();
   }
   run("node", takesDist ? [resolve(script), distDir] : [resolve(script)]);
+}
+
+// Nitro has already copied its static assets by the time postbuild runs.
+// Stage only the PNGs that passed the gates above, then verify the upload.
+const staged = stageCloudflareOgCards(distDir);
+if (staged !== null) {
+  console.log(`run-postbuild-seo: verified ${staged} OG cards in Wrangler's assets directory.`);
 }

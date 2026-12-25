@@ -169,6 +169,8 @@ const GROW_A = {
   started_at: "2026-07-01T00:00:00.000Z",
 };
 const TENT_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+// The reading rules refuse a row whose owner is not a UUID.
+const SENSOR_USER_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 function noonOct(day: number): string {
   return `2026-10-${String(day).padStart(2, "0")}T12:00:00.000Z`;
@@ -205,7 +207,7 @@ function watering(day: number) {
 function typedReading(day: number) {
   return {
     id: `cccccccc-cccc-4ccc-8ccc-cccccccccc${String(day).padStart(2, "0")}`,
-    user_id: "owner-1",
+    user_id: SENSOR_USER_ID,
     tent_id: TENT_ID,
     metric: "temperature_c",
     value: 24,

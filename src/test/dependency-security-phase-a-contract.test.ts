@@ -161,7 +161,7 @@ describe("dependency security Phase A resolution floors", () => {
     ["@modelcontextprotocol/sdk", [1, 32, 0] as const],
     ["@hono/node-server", [2, 1, 3] as const],
     ["js-yaml", [4, 3, 2] as const],
-    ["hono", [4, 13, 11] as const],
+    ["hono", [4, 13, 26] as const],
     ["qs", [6, 16, 1] as const],
     ["body-parser", [2, 4, 0] as const],
     ["ajv", [6, 15, 0] as const],
@@ -171,6 +171,11 @@ describe("dependency security Phase A resolution floors", () => {
     ["nanoid", [3, 3, 18] as const],
     ["undici", [6, 29, 1] as const],
     ["zod", [4, 6, 7] as const],
+    ["semver", [6, 3, 2] as const],
+    ["seroval", [1, 6, 11] as const],
+    ["axios", [1, 22, 0] as const],
+    ["fast-xml-parser", [5, 12, 1] as const],
+    ["parse5", [8, 1, 1] as const],
   ])("resolves every %s instance at or above %s in bun.lock", (packageName, minimum) => {
     const versions = resolvedVersions(packageName);
     expect(versions.length, `${packageName} must be present in bun.lock`).toBeGreaterThan(0);
@@ -249,7 +254,6 @@ describe("dependency security Phase A resolution floors", () => {
       "@hono/node-server": "2.1.6",
       "js-yaml": "4.3.2",
       "launch-editor": "2.14.2",
-      hono: "4.13.16",
       qs: "6.16.1",
       "body-parser": "2.4.0",
       nanoid: "3.3.18",

@@ -653,6 +653,7 @@ export default function QuickLog({
   // submission, and a dedupe hit would hand back the OLD entry while the
   // edits silently never saved.
   const saveIdempotencyKeyRef = useRef<string>(newQuickLogSaveKey());
+  const readingRecoveryCleanupFailedRef = useRef(false);
   // Signature (key + timestamp excluded) of the last FAILED attempt's
   // payload, so an edited retry is distinguished from a pure retry.
   const lastFailedSaveSigRef = useRef<string | null>(null);
@@ -1950,6 +1951,20 @@ export default function QuickLog({
       const hardwareReadingSave = hasAnyHardwareReading(hardware);
       const plainNoteSave = isPlainNoteSavePayload(built.payload) && !hardwareReadingSave;
       if (hardwareReadingSave && user?.id) {
+        if (
+          readingRecoveryCleanupFailedRef.current &&
+          QuickLogReadingLostReplyRecovery.matchingRecord({
+            ownerId: user.id,
+            plantId: savePlant.id,
+            signature: attemptSig,
+            nowMs: Date.now(),
+          })
+        ) {
+          setSaveError(
+            "Your reading was saved, but Verdant could not clear the retry record. Refresh before saving the same reading again.",
+          );
+          return;
+        }
         const recoveredReadingKey = QuickLogReadingLostReplyRecovery.matchingKey({
           ownerId: user.id,
           plantId: savePlant.id,
@@ -2153,7 +2168,14 @@ export default function QuickLog({
         }
       }
       if (user?.id && hasAnyHardwareReading(hardware)) {
-        QuickLogReadingLostReplyRecovery.clear(user.id, attemptSig);
+        if (!QuickLogReadingLostReplyRecovery.settleConfirmed(user.id, attemptSig)) {
+          readingRecoveryCleanupFailedRef.current = true;
+          setSaveError(
+            "Your reading was saved, but Verdant could not clear the retry record. Refresh before saving the same reading again.",
+          );
+          return;
+        }
+        readingRecoveryCleanupFailedRef.current = false;
       }
 
       const confirmedTarget = result.savedWaterTarget ?? saveTarget;

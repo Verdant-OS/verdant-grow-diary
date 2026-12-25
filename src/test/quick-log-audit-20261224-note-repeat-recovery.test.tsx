@@ -562,6 +562,59 @@ describe("Quick Log audit 2026-12-24 finding 3 — repeated plain notes", () => 
     expect(persisted.notes).toHaveLength(0);
   });
 
+  it("does not save an All Activities note after the plant changes away and back during the lookup", async () => {
+    const { supabase } = await import("@/integrations/supabase/client");
+    vi.mocked(supabase.rpc).mockClear();
+    vi.mocked(supabase.rpc).mockResolvedValue({
+      data: { ok: true, grow_event_id: "77777777-7777-4777-8777-000000000013" },
+      error: null,
+    } as never);
+    diary.holdLookup = true;
+    const view = render(
+      <MemoryRouter>
+        <QuickLogAllActivitiesSection
+          growId="grow-1"
+          tentId="tent-1"
+          plantId="plant-1"
+          plantStage="veg"
+        />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByTestId("quick-log-all-activities-picker-note"));
+    fireEvent.change(await screen.findByTestId("quick-log-all-activities-note"), {
+      target: { value: "leaf tips yellowing" },
+    });
+    fireEvent.click(screen.getByTestId("quick-log-all-activities-save"));
+    expect(diary.lookupWaiters.length).toBeGreaterThan(0);
+    view.rerender(
+      <MemoryRouter>
+        <QuickLogAllActivitiesSection
+          growId="grow-1"
+          tentId="tent-1"
+          plantId="plant-2"
+          plantStage="veg"
+        />
+      </MemoryRouter>,
+    );
+    view.rerender(
+      <MemoryRouter>
+        <QuickLogAllActivitiesSection
+          growId="grow-1"
+          tentId="tent-1"
+          plantId="plant-1"
+          plantStage="veg"
+        />
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      diary.holdLookup = false;
+      diary.releaseLookup?.();
+      await Promise.resolve();
+    });
+    expect(supabase.rpc).not.toHaveBeenCalled();
+    expect(persisted.notes).toHaveLength(0);
+  });
+
   it("blocks a Quick Log V2 repeat from the session cache while the lookup is still held", async () => {
     const { QuickLogPlainNoteSessionCache } = await import("@/lib/quickLogPlainNoteSessionCache");
     QuickLogPlainNoteSessionCache.remember({

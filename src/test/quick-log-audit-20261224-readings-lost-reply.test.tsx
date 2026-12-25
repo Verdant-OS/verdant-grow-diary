@@ -345,4 +345,95 @@ describe("Quick Log audit 2026-12-24 finding 2 — readings lost reply", () => {
     expect(String(saveMock.mock.calls[1]?.[0]?.p_idempotency_key ?? "")).not.toBe(firstKey);
     expect(readingsAt("plant-1")).toHaveLength(2);
   });
+
+  it("reuses the uploaded photo path when a Plant Detail reading reply is lost", async () => {
+    saveMock.mockImplementationOnce(async (payload: Record<string, unknown>) => {
+      persistReading(payload);
+      return { ok: false, reason: "network", definitiveRejected: false };
+    });
+    const file = new File(["leaf"], "leaf.jpg", {
+      type: "image/jpeg",
+      lastModified: 1_700_000_000_000,
+    });
+    const first = renderPlantDetail();
+    fireEvent.change(screen.getByTestId("plant-quick-log-photo-input"), {
+      target: { files: [file] },
+    });
+    await screen.findByTestId("plant-quick-log-photo-preview");
+    await savePlantHumidity("55");
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
+    const firstPayload = saveMock.mock.calls[0]?.[0] as {
+      p_idempotency_key?: string;
+      p_details?: { photo_url?: string };
+    };
+    const firstPath = String(firstPayload.p_details?.photo_url ?? "");
+    const firstKey = String(firstPayload.p_idempotency_key ?? "");
+    expect(firstPath.length).toBeGreaterThan(0);
+    first.unmount();
+
+    renderPlantDetail();
+    fireEvent.change(screen.getByTestId("plant-quick-log-photo-input"), {
+      target: { files: [file] },
+    });
+    await screen.findByTestId("plant-quick-log-photo-preview");
+    await savePlantHumidity("55");
+    await waitFor(() => expect(saveMock.mock.calls.length).toBeGreaterThan(1));
+    const secondPayload = saveMock.mock.calls[1]?.[0] as {
+      p_idempotency_key?: string;
+      p_details?: { photo_url?: string };
+    };
+    expect(String(secondPayload.p_idempotency_key ?? "")).toBe(firstKey);
+    expect(String(secondPayload.p_details?.photo_url ?? "")).toBe(firstPath);
+    expect(readingsAt("plant-1")).toHaveLength(1);
+  });
+
+  it("does not reuse a confirmed Plant Detail reading key when cleanup cannot write", async () => {
+    const originalSetItem = Storage.prototype.setItem;
+    const originalRemoveItem = Storage.prototype.removeItem;
+    saveMock.mockImplementationOnce(async (payload: Record<string, unknown>) => {
+      persistReading(payload);
+      Storage.prototype.setItem = () => {
+        throw new Error("blocked");
+      };
+      Storage.prototype.removeItem = () => {
+        throw new Error("blocked");
+      };
+      return { ok: true, growEventId: "event-1" };
+    });
+    renderPlantDetail();
+    await savePlantHumidity("55");
+    await screen.findByTestId("plant-quick-log-error");
+    expect(saveMock).toHaveBeenCalledTimes(1);
+    await savePlantHumidity("55");
+    expect(saveMock).toHaveBeenCalledTimes(1);
+    Storage.prototype.setItem = originalSetItem;
+    Storage.prototype.removeItem = originalRemoveItem;
+  });
+
+  it("does not reuse a confirmed Daily Grow Check reading key when cleanup cannot write", async () => {
+    const originalSetItem = Storage.prototype.setItem;
+    const originalRemoveItem = Storage.prototype.removeItem;
+    saveMock.mockImplementationOnce(async (payload: Record<string, unknown>) => {
+      persistReading(payload);
+      Storage.prototype.setItem = () => {
+        throw new Error("blocked");
+      };
+      Storage.prototype.removeItem = () => {
+        throw new Error("blocked");
+      };
+      return { ok: true, growEventId: "event-1" };
+    });
+    renderDailyCheck();
+    await saveDailyCheckPh("6.2");
+    await screen.findByTestId("quick-log-save-error");
+    expect(saveMock).toHaveBeenCalledTimes(1);
+    if (!screen.queryByPlaceholderText("6.2")) {
+      fireEvent.click(screen.getByTestId("quicklog-hardware-toggle"));
+    }
+    fireEvent.change(screen.getByPlaceholderText("6.2"), { target: { value: "6.2" } });
+    fireEvent.click(screen.getByTestId("quick-log-save"));
+    expect(saveMock).toHaveBeenCalledTimes(1);
+    Storage.prototype.setItem = originalSetItem;
+    Storage.prototype.removeItem = originalRemoveItem;
+  });
 });

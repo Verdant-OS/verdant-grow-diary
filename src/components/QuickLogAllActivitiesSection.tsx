@@ -509,10 +509,15 @@ export default function QuickLogAllActivitiesSection({
   const liveTargetKeyRef = useRef(currentTargetKey);
   const liveRecoveryScopeRef = useRef(buildQuickLogRecoveryScopeKey(currentTarget));
   const liveOwnerIdRef = useRef(user?.id ?? null);
+  const saveLifetimeRef = useRef(0);
   useLayoutEffect(() => {
+    saveLifetimeRef.current += 1;
     liveTargetKeyRef.current = currentTargetKey;
     liveRecoveryScopeRef.current = buildQuickLogRecoveryScopeKey(currentTarget);
     liveOwnerIdRef.current = user?.id ?? null;
+    return () => {
+      saveLifetimeRef.current += 1;
+    };
   }, [currentTarget, currentTargetKey, user?.id]);
   useEffect(() => {
     const lookupPlantId =
@@ -1327,6 +1332,7 @@ export default function QuickLogAllActivitiesSection({
     const acquired = onSaveStart ? onSaveStart(capturedTarget) : !localSaveInFlightRef.current;
     if (!acquired) return;
     localSaveInFlightRef.current = true;
+    const submissionLifetime = saveLifetimeRef.current;
 
     try {
       if (selected.id === "note") {
@@ -1362,6 +1368,7 @@ export default function QuickLogAllActivitiesSection({
               now: new Date(),
             });
         const stillCurrentAfterLookup =
+          saveLifetimeRef.current === submissionLifetime &&
           liveOwnerIdRef.current === (user?.id ?? null) &&
           liveTargetKeyRef.current === buildQuickLogTargetKey(capturedTarget);
         if (!stillCurrentAfterLookup) return;

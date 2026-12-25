@@ -134,3 +134,17 @@ After that push, Copilot posted two more inline comments. `5051099277` was a rea
 `5051099263` repeats the partial close of `5050910522`. Quick Log V2 still decides the first note save without awaiting the lookup, because the locked same-tick check asserts the first RPC before any await. The session cache covers a note confirmed in this session while the prefetch is unsettled. A note that exists only in the pending lookup, or a note saved in another tab after the prefetch settled, can still be missed. Awaiting the lookup would fail the locked same-tick check.
 
 Local proof on the working tree for this correction, before the commit: five previously failing files, 5 files, 49 passed. Three audit files, 3 files, 37 passed. Related 12-file run, 241 passed. `bun run typecheck` passed. Scorer-lock strict against `origin/verdant-grow-diary` and against `1574825666f05f436c4bf0935c8f1ed68ed3ab4b` reported no tracked scorer modified. Aikido scan stayed `BLOCKED` because Aikido is not signed in. The pull request body records the pushed head and the required-check tally after CI settles. Live production behavior is `NOT_MEASURED`.
+
+## Correction 2026-12-25 00:18 UTC
+
+This note appends to the 00:04 UTC correction. It does not rewrite it. PR #3279 stays ready. This agent does not approve, queue, or merge.
+
+After `59cca83c28aa268cb76c99b58c18ae2377d6e133`, Copilot posted three more inline comments. All three were real and are fixed in production code:
+
+- `5051200939`: All Activities compared only the live owner and target after the lookup, so a plant change from A to B and back to A could still save the discarded note. The save now captures a lifetime counter that advances on every target or owner change, and the post-lookup check requires that counter to be unchanged.
+- `5051200900`: Plant Detail reading recovery reused the idempotency key and then uploaded a new timestamped photo path, so the recovered key met a different `details.photo_url`. The pending reading record now stores the uploaded path, and a matching recovery reuses that path.
+- `5051200965`: clearing a confirmed reading recovery record swallowed storage write failures, so a fresh identical reading could reuse the confirmed key. A confirmed save now marks the record confirmed and clears it. If both writes fail, the sheet stays open with an error and the next identical save is fenced.
+
+New audit tests: `does not save an All Activities note after the plant changes away and back during the lookup`, `reuses the uploaded photo path when a Plant Detail reading reply is lost`, `does not reuse a confirmed Plant Detail reading key when cleanup cannot write`, and `does not reuse a confirmed Daily Grow Check reading key when cleanup cannot write`.
+
+Local proof on the working tree for this correction, before the commit: related 12-file run, 245 passed. Three audit files, 3 files, 41 passed. `bun run typecheck` passed. Scorer-lock strict against `origin/verdant-grow-diary` and against `1574825666f05f436c4bf0935c8f1ed68ed3ab4b` reported no tracked scorer modified. Mutation proof is in `/opt/cursor/artifacts/quick-log-audit-later-review-mutations.log`. Aikido scan stayed `BLOCKED` because Aikido is not signed in. The pull request body records the pushed head and the required-check tally after CI settles. Live production behavior is `NOT_MEASURED`. `5050910522` and `5051099263` stay partly closed for the locked same-tick reason already recorded.

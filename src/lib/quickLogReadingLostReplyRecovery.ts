@@ -14,6 +14,8 @@ export interface PendingQuickLogReading {
   signature: string;
   key: string;
   savedAt: number;
+  photoPath?: string;
+  confirmed?: boolean;
 }
 
 function storageKey(ownerId: string): string {
@@ -28,7 +30,9 @@ function isPendingRecord(value: unknown, ownerId: string): value is PendingQuick
     typeof record.plantId === "string" &&
     typeof record.signature === "string" &&
     typeof record.key === "string" &&
-    typeof record.savedAt === "number"
+    typeof record.savedAt === "number" &&
+    (record.photoPath === undefined || typeof record.photoPath === "string") &&
+    (record.confirmed === undefined || typeof record.confirmed === "boolean")
   );
 }
 
@@ -46,16 +50,18 @@ function readAll(ownerId: string): PendingQuickLogReading[] {
   }
 }
 
-function writeAll(ownerId: string, records: PendingQuickLogReading[]): void {
-  if (typeof window === "undefined" || !ownerId) return;
+function writeAll(ownerId: string, records: PendingQuickLogReading[]): boolean {
+  if (typeof window === "undefined" || !ownerId) return false;
   try {
     if (records.length === 0) {
       window.sessionStorage.removeItem(storageKey(ownerId));
-      return;
+      return true;
     }
     window.sessionStorage.setItem(storageKey(ownerId), JSON.stringify(records));
+    return true;
   } catch {
-    // Recovery is best-effort; the in-memory key still covers this mount.
+    // Callers decide whether a failed cleanup must fence the next save.
+    return false;
   }
 }
 
@@ -80,16 +86,46 @@ export class QuickLogReadingLostReplyRecovery {
     return readAll(ownerId)[0] ?? null;
   }
 
-  static clear(ownerId: string, signature?: string): void {
-    if (!ownerId) return;
+  static clear(ownerId: string, signature?: string): boolean {
+    if (!ownerId) return false;
     if (typeof signature !== "string" || signature.length === 0) {
-      writeAll(ownerId, []);
-      return;
+      return writeAll(ownerId, []);
     }
-    writeAll(
+    return writeAll(
       ownerId,
       readAll(ownerId).filter((row) => row.signature !== signature),
     );
+  }
+
+  static markConfirmed(ownerId: string, signature: string): boolean {
+    if (!ownerId || !signature) return false;
+    const records = readAll(ownerId);
+    const index = records.findIndex((row) => row.signature === signature);
+    if (index < 0) return true;
+    const current = records[index];
+    if (!current) return true;
+    records[index] = { ...current, confirmed: true };
+    return writeAll(ownerId, records);
+  }
+
+  static matchingRecord(input: {
+    ownerId: string;
+    plantId: string;
+    signature: string;
+    nowMs: number;
+  }): PendingQuickLogReading | null {
+    const pending = readAll(input.ownerId).find(
+      (row) =>
+        row.plantId === input.plantId &&
+        row.signature === input.signature &&
+        row.confirmed !== true,
+    );
+    if (!pending) return null;
+    if (!Number.isFinite(input.nowMs) || !Number.isFinite(pending.savedAt)) return null;
+    if (Math.abs(input.nowMs - pending.savedAt) > QUICK_LOG_READING_RECOVERY_WINDOW_MS) {
+      return null;
+    }
+    return pending;
   }
 
   static matchingKey(input: {
@@ -98,14 +134,12 @@ export class QuickLogReadingLostReplyRecovery {
     signature: string;
     nowMs: number;
   }): string | null {
-    const pending = readAll(input.ownerId).find(
-      (row) => row.plantId === input.plantId && row.signature === input.signature,
-    );
-    if (!pending) return null;
-    if (!Number.isFinite(input.nowMs) || !Number.isFinite(pending.savedAt)) return null;
-    if (Math.abs(input.nowMs - pending.savedAt) > QUICK_LOG_READING_RECOVERY_WINDOW_MS) {
-      return null;
-    }
-    return pending.key;
+    return QuickLogReadingLostReplyRecovery.matchingRecord(input)?.key ?? null;
+  }
+
+  static settleConfirmed(ownerId: string, signature: string): boolean {
+    const marked = QuickLogReadingLostReplyRecovery.markConfirmed(ownerId, signature);
+    const cleared = QuickLogReadingLostReplyRecovery.clear(ownerId, signature);
+    return marked || cleared;
   }
 }

@@ -180,6 +180,7 @@ export default function PlantQuickLog({
   const saveKeyRef = useRef<QuickLogSaveKeyState | null>(null);
   const saveInFlightRef = useRef(false);
   const saveContextRevisionRef = useRef(0);
+  const readingRecoveryCleanupFailedRef = useRef(false);
   const pendingPhotoSaveRef = useRef<{
     key: string;
     file: File;
@@ -576,15 +577,34 @@ export default function PlantQuickLog({
       return;
     }
     const readingSignature = hasManualReadings ? saveSignature : null;
-    const recoveredReadingKey =
+    if (
+      readingRecoveryCleanupFailedRef.current &&
+      readingSignature &&
+      user?.id &&
+      QuickLogReadingLostReplyRecovery.matchingRecord({
+        ownerId: user.id,
+        plantId,
+        signature: readingSignature,
+        nowMs: Date.now(),
+      })
+    ) {
+      setError(
+        "Your reading was saved, but Verdant could not clear the retry record. Refresh before saving the same reading again.",
+      );
+      releaseSaveLock();
+      return;
+    }
+    const recoveredReading =
       readingSignature && user?.id
-        ? QuickLogReadingLostReplyRecovery.matchingKey({
+        ? QuickLogReadingLostReplyRecovery.matchingRecord({
             ownerId: user.id,
             plantId,
             signature: readingSignature,
             nowMs: Date.now(),
           })
         : null;
+    const recoveredReadingKey = recoveredReading?.key ?? null;
+    const recoveredPhotoPath = recoveredReading?.photoPath ?? null;
     if (recoveredReadingKey && readingSignature) {
       saveKeyRef.current = { key: recoveredReadingKey, signature: saveSignature };
     }
@@ -601,6 +621,7 @@ export default function PlantQuickLog({
         signature: readingSignature,
         key: resolvedSaveKey.state.key,
         savedAt: Date.now(),
+        ...(recoveredPhotoPath ? { photoPath: recoveredPhotoPath } : {}),
       });
     }
     const pending = pendingPhotoSaveRef.current;
@@ -617,7 +638,8 @@ export default function PlantQuickLog({
       const minted = globalThis.crypto?.randomUUID?.();
       photoOnlyEntryId = typeof minted === "string" && minted.trim() !== "" ? minted : null;
     }
-    let uploadedPath: string | null = retry?.path ?? retainedPhotoOnly?.path ?? null;
+    let uploadedPath: string | null =
+      retry?.path ?? retainedPhotoOnly?.path ?? recoveredPhotoPath ?? null;
     // A later rejection cannot disprove an earlier uncertain commit.
     let cleanupAllowed = !retry && !retainedPhotoOnly;
     let saveConfirmed = false;
@@ -663,7 +685,7 @@ export default function PlantQuickLog({
         }
         photoOnlyEarlyClaim = true;
       }
-      if (photoFile && user && !retry && !retainedPhotoOnly) {
+      if (photoFile && user && !retry && !retainedPhotoOnly && !recoveredPhotoPath) {
         const ext = (photoFile.name.split(".").pop() || "jpg").toLowerCase();
         const path = `${user.id}/${growId}/${Date.now()}.${ext}`;
         const { error: upErr } = await supabase.storage
@@ -684,6 +706,16 @@ export default function PlantQuickLog({
         }
         uploadedPath = path;
         if (!canContinue() && !photoOnly) return;
+      }
+      if (readingSignature && user?.id && uploadedPath) {
+        QuickLogReadingLostReplyRecovery.remember({
+          ownerId: user.id,
+          plantId,
+          signature: readingSignature,
+          key: resolvedSaveKey.state.key,
+          savedAt: Date.now(),
+          photoPath: uploadedPath,
+        });
       }
 
       if (uploadedPath && user && photoFile && photoOnly && photoOnlyEntryId) {
@@ -768,7 +800,14 @@ export default function PlantQuickLog({
       }
       saveConfirmed = true;
       if (user?.id && readingSignature) {
-        QuickLogReadingLostReplyRecovery.clear(user.id, readingSignature);
+        if (!QuickLogReadingLostReplyRecovery.settleConfirmed(user.id, readingSignature)) {
+          readingRecoveryCleanupFailedRef.current = true;
+          setError(
+            "Your reading was saved, but Verdant could not clear the retry record. Refresh before saving the same reading again.",
+          );
+          return;
+        }
+        readingRecoveryCleanupFailedRef.current = false;
       }
       if (!hasPhoto && !hasManualReadings && timelineNote.trim() && user?.id) {
         QuickLogPlainNoteSessionCache.remember({

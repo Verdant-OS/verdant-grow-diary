@@ -405,7 +405,8 @@ export default function TentDetail() {
   const activeCount = getActivePlantCount(visibilityPlants);
   const rosterActivity = useTentPlantRosterActivity(allPlants);
   // A card without a profile photo shows the plant's newest diary photo, like
-  // /plants (#3121) and the Plant Detail hero, from the roster rows above.
+  // /plants (#3121) and the Plant Detail hero, from the roster rows above. The
+  // rows at the top show the newest diary photo for every plant.
   const plantCardPhotos = usePlantCardPhotoFallback({
     plants: visiblePlants,
     diaryRows: rosterActivity.rows,
@@ -415,8 +416,8 @@ export default function TentDetail() {
   useEffect(() => {
     setPlantsGlanceExpanded(false);
   }, [id]);
-  // Each row at the top reuses what the page already loaded: the same photo the
-  // plant's card shows below, and the last log from the roster rows above.
+  // Each row at the top reuses what the page already loaded: the newest diary
+  // photo and the last log, both from the roster rows above.
   const glancePlants = filterVisiblePlants(visibilityPlants, { showArchived: false });
   const glancePlantById = new Map(glancePlants.map((p) => [p.id, p]));
   const glanceLastSeen = buildTentPlantLastSeen({
@@ -649,7 +650,7 @@ export default function TentDetail() {
             name={item.label}
             href={item.href}
             status={glanceLastSeen.get(item.id)?.text ?? TENT_PLANT_LAST_SEEN_COPY.unavailable}
-            diaryPhotoUrl={plantCardPhotos.fallbackByPlantId.get(item.id) ?? null}
+            diaryPhotoUrl={plantCardPhotos.newestByPlantId.get(item.id) ?? null}
             profilePhoto={glancePlantById.get(item.id)?.photo ?? null}
             quickLogPrefill={buildPlantQuickLogPrefill({
               plantId: item.id,

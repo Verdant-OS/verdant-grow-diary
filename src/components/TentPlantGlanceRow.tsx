@@ -11,12 +11,9 @@ interface Props {
   href: string;
   /** One line about the plant's newest log, already worded by the rules. */
   status: string;
-  /**
-   * Display URL of the plant's newest diary photo. The page resolves it only for
-   * a plant whose profile photo is missing or failed, as on the plant cards.
-   */
+  /** Display URL of the plant's newest diary photo, shown ahead of the profile photo. */
   diaryPhotoUrl: string | null;
-  /** The plant's own profile photo reference. */
+  /** The plant's own profile photo reference, shown when no diary photo displays. */
   profilePhoto: string | null;
   /** Opens the shared Quick Log on this plant. Null while its context is unknown. */
   quickLogPrefill: PlantQuickLogPrefill | null;
@@ -38,10 +35,12 @@ export default function TentPlantGlanceRow({
   testId,
 }: Props) {
   const statusId = useId();
-  const profile = usePlantProfilePhotoSource(diaryPhotoUrl ? null : profilePhoto);
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const candidate = diaryPhotoUrl ?? profile.displayUrl;
-  const photoUrl = candidate && candidate !== failedUrl ? candidate : null;
+  const [failedUrls, setFailedUrls] = useState<ReadonlyArray<string>>([]);
+  const diaryUrl = diaryPhotoUrl && !failedUrls.includes(diaryPhotoUrl) ? diaryPhotoUrl : null;
+  const profile = usePlantProfilePhotoSource(diaryUrl ? null : profilePhoto);
+  const profileUrl =
+    profile.displayUrl && !failedUrls.includes(profile.displayUrl) ? profile.displayUrl : null;
+  const photoUrl = diaryUrl ?? profileUrl;
 
   const openQuickLog = (event: MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
@@ -54,10 +53,10 @@ export default function TentPlantGlanceRow({
       {photoUrl ? (
         <img
           src={photoUrl}
-          alt={diaryPhotoUrl ? `Latest photo of ${name}` : `Profile photo of ${name}`}
+          alt={diaryUrl ? `Latest photo of ${name}` : `Profile photo of ${name}`}
           loading="lazy"
           decoding="async"
-          onError={() => setFailedUrl(photoUrl)}
+          onError={() => setFailedUrls((failed) => [...failed, photoUrl])}
           className="h-12 w-12 shrink-0 rounded-lg object-cover"
           data-testid={`${testId}-photo`}
         />

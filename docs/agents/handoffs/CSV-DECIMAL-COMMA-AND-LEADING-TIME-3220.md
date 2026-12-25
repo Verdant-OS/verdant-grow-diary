@@ -8,7 +8,7 @@ branch: cursor/csv-decimal-comma-leading-time-503f
 base: verdant-grow-diary
 checkout: git fetch origin cursor/csv-decimal-comma-leading-time-503f verdant-grow-diary && git switch cursor/csv-decimal-comma-leading-time-503f && git merge --ff-only "$VERIFIED_SHA" && test "$(git rev-parse HEAD)" = "$VERIFIED_SHA" && git merge origin/verdant-grow-diary
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3278
-head_sha: 16f503839a59d92ef3ff1ec4cd6bb1a39abfa50d
+head_sha: 4bc88b282684e4fd133ea310b6aec4a608c30d98
 state: review follow-up
 current_step: Seat A FAIL at 24ae48313f93058009b3badf34e0fa073b19f6c7 found standalone Time date-only cells such as 2026-06-01 and 06/01/2026 were parsed as midnight when a later or earlier full datetime enabled the column. The row loop now requires looksLikeDateTime for a standalone Time cell before interpretCsvTimestamp. Date-only cells skip as invalid_timestamp. Later valid datetime rows stay importable. Non-empty invalid text such as N/A still skips as invalid_timestamp.
 next_action: push this follow-up, wait for required checks at the new head, and keep the PR unmerged

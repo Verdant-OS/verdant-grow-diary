@@ -51,7 +51,7 @@ Deno.test("the live run is Gemini-only: Doctor and Coach direct, Q&A offline", a
       Response.json({
         model: body.model ?? "gemini",
         choices: [{ message, finish_reason: "stop" }],
-        usage: { prompt_tokens: 512, completion_tokens: 24 },
+        usage: { prompt_tokens: 512, completion_tokens: 24, total_tokens: 536 },
       }),
     );
   };
@@ -122,6 +122,7 @@ const reply: Send = (endpoint, body, _signal, { id, arm, feature }) => {
       usage: {
         prompt_tokens: 512,
         completion_tokens: 24,
+        total_tokens: 544,
         completion_tokens_details: { reasoning_tokens: 8 },
       },
     }),
@@ -156,7 +157,13 @@ Deno.test("pilot drives all real synthetic handler paths with fake replies and r
     "Q&A",
   );
   assert(rows.some((r) => r.outcome === "template" && !r.request), "no token spend for templates");
-  assert(rows.every((r) => !r.request || r.request.reasoning === 8), "usage detail");
+  assert(
+    rows.every((r) =>
+      !r.request || (r.request.reasoning === 8 && r.request.output === 24 &&
+        r.request.total === 544 && r.request.combinedOutput === 32)
+    ),
+    "visible, reasoning and combined counts stay distinct",
+  );
   assert(globalThis.fetch === orig, "restores fetch");
 });
 Deno.test("synthetic Coach success returns a low-confidence view for an uninformative photo", async () => {
@@ -190,7 +197,7 @@ Deno.test("synthetic Coach success returns a low-confidence view for an uninform
     return Promise.resolve(
       Response.json({
         choices: [{ message: { content: JSON.stringify(value) }, finish_reason: "stop" }],
-        usage: { prompt_tokens: 200, completion_tokens: 128 },
+        usage: { prompt_tokens: 200, completion_tokens: 128, total_tokens: 328 },
       }),
     );
   }, (row) => {
@@ -227,6 +234,7 @@ Deno.test("missing usage aborts on first attempt without retries", async () => {
   assert(calls === 1 && stopped, "fail closed");
   assert(
     rows.length === 1 && rows[0].failureStage === "usage" && rows[0].httpStatus === 200 &&
+      rows[0].request?.model === "gemini-3-flash-preview" && rows[0].request.total === null &&
       !JSON.stringify(rows).includes("REDACT_ME"),
     "sanitized failure",
   );
@@ -249,12 +257,15 @@ Deno.test("catalog enforces UTF-8 request and streamed response byte limits", as
       await pilot(src, src, (_url, _body, _signal, trial) => {
         if (trial.feature !== "catalog") {
           return Promise.resolve(
-            Response.json({ choices: [], usage: { prompt_tokens: 1, completion_tokens: 1 } }),
+            Response.json({
+              choices: [],
+              usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+            }),
           );
         }
         catalogCalls++;
         const json = JSON.stringify({
-          usage: { prompt_tokens: 1, completion_tokens: 1 },
+          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
           choices: [{ message: { content: "unknown" } }],
         });
         return Promise.resolve(new Response(json.padEnd(16385)));
@@ -270,5 +281,144 @@ Deno.test("catalog enforces UTF-8 request and streamed response byte limits", as
         catalogCalls === (step === "request" ? 0 : 1),
       "bound " + step,
     );
+    const meta = rows.at(-1)?.request;
+    assert(meta && meta.input === null && meta.total === null, "keep attempt without usage");
+    if (step === "request") {
+      assert(meta.requestBytes > 8192 && meta.providerMs === null, "rejected before send");
+    } else {
+      assert(meta.providerMs !== null && meta.providerMs >= 0, "response was attempted");
+    }
   }
+});
+
+async function firstFailure(send: Send, feature: "doctor" | "coach" = "doctor") {
+  const src = await sources(here, true);
+  const rows: Row[] = [];
+  let calls = 0, stopped = false;
+  const before = globalThis.fetch;
+  try {
+    await pilot(src, src, (...args) => {
+      calls++;
+      return send(...args);
+    }, (row) => {
+      rows.push(row);
+      return Promise.resolve();
+    }, [feature]);
+  } catch {
+    stopped = true;
+  }
+  assert(stopped && calls === 1 && rows.length === 1, "stop on the first failed trial");
+  const [row] = rows;
+  assert(globalThis.fetch === before && row.outcome === "NOT_MEASURED", "fail closed");
+  assert(!("result" in row) && !JSON.stringify(row).includes("REDACT_ME"), "redact failure");
+  assert(
+    row.request && row.request.requestBytes > 0 && row.request.providerMs !== null &&
+      row.request.providerMs >= 0,
+    "keep request timing and size",
+  );
+  return { row, request: row.request };
+}
+
+Deno.test("combined output at the cap passes even when the prompt exceeds it", async () => {
+  const src = await sources(here, true);
+  const rows: Row[] = [];
+  await pilot(src, src, (_url, body) => {
+    const cap = Number(body.max_tokens);
+    return Promise.resolve(Response.json({
+      choices: [{ message: { content: "{}" }, finish_reason: "length" }],
+      usage: {
+        prompt_tokens: 9000,
+        completion_tokens: 12,
+        total_tokens: 9000 + cap,
+        prompt_tokens_details: { cached_tokens: 20 },
+        completion_tokens_details: { reasoning_tokens: cap - 12 },
+      },
+    }));
+  }, (row) => {
+    rows.push(row);
+    return Promise.resolve();
+  }, ["coach"]);
+  assert(
+    rows.length === 9 &&
+      rows.every((r) =>
+        r.request && r.request.combinedOutput === r.request.maxTokens &&
+        r.request.cached === 20 && r.outcome === "truncated" && !("result" in r)
+      ),
+    "include thinking once and do not subtract cached input twice",
+  );
+  assert(rows.some((r) => r.request?.combinedOutput === 2048), "short next-steps arm");
+});
+
+Deno.test("unitemized thinking over the Doctor or Coach cap stops after one request", async () => {
+  for (const feature of ["doctor", "coach"] as const) {
+    const max = feature === "doctor" ? 8192 : 4096;
+    const { row, request } = await firstFailure((_url, body) =>
+      Promise.resolve(Response.json({
+        model: body.model,
+        choices: [{ message: { content: "REDACT_ME" }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 200, completion_tokens: 1, total_tokens: 200 + max + 1 },
+      })), feature);
+    assert(row.failureStage === "usage" && row.httpStatus === 200, "detect total overrun");
+    assert(
+      request.maxTokens === max && request.input === 200 && request.output === 1 &&
+        request.total === 200 + max + 1 && request.combinedOutput === max + 1 &&
+        request.reasoning === null && request.returnedModel === request.model &&
+        request.finishReason === "stop" && request.thinking === "default",
+      "preserve valid numeric evidence and labels",
+    );
+  }
+});
+
+Deno.test("missing, invalid or contradictory usage never falls back to visible tokens", async () => {
+  for (
+    const fields of [
+      {},
+      { total_tokens: null },
+      { total_tokens: "104" },
+      { total_tokens: -1 },
+      { total_tokens: 104.5 },
+      { total_tokens: Number.MAX_SAFE_INTEGER + 1 },
+      { total_tokens: 99 },
+      { total_tokens: 103 },
+      { total_tokens: 104, prompt_tokens_details: { cached_tokens: 101 } },
+      { total_tokens: 104, completion_tokens_details: { reasoning_tokens: 5 } },
+      { total_tokens: 104, completion_tokens_details: { reasoning_tokens: -1 } },
+    ]
+  ) {
+    const { row } = await firstFailure(() =>
+      Promise.resolve(Response.json({
+        usage: { prompt_tokens: 100, completion_tokens: 4, ...fields },
+      }))
+    );
+    assert(row.failureStage === "usage" && row.httpStatus === 200, "invalid usage stopped");
+  }
+});
+
+Deno.test("transport, invalid JSON and HTTP errors preserve only safe request metadata", async () => {
+  const lost = await firstFailure(() => Promise.reject(Error("REDACT_ME")));
+  assert(
+    lost.row.failureStage === "transport" && lost.row.httpStatus === undefined &&
+      lost.request.total === null && lost.request.maxTokens === 8192,
+    "transport failure",
+  );
+  const malformed = await firstFailure(() => Promise.resolve(new Response("REDACT_ME")));
+  assert(
+    malformed.row.failureStage === "response" && malformed.row.httpStatus === 200 &&
+      malformed.request.combinedOutput === null,
+    "invalid JSON",
+  );
+  const error = await firstFailure(() =>
+    Promise.resolve(Response.json({
+      model: "REDACT_ME",
+      error: { message: "REDACT_ME" },
+      choices: [{ finish_reason: "REDACT_ME" }],
+      usage: { prompt_tokens: 120, completion_tokens: 2, total_tokens: 130 },
+    }, { status: 429 }))
+  );
+  assert(
+    error.row.failureStage === "response" && error.row.httpStatus === 429 &&
+      error.request.total === 130 && error.request.combinedOutput === 10 &&
+      error.request.returnedModel === null && error.request.finishReason === null,
+    "retain usage on non-2xx responses without provider text",
+  );
 });

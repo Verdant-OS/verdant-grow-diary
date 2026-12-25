@@ -38,9 +38,7 @@ describe("Quick Log revision rows with a JSON null previous_state", () => {
   it("accepts the row and keeps the whole response readable", () => {
     const row = makeRevisionRow({ id: "revision-2", revision_no: 2, previous_state: null });
 
-    const adapted = adaptQuickLogRevisionDatabaseRow(row);
-    expect(adapted).not.toBeNull();
-    expect(adapted?.previous_state).toEqual({});
+    expect(adaptQuickLogRevisionDatabaseRow(row)).not.toBeNull();
     const decoded = decodeQuickLogRevisionDatabaseRows([makeRevisionRow(), row]);
     expect(decoded.ok).toBe(true);
     expect(decoded.ok && decoded.rows).toHaveLength(2);

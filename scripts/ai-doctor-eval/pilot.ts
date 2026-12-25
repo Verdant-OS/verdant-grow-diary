@@ -168,12 +168,14 @@ export type Row = Trial & {
     model: string;
     maxTokens: number;
     requestBytes: number;
-    providerMs: number;
+    providerMs: number | null;
     returnedModel: string | null;
     finishReason: string | null;
     thinking: string;
     input: number | null;
     output: number | null;
+    total: number | null;
+    combinedOutput: number | null;
     cached: number | null;
     reasoning: number | null;
   };
@@ -219,6 +221,41 @@ function configure(trial: Trial, body: Record<string, unknown>) {
 }
 
 const count = (n: unknown) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : null;
+type Usage = {
+  prompt_tokens?: unknown;
+  completion_tokens?: unknown;
+  total_tokens?: unknown;
+  prompt_tokens_details?: { cached_tokens?: unknown };
+  completion_tokens_details?: { reasoning_tokens?: unknown };
+};
+type RequestMetadata = NonNullable<Row["request"]>;
+
+// Only allow model identifiers and known finish codes into a receipt.
+// Provider error strings, prompts and arbitrary response fields stay out.
+function providerLabel(value: unknown, format: RegExp) {
+  return typeof value === "string" && value.length <= 96 && format.test(value) ? value : null;
+}
+
+function recordUsage(request: RequestMetadata, usage?: Usage) {
+  request.input = count(usage?.prompt_tokens);
+  request.output = count(usage?.completion_tokens);
+  request.total = count(usage?.total_tokens);
+  request.cached = count(usage?.prompt_tokens_details?.cached_tokens);
+  request.reasoning = count(usage?.completion_tokens_details?.reasoning_tokens);
+  // Count everything beyond the prompt, including unitemized thinking.
+  // Never add a reasoning breakdown to an already combined total.
+  if (request.total !== null && request.input !== null) {
+    request.combinedOutput = count(request.total - request.input);
+  }
+  const { input, output, combinedOutput, cached, reasoning } = request;
+  return input !== null && output !== null && combinedOutput !== null &&
+    output <= combinedOutput && combinedOutput <= request.maxTokens &&
+    (usage?.prompt_tokens_details?.cached_tokens === undefined ||
+      (cached !== null && cached <= input)) &&
+    (usage?.completion_tokens_details?.reasoning_tokens === undefined ||
+      (reasoning !== null && reasoning <= combinedOutput));
+}
+
 async function runOne(trial: Trial, src: Sources, send: Send, now: Date): Promise<Row> {
   const { feature, id } = trial;
   const row: Row = { ...trial, outcome: "NOT_MEASURED", elapsedMs: 0 };
@@ -239,50 +276,61 @@ async function runOne(trial: Trial, src: Sources, send: Send, now: Date): Promis
       const body = JSON.parse(init.body);
       const maxTokens = configure(trial, body);
       const requestBytes = new TextEncoder().encode(JSON.stringify(body)).byteLength;
+      const request: RequestMetadata = {
+        model: body.model,
+        maxTokens,
+        requestBytes,
+        thinking: body.reasoning_effort ??
+          body.extra_body?.google?.thinking_config?.thinking_level ?? "default",
+        providerMs: null,
+        returnedModel: null,
+        finishReason: null,
+        input: null,
+        output: null,
+        total: null,
+        combinedOutput: null,
+        cached: null,
+        reasoning: null,
+      };
+      row.request = request;
       if (requestBytes > (feature === "catalog" ? 8192 : 16384)) {
         throw Error("Serialized pilot request too large");
       }
       const start = performance.now();
       stage = "transport";
-      const response = await send(url, body, init.signal ?? AbortSignal.timeout(20000), trial);
-      row.httpStatus = response.status;
-      stage = "response";
-      const parsed = await readBoundedJsonBody(
-        response,
-        feature === "catalog" ? CULTIVAR_QA_MAX_PROVIDER_RESPONSE_BYTES : 262144,
-      );
-      const ms = Math.round(performance.now() - start);
-      if (!response.ok) throw Error("Provider request failed");
-      if (!parsed.ok) throw Error("Invalid pilot provider response: " + parsed.reason);
+      let response: Response;
+      let parsed: Awaited<ReturnType<typeof readBoundedJsonBody>>;
+      try {
+        response = await send(url, body, init.signal ?? AbortSignal.timeout(20000), trial);
+        row.httpStatus = response.status;
+        stage = "response";
+        parsed = await readBoundedJsonBody(
+          response,
+          feature === "catalog" ? CULTIVAR_QA_MAX_PROVIDER_RESPONSE_BYTES : 262144,
+        );
+      } finally {
+        request.providerMs = Math.round(performance.now() - start);
+      }
+      if (!parsed.ok || !parsed.value || typeof parsed.value !== "object") {
+        throw Error("Invalid pilot provider response");
+      }
       const payload = parsed.value as {
-        model?: string;
-        choices?: { finish_reason?: string }[];
-        usage?: {
-          prompt_tokens?: number;
-          completion_tokens?: number;
-          prompt_tokens_details?: { cached_tokens?: number };
-          completion_tokens_details?: { reasoning_tokens?: number };
-        };
+        model?: unknown;
+        choices?: { finish_reason?: unknown }[];
+        usage?: Usage;
       };
-      const u = payload.usage;
+      request.returnedModel = providerLabel(
+        payload.model,
+        /^(?:google\/|models\/)?gemini-\d+(?:\.\d+)?-flash(?:-lite)?(?:-preview)?(?:-\d+)*$/,
+      );
+      request.finishReason = providerLabel(
+        payload.choices?.[0]?.finish_reason,
+        /^(?:stop|length|max_tokens|tool_calls|function_call|content_filter|safety|other)$/i,
+      );
+      const valid = recordUsage(request, payload.usage);
+      if (!response.ok) throw Error("Provider request failed");
       stage = "usage";
-      row.request = {
-        model: body.model,
-        maxTokens,
-        requestBytes,
-        providerMs: ms,
-        returnedModel: typeof payload.model === "string" ? payload.model : null,
-        finishReason: payload.choices?.[0]?.finish_reason ?? null,
-        thinking: body.reasoning_effort ??
-          body.extra_body?.google?.thinking_config?.thinking_level ?? "default",
-        input: count(u?.prompt_tokens),
-        output: count(u?.completion_tokens),
-        cached: count(u?.prompt_tokens_details?.cached_tokens),
-        reasoning: count(u?.completion_tokens_details?.reasoning_tokens),
-      };
-      if (
-        row.request.input === null || row.request.output === null || row.request.output > maxTokens
-      ) throw Error("Usage unavailable or exceeded cap");
+      if (!valid) throw Error("Usage unavailable, inconsistent or over cap");
       stage = "fixture";
       return Response.json(payload);
     } catch (error) {
@@ -339,12 +387,13 @@ async function runOne(trial: Trial, src: Sources, send: Send, now: Date): Promis
     row.elapsedMs = Math.round(performance.now() - start);
     return row;
   } catch {
-    // Exception strings may contain provider text. Only emit fixed labels.
+    // Retain bounded request metadata, never raw response bodies or errors.
     return {
       ...trial,
       outcome: "NOT_MEASURED",
       failureStage: stage,
       httpStatus: row.httpStatus,
+      ...(row.request ? { request: row.request } : {}),
       elapsedMs: Math.round(performance.now() - start),
     };
   } finally {

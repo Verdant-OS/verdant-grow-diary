@@ -27,7 +27,6 @@ import { Route as HowAiDoctorWorksRouteImport } from './routes/how-ai-doctor-wor
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PhenoComparisonRouteImport } from './routes/pheno-comparison'
 import { Route as PhenoExpressionShowcaseRouteImport } from './routes/pheno-expression-showcase'
-import { Route as PhoneTestReportRouteImport } from './routes/phone-test-report'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as PrivacyPolicyRouteImport } from './routes/privacy-policy'
@@ -254,11 +253,6 @@ const PhenoComparisonRoute = PhenoComparisonRouteImport.update({
 const PhenoExpressionShowcaseRoute = PhenoExpressionShowcaseRouteImport.update({
   id: '/pheno-expression-showcase',
   path: '/pheno-expression-showcase',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PhoneTestReportRoute = PhoneTestReportRouteImport.update({
-  id: '/phone-test-report',
-  path: '/phone-test-report',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PricingRoute = PricingRouteImport.update({
@@ -1018,7 +1012,6 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/pheno-comparison': typeof PhenoComparisonRoute
   '/pheno-expression-showcase': typeof PhenoExpressionShowcaseRoute
-  '/phone-test-report': typeof PhoneTestReportRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
@@ -1175,7 +1168,6 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/pheno-comparison': typeof PhenoComparisonRoute
   '/pheno-expression-showcase': typeof PhenoExpressionShowcaseRoute
-  '/phone-test-report': typeof PhoneTestReportRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
@@ -1333,7 +1325,6 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/pheno-comparison': typeof PhenoComparisonRoute
   '/pheno-expression-showcase': typeof PhenoExpressionShowcaseRoute
-  '/phone-test-report': typeof PhoneTestReportRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
@@ -1493,7 +1484,6 @@ export interface FileRouteTypes {
     | '/login'
     | '/pheno-comparison'
     | '/pheno-expression-showcase'
-    | '/phone-test-report'
     | '/pricing'
     | '/privacy'
     | '/privacy-policy'
@@ -1650,7 +1640,6 @@ export interface FileRouteTypes {
     | '/login'
     | '/pheno-comparison'
     | '/pheno-expression-showcase'
-    | '/phone-test-report'
     | '/pricing'
     | '/privacy'
     | '/privacy-policy'
@@ -1807,7 +1796,6 @@ export interface FileRouteTypes {
     | '/login'
     | '/pheno-comparison'
     | '/pheno-expression-showcase'
-    | '/phone-test-report'
     | '/pricing'
     | '/privacy'
     | '/privacy-policy'
@@ -1967,7 +1955,6 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   PhenoComparisonRoute: typeof PhenoComparisonRoute
   PhenoExpressionShowcaseRoute: typeof PhenoExpressionShowcaseRoute
-  PhoneTestReportRoute: typeof PhoneTestReportRoute
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
   PrivacyPolicyRoute: typeof PrivacyPolicyRoute
@@ -2143,13 +2130,6 @@ declare module '@tanstack/react-router' {
       path: '/pheno-expression-showcase'
       fullPath: '/pheno-expression-showcase'
       preLoaderRoute: typeof PhenoExpressionShowcaseRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/phone-test-report': {
-      id: '/phone-test-report'
-      path: '/phone-test-report'
-      fullPath: '/phone-test-report'
-      preLoaderRoute: typeof PhoneTestReportRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pricing': {
@@ -3372,7 +3352,6 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   PhenoComparisonRoute: PhenoComparisonRoute,
   PhenoExpressionShowcaseRoute: PhenoExpressionShowcaseRoute,
-  PhoneTestReportRoute: PhoneTestReportRoute,
   PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
   PrivacyPolicyRoute: PrivacyPolicyRoute,

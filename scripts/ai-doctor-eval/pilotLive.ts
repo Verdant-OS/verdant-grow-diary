@@ -17,10 +17,10 @@ export function receiptUrl() {
   );
 }
 
-// Bounds are verified all-in upper charges per capped request (micro-USD).
+// This checks the arithmetic of operator-supplied micro-USD reservations only.
+// It cannot guarantee billed cost. Verify all-in bounds and an independently
+// enforced account limit before live use. A delayed spend cap is insufficient.
 // Reserve every slot before network access. Never refund a failed reservation.
-// This $1 ceiling is the binding control: a provider-side spend cap can lag by
-// about ten minutes, so it is never treated as a hard stop.
 export function reserve(bounds: Bounds) {
   if (Object.keys(bounds).sort().join(",") !== "coach,doctor") {
     throw Error("Bounds must name exactly doctor and coach");

@@ -200,6 +200,9 @@ import {
 } from "@/lib/quickLogFeedingFormViewModel";
 import { writeFeedingTypedEvent, type FeedingTypedEventInput } from "@/lib/writeFeedingTypedEvent";
 import QuickLogFeedingForm from "@/components/QuickLogFeedingForm";
+import { feedingFormReasonToUnitHelper } from "@/constants/quickLogFeedingVolumeUnitCopy";
+import { DEFAULT_FEEDING_ENTRY_UNIT } from "@/lib/quickLogFeedingVolumeUnitRules";
+import { loadPickedWaterVolumeEntryUnit } from "@/lib/waterVolumeEntryUnitPreference";
 import QuickLogWateringForm from "@/components/QuickLogWateringForm";
 import { assessQuickLogWaterSaveGate } from "@/lib/quickLogWaterSaveGateRules";
 import { assessQuickLogWaterTemperatureInput } from "@/lib/quickLogWaterTemperatureGateRules";
@@ -2406,7 +2409,14 @@ function QuickLogV2SheetForOwner({
             },
           });
       if (mapped.ok !== true) {
-        setLocalError(feedingFormReasonToHelper(mapped.reason));
+        setLocalError(
+          feedingFormReasonToUnitHelper(
+            mapped.reason,
+            feedingForm.volumeEntryUnit ??
+              loadPickedWaterVolumeEntryUnit() ??
+              DEFAULT_FEEDING_ENTRY_UNIT,
+          ),
+        );
         return;
       }
       if (!user?.id || !canContinueNote()) {

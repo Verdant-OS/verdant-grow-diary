@@ -121,6 +121,24 @@ describe("Environment activity handoffs", () => {
     expect(screen.queryByTestId("scoped-quick-log")).not.toBeInTheDocument();
   });
 
+  it("opens the environment form for environment-only prefills", async () => {
+    renderDashboard();
+    fireEvent(
+      window,
+      new CustomEvent(PLANT_QUICKLOG_PREFILL_EVENT, {
+        detail: {
+          plantId: PLANT_ID,
+          eventType: "environment",
+          suggestSnapshot: true,
+        },
+      }),
+    );
+    const legacy = await screen.findByTestId("legacy-quick-log");
+    expect(legacy).toHaveAttribute("data-activity", "environment_check");
+    expect(legacy).toHaveAttribute("data-suggest-snapshot", "true");
+    expect(screen.queryByTestId("scoped-quick-log")).not.toBeInTheDocument();
+  });
+
   it("opens the environment form for an environment start marker", async () => {
     renderDashboard();
     fireEvent.click(screen.getByRole("link", { name: "Environment handoff" }));

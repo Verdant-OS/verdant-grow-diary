@@ -119,9 +119,9 @@ export default function PublicVpdCalculator() {
   );
 
   usePageSeo({
-    title: "Accurate Cannabis Leaf VPD Calculator | Verdant",
+    title: "Free Cannabis VPD Calculator by Growth Stage | Verdant",
     description:
-      "Calculate air VPD, then add measured leaf temperature and calibration for an honest stage-aware leaf VPD comparison. No upload, diagnosis or device control.",
+      "Get air VPD from manual temperature and humidity, compared to a conservative stage-aware range. No upload, live telemetry, diagnosis or device control.",
     path: PUBLIC_VPD_CALCULATOR_PATH,
   });
 

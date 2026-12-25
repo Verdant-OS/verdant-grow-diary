@@ -63,6 +63,7 @@ function migration() {
 }
 const a = "00000000-0000-4000-8000-000000000001";
 const b = "00000000-0000-4000-8000-000000000002";
+const c = "00000000-0000-4000-8000-000000000003";
 const sent = "2026-12-24T00:00:00Z";
 const confirmed = "2026-12-24T00:01:00Z";
 function googleIdentity(id: string, email: string, verified: unknown = true, provider = "google") {
@@ -70,11 +71,13 @@ function googleIdentity(id: string, email: string, verified: unknown = true, pro
   sql(`INSERT INTO auth.identities VALUES ('${id}','${provider}','${data}'::jsonb);`);
 }
 function correction() {
-  if (process.env.VERIFICATION_CORRECTION_SQL) return readFileSync(process.env.VERIFICATION_CORRECTION_SQL, "utf8");
+  if (process.env.VERIFICATION_CORRECTION_SQL)
+    return readFileSync(process.env.VERIFICATION_CORRECTION_SQL, "utf8");
   const files = readdirSync("drizzle/migrations").filter((file) => file.endsWith(".sql"));
   for (const file of files) {
     const text = readFileSync(join("drizzle/migrations", file), "utf8");
-    if (text.includes("-- Corrective Google proof for the two selected verification findings.")) return text;
+    if (text.includes("-- Corrective Google proof for the two selected verification findings."))
+      return text;
   }
   return ""; // Baseline execution must exercise the existing gate, not fail at import.
 }
@@ -144,16 +147,34 @@ beforeAll(() => {
   user(a, "matt@verdantgrowdiary.com", false);
   sql(`INSERT INTO public.user_roles VALUES ('${a}','operator'),('${b}','staff');`);
   sql(migration());
-  sql(correction());
   preservedRoles = sql("SELECT role FROM public.user_roles ORDER BY role::text;");
+  user(c, "cheekhimself@gmail.com", false);
+  googleIdentity(c, "cheekhimself@gmail.com");
+  sql(`INSERT INTO public.referrals(referrer_user_id,referee_user_id,code,status,environment,referrer_credits,referee_credits) VALUES ('${a}','${b}','SETTLED','converted','live',10,10);
+    INSERT INTO public.ai_credit_grants VALUES ('${a}',10,'settled-referrer'),('${b}',10,'settled-referee');`);
+  const settledBefore =
+    sql("SELECT row_to_json(r)::text FROM public.referrals r;") +
+    sql("SELECT row_to_json(g)::text FROM public.ai_credit_grants g ORDER BY grant_key;");
+  sql(correction());
+  restoredGoogleStaff = sql(
+    `SELECT count(*) FROM public.user_roles WHERE user_id='${c}' AND role='staff';`,
+  );
+  settledPreserved =
+    settledBefore ===
+    sql("SELECT row_to_json(r)::text FROM public.referrals r;") +
+      sql("SELECT row_to_json(g)::text FROM public.ai_credit_grants g ORDER BY grant_key;");
 }, 60000);
 afterAll(() => {
   if (started) run("pg_ctl", ["-D", join(dir, "data"), "-m", "immediate", "-w", "stop"]);
   if (dir) rmSync(dir, { recursive: true, force: true });
 });
 let preservedRoles = "";
+let restoredGoogleStaff = "";
+let settledPreserved = false;
 beforeEach(() => {
-  sql("TRUNCATE auth.identities,auth.users,public.user_roles,public.referrals,public.ai_credit_grants;");
+  sql(
+    "TRUNCATE auth.identities,auth.users,public.user_roles,public.referrals,public.ai_credit_grants;",
+  );
 });
 describe("genuine confirmation for staff and referral rewards", () => {
   it("removes existing unproven automatic staff without removing operator or unrelated staff", () => {
@@ -219,58 +240,81 @@ describe("genuine confirmation for staff and referral rewards", () => {
   });
 });
 
-
 describe("verified Google accounts retain staff and referral eligibility", () => {
+  it("restores an existing eligible Google staff account", () => {
+    expect(restoredGoogleStaff).toBe("1");
+  });
+  it("leaves settled referral records and credit grants unchanged", () => {
+    expect(settledPreserved).toBe(true);
+  });
+  it("keeps the trusted identity helper inaccessible to ordinary clients", () => {
+    expect(
+      sql(
+        "SELECT has_function_privilege('anon','public.email_confirmation_has_trusted_identity(uuid,text,timestamptz,timestamptz)','EXECUTE'),has_function_privilege('authenticated','public.email_confirmation_has_trusted_identity(uuid,text,timestamptz,timestamptz)','EXECUTE');",
+      ),
+    ).toBe("f|f");
+  });
   it("rewards a verified Google referee without an email confirmation send", () => {
-    user(a,"referrer@example.com",true); user(b,"google@example.com",false);
-    googleIdentity(b,"google@example.com");
+    user(a, "referrer@example.com", true);
+    user(b, "google@example.com", false);
+    googleIdentity(b, "google@example.com");
     expect(convert().reason).toBe("converted");
     expect(convert().reason).toBe("idempotent");
     expect(sql("SELECT credits FROM public.ai_credit_grants ORDER BY user_id;")).toBe("10\n10");
   });
   it("rewards a verified Google referrer", () => {
-    user(a,"google@example.com",false); user(b,"referee@example.com",true);
-    googleIdentity(a,"google@example.com");
+    user(a, "google@example.com", false);
+    user(b, "referee@example.com", true);
+    googleIdentity(a, "google@example.com");
     expect(convert().reason).toBe("converted");
   });
   it("retries a pending referral after a trusted Google identity is linked", () => {
-    user(a,"referrer@example.com",true); user(b,"google@example.com",false);
+    user(a, "referrer@example.com", true);
+    user(b, "google@example.com", false);
     expect(convert().status).toBe("pending");
-    googleIdentity(b,"google@example.com");
+    googleIdentity(b, "google@example.com");
     expect(convert().reason).toBe("converted");
     expect(sql("SELECT count(*) FROM public.ai_credit_grants;")).toBe("2");
   });
   it("grants staff on sign-in once the allowlisted Google identity exists", () => {
-    user(a,"matt@verdantgrowdiary.com",false);
-    googleIdentity(a,"matt@verdantgrowdiary.com");
+    user(a, "matt@verdantgrowdiary.com", false);
+    googleIdentity(a, "matt@verdantgrowdiary.com");
     sql(`UPDATE auth.users SET last_sign_in_at='${confirmed}' WHERE id='${a}';`);
     expect(sql("SELECT role FROM public.user_roles;")).toBe("staff");
     sql(`UPDATE auth.users SET last_sign_in_at='${confirmed}' WHERE id='${a}';`);
     expect(sql("SELECT count(*) FROM public.user_roles;")).toBe("1");
   });
   it("does not trust an email-provider identity claiming verification", () => {
-    user(a,"referrer@example.com",true); user(b,"referee@example.com",false);
-    googleIdentity(b,"referee@example.com",true,"email");
+    user(a, "referrer@example.com", true);
+    user(b, "referee@example.com", false);
+    googleIdentity(b, "referee@example.com", true, "email");
     expect(convert().status).toBe("pending");
     expect(sql("SELECT count(*) FROM public.ai_credit_grants;")).toBe("0");
   });
   it("does not accept a Google identity for a different mailbox", () => {
-    user(a,"referrer@example.com",true); user(b,"claimed@example.com",false);
-    googleIdentity(b,"actual@example.com");
+    user(a, "referrer@example.com", true);
+    user(b, "claimed@example.com", false);
+    googleIdentity(b, "actual@example.com");
     expect(convert().status).toBe("pending");
   });
-  it.each([false,null,"not-a-boolean",1])("fails closed for invalid Google verification %s", (verified) => {
-    user(a,"referrer@example.com",true); user(b,"google@example.com",false);
-    googleIdentity(b,"google@example.com",verified);
-    expect(convert().status).toBe("pending");
-  });
+  it.each([false, null, "not-a-boolean", 1])(
+    "fails closed for invalid Google verification %s",
+    (verified) => {
+      user(a, "referrer@example.com", true);
+      user(b, "google@example.com", false);
+      googleIdentity(b, "google@example.com", verified);
+      expect(convert().status).toBe("pending");
+    },
+  );
   it("does not use another account's verified Google identity", () => {
-    user(a,"same@example.com",true); user(b,"same@example.com",false);
-    googleIdentity(a,"same@example.com");
+    user(a, "same@example.com", true);
+    user(b, "same@example.com", false);
+    googleIdentity(a, "same@example.com");
     expect(convert().status).toBe("pending");
   });
   it("does not grant non-allowlisted Google accounts staff", () => {
-    user(a,"other@example.com",false); googleIdentity(a,"other@example.com");
+    user(a, "other@example.com", false);
+    googleIdentity(a, "other@example.com");
     sql(`UPDATE auth.users SET last_sign_in_at='${confirmed}' WHERE id='${a}';`);
     expect(sql("SELECT count(*) FROM public.user_roles;")).toBe("0");
   });

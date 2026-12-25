@@ -5383,6 +5383,15 @@ export type Database = {
         Args: { confirmed_at: string; sent_at: string }
         Returns: boolean
       }
+      email_confirmation_has_trusted_identity: {
+        Args: {
+          account_email: string
+          account_id: string
+          confirmed_at: string
+          sent_at: string
+        }
+        Returns: boolean
+      }
       email_queue_dispatch: {
         Args: Record<PropertyKey, never>
         Returns: undefined

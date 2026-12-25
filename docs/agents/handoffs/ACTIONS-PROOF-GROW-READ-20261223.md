@@ -7,9 +7,9 @@ why: Run 523 (51272911244, 2026-12-23 07:09 UTC, SHA 1574825666f05f436c4bf0935c8
 branch: claude/project-thread-t90gq2
 base: verdant-grow-diary at 1574825666f05f436c4bf0935c8f1ed68ed3ab4b
 checkout: git fetch origin claude/project-thread-t90gq2 verdant-grow-diary && git switch claude/project-thread-t90gq2
-pr: #3273 (draft)
+pr: #3273 (ready)
 head_sha: a commit cannot name its own SHA; the PR head and its body carry it
-state: pushed draft
+state: pushed, ready for review
 current_step: independent review
 next_action: Seat A reviews the exact PR head
 post_merge_check: the next "Actions read-only production proof" run after deploy gets past fixture-account-and-grow. A later step can still fail; everything after that step is NOT_MEASURED today.

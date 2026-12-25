@@ -602,6 +602,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
           { label: "Understand sensor truth", to: "/guides/sensor-truth-grow-room" },
           { label: "Open the stage-aware VPD calculator", to: "/tools/vpd-calculator" },
           { label: "VPD chart by growth stage", to: "/vpd-chart" },
+          { label: "Look up VPD in the glossary", to: "/glossary" },
         ],
       },
       {
@@ -1395,6 +1396,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
             label: "Log an Athena feed chart week by week",
             to: "/guides/athena-feed-chart-log",
           },
+          { label: "Log any brand's nutrient chart", to: "/guides/nutrient-chart-grow-diary" },
         ],
       },
       {
@@ -1423,6 +1425,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       {
         heading: "Harvest timing needs trichome and pistil evidence",
         body: "Days on a seed pack are estimates. The most reliable harvest signals are trichome color — clear, then milky, then amber — and pistil maturity. A jeweler's loupe or handheld microscope is enough. Rushing by calendar alone is a common source of regret.",
+        links: [{ label: "Look up trichome in the glossary", to: "/glossary" }],
       },
     ],
     faq: CANNABIS_PLANT_CARE_FAQ,
@@ -1487,7 +1490,12 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
           "About 30 seconds. Nickname, what you did or saw, and — when it is easy — a photo. Anything slower than that competes with the rest of your life and loses.",
       },
     ],
-    related: ["what-to-log-in-a-grow-journal", "daily-grow-log-checklist", "grow-diary-app"],
+    related: [
+      "what-to-log-in-a-grow-journal",
+      "daily-grow-log-checklist",
+      "grow-diary-app",
+      "grow-journal-app-without-account",
+    ],
   },
   {
     slug: "what-to-log-in-a-grow-journal",
@@ -1612,6 +1620,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       "what-to-log-in-a-grow-journal",
       "grow-log-app-vs-grow-journal",
       "grow-log-without-spreadsheets",
+      "grow-journal-app-without-account",
     ],
   },
   {
@@ -1653,7 +1662,12 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
           "You can draft watering entries in the public Quick Log starter at /quick-log with no account — the draft is stored only in your browser. A free account turns entries into a plant timeline you can read across weeks.",
       },
     ],
-    related: ["what-to-log-in-a-grow-journal", "daily-grow-log-checklist", "grow-room-vpd-tracker"],
+    related: [
+      "what-to-log-in-a-grow-journal",
+      "daily-grow-log-checklist",
+      "grow-room-vpd-tracker",
+      "grow-journal-app-without-account",
+    ],
   },
   {
     slug: "grow-journal-app-without-account",
@@ -1989,6 +2003,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
         links: [
           { label: "Sensor truth in the grow room", to: "/guides/sensor-truth-grow-room" },
           { label: "What to log in a grow journal", to: "/guides/what-to-log-in-a-grow-journal" },
+          { label: "Log any brand's nutrient chart", to: "/guides/nutrient-chart-grow-diary" },
         ],
       },
     ],
@@ -2270,6 +2285,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
         links: [
           { label: "Sensor truth in a grow room", to: "/guides/sensor-truth-grow-room" },
           { label: "Daily grow log checklist", to: "/guides/daily-grow-log-checklist" },
+          { label: "Look up breeding terms in the glossary", to: "/glossary" },
         ],
       },
       {
@@ -2503,6 +2519,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
         links: [
           { label: "Cannabis nutrient schedule guide", to: "/guides/cannabis-nutrient-schedule" },
           { label: "Plant watering log", to: "/guides/plant-watering-log" },
+          { label: "Log any brand's nutrient chart", to: "/guides/nutrient-chart-grow-diary" },
         ],
       },
       {

@@ -43,9 +43,12 @@ const PAST_TENSE_BY_EVENT_TYPE: Readonly<Record<string, string>> = {
   feeding: "Fed",
 };
 
-/** A photo added to a Quick Log is saved as its own row moments after the log. */
-const PHOTO_ATTACHMENT_MARKER = "quicklog_photo_attachment";
-const PHOTO_ATTACHMENT_PAIR_MS = 5 * 60 * 1000;
+/** A photo or video added to a Quick Log is saved as its own row moments after the log. */
+const ATTACHMENT_LABEL_BY_MARKER: ReadonlyMap<string, string> = new Map([
+  ["quicklog_photo_attachment", "Photo"],
+  ["quicklog_video_attachment", "Video"],
+]);
+const ATTACHMENT_PAIR_MS = 5 * 60 * 1000;
 
 /** Tolerated difference between the saving device's clock and this one. */
 const CLOCK_SKEW_MS = 5 * 60 * 1000;
@@ -54,8 +57,9 @@ function entryTime(entry: NormalizedDiaryEntry): number {
   return entry.createdAt ? Date.parse(entry.createdAt) : Number.NaN;
 }
 
-function isPhotoAttachment(entry: NormalizedDiaryEntry): boolean {
-  return entry.details.declaredEventType === PHOTO_ATTACHMENT_MARKER;
+/** "Photo" or "Video" for an attachment row, null for a log. */
+function attachmentLabel(entry: NormalizedDiaryEntry): string | null {
+  return ATTACHMENT_LABEL_BY_MARKER.get(entry.details.declaredEventType ?? "") ?? null;
 }
 
 function formatEntry(entry: NormalizedDiaryEntry, nowMs: number): string {
@@ -64,7 +68,8 @@ function formatEntry(entry: NormalizedDiaryEntry, nowMs: number): string {
     ageMs < 60_000
       ? TENT_PLANT_LAST_SEEN_COPY.justNow
       : (formatAgeLabel(ageMs) ?? TENT_PLANT_LAST_SEEN_COPY.justNow);
-  if (isPhotoAttachment(entry)) return `Photo · ${age}`;
+  const attachment = attachmentLabel(entry);
+  if (attachment) return `${attachment} · ${age}`;
   const identity = resolveQuickLogEventIdentity(entry);
   const pastTense = PAST_TENSE_BY_EVENT_TYPE[identity.effectiveEventType];
   return pastTense ? `${pastTense} ${age}` : `${identity.displayLabel} · ${age}`;
@@ -83,12 +88,11 @@ function resolveOne(
   });
   const newest = dated[0];
   if (newest) {
-    // Name the action the grower logged, not the photo saved along with it.
-    const paired = isPhotoAttachment(newest)
+    // Name the action the grower logged, not the photo or video saved with it.
+    const paired = attachmentLabel(newest)
       ? dated.find(
           (entry) =>
-            !isPhotoAttachment(entry) &&
-            entryTime(newest) - entryTime(entry) <= PHOTO_ATTACHMENT_PAIR_MS,
+            !attachmentLabel(entry) && entryTime(newest) - entryTime(entry) <= ATTACHMENT_PAIR_MS,
         )
       : undefined;
     return { kind: "entry", text: formatEntry(paired ?? newest, nowMs) };

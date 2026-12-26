@@ -56,31 +56,34 @@ export function usePlantCardPhotoFallback(input: {
     },
     [viewerUserId],
   );
+  // Missing, invalid, or known to have failed for this viewer: the card has
+  // nothing to show but a diary photo.
+  const needsFallback = useCallback(
+    (plant: PlantListPhotoFallbackPlant) =>
+      !hasUsableProfilePhoto(plant, viewerUserId) ||
+      unavailableKeys.has(JSON.stringify([viewerUserId, plant.photo])),
+    [unavailableKeys, viewerUserId],
+  );
   const newestRows = useMemo(() => {
-    // Plants without a profile photo first: they have nothing else to show if
-    // the signing cap is reached.
-    const withoutProfile = plants.filter((plant) => !hasUsableProfilePhoto(plant, viewerUserId));
-    const withProfile = plants.filter((plant) => hasUsableProfilePhoto(plant, viewerUserId));
+    // Those plants first, so a healthy profile photo is what loses its place
+    // when the signing cap is reached. A failure found later reorders them.
     return selectPlantListPhotoFallbackRows({
-      plants: [...withoutProfile, ...withProfile],
+      plants: [...plants.filter(needsFallback), ...plants.filter((plant) => !needsFallback(plant))],
       diaryRows,
       viewerUserId,
       unavailableProfilePhotoPlantIds: new Set(plants.map((plant) => plant.id)),
     });
-  }, [plants, diaryRows, viewerUserId]);
+  }, [plants, diaryRows, viewerUserId, needsFallback]);
   const display = useDiaryPhotoDisplayRows(newestRows as ReadonlyArray<DiaryPhotoDisplayRow>);
   const newestByPlantId = useMemo(() => plantListPhotoFallbackUrls(display.rows), [display.rows]);
   const fallbackByPlantId = useMemo(() => {
     const urls = new Map<string, string>();
     for (const plant of plants) {
       const url = newestByPlantId.get(plant.id);
-      const profileFailed = unavailableKeys.has(JSON.stringify([viewerUserId, plant.photo]));
-      if (url && (profileFailed || !hasUsableProfilePhoto(plant, viewerUserId))) {
-        urls.set(plant.id, url);
-      }
+      if (url && needsFallback(plant)) urls.set(plant.id, url);
     }
     return urls;
-  }, [plants, newestByPlantId, unavailableKeys, viewerUserId]);
+  }, [plants, newestByPlantId, needsFallback]);
 
   return { newestByPlantId, fallbackByPlantId, noteProfileUnavailable };
 }

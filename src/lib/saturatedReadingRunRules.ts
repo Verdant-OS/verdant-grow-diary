@@ -28,6 +28,8 @@ export interface SaturatedReadingRun {
   length: number;
   startedAt: string | null;
   endedAt: string | null;
+  /** File row indexes that belong to this run, in time order. */
+  rowIndexes: readonly number[];
 }
 
 export class SaturatedReadingRunRules {
@@ -37,8 +39,11 @@ export class SaturatedReadingRunRules {
    * Twelve readings is one hour on the 5-minute Spider Farmer GGS cadence
    * and twelve minutes on a 1-minute cadence. One rail reading, or a short
    * stretch a probe can sit on while the medium is actually saturated, stays
-   * unflagged. A file whose every sampled value is 0 or 100 is still flagged
-   * by the existing whole-column check, including files shorter than this.
+   * unflagged. A real humidity dome that holds 100% RH for those twelve
+   * minutes is saved as quality=suspect with confidence 0.6. The threshold
+   * stays 12 until a product decision changes it. A file whose every sampled
+   * value is 0 or 100 is still flagged by the existing whole-column check,
+   * including files shorter than this.
    */
   static readonly minimumRunLength = 12;
 
@@ -59,12 +64,14 @@ export class SaturatedReadingRunRules {
       while (end < ordered.length && ordered[end].value === value) end += 1;
       const length = end - start;
       if (length >= SaturatedReadingRunRules.minimumRunLength) {
+        const span = ordered.slice(start, end);
         runs.push({
           metric,
           value,
           length,
-          startedAt: ordered[start].at,
-          endedAt: ordered[end - 1].at,
+          startedAt: span[0].at,
+          endedAt: span[span.length - 1].at,
+          rowIndexes: span.map((sample) => sample.index),
         });
       }
       start = end;

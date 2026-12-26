@@ -100,10 +100,19 @@ export function classifyIssues(summary, { expectedIndexable = true } = {}) {
     if (summary.verdict && summary.verdict !== "PASS" && summary.verdict !== "NEUTRAL") {
       issues.push({ code: "verdict_not_pass", message: `${url}: verdict=${summary.verdict}` });
     }
-    if (summary.coverageState && /not indexed|excluded|error/i.test(summary.coverageState)) {
-      issues.push({ code: "not_indexed", message: `${url}: coverage=${summary.coverageState}` });
+    // NEUTRAL means excluded, including URLs unknown to Google. Coverage text can
+    // be localized or absent. Emit a single finding if both fields agree.
+    if (
+      summary.verdict === "NEUTRAL" ||
+      /not indexed|excluded|error|unknown to google/i.test(summary.coverageState ?? "")
+    ) {
+      const detail = summary.coverageState
+        ? `coverage=${summary.coverageState}`
+        : `verdict=${summary.verdict}`;
+      issues.push({ code: "not_indexed", message: `${url}: ${detail}` });
     }
-    if (summary.robotsTxtState && summary.robotsTxtState !== "ALLOWED") {
+    // Leave unknown crawl states in the report. Only observed failures get labels.
+    if (summary.robotsTxtState === "DISALLOWED") {
       issues.push({
         code: "blocked_by_robots",
         message: `${url}: robots=${summary.robotsTxtState}`,
@@ -118,7 +127,11 @@ export function classifyIssues(summary, { expectedIndexable = true } = {}) {
         message: `${url}: indexingState=${summary.indexingState}`,
       });
     }
-    if (summary.pageFetchState && summary.pageFetchState !== "SUCCESSFUL") {
+    if (
+      summary.pageFetchState &&
+      summary.pageFetchState !== "SUCCESSFUL" &&
+      summary.pageFetchState !== "PAGE_FETCH_STATE_UNSPECIFIED"
+    ) {
       issues.push({
         code: "fetch_failed",
         message: `${url}: pageFetchState=${summary.pageFetchState}`,

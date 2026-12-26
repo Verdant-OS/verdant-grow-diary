@@ -118,6 +118,15 @@ if (!doctorRoute.ok) {
 const GATEWAY_URL = doctorRoute.url;
 const MODEL = doctorRoute.recordedModelId;
 const WIRE_MODEL = doctorRoute.geminiModelId;
+// Ceiling on one Gemini reply, sent as max_tokens. Google counts thinking
+// tokens toward the output limit (ai.google.dev/gemini-api/docs/thinking), and
+// gemini-3-flash-preview thinks at "high" by default. Google publishes no
+// token budget for that level, so the cap plans on 24,576 thinking tokens (the
+// "high" budget ai.google.dev/gemini-api/docs/openai gives for 2.5 models)
+// plus 8,192 for the review itself, and halves the model's own 65,536-token
+// output limit. A reply that hits it is refunded through the existing "parse"
+// path below.
+export const AI_DOCTOR_REVIEW_MAX_OUTPUT_TOKENS = 32_768;
 const COMPLETION_WRITE_TIMEOUT_MS = 1_500;
 const RESULT_PERSISTENCE_TIMEOUT_MS = 3_000;
 const TOOL_SCHEMA_VERSION = "ai-doctor-review-tool-v1";
@@ -648,6 +657,7 @@ export async function handleAiDoctorReviewRequest(
         signal: ctrl.signal,
         body: {
           messages: aiInput,
+          max_tokens: AI_DOCTOR_REVIEW_MAX_OUTPUT_TOKENS,
           tools: [TOOL_SCHEMA],
           tool_choice: {
             type: "function",
@@ -720,6 +730,11 @@ export async function handleAiDoctorReviewRequest(
     void measurementWithProviderUsage;
 
     stage = "result";
+    if (stoppedAtLengthLimit(payload)) {
+      // A reply cut at max_tokens is incomplete even when its JSON parses.
+      console.log("ai-doctor-review status=upstream_truncated");
+      return failureAfterRefund(spendId, "upstream_truncated", "parse");
+    }
     const toolArgsStr = readToolArguments(payload);
     if (!toolArgsStr) {
       console.log("ai-doctor-review status=empty");
@@ -790,6 +805,19 @@ export async function handleAiDoctorReviewRequest(
     console.log(formatAiDoctorUnexpectedLog({ stage, thrown, creditSpendMayExist }));
     return calmFailure(creditSpendMayExist ? "result_pending" : "http");
   }
+}
+
+// OpenAI's finish_reason for a reply cut at max_tokens is "length". Gemini's
+// native name is MAX_TOKENS; both spellings are accepted because the
+// compatibility page does not list its finish_reason values.
+function stoppedAtLengthLimit(payload: unknown): boolean {
+  if (!payload || typeof payload !== "object") return false;
+  const choices = (payload as { choices?: unknown[] }).choices;
+  if (!Array.isArray(choices) || choices.length === 0) return false;
+  const reason = (choices[0] as { finish_reason?: unknown } | null)?.finish_reason;
+  if (typeof reason !== "string") return false;
+  const normalized = reason.trim().toLowerCase();
+  return normalized === "length" || normalized === "max_tokens";
 }
 
 function readToolArguments(payload: unknown): string | null {

@@ -43,9 +43,20 @@ export function AnalyticsConsentBanner() {
       else root.style.removeProperty(ANALYTICS_CONSENT_BANNER_OFFSET_PROPERTY);
     };
     publish();
+    // The page root can mount after this banner. Keep the banner last so it is
+    // not the first Tab stop.
+    const keepLast = () => {
+      if (node.parentElement === document.body && document.body.lastElementChild !== node) {
+        document.body.appendChild(node);
+      }
+    };
+    keepLast();
+    const orderObserver = new MutationObserver(keepLast);
+    orderObserver.observe(document.body, { childList: true });
 
     if (typeof ResizeObserver === "undefined") {
       return () => {
+        orderObserver.disconnect();
         root.style.removeProperty(ANALYTICS_CONSENT_BANNER_OFFSET_PROPERTY);
       };
     }
@@ -53,6 +64,7 @@ export function AnalyticsConsentBanner() {
     observer.observe(node);
     return () => {
       observer.disconnect();
+      orderObserver.disconnect();
       root.style.removeProperty(ANALYTICS_CONSENT_BANNER_OFFSET_PROPERTY);
     };
   }, [visible]);

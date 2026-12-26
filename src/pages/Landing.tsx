@@ -158,7 +158,7 @@ export default function Landing({ canonicalPath = "/", trackPageView = true }: L
         </nav>
       </header>
 
-      <main id="main">
+      <main id="main" tabIndex={-1}>
         {/* Hero. Below sm the stack is shorter so the three CTAs clear the
           fixed consent banner on a 390×844 first paint. sm+ keeps the
           previous spacing. */}

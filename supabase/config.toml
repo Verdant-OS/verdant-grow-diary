@@ -125,6 +125,8 @@ project_id = "knkwiiywfkbqznbxwqfh"
     verify_jwt = true
   [functions.mint-bridge-token]
     verify_jwt = true
+  [functions.issue-pi-ingest-bridge-credential]
+    verify_jwt = true
   [functions.premium-export-entitlement]
     verify_jwt = true
   [functions.revoke-bridge-token]

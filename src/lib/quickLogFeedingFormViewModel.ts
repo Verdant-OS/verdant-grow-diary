@@ -21,6 +21,7 @@
 
 import type { FeedingTypedEventInput } from "./writeFeedingTypedEvent";
 import { isExplicitNegativeDecimal, resolveEcPpm500Pair } from "./ecPpm500PairRules";
+import type { WaterEntryUnit } from "./quickLogWaterVolumeUnitRules";
 import { ROOT_ZONE_PRODUCT_CAP } from "./rootZoneObservationRules";
 
 // ---------------------------------------------------------------------------
@@ -48,6 +49,15 @@ export interface QuickLogFeedingFormState {
   runoffPpm: string;
   waterTempC: string;
   note: string;
+  /**
+   * Unit the grower types the feed amount and runoff in. `volumeMl` and
+   * `runoffMl` stay canonical ml and are the only amounts that are saved.
+   */
+  volumeEntryUnit?: WaterEntryUnit;
+  /** Amount as typed, in `volumeEntryUnit`. Absent when the ml was never typed here. */
+  volumeEntryText?: string;
+  /** Runoff as typed, in `volumeEntryUnit`. Absent when the ml was never typed here. */
+  runoffEntryText?: string;
 }
 
 export const FEEDING_FORM_DEFAULT_UNIT = "ml_per_l";
@@ -96,7 +106,13 @@ export const EMPTY_QUICKLOG_FEEDING_FORM: QuickLogFeedingFormState = {
 
 /** True only before the grower has changed any feeding field. */
 export function isFeedingFormPristine(form: QuickLogFeedingFormState): boolean {
-  const scalarFields: Array<keyof Omit<QuickLogFeedingFormState, "products">> = [
+  // A chosen unit on its own is a display choice, not an entry.
+  const scalarFields: Array<
+    keyof Omit<
+      QuickLogFeedingFormState,
+      "products" | "volumeEntryUnit" | "volumeEntryText" | "runoffEntryText"
+    >
+  > = [
     "lineId",
     "volumeMl",
     "ph",

@@ -161,7 +161,10 @@ describe("dependency security Phase A resolution floors", () => {
     ["@modelcontextprotocol/sdk", [1, 32, 0] as const],
     ["@hono/node-server", [2, 1, 3] as const],
     ["js-yaml", [4, 3, 2] as const],
-    ["hono", [4, 13, 11] as const],
+    ["hono", [4, 13, 26] as const],
+    ["axios", [1, 22, 0] as const],
+    ["domutils", [4, 1, 0] as const],
+    ["parse5", [8, 1, 1] as const],
     ["qs", [6, 16, 1] as const],
     ["body-parser", [2, 4, 0] as const],
     ["ajv", [6, 15, 0] as const],
@@ -249,7 +252,7 @@ describe("dependency security Phase A resolution floors", () => {
       "@hono/node-server": "2.1.6",
       "js-yaml": "4.3.2",
       "launch-editor": "2.14.2",
-      hono: "4.13.16",
+      hono: "4.13.26",
       qs: "6.16.1",
       "body-parser": "2.4.0",
       nanoid: "3.3.18",
@@ -259,6 +262,13 @@ describe("dependency security Phase A resolution floors", () => {
     expect(packageJson.overrides?.vite).toBeUndefined();
     expect(packageJson.overrides?.minimatch).toBeUndefined();
     expect(packageJson.overrides?.picomatch).toBeUndefined();
+  });
+
+  it("pins cross-major overrides only where the advisory has no same-major fix", () => {
+    expect(packageJson.overrides).toMatchObject({
+      domutils: "4.1.2",
+      parse5: "8.1.1",
+    });
   });
 
   it("keeps the reviewed exception set empty once every tracked advisory is remediated", () => {

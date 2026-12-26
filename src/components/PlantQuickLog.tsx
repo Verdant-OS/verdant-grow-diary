@@ -35,6 +35,10 @@ import {
   QUICK_LOG_NOTE_ALREADY_SAVED_COPY,
   QuickLogNoteRepeatSaveRules,
 } from "@/lib/quickLogNoteSaveRules";
+import { QuickLogPlainNoteRepeatGuard } from "@/lib/quickLogPlainNoteRepeatGuard";
+import { QuickLogPlainNoteSessionCache } from "@/lib/quickLogPlainNoteSessionCache";
+import { QuickLogReadingLostReplyRecovery } from "@/lib/quickLogReadingLostReplyRecovery";
+import { QuickLogReadingSignatureRules } from "@/lib/quickLogReadingSignatureRules";
 import { useOptionalDiaryEntries } from "@/hooks/useOptionalDiaryEntries";
 import { QUICK_LOG_MANUAL_READINGS_NOTE } from "@/constants/quickLogGeneratedNoteCopy";
 import { applyQuickLogV2Refresh } from "@/lib/quickLogV2RefreshRules";
@@ -177,6 +181,7 @@ export default function PlantQuickLog({
   const saveKeyRef = useRef<QuickLogSaveKeyState | null>(null);
   const saveInFlightRef = useRef(false);
   const saveContextRevisionRef = useRef(0);
+  const readingRecoveryCleanupFailedRef = useRef(new Set<string>());
   const pendingPhotoSaveRef = useRef<{
     key: string;
     file: File;
@@ -519,46 +524,114 @@ export default function PlantQuickLog({
       growId,
       tentId: tentId ?? null,
       note: timelineNote,
-      sensors: sensorsForPayload,
+      sensors: QuickLogReadingSignatureRules.canonicalPlantDetailSensors(sensorsForPayload),
       photo: buildQuickLogPhotoIdentity(photoFile),
     });
-    // Only a plain note can repeat: a photo or typed readings make a new
-    // entry even with the same caption. A retry of this exact unconfirmed
-    // save keeps its key, so the server returns the original entry instead.
-    if (
-      !hasPhoto &&
-      !hasManualReadings &&
-      QuickLogNoteRepeatSaveRules.isRepeatOfRecentSavedNote({
-        note: timelineNote,
-        plantId,
-        eventType: "note",
-        recentEntries: QuickLogNoteRepeatSaveRules.candidatesFromDiaryRows(recentDiaryRef.current),
-        now: new Date(),
-        sameSaveRetry: saveKeyRef.current?.signature === saveSignature,
-      })
-    ) {
-      setError(QUICK_LOG_NOTE_ALREADY_SAVED_COPY);
-      return;
-    }
-
-    // #2159: the inline EC error names the field; never save a negative EC.
-    if (ecError) return;
-
-    if (photoFile && !user) {
-      setError("Sign in to attach photos.");
-      return;
-    }
-
+    // Lock before the repeat lookup. A second tap during that await must
+    // not start another write, and a close or plant switch must be visible
+    // when the lookup returns.
     saveInFlightRef.current = true;
     setBusy(true);
     const submissionRevision = saveContextRevisionRef.current;
     const canContinue = () => saveContextRevisionRef.current === submissionRevision;
+    const releaseSaveLock = () => {
+      if (!canContinue()) return;
+      saveInFlightRef.current = false;
+      setBusy(false);
+    };
+    // Only a plain note can repeat: a photo or typed readings make a new
+    // entry even with the same caption. A retry of this exact unconfirmed
+    // save keeps its key, so the server returns the original entry instead.
+    if (!hasPhoto && !hasManualReadings) {
+      const recentEntries = await QuickLogPlainNoteRepeatGuard.recentEntries({
+        plantId,
+        diaryRows: recentDiaryRef.current,
+        ownerId: user?.id ?? null,
+        now: new Date(),
+      });
+      if (!canContinue()) return;
+      if (
+        QuickLogNoteRepeatSaveRules.isRepeatOfRecentSavedNote({
+          note: timelineNote,
+          plantId,
+          eventType: "note",
+          recentEntries,
+          now: new Date(),
+          sameSaveRetry: saveKeyRef.current?.signature === saveSignature,
+        })
+      ) {
+        setError(QUICK_LOG_NOTE_ALREADY_SAVED_COPY);
+        releaseSaveLock();
+        return;
+      }
+    }
+
+    // #2159: the inline EC error names the field; never save a negative EC.
+    if (ecError) {
+      releaseSaveLock();
+      return;
+    }
+
+    if (photoFile && !user) {
+      setError("Sign in to attach photos.");
+      releaseSaveLock();
+      return;
+    }
+    const readingSignature = hasManualReadings ? saveSignature : null;
+    if (
+      readingSignature &&
+      readingRecoveryCleanupFailedRef.current.has(readingSignature) &&
+      user?.id &&
+      QuickLogReadingLostReplyRecovery.matchingRecord({
+        ownerId: user.id,
+        plantId,
+        signature: readingSignature,
+        nowMs: Date.now(),
+      })
+    ) {
+      setError(
+        "Your reading was saved, but Verdant could not clear the retry record. Refresh before saving the same reading again.",
+      );
+      releaseSaveLock();
+      return;
+    }
+    const recoveredReading =
+      readingSignature && user?.id
+        ? QuickLogReadingLostReplyRecovery.matchingRecord({
+            ownerId: user.id,
+            plantId,
+            signature: readingSignature,
+            nowMs: Date.now(),
+          })
+        : null;
+    const recoveredReadingKey = recoveredReading?.key ?? null;
+    const recoveredPhotoPath = recoveredReading?.photoPath ?? null;
+    if (recoveredReadingKey && readingSignature) {
+      saveKeyRef.current = { key: recoveredReadingKey, signature: saveSignature };
+    }
     const resolvedSaveKey = resolveQuickLogSaveKey({
       current: saveKeyRef.current,
       signature: saveSignature,
       mint: newQuickLogSaveKey,
     });
     saveKeyRef.current = resolvedSaveKey.state;
+    if (readingSignature && user?.id) {
+      const stored = QuickLogReadingLostReplyRecovery.remember({
+        ownerId: user.id,
+        plantId,
+        signature: readingSignature,
+        key: resolvedSaveKey.state.key,
+        savedAt: Date.now(),
+        ...(recoveredPhotoPath ? { photoPath: recoveredPhotoPath } : {}),
+      });
+      if (!stored) {
+        setError(
+          "Verdant could not store the reading retry record. Check browser storage and try again.",
+        );
+        releaseSaveLock();
+        return;
+      }
+    }
     const pending = pendingPhotoSaveRef.current;
     const retry =
       pending?.key === resolvedSaveKey.state.key && pending.file === photoFile ? pending : null;
@@ -573,9 +646,10 @@ export default function PlantQuickLog({
       const minted = globalThis.crypto?.randomUUID?.();
       photoOnlyEntryId = typeof minted === "string" && minted.trim() !== "" ? minted : null;
     }
-    let uploadedPath: string | null = retry?.path ?? retainedPhotoOnly?.path ?? null;
+    let uploadedPath: string | null =
+      retry?.path ?? retainedPhotoOnly?.path ?? recoveredPhotoPath ?? null;
     // A later rejection cannot disprove an earlier uncertain commit.
-    let cleanupAllowed = !retry && !retainedPhotoOnly;
+    let cleanupAllowed = !retry && !retainedPhotoOnly && !recoveredReading;
     let saveConfirmed = false;
     const photoOnlyScope =
       photoOnly && user ? { ownerId: user.id, growId, tentId: tentId ?? null, plantId } : null;
@@ -619,7 +693,7 @@ export default function PlantQuickLog({
         }
         photoOnlyEarlyClaim = true;
       }
-      if (photoFile && user && !retry && !retainedPhotoOnly) {
+      if (photoFile && user && !retry && !retainedPhotoOnly && !recoveredPhotoPath) {
         const ext = (photoFile.name.split(".").pop() || "jpg").toLowerCase();
         const path = `${user.id}/${growId}/${Date.now()}.${ext}`;
         const { error: upErr } = await supabase.storage
@@ -640,6 +714,29 @@ export default function PlantQuickLog({
         }
         uploadedPath = path;
         if (!canContinue() && !photoOnly) return;
+      }
+      if (readingSignature && user?.id && uploadedPath) {
+        const stored = QuickLogReadingLostReplyRecovery.remember({
+          ownerId: user.id,
+          plantId,
+          signature: readingSignature,
+          key: resolvedSaveKey.state.key,
+          savedAt: Date.now(),
+          photoPath: uploadedPath,
+        });
+        if (!stored) {
+          if (cleanupAllowed) {
+            await supabase.storage
+              .from("diary-photos")
+              .remove([uploadedPath])
+              .catch(() => {});
+          }
+          if (!canContinue()) return;
+          setError(
+            "Verdant could not store the reading retry record. Check browser storage and try again.",
+          );
+          return;
+        }
       }
 
       if (uploadedPath && user && photoFile && photoOnly && photoOnlyEntryId) {
@@ -681,6 +778,9 @@ export default function PlantQuickLog({
             .from("diary-photos")
             .remove([uploadedPath])
             .catch(() => {});
+          if (readingSignature && user?.id) {
+            QuickLogReadingLostReplyRecovery.forgetPhotoPath(user.id, readingSignature);
+          }
         }
         if (!canContinue()) return;
         setError("Add what changed, a photo, or a reading before saving.");
@@ -705,12 +805,15 @@ export default function PlantQuickLog({
       if (!canContinue()) return;
       if (!result.ok) {
         console.error("PlantQuickLog quicklog_save_manual failed", result.reason);
-        cleanupAllowed = result.definitiveRejected === true && !retry;
+        cleanupAllowed = result.definitiveRejected === true && !retry && !recoveredReading;
         if (uploadedPath && cleanupAllowed) {
           await supabase.storage
             .from("diary-photos")
             .remove([uploadedPath])
             .catch(() => {});
+          if (readingSignature && user?.id) {
+            QuickLogReadingLostReplyRecovery.forgetPhotoPath(user.id, readingSignature);
+          }
           if (!canContinue()) return;
           if (pendingPhotoSaveRef.current === prepared) pendingPhotoSaveRef.current = null;
         }
@@ -723,6 +826,24 @@ export default function PlantQuickLog({
         return;
       }
       saveConfirmed = true;
+      let readingCleanupFailed = false;
+      if (user?.id && readingSignature) {
+        if (!QuickLogReadingLostReplyRecovery.settleConfirmed(user.id, readingSignature)) {
+          readingRecoveryCleanupFailedRef.current.add(readingSignature);
+          readingCleanupFailed = true;
+        } else {
+          readingRecoveryCleanupFailedRef.current.delete(readingSignature);
+        }
+      }
+      if (!hasPhoto && !hasManualReadings && timelineNote.trim() && user?.id) {
+        QuickLogPlainNoteSessionCache.remember({
+          ownerId: user.id,
+          plantId,
+          note: timelineNote,
+          eventType: "note",
+          savedAt: new Date().toISOString(),
+        });
+      }
 
       const photoAttachmentFailed = !!uploadedPath && !result.growEventId;
       if (uploadedPath && result.growEventId) {
@@ -775,6 +896,13 @@ export default function PlantQuickLog({
           detail: { plantId, createdAt: new Date().toISOString() },
         }),
       );
+      if (readingCleanupFailed) {
+        saveKeyRef.current = null;
+        setError(
+          "Your reading was saved, but Verdant could not clear the retry record. Refresh before saving the same reading again.",
+        );
+        return;
+      }
       if (photoAttachmentFailed) {
         setPhotoAttachmentUnconfirmed(true);
         setError(
@@ -798,6 +926,9 @@ export default function PlantQuickLog({
           .from("diary-photos")
           .remove([uploadedPath])
           .catch(() => {});
+        if (readingSignature && user?.id) {
+          QuickLogReadingLostReplyRecovery.forgetPhotoPath(user.id, readingSignature);
+        }
       }
       if (!canContinue()) return;
       const failure = describeQuickLogSaveFailure(classifyQuickLogThrownSaveError(err));

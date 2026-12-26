@@ -10,7 +10,8 @@ const SKILL = read(".agents/skills/nutrient-schedule-assistant/SKILL.md");
 const LOVABLE_PROMPT = read("docs/lovable/verdant-skill-creation-prompt.md");
 const CONTENT_PLAN = read("docs/seo/verdant-30-day-grower-keyword-content-plan.md");
 const CONTRACT = `${SKILL}\n${LOVABLE_PROMPT}\n${CONTENT_PLAN}`;
-const PUBLIC_GUIDE = findGuideBySlug("cronk-nutrients-grow-diary");
+// The Cronk guide merged into the nutrient chart guide, which keeps Cronk as the first case study.
+const PUBLIC_GUIDE = findGuideBySlug("nutrient-chart-grow-diary");
 
 describe("Cronk Nutrients priority contract", () => {
   it("uses the operator-confirmed Cronk spelling everywhere in the nutrient strategy", () => {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { Droplets, NotebookPen, History, PlusCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +9,8 @@ import ManualSnapshotTimelineCard from "@/components/ManualSnapshotTimelineCard"
 import { MISSING_SNAPSHOT_NOTE_LABEL } from "@/lib/manualSensorSnapshotViewModel";
 import QuickLogV2Sheet from "@/components/QuickLogV2Sheet";
 import { useQuickLogGroupedTimeline } from "@/hooks/useQuickLogGroupedTimeline";
+import { useTimelineMemoryFilter } from "@/lib/timelineMemoryFilterContext";
+import { TIMELINE_FILTER_RESET_KEY } from "@/lib/timelineFilterViewModel";
 import { correctionValuesForTimelineAction } from "@/lib/quick-log/quickLogRevisionRules";
 import type {
   QuickLogActionEvent,
@@ -62,6 +64,23 @@ import {
   QUICK_LOG_REVISION_BADGES_UNAVAILABLE_NOTE,
   useQuickLogRevisionBadges,
 } from "@/hooks/useQuickLogRevisionBadges";
+import { useDiaryPhotoDisplayRows } from "@/hooks/useDiaryPhotoDisplayRows";
+import TimelinePhotoLightbox from "@/components/TimelinePhotoLightbox";
+import {
+  buildOrderedTimelinePhotoLightboxList,
+  findTimelinePhotoIndexById,
+  type TimelinePhotoSourceRow,
+} from "@/lib/timelinePhotoLightboxRules";
+import {
+  QUICK_LOG_MEMORY_PHOTO_LOADING_LABEL,
+  QUICK_LOG_MEMORY_PHOTO_UNAVAILABLE_LABEL,
+  buildQuickLogMemoryPhotoSigningRows,
+  listQuickLogMemoryPhotoDiaryEntryIds,
+  mapQuickLogMemoryPhotoDisplayUrls,
+  quickLogMemoryPhotoLoadKey,
+  resolveQuickLogMemoryPhotoView,
+  type QuickLogMemoryPhotoView,
+} from "@/lib/quickLogMemoryPhotoRules";
 
 export interface DemoQuickLogTimelineEntry {
   entry: QuickLogTimelineEntry;
@@ -94,14 +113,67 @@ function actionIcon(a: QuickLogActionEvent) {
   );
 }
 
+/** Photo wiring for one card. Absent for demo rows and photo-less entries. */
+interface EntryPhotoProps {
+  view: QuickLogMemoryPhotoView;
+  onOpen: (diaryEntryId: string) => void;
+  onLoadError: (diaryEntryId: string, url: string) => void;
+}
+
+function ActionPhoto({ photo }: { photo: EntryPhotoProps | undefined }) {
+  const view = photo?.view;
+  if (!photo || !view || view.status === "none") return null;
+  if (view.status === "loading") {
+    return (
+      <div
+        role="status"
+        aria-label={QUICK_LOG_MEMORY_PHOTO_LOADING_LABEL}
+        className="mt-2 h-28 w-28 rounded-md bg-muted/40 animate-pulse sm:h-32 sm:w-32"
+        data-testid="quick-log-grouped-action-photo-loading"
+      />
+    );
+  }
+  if (view.status === "unavailable") {
+    return (
+      <p
+        className="text-xs text-muted-foreground"
+        data-testid="quick-log-grouped-action-photo-unavailable"
+      >
+        {QUICK_LOG_MEMORY_PHOTO_UNAVAILABLE_LABEL}
+      </p>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => photo.onOpen(view.diaryEntryId)}
+      aria-label={`Open photo: ${view.alt}`}
+      data-testid="quick-log-grouped-action-photo-open"
+      className="mt-2 block overflow-hidden rounded-md border focus:outline-hidden focus:ring-2 focus:ring-primary/60"
+    >
+      <img
+        src={view.url}
+        alt={view.alt}
+        loading="lazy"
+        decoding="async"
+        onError={() => photo.onLoadError(view.diaryEntryId, view.url)}
+        className="h-28 w-28 object-cover sm:h-32 sm:w-32"
+        data-testid="quick-log-grouped-action-photo"
+      />
+    </button>
+  );
+}
+
 function ActionDetails({
   action,
   sourceLabel,
   sourceTestId,
+  photo,
 }: {
   action: QuickLogActionEvent;
   sourceLabel: string;
   sourceTestId: string;
+  photo?: EntryPhotoProps;
 }) {
   const occurredAtDisplay = formatQuickLogOccurredAt(action.occurredAt);
   return (
@@ -141,6 +213,7 @@ function ActionDetails({
           {action.noteText}
         </p>
       )}
+      <ActionPhoto photo={photo} />
     </div>
   );
 }
@@ -150,9 +223,11 @@ interface EntryItemProps {
   demoVariant?: "demo" | "sample";
   /** Correction/retraction affordances (issue #786). Absent for demo rows. */
   correctionCount?: number;
+  /** Saved photo for this card's action. Absent for demo rows. */
+  photo?: EntryPhotoProps;
 }
 
-function EntryItem({ entry, demoVariant, correctionCount }: EntryItemProps) {
+function EntryItem({ entry, demoVariant, correctionCount, photo }: EntryItemProps) {
   const isDemo = !!demoVariant;
   const sourceLabel = isDemo
     ? demoVariant === "demo"
@@ -286,6 +361,7 @@ function EntryItem({ entry, demoVariant, correctionCount }: EntryItemProps) {
                   action={entry.action}
                   sourceLabel={sourceLabel}
                   sourceTestId={sourceTestId}
+                  photo={photo}
                 />
               </div>
               <div
@@ -307,6 +383,7 @@ function EntryItem({ entry, demoVariant, correctionCount }: EntryItemProps) {
                 action={entry.action}
                 sourceLabel={sourceLabel}
                 sourceTestId={sourceTestId}
+                photo={photo}
               />
               <ManualSnapshotTimelineCard card={entry.environmentCard} />
             </>
@@ -425,6 +502,7 @@ function EntryItem({ entry, demoVariant, correctionCount }: EntryItemProps) {
             action={entry.action}
             sourceLabel={sourceLabel}
             sourceTestId={sourceTestId}
+            photo={photo}
           />
           <p
             className="text-xs text-muted-foreground italic"
@@ -490,8 +568,17 @@ export const QUICK_LOG_GROUPED_TIMELINE_UPDATING_LABEL = "Updating QuickLog time
 
 export default function QuickLogGroupedTimelineSection(props: Props) {
   const scope = toScope(props);
-  const { entries, isLoading, isFetching, isError } = useQuickLogGroupedTimeline(scope);
-  const [filter, setFilter] = useState<QuickLogGroupedTimelineFilter>("all");
+  const {
+    entries,
+    allEntries = entries,
+    isLoading,
+    isFetching,
+    isError,
+  } = useQuickLogGroupedTimeline(scope);
+  const [ownFilter, setOwnFilter] = useState<QuickLogGroupedTimelineFilter>("all");
+  const sharedFilter = useTimelineMemoryFilter();
+  const filter = sharedFilter?.groupedFilter ?? ownFilter;
+  const setFilter = sharedFilter?.setGroupedFilter ?? setOwnFilter;
   const [quickLogOpen, setQuickLogOpen] = useState(false);
 
   type Wrapped = { entry: QuickLogTimelineEntry; demoVariant?: "demo" | "sample" };
@@ -505,8 +592,11 @@ export default function QuickLogGroupedTimelineSection(props: Props) {
   }, [entries, props.demoEntries]);
 
   const filteredWrapped = useMemo(
-    () => wrapped.filter((w) => filterQuickLogGroupedTimelineEntries([w.entry], filter).length > 0),
-    [wrapped, filter],
+    () =>
+      sharedFilter
+        ? wrapped
+        : wrapped.filter((w) => filterQuickLogGroupedTimelineEntries([w.entry], filter).length > 0),
+    [wrapped, filter, sharedFilter],
   );
 
   // "edited" badge data (issue #786) for the real (non-demo) action cards.
@@ -523,7 +613,37 @@ export default function QuickLogGroupedTimelineSection(props: Props) {
   const revisionBadgesReady = revisionBadgesStatus === "ok";
   const revisionLedgerUnread = revisionBadgesStatus === "unavailable";
 
-  const hasAnyEntries = wrapped.length > 0;
+  // Saved photos. Every photo-bearing entry is signed once (a stable request
+  // across filter changes); the viewer steps through the cards as rendered.
+  const photoSigningRows = useMemo(() => buildQuickLogMemoryPhotoSigningRows(entries), [entries]);
+  const photoDisplay = useDiaryPhotoDisplayRows(photoSigningRows);
+  const photoItems = useMemo(
+    () =>
+      buildOrderedTimelinePhotoLightboxList(
+        photoDisplay.rows as unknown as TimelinePhotoSourceRow[],
+        listQuickLogMemoryPhotoDiaryEntryIds(
+          filteredWrapped.filter((w) => !w.demoVariant).map((w) => w.entry),
+        ),
+      ),
+    [photoDisplay.rows, filteredWrapped],
+  );
+  const photoUrlByDiaryEntryId = useMemo(
+    () => mapQuickLogMemoryPhotoDisplayUrls(photoDisplay.rows),
+    [photoDisplay.rows],
+  );
+  const [failedPhotoLoadKeys, setFailedPhotoLoadKeys] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const notePhotoLoadError = useCallback((diaryEntryId: string, url: string) => {
+    const key = quickLogMemoryPhotoLoadKey(diaryEntryId, url);
+    setFailedPhotoLoadKeys((previous) =>
+      previous.has(key) ? previous : new Set([...previous, key]),
+    );
+  }, []);
+  const [lightboxPhotoId, setLightboxPhotoId] = useState<string | null>(null);
+  const lightboxIndex = findTimelinePhotoIndexById(photoItems, lightboxPhotoId);
+
+  const hasAnyEntries = allEntries.length > 0 || (props.demoEntries?.length ?? 0) > 0;
   const aiDoctorResultsHref = aiDoctorResultsHrefFor(props);
   const isAiDoctorEvidenceFilter = filter === "ai-doctor-evidence";
 
@@ -546,7 +666,9 @@ export default function QuickLogGroupedTimelineSection(props: Props) {
           aria-label="QuickLog timeline filter"
           data-testid="quick-log-grouped-timeline-filters"
         >
-          {QUICK_LOG_GROUPED_TIMELINE_FILTERS.map((f) => {
+          {QUICK_LOG_GROUPED_TIMELINE_FILTERS.filter(
+            (f) => f !== "ai-doctor-evidence" || !sharedFilter,
+          ).map((f) => {
             const active = filter === f;
             return (
               <button
@@ -652,12 +774,26 @@ export default function QuickLogGroupedTimelineSection(props: Props) {
             </Button>
           </div>
         ) : filteredWrapped.length === 0 ? (
-          <p
-            className="text-sm text-muted-foreground"
-            data-testid="quick-log-grouped-timeline-empty-filtered"
-          >
-            {QUICK_LOG_GROUPED_TIMELINE_EMPTY_FILTERED_TEXT}
-          </p>
+          <div className="space-y-3">
+            <p
+              className="text-sm text-muted-foreground"
+              data-testid="quick-log-grouped-timeline-empty-filtered"
+            >
+              {QUICK_LOG_GROUPED_TIMELINE_EMPTY_FILTERED_TEXT}
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              data-testid="quick-log-grouped-timeline-show-all"
+              onClick={() => {
+                if (sharedFilter) sharedFilter.setFilter(TIMELINE_FILTER_RESET_KEY);
+                else setOwnFilter("all");
+              }}
+            >
+              Show all
+            </Button>
+          </div>
         ) : (
           <>
             {revisionLedgerUnread ? (
@@ -682,12 +818,26 @@ export default function QuickLogGroupedTimelineSection(props: Props) {
                   revisionBadgesReady && actionId
                     ? (revisionBadges.get(actionId)?.correctionCount ?? 0)
                     : 0;
+                const photo =
+                  !w.demoVariant && entry.kind !== "environment" && entry.action.photo
+                    ? {
+                        view: resolveQuickLogMemoryPhotoView({
+                          action: entry.action,
+                          displayUrlByDiaryEntryId: photoUrlByDiaryEntryId,
+                          isResolving: photoDisplay.isResolvingPrivatePhotos,
+                          failedLoadKeys: failedPhotoLoadKeys,
+                        }),
+                        onOpen: setLightboxPhotoId,
+                        onLoadError: notePhotoLoadError,
+                      }
+                    : undefined;
                 return (
                   <li key={key}>
                     <EntryItem
                       entry={entry}
                       demoVariant={w.demoVariant}
                       correctionCount={correctionCount}
+                      photo={photo}
                     />
                   </li>
                 );
@@ -696,6 +846,14 @@ export default function QuickLogGroupedTimelineSection(props: Props) {
           </>
         )}
       </CardContent>
+      {lightboxIndex >= 0 && (
+        <TimelinePhotoLightbox
+          items={photoItems}
+          activeIndex={lightboxIndex}
+          onClose={() => setLightboxPhotoId(null)}
+          onNavigate={(i) => setLightboxPhotoId(photoItems[i]?.id ?? null)}
+        />
+      )}
       <QuickLogV2Sheet
         open={quickLogOpen}
         onOpenChange={setQuickLogOpen}

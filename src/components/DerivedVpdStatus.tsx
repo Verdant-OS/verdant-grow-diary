@@ -14,6 +14,7 @@ import {
   buildDerivedVpdStatusViewModel,
   type DerivedVpdStatusInput,
 } from "@/lib/derivedVpdStatusViewModel";
+import { normalizeVpdStage } from "@/lib/vpdStageTargetRules";
 
 interface Props extends DerivedVpdStatusInput {
   testId?: string;
@@ -39,6 +40,7 @@ export default function DerivedVpdStatus({
       className={`flex flex-col gap-1 text-[11px] ${className ?? ""}`.trim()}
       data-testid={testId}
       data-classification={vm.classification}
+      data-stage={normalizeVpdStage(input.stage)}
     >
       <div className="flex items-center gap-1.5 text-muted-foreground">
         <span className="font-medium text-foreground">{vm.vpdLabel}</span>

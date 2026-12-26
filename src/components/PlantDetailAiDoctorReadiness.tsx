@@ -56,6 +56,13 @@ import {
 } from "@/lib/aiDoctorCurrentSensorSnapshotRules";
 import { isUuid } from "@/lib/isUuid";
 import {
+  plantPhotoCountsForReadiness,
+  readinessDiaryPhotoCandidates,
+  verifiedReadinessDiaryPhotoCandidates,
+  resolveAiDoctorReadinessDetailClassification,
+  type AiDoctorReadinessEffectiveSensor,
+} from "@/lib/aiDoctorReadinessEffectiveSensorRules";
+import {
   buildPlantQuickLogPrefill,
   PLANT_QUICKLOG_PREFILL_EVENT,
 } from "@/lib/plantQuickLogPrefillRules";
@@ -70,6 +77,8 @@ interface PlantDetailAiDoctorReadinessProps {
   tentId?: string | null;
   stage?: string | null;
   hasPlantPhoto?: boolean;
+  /** Sensor the review request will send. Null keeps today's tent-row label. */
+  requestSensor?: AiDoctorReadinessEffectiveSensor | null;
   /** Optional: reports current-sensor read state to a parent readiness summary. */
   onReadinessSignal?: (signal: ReadinessFSignal) => void;
 }
@@ -83,25 +92,49 @@ function deriveSignals(
   plantId: string | null | undefined,
   hasPlantPhoto: boolean,
   rawRows: readonly unknown[] | null | undefined,
+  photoRows: readonly unknown[] | null | undefined,
+  photoParents: readonly { id?: unknown; plant_id?: unknown; is_deleted?: unknown }[] | null,
+  photoEvidenceKnown: boolean,
+  nowMs: number,
 ): Pick<
   PlantDetailAiDoctorReadinessInput,
-  "hasTimelineEntries" | "hasRecentPhoto" | "hasSensorSnapshot" | "hasRecentWateringOrFeed"
+  | "hasTimelineEntries"
+  | "hasRecentPhoto"
+  | "hasSensorSnapshot"
+  | "hasRecentWateringOrFeed"
+  | "photoEvidenceKnown"
 > {
   const rows = buildPlantRecentActivity(rawRows ?? [], { plantId: plantId ?? null, limit: 10 });
 
   const hasTimelineEntries = rows.length > 0;
-  let hasRecentPhoto = hasPlantPhoto;
+  const photos =
+    photoParents == null
+      ? readinessDiaryPhotoCandidates(photoRows ?? [])
+      : verifiedReadinessDiaryPhotoCandidates(photoRows ?? [], photoParents);
+  const hasRecentPhoto =
+    photoEvidenceKnown &&
+    plantPhotoCountsForReadiness({
+      hasProfilePhoto: hasPlantPhoto,
+      plantId: plantId ?? null,
+      nowMs,
+      photos,
+    });
   let hasSensorSnapshot = false;
   let hasRecentWateringOrFeed = false;
 
   for (const r of rows) {
-    if (r.hasPhoto) hasRecentPhoto = true;
     if (r.hasSnapshot) hasSensorSnapshot = true;
     const cat = classifyTimelineEntry({ eventType: r.eventType });
     if (cat === "watering" || cat === "feeding") hasRecentWateringOrFeed = true;
   }
 
-  return { hasTimelineEntries, hasRecentPhoto, hasSensorSnapshot, hasRecentWateringOrFeed };
+  return {
+    hasTimelineEntries,
+    hasRecentPhoto,
+    hasSensorSnapshot,
+    hasRecentWateringOrFeed,
+    photoEvidenceKnown,
+  };
 }
 
 function levelIcon(level: AiDoctorReadinessLevel) {
@@ -206,10 +239,15 @@ export default function PlantDetailAiDoctorReadiness({
   tentId,
   stage,
   hasPlantPhoto = false,
+  requestSensor = null,
   onReadinessSignal,
 }: PlantDetailAiDoctorReadinessProps) {
   const nowMs = useNowTick();
-  const { data: rawRows, isLoading } = usePlantRecentActivity(plantId ?? null);
+  const activity = usePlantRecentActivity(plantId ?? null, { photoWindow: true });
+  const rawRows = activity.data;
+  const isLoading = activity.isLoading;
+  const photoRows = activity.photoRows;
+  const photoEvidenceKnown = activity.photoEvidenceKnown !== false;
   const { data: bridgeHealth } = useSensorBridgeHealth();
   const tentIds = isUuid(tentId) ? [tentId] : [];
   const mixedWindow = useSensorReadingsByTents(
@@ -244,8 +282,24 @@ export default function PlantDetailAiDoctorReadiness({
   };
 
   const signals = useMemo(() => {
-    return deriveSignals(plantId, hasPlantPhoto, rawRows ?? []);
-  }, [plantId, hasPlantPhoto, rawRows]);
+    return deriveSignals(
+      plantId,
+      hasPlantPhoto,
+      rawRows ?? [],
+      photoRows,
+      activity.photoParents ?? null,
+      photoEvidenceKnown,
+      nowMs,
+    );
+  }, [
+    plantId,
+    hasPlantPhoto,
+    rawRows,
+    photoRows,
+    activity.photoParents,
+    photoEvidenceKnown,
+    nowMs,
+  ]);
 
   // Row-level current evidence is the only source allowed to grant usable.
   // Audit counts may preserve a cautionary/unsafe state, but a coarse audit
@@ -260,8 +314,15 @@ export default function PlantDetailAiDoctorReadiness({
           reasonCode: bridgeHealth.latestReasonCode,
         })
       : null;
-    return selectAiDoctorSensorEvidenceClassification(current, audit);
-  }, [bridgeHealth, currentSensorRows, nowMs]);
+    const fallback = selectAiDoctorSensorEvidenceClassification(current, audit);
+    if (!requestSensor) return fallback;
+    return resolveAiDoctorReadinessDetailClassification({
+      current,
+      auditFallback: audit,
+      requestSensor,
+      nowMs,
+    });
+  }, [bridgeHealth, currentSensorRows, nowMs, requestSensor]);
 
   // A failed read cannot prove absence; a surviving usable snapshot can still help.
   const currentSensorError = (mixedFailed || manualFailed) && sensorSnapshot?.status !== "usable";

@@ -29,7 +29,8 @@ export const BUN_LOCK_SECURITY_FLOORS = Object.freeze({
   "@modelcontextprotocol/sdk": "1.32.0",
   hono: "4.13.11",
   "ip-address": "10.7.4",
-  vite: "8.3.3",
+  // GHSA-p4f5-76q4-ffq7: vite >=8.3.0 <8.3.7. 8.3.3 patched GHSA-rq7h-c2jc-7f22 only.
+  vite: "8.3.7",
   "launch-editor": "2.14.2",
   postcss: "8.5.18",
   "fast-uri": "3.1.9",

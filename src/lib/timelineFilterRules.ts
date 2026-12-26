@@ -64,6 +64,11 @@ export const TIMELINE_FILTER_LABELS: Record<TimelineFilterKey, string> = {
 export interface TimelineDiaryItem {
   kind: "diary";
   key: string;
+  /**
+   * Identity of the rendered card. Two chip rows for one card share this
+   * so a chip counts the card once.
+   */
+  cardKey?: string;
   occurredAt: string;
   /** Raw diary event_type as persisted (may be null / unknown). */
   eventType: string | null;
@@ -96,6 +101,8 @@ export interface TimelineDiaryItem {
 export interface TimelineManualSnapshotItem {
   kind: "manual_sensor_snapshot";
   key: string;
+  /** Shared with the action row when both describe one grouped card. */
+  cardKey?: string;
   occurredAt: string;
   card: ManualSnapshotTimelineCard;
 }
@@ -108,6 +115,8 @@ export interface TimelineManualSnapshotItem {
 export interface TimelineAiDoctorEvidenceItem {
   kind: "ai_doctor_sensor_evidence_audit";
   key: string;
+  /** Shared when more than one row describes one rendered card. */
+  cardKey?: string;
   occurredAt: string;
   status: "usable" | "stale" | "invalid" | "needs_review" | "no_data";
   reasonCode: string | null;
@@ -155,7 +164,13 @@ export function classifyTimelineMemoryItem(
   if (cat === "photos") buckets.add("photos");
   if (cat === "watering") buckets.add("watering");
   if (cat === "feeding") buckets.add("feeding");
-  if (cat === "notes") buckets.add("notes");
+  // A photo wins the primary category. A note that carries a photo still
+  // belongs to the notes chip. Matching ignores case and surrounding
+  // whitespace. Water-with-photo stays photos here so AI Doctor, which
+  // prefers watering over photos, does not change. The Watering chip
+  // counts that card in the tent chip rows.
+  const eventToken = (item.eventType ?? "").trim().toLowerCase();
+  if (cat === "notes" || eventToken === "note") buckets.add("notes");
   // Other categories (symptoms/training/measurement/transplant/harvest/
   // reminder) are not exposed as top-level chips in this slice — they
   // still appear under "all". Unknown types fell through to "notes".

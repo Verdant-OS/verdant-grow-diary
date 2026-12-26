@@ -17,6 +17,12 @@
  *    known) degrade safely when omitted.
  */
 import { useMemo, useCallback } from "react";
+import { useNowTick } from "@/hooks/useNowTick";
+import {
+  plantPhotoCountsForReadiness,
+  readinessDiaryPhotoCandidates,
+  verifiedReadinessDiaryPhotoCandidates,
+} from "@/lib/aiDoctorReadinessEffectiveSensorRules";
 import { Link } from "@/lib/react-router-compat";
 import { Camera, Droplet, Leaf, Activity } from "lucide-react";
 
@@ -83,7 +89,8 @@ export default function PlantDetailTimelineEvidenceReadinessLaunch({
   hasPlantPhoto,
   openAlertsCount,
 }: PlantDetailTimelineEvidenceReadinessLaunchProps) {
-  const recentActivity = usePlantRecentActivity(plantId);
+  const nowMs = useNowTick();
+  const recentActivity = usePlantRecentActivity(plantId, { photoWindow: true });
   const manualLogs = usePlantManualSensorLogs(plantId);
   const tentUuid = isUuid(tentId) ? tentId : null;
   const tentReadings = useSensorReadingsByTents(
@@ -145,12 +152,39 @@ export default function PlantDetailTimelineEvidenceReadinessLaunch({
     }
   }, [plantRow, recentActivity.data, manualLogs.data, tentSensorRows, tentUuid]);
 
+  const recentPhotoCount = useMemo(() => {
+    if (recentActivity.photoEvidenceKnown === false) return null;
+    const photos =
+      recentActivity.photoParents == null
+        ? readinessDiaryPhotoCandidates(recentActivity.photoRows ?? [])
+        : verifiedReadinessDiaryPhotoCandidates(
+            recentActivity.photoRows ?? [],
+            recentActivity.photoParents,
+          );
+    return plantPhotoCountsForReadiness({
+      hasProfilePhoto: hasPlantPhoto === true,
+      plantId,
+      nowMs,
+      photos,
+    })
+      ? 1
+      : 0;
+  }, [
+    hasPlantPhoto,
+    nowMs,
+    plantId,
+    recentActivity.photoEvidenceKnown,
+    recentActivity.photoParents,
+    recentActivity.photoRows,
+  ]);
+
   const extras = useMemo(
     () => ({
-      recentPhotoCount: hasPlantPhoto ? 1 : 0,
+      recentPhotoCount,
+      recentPhotoKnown: recentActivity.photoEvidenceKnown !== false,
       openAlertsCount: openAlertsCount ?? 0,
     }),
-    [hasPlantPhoto, openAlertsCount],
+    [recentActivity.photoEvidenceKnown, recentPhotoCount, openAlertsCount],
   );
 
   const view = useMemo(

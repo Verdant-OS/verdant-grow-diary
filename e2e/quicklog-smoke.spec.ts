@@ -2,7 +2,10 @@ import { test, expect } from "./lib/authedTest";
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Request } from "@playwright/test";
-import { SmokeChecklistReporter } from "./lib/smokeChecklistReporter";
+import {
+  QuickLogStaleSnapshotSmokeSteps,
+  SmokeChecklistReporter,
+} from "./lib/smokeChecklistReporter";
 import { validateQuickLogFixturePage } from "./lib/fixtureSafety";
 import { observeProductionQuickLogFixture } from "./lib/productionQuickLogFixtureProof";
 import { buildQuickLogSmokeNote } from "./lib/productionQuickLogFixtureRules";
@@ -325,34 +328,19 @@ test.describe("Quick Log smoke checklist", () => {
         return "plant select focused";
       });
 
-      await report.run(9, "Stale snapshot helper shows captured timestamp", async () => {
-        const helper = dialog.getByTestId("quick-log-snapshot-stale-helper");
-        if ((await helper.count()) === 0) {
-          report.skip(9, "Stale helper not present for this fixture", "no stale snapshot");
-          return "skipped (no stale snapshot)";
-        }
-        await expect(helper).toContainText(/captured|ago|\d/i);
-        return "helper text present";
-      });
-
-      let snapshotJumpActivated = false;
-      await report.run(10, "Activate stale-snapshot jump link", async () => {
-        const link = dialog.getByTestId("quick-log-review-jump-snapshot");
-        if ((await link.count()) === 0) return "no snapshot jump link (acceptable)";
-        await link.click();
-        snapshotJumpActivated = true;
-        return "activated";
-      });
-
-      await report.run(11, "Focus moves to attach snapshot section", async () => {
-        // Only meaningful when step 10 actually activated the snapshot jump.
-        // Fixtures without a stale snapshot render no jump link, so focus is
-        // never moved here — asserting it would fail spuriously.
-        if (!snapshotJumpActivated) return "no snapshot jump to activate (acceptable)";
-        const section = dialog.getByTestId("quick-log-snapshot-attach-section");
-        if ((await section.count()) === 0) return "no attach section (acceptable)";
-        await expect(section).toBeFocused();
-        return "attach section focused";
+      const staleHelper = dialog.getByTestId("quick-log-snapshot-stale-helper");
+      const snapshotJump = dialog.getByTestId("quick-log-review-jump-snapshot");
+      const attachSection = dialog.getByTestId("quick-log-snapshot-attach-section");
+      await QuickLogStaleSnapshotSmokeSteps.record(report, {
+        staleHelperCount: () => staleHelper.count(),
+        assertHelperShowsCapturedTimestamp: async () => {
+          await expect(staleHelper).toContainText(/captured|ago|\d/i);
+        },
+        snapshotJumpCount: () => snapshotJump.count(),
+        activateSnapshotJump: () => snapshotJump.click(),
+        assertAttachSectionFocused: async () => {
+          await expect(attachSection).toBeFocused();
+        },
       });
 
       let structuredWaterTargetId = "";

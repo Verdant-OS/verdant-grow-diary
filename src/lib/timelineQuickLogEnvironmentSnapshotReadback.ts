@@ -21,6 +21,11 @@ import {
 import type { TemperatureUnitPreference } from "@/lib/temperatureUnitPreference";
 import { tempFFromC } from "@/lib/temperatureUnits";
 import { STRUCTURED_READING_KEYS } from "@/lib/quickLogStructuredReadingRules";
+import {
+  projectSavedSensorEnvelope,
+  resolvePersistedReadingAtSave,
+  savedEnvelopeExportSourceLabel,
+} from "@/lib/timelineReadingAtSaveRules";
 
 /**
  * Air-reading keys a `manual_sensor_snapshot` carries when it was written by the
@@ -89,12 +94,22 @@ export class TimelineQuickLogEnvironmentSnapshotReadback {
     temperatureUnit: TemperatureUnitPreference = "fahrenheit",
   ): string | null {
     if (!details || typeof details !== "object" || Array.isArray(details)) return null;
+    const { sensor, useManualValidation } = resolveTimelineCardSensorResolution(
+      details as Record<string, unknown>,
+    );
+    // Same projection and label as the Timeline card: a reading saved with
+    // the note keeps its values under `metrics`.
     const vm = buildTimelineCardSensorSnapshotViewModel(
-      resolveTimelineCardSensorResolution(details as Record<string, unknown>),
+      { sensor: projectSavedSensorEnvelope(sensor), useManualValidation },
       { validateManualCompatibility: true, temperatureUnit },
     );
     if (vm.sensorViewModel.kind !== "chips" || vm.sensorViewModel.chips.length === 0) return null;
-    return vm.sensorViewModel.chips.map((chip) => `${chip.label} ${chip.display}`).join(", ");
+    const line = vm.sensorViewModel.chips.map((chip) => `${chip.label} ${chip.display}`).join(", ");
+    const readingAtSave = resolvePersistedReadingAtSave(sensor);
+    if (readingAtSave) return `${readingAtSave.label}: ${line}`;
+    // A demo, stale or fenced envelope names its source, since the PDF has no badge.
+    const fencedLabel = savedEnvelopeExportSourceLabel(sensor);
+    return fencedLabel ? `${line} (${fencedLabel})` : line;
   }
 
   private static linkedRootId(details: Record<string, unknown> | null | undefined): string | null {

@@ -81,11 +81,34 @@ export function buildCsvImportFailureMessage(
   return "Import could not be completed. No CSV readings were saved. Try again. No live sensor data was created.";
 }
 
+/** Visible preview suffix when VPD was computed from temperature and humidity. */
+export const CSV_PREVIEW_CALCULATED_VPD_LABEL = "calculated" as const;
+
+/**
+ * Preview VPD copy. Derived values keep the existing kPa figure and add
+ * `calculated`. Supplied CSV VPD stays unlabeled. Missing VPD stays omitted.
+ */
+export class CsvPreviewVpdCopy {
+  static format(row: ParsedEnvironmentRow): string | null {
+    if (row.vpd_kpa == null) return null;
+    const value = `${row.vpd_kpa.toFixed(2)} kPa VPD`;
+    if (CsvPreviewVpdCopy.isCalculated(row)) {
+      return `${value} (${CSV_PREVIEW_CALCULATED_VPD_LABEL})`;
+    }
+    return value;
+  }
+
+  static isCalculated(row: ParsedEnvironmentRow): boolean {
+    return row.vpd_kpa != null && row.vpd_source === "derived";
+  }
+}
+
 export function formatCsvPreviewRow(row: ParsedEnvironmentRow): string {
   const parts = [new Date(row.captured_at).toLocaleString()];
   parts.push(previewTemperature(row));
   parts.push(row.humidity_pct != null ? `${row.humidity_pct.toFixed(0)}%` : "—");
-  if (row.vpd_kpa != null) parts.push(`${row.vpd_kpa.toFixed(2)} kPa VPD`);
+  const vpdCopy = CsvPreviewVpdCopy.format(row);
+  if (vpdCopy != null) parts.push(vpdCopy);
   if (row.co2_ppm != null) parts.push(`${row.co2_ppm.toFixed(0)} ppm CO₂`);
   if (row.ppfd != null) parts.push(`${row.ppfd.toFixed(0)} PPFD`);
   if (row.soil_temp_c != null) parts.push(`soil ${row.soil_temp_c.toFixed(1)}°C`);
@@ -160,6 +183,18 @@ export function csvUnsupportedColumnsNote(columns: readonly string[]): string | 
  * Preview disclosure for soil values whose meaning the export does not state.
  * Shown whenever a file carries soil moisture or soil EC.
  */
+/** Row-specific preview warning when a comma group is not thousands grouping. */
+export function csvAmbiguousCommaGroupingNote(
+  warnings: readonly { rowNumber: number; field: string }[],
+): string | null {
+  const soilEcRows = warnings
+    .filter((warning) => warning.field === "soil_ec")
+    .map((warning) => warning.rowNumber);
+  if (soilEcRows.length === 0) return null;
+  const label = soilEcRows.length === 1 ? "Row" : "Rows";
+  return `${label} ${soilEcRows.join(", ")}: soil EC used a comma that is not a thousands group, so that EC value was not imported.`;
+}
+
 export function csvSoilMeaningNote(hasMoisture: boolean, hasEc: boolean): string | null {
   const parts: string[] = [];
   if (hasMoisture) {

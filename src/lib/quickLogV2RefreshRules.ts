@@ -109,6 +109,8 @@ export function buildQuickLogV2RefreshQueryKeys(
 
   if (scope.targetType === "plant") {
     keys.push(["plant_recent_activity", scope.targetId]);
+    // The Tent page rows and roster show this plant's newest log and photo.
+    keys.push(["tent_plant_roster_activity", scope.targetId]);
     keys.push(["plant_manual_sensor_history", scope.targetId]);
     keys.push(["plant_manual_sensor_logs", scope.targetId]);
     // AI Doctor readiness/context for this plant depends on timeline +

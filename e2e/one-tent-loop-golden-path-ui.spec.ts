@@ -15,7 +15,7 @@
  *    is ever restored.
  *  - Intercepts the AI Doctor Edge Function at the network boundary. The
  *    pricing scarcity request is aborted because that nominal read endpoint
- *    persists request telemetry; the sandbox trust badge itself is not
+ *    persists request telemetry; the pricing disclosure itself is not
  *    mocked. React components are never mocked. No paid model endpoint is
  *    ever contacted.
  *  - Never uses service_role in the browser. Persistence assertions use
@@ -177,7 +177,7 @@ async function installOneTentNetworkBoundary(
     }
     if (/\/functions\/v1\/founder-slots-remaining(?:\?|$)/i.test(url)) {
       // Despite its read-shaped response, the function persists request
-      // metrics. Abort it so observing Paddle sandbox copy adds no unrelated
+      // metrics. Abort it so observing Paddle pricing adds no unrelated
       // database write and cannot be mistaken for checkout success.
       await route.abort("blockedbyclient");
       return;
@@ -234,7 +234,7 @@ test.describe("One-Tent Loop — authenticated UI golden path", () => {
     }. No login fabricated. No seed writes performed. No paid AI call made.`,
   );
 
-  test("walks Grow → Tent → Plant → Quick Log → Photo → Timeline → Sensor Snapshot → AI Doctor → Alert → approval-required Action Queue → Paddle sandbox", async ({
+  test("walks Grow → Tent → Plant → Quick Log → Photo → Timeline → Sensor Snapshot → AI Doctor → Alert → approval-required Action Queue → live Paddle disclosure", async ({
     page,
   }, testInfo) => {
     test.setTimeout(ONE_TENT_PROOF_RUNTIME_CONTRACT.proofTimeoutMs);
@@ -261,7 +261,7 @@ test.describe("One-Tent Loop — authenticated UI golden path", () => {
     let evidenceSeedStatus: OneTentProofStagedResult["seedStatus"] = "not_started";
     let proofReceiptStatus: "pass" | "blocked" | "fail" = "fail";
     let proofBlockerReason: string | null = null;
-    let paddleSandboxBranch: "operator" | "non_operator" | "error" | "not_run" = "not_run";
+    let paddleDisplayBranch: "operator" | "non_operator" | "error" | "not_run" = "not_run";
     let proofError: unknown = null;
     let cleanup: OneTentProofStagedResult["cleanup"] = {
       status: "not_run",
@@ -589,20 +589,27 @@ test.describe("One-Tent Loop — authenticated UI golden path", () => {
         await page.goto(`/tents?growId=${fixtureGrowId}`);
         const tentCard = page.getByTestId(`tents-card-${fixtureTentId}`);
         await expect(tentCard).toBeVisible();
-        await expect(page.getByTestId(`tents-list-sensor-source-${fixtureTentId}`)).toContainText(
-          "Manual",
-        );
-        await expect(page.getByTestId(`tents-list-metric-${fixtureTentId}-temp`)).toContainText(
-          /82(?:\.0)?\s*°?F/i,
-        );
-        await expect(page.getByTestId(`tents-list-metric-${fixtureTentId}-rh`)).toContainText(
-          /48(?:\.0)?\s*%/,
-        );
-        await expect(page.getByTestId(`tents-list-metric-${fixtureTentId}-vpd`)).toContainText("—");
-        await expect(page.getByTestId(`tents-list-metric-${fixtureTentId}-vpd`)).toHaveAttribute(
-          "data-status",
-          "unknown",
-        );
+        const source = page.getByTestId(`tents-list-sensor-source-${fixtureTentId}`);
+        const temp = page.getByTestId(`tents-list-metric-${fixtureTentId}-temp`);
+        const rh = page.getByTestId(`tents-list-metric-${fixtureTentId}-rh`);
+        await expect(source).toBeVisible();
+        // The badge renders its source in uppercase via CSS.
+        await expect(source).toContainText(/\bManual\b/i, { useInnerText: true });
+        await expect(temp).toBeVisible();
+        await expect(temp).toContainText(/82(?:\.0)?\s*°?F/i, { useInnerText: true });
+        await expect(rh).toBeVisible();
+        await expect(rh).toContainText(/48(?:\.0)?\s*%/, { useInnerText: true });
+        // This manual pair yields 1.94 kPa before any stored sensor row exists.
+        const vpd = page.getByTestId(`tents-list-metric-${fixtureTentId}-vpd`);
+        await expect(vpd).toBeVisible();
+        await expect(vpd).toContainText(/VPD\s*1\.94\s*kPa/i, { useInnerText: true });
+        await expect(vpd).toHaveAttribute("data-status", "ok");
+        const origin = page.getByTestId(`tents-list-vpd-origin-${fixtureTentId}`);
+        await expect(origin).toBeVisible();
+        await expect(origin).toHaveAttribute("data-vpd-origin", "calculated");
+        await expect(origin).toContainText("Calculated from temperature and RH", {
+          useInnerText: true,
+        });
         await expect(tentCard).not.toContainText(/Live/i);
         await expect(tentCard).not.toContainText("No sensor data yet");
       });
@@ -924,36 +931,40 @@ test.describe("One-Tent Loop — authenticated UI golden path", () => {
 
       // Paddle is observed only. No plan CTA is clicked and the scarcity
       // function is already blocked above to avoid its telemetry write.
-      await stage("paddle_sandbox_verified", async () => {
+      await stage("paddle_live_display_verified", async () => {
         await page.goto("/pricing");
+        const checkoutTrust = page.getByTestId("pricing-checkout-trust");
+        await expect(checkoutTrust).toBeVisible();
+        await expect(checkoutTrust).toHaveAttribute("data-checkout-state", "live");
+        await expect(
+          checkoutTrust.getByText("Secure checkout by Paddle", { exact: true }),
+        ).toBeVisible();
+        await expect(
+          checkoutTrust.getByText(
+            "Paddle processes your payment. You see the exact price and tax before you pay.",
+            { exact: true },
+          ),
+        ).toBeVisible();
+        await expect(checkoutTrust).not.toContainText(/sandbox|test only|no real charges/i);
         const checkoutNote = page.getByTestId("sandbox-checkout-test-mode-note");
-        await expect(checkoutNote).toBeVisible();
-        await expect(checkoutNote).toContainText(/no real charges are made/i);
+        await expect(checkoutNote).toHaveCount(0);
+        await expect(page.getByTestId("payments-unavailable-banner")).toHaveCount(0);
 
         const { data: operatorGranted, error: operatorRoleError } = await authedDb.rpc("has_role", {
           _user_id: userId,
           _role: "operator",
         });
         if (operatorRoleError == null && operatorGranted === true) {
-          paddleSandboxBranch = "operator";
+          paddleDisplayBranch = "operator";
           const testModeBanner = page.getByTestId("payments-test-mode-banner");
-          await expect(testModeBanner).toHaveAttribute("data-payment-env", "sandbox");
-          await expect(testModeBanner).toContainText(/Paddle sandbox/i);
-          await expect(testModeBanner).toContainText(/test mode/i);
-          await expect(testModeBanner).toContainText(/No real charges/i);
-        } else if (operatorRoleError == null) {
-          paddleSandboxBranch = "non_operator";
+          await expect(testModeBanner).toHaveCount(0);
+        } else if (operatorRoleError == null && operatorGranted === false) {
+          paddleDisplayBranch = "non_operator";
           await expect(page.getByTestId("payments-test-mode-banner")).toHaveCount(0);
         } else {
-          paddleSandboxBranch = "error";
-          throw new Error("paddle_sandbox_has_role_error");
+          paddleDisplayBranch = "error";
+          throw new Error("paddle_display_has_role_error");
         }
-
-        const checkoutTrust = page.getByTestId("pricing-checkout-trust");
-        await expect(checkoutTrust).toHaveAttribute("data-checkout-state", "sandbox");
-        await expect(checkoutTrust).toContainText(/Paddle sandbox/i);
-        await expect(checkoutTrust).toContainText(/Test only/i);
-        await expect(checkoutTrust).toContainText(/No real charges/i);
       });
 
       // Network safety
@@ -967,7 +978,7 @@ test.describe("One-Tent Loop — authenticated UI golden path", () => {
       // Honest receipt annotation
       testInfo.annotations.push({
         type: "one-tent-loop-golden-path",
-        description: `Pending approval suggestion verified; approval control observed but not clicked; no device command sent. paddle_sandbox_branch=${paddleSandboxBranch}`,
+        description: `Pending approval suggestion verified; approval control observed but not clicked; no device command sent. paddle_display_branch=${paddleDisplayBranch}`,
       });
     } catch (error) {
       proofError = error;
@@ -1061,7 +1072,7 @@ test.describe("One-Tent Loop — authenticated UI golden path", () => {
       },
     });
     console.log(`Authenticated One-Tent Loop Playwright Proof: ${receipt.status.toUpperCase()}`);
-    console.log(`ONE_TENT_PADDLE_SANDBOX_BRANCH=${paddleSandboxBranch}`);
+    console.log(`ONE_TENT_PADDLE_DISPLAY_BRANCH=${paddleDisplayBranch}`);
     console.log(renderOneTentBrowserProofReceipt(receipt));
     if (proofError !== null || receipt.status !== "pass") {
       throw new Error(receipt.blocker_reason ?? "proof_failed");

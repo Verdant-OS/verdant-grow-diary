@@ -590,7 +590,7 @@ export default function PlantQuickLog({
       })
     ) {
       setError(
-        "Your reading was saved, but Verdant could not clear the retry record. Refresh before saving the same reading again.",
+        "Your reading was saved, but Verdant could not clear the retry record. Check Timeline, and do not save the same reading again for 10 minutes.",
       );
       releaseSaveLock();
       return;
@@ -899,7 +899,7 @@ export default function PlantQuickLog({
       if (readingCleanupFailed) {
         saveKeyRef.current = null;
         setError(
-          "Your reading was saved, but Verdant could not clear the retry record. Refresh before saving the same reading again.",
+          "Your reading was saved, but Verdant could not clear the retry record. Check Timeline, and do not save the same reading again for 10 minutes.",
         );
         return;
       }

@@ -32,7 +32,8 @@ describe("BrandLogo wordmark accessible name", () => {
     const wordmark = screen.getByText("Verdant Grow Diary");
     expect(wordmark.className).toMatch(/\bsr-only\b/);
     expect(wordmark.className).toMatch(/min-\[380px\]:not-sr-only/);
-    expect(wordmark.className).toMatch(/max-\[379px\]:!inline/);
+    expect(wordmark.className).toMatch(/max-\[380px\]:!inline/);
+    expect(wordmark.className).not.toMatch(/max-\[379px\]:!inline/);
     expect(wordmark.className).toMatch(/hidden\s+min-\[380px\]:inline\s+whitespace-nowrap/);
     expect(wordmark).not.toHaveAttribute("hidden");
     expect(wordmark).not.toHaveAttribute("aria-hidden");

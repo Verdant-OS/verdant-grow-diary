@@ -81,7 +81,7 @@ export default function BrandLogo({
 
       {showText && (
         <span
-          className={`sr-only min-[380px]:not-sr-only max-[379px]:!inline hidden min-[380px]:inline whitespace-nowrap font-display font-semibold tracking-tight ${TEXT_CLASS[size]}`}
+          className={`sr-only min-[380px]:not-sr-only max-[380px]:!inline hidden min-[380px]:inline whitespace-nowrap font-display font-semibold tracking-tight ${TEXT_CLASS[size]}`}
         >
           Verdant Grow Diary
         </span>

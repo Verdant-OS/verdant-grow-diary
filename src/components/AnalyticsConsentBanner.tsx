@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useAnalyticsConsent } from "@/hooks/useAnalyticsConsent";
 import { Button } from "@/components/ui/button";
 import { useAnalyticsConsentBannerReachable } from "@/hooks/useAnalyticsConsentBannerReachable";
@@ -42,9 +43,20 @@ export function AnalyticsConsentBanner() {
       else root.style.removeProperty(ANALYTICS_CONSENT_BANNER_OFFSET_PROPERTY);
     };
     publish();
+    // The page root can mount after this banner. Keep the banner last so it is
+    // not the first Tab stop.
+    const keepLast = () => {
+      if (node.parentElement === document.body && document.body.lastElementChild !== node) {
+        document.body.appendChild(node);
+      }
+    };
+    keepLast();
+    const orderObserver = new MutationObserver(keepLast);
+    orderObserver.observe(document.body, { childList: true });
 
     if (typeof ResizeObserver === "undefined") {
       return () => {
+        orderObserver.disconnect();
         root.style.removeProperty(ANALYTICS_CONSENT_BANNER_OFFSET_PROPERTY);
       };
     }
@@ -52,17 +64,17 @@ export function AnalyticsConsentBanner() {
     observer.observe(node);
     return () => {
       observer.disconnect();
+      orderObserver.disconnect();
       root.style.removeProperty(ANALYTICS_CONSENT_BANNER_OFFSET_PROPERTY);
     };
   }, [visible]);
 
   if (!visible) return null;
 
-  return (
+  const banner = (
     <div
       ref={bannerRef}
       role="dialog"
-      aria-live="polite"
       aria-label="Analytics consent"
       data-testid="analytics-consent-banner"
       data-analytics-consent-banner=""
@@ -96,6 +108,9 @@ export function AnalyticsConsentBanner() {
       </div>
     </div>
   );
+
+  if (typeof document === "undefined") return banner;
+  return createPortal(banner, document.body);
 }
 
 export default AnalyticsConsentBanner;

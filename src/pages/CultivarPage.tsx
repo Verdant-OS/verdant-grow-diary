@@ -346,7 +346,7 @@ export default function CultivarPage({
             <CultivarPhenoSampleModule cultivar={cultivar} />
           </div>
 
-          <aside className="space-y-4 lg:sticky lg:top-32 lg:self-start">
+          <aside className="min-w-0 space-y-4 lg:sticky lg:top-32 lg:self-start">
             <section className="rounded-xl border border-border/60 p-4">
               <h2 className="font-display text-lg font-semibold">Profile summary</h2>
               <dl className="mt-3 space-y-3 text-sm">
@@ -525,8 +525,8 @@ export default function CultivarPage({
           </p>
           {cultivar.verificationStatus === "verified" ? (
             <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
-              Reported flower window: {cultivar.flowerWeeks}. Your diary is the record for your
-              own plant. {CultivarVerifiedProfileRules.phenoHuntNote()}{" "}
+              Reported flower window: {cultivar.flowerWeeks}. Your diary is the record for your own
+              plant. {CultivarVerifiedProfileRules.phenoHuntNote()}{" "}
               <Link to="/pricing" className="font-semibold text-primary">
                 Pricing
               </Link>

@@ -422,6 +422,7 @@ function ToolCard({
 
       <div className="flex flex-wrap items-center gap-3">
         <Button
+          className="h-auto min-h-10 max-w-full whitespace-normal [overflow-wrap:anywhere] max-[380px]:block max-[380px]:px-2 max-[380px]:[&_svg]:inline-block"
           onClick={run}
           disabled={!connected || state.loading || invalid || !locallyEnabled}
           aria-describedby={hasVisibleErrors ? summaryId : undefined}

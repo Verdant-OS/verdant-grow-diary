@@ -92,17 +92,17 @@ aliases `verdant_user_id`, `user_id`, `userId`, `auth_user_id` and
 
 Edge function secrets on the production project:
 
-| Secret                                                                                          | Used by                                                                                                     | Presence check                         |
-| ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| `PADDLE_WEBHOOK_SECRET`                                                                         | paddle-webhook                                                                                              | `supabase secrets list` shows the NAME |
-| `PADDLE_ENVIRONMENT`                                                                            | paddle-webhook — **permanently `sandbox`**, never `live` (see "Live checkout release")                      | same                                   |
-| `PADDLE_SANDBOX_PRICE_PRO_MONTHLY` / `_PRO_ANNUAL` / `_FOUNDER_LIFETIME`                        | paddle-webhook plan mapping (sandbox-scoped; preferred)                                                     | same                                   |
-| `PADDLE_PRICE_PRO_MONTHLY` / `PADDLE_PRICE_PRO_ANNUAL` / `PADDLE_PRICE_FOUNDER_LIFETIME`        | legacy fallback for paddle-webhook when the sandbox-scoped names are unset; also read by `get-paddle-price` | same                                   |
-| `PAYMENTS_ENVIRONMENT`                                                                          | get-paddle-price env selection (server-controlled)                                                          | same                                   |
-| `PADDLE_PRICE_CREDIT_PACK_50` / `PADDLE_PRICE_CREDIT_PACK_150`                                  | get-paddle-price for both pack SKUs; must hold the live pack price IDs for the live release                 | same                                   |
-| `PADDLE_PRICE_CRAFT_MONTHLY` / `PADDLE_PRICE_CRAFT_ANNUAL`                                      | get-paddle-price; may be deliberately absent while Craft has no live product (`price_not_configured`)       | same (absence is expected today)       |
-| `PADDLE_SANDBOX_API_KEY` (+ `PADDLE_LIVE_API_KEY` only at live approval)                        | gateway price lookups                                                                                       | same                                   |
-| `LOVABLE_API_KEY`, `PAYMENTS_SANDBOX_WEBHOOK_SECRET` (+ `PAYMENTS_LIVE_WEBHOOK_SECRET` at live) | Lovable lane                                                                                                | same                                   |
+| Secret                                                                                   | Used by                                                                                                     | Presence check                         |
+| ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `PADDLE_WEBHOOK_SECRET`                                                                  | paddle-webhook                                                                                              | `supabase secrets list` shows the NAME |
+| `PADDLE_ENVIRONMENT`                                                                     | paddle-webhook — **permanently `sandbox`**, never `live` (see "Live checkout release")                      | same                                   |
+| `PADDLE_SANDBOX_PRICE_PRO_MONTHLY` / `_PRO_ANNUAL` / `_FOUNDER_LIFETIME`                 | paddle-webhook plan mapping (sandbox-scoped; preferred)                                                     | same                                   |
+| `PADDLE_PRICE_PRO_MONTHLY` / `PADDLE_PRICE_PRO_ANNUAL` / `PADDLE_PRICE_FOUNDER_LIFETIME` | legacy fallback for paddle-webhook when the sandbox-scoped names are unset; also read by `get-paddle-price` | same                                   |
+| `PAYMENTS_ENVIRONMENT`                                                                   | get-paddle-price env selection (server-controlled)                                                          | same                                   |
+| `PADDLE_PRICE_CREDIT_PACK_50` / `PADDLE_PRICE_CREDIT_PACK_150`                           | get-paddle-price for both pack SKUs; must hold the live pack price IDs for the live release                 | same                                   |
+| `PADDLE_PRICE_CRAFT_MONTHLY` / `PADDLE_PRICE_CRAFT_ANNUAL`                               | get-paddle-price; may be deliberately absent while Craft has no live product (`price_not_configured`)       | same (absence is expected today)       |
+| `PADDLE_SANDBOX_API_KEY` (+ `PADDLE_LIVE_API_KEY` only at live approval)                 | all server-side Paddle calls, made straight to Paddle with our own account's key                            | same                                   |
+| `PAYMENTS_SANDBOX_WEBHOOK_SECRET` (+ `PAYMENTS_LIVE_WEBHOOK_SECRET` at live)             | payments-webhook signature check                                                                            | same                                   |
 
 JWT posture (now pinned in `supabase/config.toml`): `get-paddle-price`
 verify_jwt=true; `paddle-webhook` and `payments-webhook` verify_jwt=false
@@ -119,7 +119,7 @@ sandbox event classified as `null` with no error raised.
 ### Price names at the live switch
 
 `get-paddle-price` reads only these seven names, and only an explicit
-`PAYMENTS_ENVIRONMENT` of `live` or `sandbox` selects the gateway. It does not
+`PAYMENTS_ENVIRONMENT` of `live` or `sandbox` selects the environment. It does not
 read `PADDLE_ENVIRONMENT`. At switch time the four sellable names (1, 2, 6, 7)
 hold **live** price ids. Name 5 needs no value: Founder Lifetime is no longer
 sold (#2028, #2570) and the function answers `410 plan_retired` before any
@@ -173,11 +173,68 @@ Rollback order, before any production publish:
    does not publish it.
 3. Do not flip `PAYMENTS_ENVIRONMENT` back to `sandbox` as the rollback.
 
+## Direct Paddle connection: order at the live switch
+
+The server calls Paddle with our own account's key; the rules are in
+[`billing.md`](./billing.md#direct-paddle-connection). Function code from before
+that change sends whatever is saved in `PADDLE_LIVE_API_KEY` to Lovable's gateway,
+so **the live key goes in last**, after the new code is confirmed running. Until
+then checkout stays closed. Every step is a separate owner action. Keys go only
+into Lovable Cloud > Secrets, never into chat, code or a pull request.
+
+**Before anything changes.** Do both checks first. If either fails, stop: nothing
+has been switched yet.
+
+- **One account.** In one live Paddle account, find the client token that
+  `.env.production` ships, the four `pri_` ids, and an active webhook destination
+  that ends `payments-webhook?env=live`. That destination must send
+  `transaction.completed` and the `subscription.*` events. The API key in step 7 is
+  made in this same account.
+- **The four prices.** Each is active, has a maximum quantity of 1, and has its plan
+  id in `import_meta.external_id`. Pro Monthly bills every month, Pro Annual every
+  year, and both packs once. The Pro product has an external id too. Paddle leaves
+  `import_meta` empty on a price made the usual way and offers no way to fill it in
+  through its public API. If it is empty, checkout cannot open with this code:
+  `payments-webhook` needs a separately approved change first.
+
+Then, in this order:
+
+1. Confirm no `PADDLE_LIVE_API_KEY` is saved. Remove an old one: until step 6 the
+   running code would send it to Lovable's gateway.
+2. Save the seven `PADDLE_SANDBOX_PRICE_*` copies ("Price names at the live
+   switch").
+3. Put the four live price ids in `PADDLE_PRICE_PRO_MONTHLY`,
+   `PADDLE_PRICE_PRO_ANNUAL`, `PADDLE_PRICE_CREDIT_PACK_50` and
+   `PADDLE_PRICE_CREDIT_PACK_150`.
+4. Copy the secret of that same webhook destination into
+   `PAYMENTS_LIVE_WEBHOOK_SECRET`. A secret from another destination means a buyer
+   pays and gets nothing.
+5. Set `PAYMENTS_ENVIRONMENT` to exactly `live`.
+6. Deploy `get-paddle-price`, `paddle-portal-session`, `delete-account` and
+   `payments-webhook` from the merged commit, and record each live receipt.
+7. In the same live Paddle account, make an API key with `price.read`,
+   `product.read`, `subscription.write` and `customer_portal_session.write`. Note
+   its expiry date. Save it as `PADDLE_LIVE_API_KEY`. **This opens checkout to every
+   signed-in visitor**, so do it only when the checks and steps above are done.
+8. From a signed-in Free account, open Pro Monthly and Pro Annual checkout and
+   stop before paying. If one stays closed, read the function's log line:
+
+| `stage` in the log | Meaning                                                                                                                                                        |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `environment`      | `PAYMENTS_ENVIRONMENT` is not exactly `live` or `sandbox`                                                                                                      |
+| `exception`        | the key is missing, malformed or for the other environment, or Paddle could not be reached                                                                     |
+| `gateway`          | Paddle refused the call (key revoked, expired or missing a permission), or its answer could not be read                                                        |
+| `gateway_body`     | no active price has this plan's external id and billing cycle, or its product has no external id; `payments-webhook` could not grant access, so do not sell it |
+| `config_drift`     | the `PADDLE_PRICE_*` value is empty or is not the price Paddle returned (often another account's)                                                              |
+
+To close checkout again, remove `PADDLE_LIVE_API_KEY`. Manage billing and deleting an
+account that has an active plan stop working until a key is back.
+
 ## Release gate — every box must be green before "ready"
 
 1. [ ] Production project confirmed = `knkwiiywfkbqznbxwqfh` (re-run identity checks above)
 2. [ ] Migrations 1–8 + the 2026-07-16 canonical-lane narrowing migration applied, in order
-3. [ ] Canonical (Lovable) webhook URL registered in the Paddle dashboard: points at `payments-webhook` for both `env=sandbox` and `env=live` — this is what Lovable's built-in Paddle integration configures automatically
+3. [ ] Canonical (Lovable) webhook URL registered in the Paddle dashboard: points at `payments-webhook` for both `env=sandbox` and `env=live`, in the same Paddle account as the API key. Register it by hand: the direct connection does not use Lovable's built-in Paddle integration
 4. [ ] JWT settings deployed as pinned in config.toml
 5. [ ] All required secret NAMES present (list above)
 6. [ ] Price IDs configured for the matching Paddle environment

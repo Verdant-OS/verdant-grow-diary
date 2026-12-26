@@ -14,6 +14,7 @@
  *
  * Pure: no React, no Supabase, no clock (the caller passes `now`).
  */
+import { TimelineDiaryDetailsReadback } from "@/lib/timelineDiaryDetailsReadback";
 
 /** Neighbouring entries this close together never get a line. */
 export const TIMELINE_UNLOGGED_GAP_MIN_HOURS = 48;
@@ -37,6 +38,8 @@ export interface TimelineGapLog {
   readonly at: unknown;
   readonly plantId?: string | null;
   readonly tentId?: string | null;
+  /** The row's saved details. A tent move keeps the tent the plant left here. */
+  readonly details?: unknown;
 }
 
 /** A `TimelineLogLane` whose logs still carry where they belong. */
@@ -111,37 +114,51 @@ function laneReaches(lane: TimelineLogLane, olderMs: number): boolean {
   return reached !== null && reached <= olderMs;
 }
 
-function cleanId(value: string | null | undefined): string {
+function cleanId(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
+}
+
+/** The tent a move row says the plant left, or "" when the row names none. */
+function previousTentId(details: unknown): string {
+  return cleanId(TimelineDiaryDetailsReadback.record(details)?.previous_tent_id);
 }
 
 /**
  * Lanes for the whole grow (`plant` null), or for one plant.
  *
  * For one plant, its own logs count, and so does a log written for a whole
- * tent it lives in or was logged in, which its own list does not draw. Another
- * plant's log does not. When a log's place or the plant's tent is not known,
- * the log counts: a missing line is better than a wrong one.
+ * tent it lives in, was logged in or was moved out of, which its own list does
+ * not draw. Another plant's log does not. When a log's place is not known, the
+ * log counts. When the plant's tent, now or at any of its own logs, is not
+ * known, every whole-tent log counts: a missing line is better than a wrong one.
  */
 export function timelineGapLanes(
   sources: readonly (TimelineGapLogSource | null)[],
   plant: TimelineGapPlantScope | null,
 ): (TimelineLogLane | null)[] {
   const plantTents = new Set<string>();
+  let everyPlantTentKnown = true;
   if (plant) {
+    const addTent = (tentId: string) => {
+      if (tentId) plantTents.add(tentId);
+      else everyPlantTentKnown = false;
+    };
+    addTent(cleanId(plant.tentId));
     for (const source of sources) {
       for (const log of source?.logs ?? []) {
-        if (cleanId(log.plantId) === plant.plantId) plantTents.add(cleanId(log.tentId));
+        if (cleanId(log.plantId) !== plant.plantId) continue;
+        addTent(cleanId(log.tentId));
+        const leftTentId = previousTentId(log.details);
+        if (leftTentId) plantTents.add(leftTentId);
       }
     }
-    plantTents.add(cleanId(plant.tentId));
   }
   const counts = (log: TimelineGapLog): boolean => {
     if (!plant) return true;
     const plantId = cleanId(log.plantId);
     if (plantId) return plantId === plant.plantId;
     const tentId = cleanId(log.tentId);
-    return !tentId || !cleanId(plant.tentId) || plantTents.has(tentId);
+    return !tentId || !everyPlantTentKnown || plantTents.has(tentId);
   };
   return sources.map(
     (source) =>

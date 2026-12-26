@@ -2443,19 +2443,33 @@ export default function Timeline() {
       buildTimelineUnloggedGaps({
         enabled: everyLogShown,
         rows: filtered,
-        lanes: [
-          {
-            times: entries.map((row) => row.entry_at),
-            hasMore: entriesTotal === null ? null : entriesTotal > entries.length,
-            oldestLoadedAt: oldestFetchedCursor?.entryAt ?? null,
-          },
-          {
-            times: growEvents.map((row) => row.occurred_at),
-            hasMore: TimelineActivityLaneReachRules.hasMore(growEvents.length, growEventsTotal),
-            oldestLoadedAt: growEvents[growEvents.length - 1]?.occurred_at ?? null,
-          },
-          manualSensorLogLane,
-        ],
+        lanes: timelineGapLanes(
+          [
+            {
+              logs: entries.map((row) => ({
+                at: row.entry_at,
+                plantId: row.plant_id,
+                tentId: row.tent_id,
+                details: row.details,
+              })),
+              hasMore: entriesTotal === null ? null : entriesTotal > entries.length,
+              oldestLoadedAt: oldestFetchedCursor?.entryAt ?? null,
+            },
+            {
+              logs: growEvents.map((row) => ({
+                at: row.occurred_at,
+                plantId: row.plant_id,
+                tentId: row.tent_id,
+              })),
+              hasMore: TimelineActivityLaneReachRules.hasMore(growEvents.length, growEventsTotal),
+              oldestLoadedAt: growEvents[growEvents.length - 1]?.occurred_at ?? null,
+            },
+            manualSensorLogSource,
+          ],
+          plantFilter
+            ? { plantId: plantFilter, tentId: plantTentIdsById?.get(plantFilter) ?? null }
+            : null,
+        ),
         timeZone: TIMELINE_LOCAL_TIME_ZONE,
         now: new Date(),
       }),

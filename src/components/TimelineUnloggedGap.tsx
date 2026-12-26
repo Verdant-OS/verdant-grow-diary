@@ -25,12 +25,12 @@ export default function TimelineUnloggedGap({
       }),
     );
   return (
-    <li
-      data-testid="timeline-unlogged-gap"
-      className="flex items-center gap-3 px-2 text-xs text-muted-foreground"
-    >
+    <li className="flex items-center gap-3 px-2 text-xs text-muted-foreground">
       <span aria-hidden="true" className="h-px flex-1 bg-border/60" />
-      <span data-testid="timeline-unlogged-gap-label">{gap.label}</span>
+      {/* Marks the line's words only, so the button is not read as part of them. */}
+      <span data-testid="timeline-unlogged-gap">
+        <span data-testid="timeline-unlogged-gap-label">{gap.label}</span>
+      </span>
       <button
         type="button"
         onClick={addNote}

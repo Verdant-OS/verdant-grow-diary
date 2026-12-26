@@ -115,7 +115,7 @@ export function adaptQuickLogRevisionDatabaseRow(value: unknown): QuickLogRevisi
     id: value.id,
     kind: value.kind,
     new_state: value.new_state,
-    previous_state: value.previous_state,
+    previous_state: value.previous_state ?? {},
     reason_code: value.reason_code,
     reason_note: value.reason_note,
     revision_no: value.revision_no,

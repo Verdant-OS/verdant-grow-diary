@@ -182,33 +182,53 @@ so **the live key goes in last**, after the new code is confirmed running. Until
 then checkout stays closed. Every step is a separate owner action. Keys go only
 into Lovable Cloud > Secrets, never into chat, code or a pull request.
 
-1. Save the seven `PADDLE_SANDBOX_PRICE_*` copies ("Price names at the live
+**Before anything changes.** Do both checks first. If either fails, stop: nothing
+has been switched yet.
+
+- **One account.** In one live Paddle account, find the client token that
+  `.env.production` ships, the four `pri_` ids, and an active webhook destination
+  that ends `payments-webhook?env=live`. That destination must send
+  `transaction.completed` and the `subscription.*` events. The API key in step 7 is
+  made in this same account.
+- **The four prices.** Each is active, has a maximum quantity of 1, and has its plan
+  id in `import_meta.external_id`. Pro Monthly bills every month, Pro Annual every
+  year, and both packs once. The Pro product has an external id too. Paddle leaves
+  `import_meta` empty on a price made the usual way and offers no way to fill it in
+  through its public API. If it is empty, checkout cannot open with this code:
+  `payments-webhook` needs a separately approved change first.
+
+Then, in this order:
+
+1. Confirm no `PADDLE_LIVE_API_KEY` is saved. Remove an old one: until step 6 the
+   running code would send it to Lovable's gateway.
+2. Save the seven `PADDLE_SANDBOX_PRICE_*` copies ("Price names at the live
    switch").
-2. Put the four live price ids in `PADDLE_PRICE_PRO_MONTHLY`,
+3. Put the four live price ids in `PADDLE_PRICE_PRO_MONTHLY`,
    `PADDLE_PRICE_PRO_ANNUAL`, `PADDLE_PRICE_CREDIT_PACK_50` and
    `PADDLE_PRICE_CREDIT_PACK_150`.
-3. Put the secret of the live destination that ends
-   `payments-webhook?env=live` in `PAYMENTS_LIVE_WEBHOOK_SECRET`.
-4. Set `PAYMENTS_ENVIRONMENT` to exactly `live`.
-5. Deploy `get-paddle-price`, `paddle-portal-session`, `delete-account` and
+4. Copy the secret of that same webhook destination into
+   `PAYMENTS_LIVE_WEBHOOK_SECRET`. A secret from another destination means a buyer
+   pays and gets nothing.
+5. Set `PAYMENTS_ENVIRONMENT` to exactly `live`.
+6. Deploy `get-paddle-price`, `paddle-portal-session`, `delete-account` and
    `payments-webhook` from the merged commit, and record each live receipt.
-6. In the live Paddle account, make an API key with `price.read`,
+7. In the same live Paddle account, make an API key with `price.read`,
    `product.read`, `subscription.write` and `customer_portal_session.write`. Note
-   its expiry date. Save it as `PADDLE_LIVE_API_KEY`.
-7. From a signed-in Free account, open Pro Monthly and Pro Annual checkout and
+   its expiry date. Save it as `PADDLE_LIVE_API_KEY`. **This opens checkout to every
+   signed-in visitor**, so do it only when the checks and steps above are done.
+8. From a signed-in Free account, open Pro Monthly and Pro Annual checkout and
    stop before paying. If one stays closed, read the function's log line:
 
-| `stage` in the log | Meaning                                                                                                                            |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `environment`      | `PAYMENTS_ENVIRONMENT` is not exactly `live` or `sandbox`                                                                          |
-| `exception`        | the key is missing, malformed or for the other environment, or Paddle could not be reached                                         |
-| `gateway`          | Paddle refused the call (key revoked, expired or missing a permission), or its answer could not be read                            |
-| `gateway_body`     | no active price has this plan's external id, or its product has none; `payments-webhook` could not grant access, so do not sell it |
-| `config_drift`     | the `PADDLE_PRICE_*` value is empty or is not the price Paddle returned (often another account's)                                  |
+| `stage` in the log | Meaning                                                                                                                                                        |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `environment`      | `PAYMENTS_ENVIRONMENT` is not exactly `live` or `sandbox`                                                                                                      |
+| `exception`        | the key is missing, malformed or for the other environment, or Paddle could not be reached                                                                     |
+| `gateway`          | Paddle refused the call (key revoked, expired or missing a permission), or its answer could not be read                                                        |
+| `gateway_body`     | no active price has this plan's external id and billing cycle, or its product has no external id; `payments-webhook` could not grant access, so do not sell it |
+| `config_drift`     | the `PADDLE_PRICE_*` value is empty or is not the price Paddle returned (often another account's)                                                              |
 
-**Same account check.** In one live Paddle account, find all four: the client
-token that `.env.production` ships, the API key, the four `pri_` ids, and the
-webhook destination whose secret is saved. If any one is missing there, stop.
+To close checkout again, remove `PADDLE_LIVE_API_KEY`. Manage billing and deleting an
+account that has an active plan stop working until a key is back.
 
 ## Release gate — every box must be green before "ready"
 

@@ -220,8 +220,9 @@ infers it from which Paddle keys are configured.
 
 `get-paddle-price`, `paddle-portal-session`, `delete-account` and
 `payments-webhook` call Paddle's own API with our own account's key. They do not
-use Lovable's connector gateway: no Lovable key goes to Paddle, and no Paddle key
-goes to Lovable. The code is `supabase/functions/_shared/paddle.ts` and
+use Lovable's connector gateway, and they read no Lovable key. They send Paddle
+whatever is saved in the two secrets below, so save only our own Paddle keys there.
+The code is `supabase/functions/_shared/paddle.ts` and
 `supabase/functions/_shared/paddleDirectApi.ts`.
 
 | Environment | Host                             | Secret                   | Key starts with    |
@@ -233,9 +234,11 @@ goes to Lovable. The code is `supabase/functions/_shared/paddle.ts` and
   `subscription.write` (cancel on account deletion) and
   `customer_portal_session.write` (Manage billing). Paddle answers `403` for a
   missing one.
-- **Expiry.** Paddle keys expire: 90 days by default, one year at most. When the
-  key expires, checkout, Manage billing and account deletion with an active plan
-  all fail closed. Replace the key before that date.
+- **Expiry.** A new Paddle key expires after 90 days unless another date is
+  chosen (one year at most). When the key expires, checkout, Manage billing and
+  account deletion with an active plan all fail closed, and `payments-webhook`
+  cannot finish an event that needs a price lookup, so a paid credit pack waits
+  for Paddle's retry. Replace the key before that date.
 - **Wrong key.** A missing key, a sandbox key in the live name (or the reverse)
   and a webhook secret pasted as a key are refused before any request. Logs,
   responses and stored errors hold a short code, never the key or Paddle's answer.
@@ -250,7 +253,18 @@ goes to Lovable. The code is `supabase/functions/_shared/paddle.ts` and
   `credit_pack_150`), and a subscription's product needs a non-empty one too,
   because `payments-webhook` grants access from those fields. Without them
   checkout stays closed (`price_not_configured`), so nobody pays and stays on Free.
-  Paddle's public API can read `import_meta` but not set it.
+  Paddle's public API can read `import_meta` but not set it, and it is `null` on a
+  price made the usual way.
+- **Billing cycle.** Monthly plans must bill every 1 month, annual plans every 1
+  year, and credit packs once. The webhook grants nothing for a plan sold once or a
+  pack sold on repeat, so any other cycle also keeps checkout closed. Paddle makes a
+  price one-time when the cycle is left out.
+- **Quantity.** Set each price's maximum quantity to 1 in Paddle. Its default is
+  100, and `payments-webhook` grants one plan or one pack whatever the quantity.
+  The server does not check this.
+- **Sandbox key.** While any account still holds an uncancelled sandbox
+  subscription, `PADDLE_SANDBOX_API_KEY` must work too, or deleting that account is
+  refused.
 - **One account.** The client token, the price ids, the API key and the webhook
   secret must all come from the same Paddle account.
 

@@ -7,6 +7,7 @@
  * Every failure is a constant code. No message, log line or response built here
  * holds the API key or Paddle's response body.
  */
+import type { PaidPlanId } from "./lib/lib/paidPlanAllowlist.ts";
 
 export type PaddleApiEnvironment = "sandbox" | "live";
 
@@ -70,16 +71,33 @@ export function paddleFailureCode(error: unknown): string {
   return "paddle_request_failed";
 }
 
+/**
+ * How each plan id must be billed; `null` is a one-time price. The webhook grants
+ * plans from subscription events and packs from one-time transactions, so a price
+ * billed the other way is paid for and grants nothing. Typed by plan id, so a new
+ * plan without an entry here does not compile.
+ */
+const BILLING_INTERVALS: Readonly<Record<PaidPlanId, "month" | "year" | null>> = {
+  pro_monthly: "month",
+  pro_annual: "year",
+  craft_monthly: "month",
+  craft_annual: "year",
+  founder_lifetime: null,
+  credit_pack_50: null,
+  credit_pack_150: null,
+};
+
 type PriceRow = {
   id?: unknown;
   status?: unknown;
-  billing_cycle?: unknown;
+  billing_cycle?: { interval?: unknown; frequency?: unknown } | null;
   import_meta?: { external_id?: unknown } | null;
   product?: { import_meta?: { external_id?: unknown } | null } | null;
 };
 
 /**
- * True when `payments-webhook` can turn a purchase of this price into access.
+ * True when `payments-webhook` can turn a purchase of this price into access and
+ * the price is billed the way its plan id says.
  *
  * The webhook reads the external id from the price, and for subscriptions from
  * the product too. Without them it records the event and grants nothing, so the
@@ -87,7 +105,13 @@ type PriceRow = {
  */
 function priceCanGrant(price: PriceRow, externalId: string): boolean {
   if (price.status !== "active" || price.import_meta?.external_id !== externalId) return false;
-  if (price.billing_cycle === null) return true;
+  const interval = Object.hasOwn(BILLING_INTERVALS, externalId)
+    ? BILLING_INTERVALS[externalId as PaidPlanId]
+    : undefined;
+  if (interval === undefined) return false;
+  const cycle = price.billing_cycle;
+  if (interval === null) return cycle === null;
+  if (cycle?.interval !== interval || cycle.frequency !== 1) return false;
   const productExternalId = price.product?.import_meta?.external_id;
   return typeof productExternalId === "string" && productExternalId.length > 0;
 }

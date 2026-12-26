@@ -239,8 +239,38 @@ describe("checkout opens only for a price the webhook can turn into access", () 
       overrides: { product: { import_meta: { external_id: "" } } },
     },
     { name: "the product is missing", overrides: { product: undefined } },
+    { name: "a monthly plan is a one-time price", overrides: { billing_cycle: null } },
+    { name: "the billing cycle is missing", overrides: { billing_cycle: undefined } },
+    {
+      name: "a monthly plan bills yearly",
+      overrides: { billing_cycle: { interval: "year", frequency: 1 } },
+    },
+    {
+      name: "a monthly plan bills every three months",
+      overrides: { billing_cycle: { interval: "month", frequency: 3 } },
+    },
   ])("refuses the configured price when $name", async ({ overrides }) => {
     expect(await checkoutWith(overrides)).toEqual({ status: 404, body: NOT_CONFIGURED });
+  });
+
+  const month = { interval: "month", frequency: 1 };
+  const year = { interval: "year", frequency: 1 };
+  it.each([
+    { plan: "pro_monthly", right: month, wrong: [null, year] },
+    { plan: "pro_annual", right: year, wrong: [null, month] },
+    { plan: "credit_pack_50", right: null, wrong: [month, year] },
+    { plan: "credit_pack_150", right: null, wrong: [month, year] },
+    { plan: "not_a_plan", right: undefined, wrong: [null, month, year] },
+  ])("finds $plan only when it is billed the way the webhook grants it", async (row) => {
+    const cycles = [row.right, ...row.wrong].filter((cycle) => cycle !== undefined);
+    const prices = cycles.map((billing_cycle, index) =>
+      price({ id: `pri_${index}`, billing_cycle, import_meta: { external_id: row.plan } }),
+    );
+    const h = paddleDirectHarness({ ...BOTH_KEYS, respond: () => pricePage(prices) });
+    const response = await h.shared.gatewayFetch("live", `/prices?external_id=${row.plan}`);
+    expect(await response.json()).toEqual({
+      data: row.right === undefined ? [] : [{ id: "pri_0" }],
+    });
   });
 
   it("needs no product external id for a one-time price, as the webhook does not", async () => {

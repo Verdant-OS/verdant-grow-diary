@@ -61,7 +61,7 @@ reviewer_sha: Seats A and C passed #3279 at 7bbb449538ea8891311d8507d743885598bb
 session_state: cloud agent bc-6c968fad-7f13-57fc-ad8a-4cc9409fd302; follow-up PR ready for review; no merge
 claimed_by: Cursor cloud agent, 2026-12-24
 owner: Cursor cloud agent for this follow-up slice
-last_updated: 2026-12-26 23:22 UTC, Cursor cloud agent
+last_updated: 2026-12-26 23:24 UTC, Cursor cloud agent
 ```
 
 ## Correction 2026-12-24 14:44 UTC
@@ -246,3 +246,7 @@ This note appends to the 23:15 UTC correction. It does not rewrite it. The new c
 `bunx vitest run src/test/quick-log-audit-followup-cleanup-copy.test.tsx --reporter=dot` passed: 1 file, 2 tests. Replacing the four cleanup-failure strings with the old refresh sentence made both tests fail. Each received `Your reading was saved, but Verdant could not clear the retry record. Refresh before saving the same reading again.` The components were restored with `git checkout`. The restored run passed again: 1 file, 2 tests. `bunx vitest run src/test/quick-log-audit-followup-cleanup-copy.test.tsx src/test/quick-log-audit-followup-video-plain-note.test.tsx src/test/quick-log-audit-followup-water-photo-23505.test.tsx src/test/quick-log-audit-20261224-readings-lost-reply.test.tsx --reporter=dot` passed: 4 files, 30 tests. `bun run typecheck` passed.
 
 `origin/verdant-grow-diary` moved from the cut base `dcbe4ef8686eb119cdfb2834d44634f40bb80ea3` to `12a269c6355873f456df9ed984d9ab1d288c7cc3`. Scorer-lock strict against the cut base reported no tracked scorer modified. Scorer-lock strict against the live deploy tip reported three locked tests present on deploy and absent here, because those files landed after the cut: `src/test/ai-reply-length-cap.test.ts`, `src/test/tent-detail-environment-source-flagged.test.tsx`, and `src/test/tent-environment-source-rules.test.ts`. This slice did not edit those files. The next step is to merge `origin/verdant-grow-diary` into this branch, then re-run scorer-lock against the live tip. Aikido scan is `BLOCKED` because this session is not signed in to Aikido. New-head CI is `NOT_MEASURED` until it runs. The Seat C verdict at `fb255a4823b4eb75c06971c303e3fb7f9e65cb0b` does not carry.
+
+## Correction 2026-12-26 23:24 UTC
+
+This note appends to the 23:22 UTC correction. It does not rewrite it. `origin/verdant-grow-diary` at `12a269c6355873f456df9ed984d9ab1d288c7cc3` was merged into `cursor/quick-log-audit-followup-d302` with the ort strategy and no conflicts. After that merge, `node scripts/scorer-lock.mjs --report --strict --base origin/verdant-grow-diary` reported no tracked scorer modified. `bunx vitest run src/test/quick-log-audit-followup-cleanup-copy.test.tsx --reporter=dot` passed: 1 file, 2 tests. `bun run typecheck` passed. The cleanup-failure copy and the `!videoFile` guard are still present. New-head CI remains `NOT_MEASURED` until it runs.

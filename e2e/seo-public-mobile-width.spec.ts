@@ -23,6 +23,26 @@ async function expectPageToFit(page: Page) {
   expect(layout.used).toBeLessThanOrEqual(layout.available + 1);
 }
 
+async function expectToolTextToFit(card: Locator) {
+  await expect(card.locator("h3 + p")).toBeVisible();
+  const overflow = await card.evaluate((el) => {
+    const style = getComputedStyle(el);
+    const start = el.getBoundingClientRect().left + el.clientLeft;
+    const left = start + parseFloat(style.paddingLeft);
+    const right = start + el.clientWidth - parseFloat(style.paddingRight);
+
+    // Measure the text itself. A narrow box can still let a long identifier spill out.
+    return Array.from(el.querySelectorAll("h3, h3 + p"), (node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const text = range.getBoundingClientRect();
+      return Math.max(left - text.left, text.right - right);
+    });
+  });
+  expect(overflow).toHaveLength(2);
+  for (const pixels of overflow) expect(pixels).toBeLessThanOrEqual(1);
+}
+
 async function expectLocalScroll(container: Locator) {
   await expect(container).toBeVisible();
   const sizes = await container.evaluate((el) => {
@@ -63,6 +83,12 @@ for (const width of [320, 390]) {
       const button = page.getByTestId("tool-explorer-run-get_latest_sensor_snapshot");
       await expect(button).toBeVisible();
       await expectPageToFit(page);
+      const sensor = page.getByTestId("tool-explorer-get_latest_sensor_snapshot");
+      await expect(
+        sensor.getByRole("heading", { level: 3, name: "get_latest_sensor_snapshot", exact: true }),
+      ).toBeVisible();
+      await expect(sensor.locator("h3 code")).toHaveText("get_latest_sensor_snapshot");
+      await expectToolTextToFit(sensor);
       expect(
         await button.evaluate(
           (el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1,

@@ -363,9 +363,15 @@ function ToolCard({
       aria-label={tool.title}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+        <div className="[overflow-wrap:anywhere]">
           <h3 className="text-lg font-semibold">
-            <code className="font-mono">{tool.name}</code>
+            <code className="font-mono">
+              {tool.name
+                .split("_")
+                .flatMap((part, index) =>
+                  index === 0 ? [part] : ["_", <wbr key={index} />, part],
+                )}
+            </code>
           </h3>
           <p className="text-sm text-muted-foreground max-w-prose">{tool.description}</p>
         </div>

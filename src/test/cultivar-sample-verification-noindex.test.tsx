@@ -74,17 +74,21 @@ describe("cultivar verification search index gate", () => {
   });
 
   it("keeps a verified profile's static document indexable when the live library is still sample", () => {
-    const base = VERDANT_CULTIVARS[0];
-    expect(base.verificationStatus).toBe("sample");
-    expect(buildStaticCultivarDocument(base).metadata.robots).toBe("noindex, follow");
+    const base = VERDANT_CULTIVARS.find((cultivar) => cultivar.slug === "og-kush");
+    expect(base).toBeDefined();
+    expect(base!.verificationStatus).toBe("sample");
+    const sourDiesel = VERDANT_CULTIVARS.find((cultivar) => cultivar.slug === "sour-diesel");
+    expect(sourDiesel?.verificationStatus).toBe("verified");
+    expect(buildStaticCultivarDocument(sourDiesel!).metadata.robots).toBe("index, follow");
+    expect(buildStaticCultivarDocument(base!).metadata.robots).toBe("noindex, follow");
     expect(
-      buildStaticCultivarDocument({ ...base, verificationStatus: "verified" }).metadata.robots,
+      buildStaticCultivarDocument({ ...base!, verificationStatus: "verified" }).metadata.robots,
     ).toBe("index, follow");
     expect(
-      buildStaticCultivarDocument({ ...base, verificationStatus: "reviewed" }).metadata.robots,
+      buildStaticCultivarDocument({ ...base!, verificationStatus: "reviewed" }).metadata.robots,
     ).toBe("index, follow");
     expect(
-      buildStaticCultivarDocument({ ...base, verificationStatus: "community" }).metadata.robots,
+      buildStaticCultivarDocument({ ...base!, verificationStatus: "community" }).metadata.robots,
     ).toBe("noindex, follow");
   });
 

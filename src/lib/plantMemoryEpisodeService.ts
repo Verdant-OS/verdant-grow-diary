@@ -171,7 +171,7 @@ export async function saveRunLearningDecision(
     if ((existing ?? []).length === 1) {
       const { error: updateError } = await supabase
         .from("diary_entries")
-        .update({ note: draft.note, details: draft.details as unknown as Json })
+        .update({ note: draft.note, details: draft.details as unknown as NonNullable<Json> })
         .eq("id", existing![0].id);
       if (updateError) return { ok: false, reason: "save_failed" };
       return { ok: true, updatedExisting: true };
@@ -182,7 +182,7 @@ export async function saveRunLearningDecision(
       tent_id: draft.tent_id,
       plant_id: draft.plant_id,
       note: draft.note,
-      details: draft.details as unknown as Json,
+      details: draft.details as unknown as NonNullable<Json>,
       // user_id deliberately omitted — DB default remains authoritative.
     });
     if (insertError) return { ok: false, reason: "save_failed" };

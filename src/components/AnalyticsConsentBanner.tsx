@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { useAnalyticsConsent } from "@/hooks/useAnalyticsConsent";
 import { Button } from "@/components/ui/button";
+import { useAnalyticsConsentBannerReachable } from "@/hooks/useAnalyticsConsentBannerReachable";
 import {
   ANALYTICS_CONSENT_BANNER_OFFSET_PROPERTY,
   analyticsConsentBannerOffsetValue,
@@ -14,9 +15,15 @@ import {
  *
  * While visible, the measured height is published as a document offset so
  * page content can sit above the fixed bar.
+ *
+ * On a phone the copy sits beside the two stacked actions in smaller type, so
+ * the bar stays short (Cheek, 2026-12-05). Both actions keep 44px targets.
  */
 export function AnalyticsConsentBanner() {
   const { decision, hydrated, accept, decline } = useAnalyticsConsent();
+  // An open Quick Log sheet disables pointer events outside itself; it holds
+  // this so the banner can still be answered without closing it (VER-543).
+  const reachable = useAnalyticsConsentBannerReachable();
   const bannerRef = useRef<HTMLDivElement>(null);
   const visible = hydrated && decision === "unset";
 
@@ -58,26 +65,28 @@ export function AnalyticsConsentBanner() {
       aria-live="polite"
       aria-label="Analytics consent"
       data-testid="analytics-consent-banner"
-      className="fixed inset-x-0 bottom-0 z-[100] border-t border-border bg-card/95 px-3 py-2 backdrop-blur supports-[backdrop-filter]:bg-card/80 sm:px-4 sm:py-1.5"
+      data-analytics-consent-banner=""
+      style={reachable ? { pointerEvents: "auto" } : undefined}
+      className="fixed inset-x-0 bottom-0 z-[100] border-t border-border bg-card/95 px-3 py-1.5 backdrop-blur supports-[backdrop-filter]:bg-card/80 sm:px-4"
     >
-      <div className="mx-auto flex max-w-3xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-        <p className="text-xs leading-snug text-muted-foreground sm:text-sm sm:leading-normal">
+      <div className="mx-auto flex max-w-3xl flex-row items-center gap-2 sm:justify-between sm:gap-3">
+        <p className="min-w-0 flex-1 text-[11px] leading-tight text-muted-foreground sm:text-sm sm:leading-normal">
           We use Google Analytics to understand which parts of Verdant growers actually use.
           Accepting also enables Ahrefs and PostHog. PostHog uses your account ID to record when you
           first activate a paid plan. Your diary entries, payment details and email stay out of that
           event.
         </p>
-        <div className="flex shrink-0 gap-2">
+        <div className="flex w-32 shrink-0 flex-col gap-1 sm:w-auto sm:flex-row sm:gap-2">
           <Button
             variant="outline"
-            className="min-h-11 flex-1 sm:flex-none"
+            className="min-h-11 w-full px-2 text-xs sm:w-auto sm:px-4 sm:text-sm"
             data-testid="analytics-consent-decline"
             onClick={decline}
           >
             Decline
           </Button>
           <Button
-            className="min-h-11 flex-1 sm:flex-none"
+            className="min-h-11 w-full px-2 text-xs sm:w-auto sm:px-4 sm:text-sm"
             data-testid="analytics-consent-accept"
             onClick={accept}
           >

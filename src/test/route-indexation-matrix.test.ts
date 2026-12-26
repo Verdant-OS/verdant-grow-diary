@@ -393,26 +393,16 @@ describe("route indexation matrix", () => {
     const indexableSlugs = VERDANT_CULTIVARS.filter((cultivar) =>
       cultivarVerificationIsSearchIndexable(cultivar.verificationStatus),
     ).map((cultivar) => cultivar.slug);
-    // The two sentences below are only true while no slug is indexable and the
-    // library holds ten sample entries. When either changes, the doc must change.
-    expect(
-      indexableSlugs,
-      "A cultivar is now reviewed/verified (indexable): update docs/seo/route-indexation-matrix.md " +
-        'line ~101 ("Today all ten … noindex, follow …") and line ~112 ("No cultivar detail ' +
-        'document is indexable today…"), then this test.',
-    ).toEqual([]);
-    expect(
-      VERDANT_CULTIVARS.length,
-      'The cultivar count changed: update "all ten" in docs/seo/route-indexation-matrix.md line ~101.',
-    ).toBe(10);
-    expect(VERDANT_CULTIVARS.every((cultivar) => cultivar.verificationStatus === "sample")).toBe(
-      true,
+    expect(indexableSlugs).toEqual(["sour-diesel"]);
+    expect(VERDANT_CULTIVARS.length).toBe(10);
+    const samples = VERDANT_CULTIVARS.filter((cultivar) => cultivar.slug !== "sour-diesel");
+    expect(samples).toHaveLength(9);
+    expect(samples.every((cultivar) => cultivar.verificationStatus === "sample")).toBe(true);
+    expect(MATRIX).toContain(
+      "Nine `VERDANT_CULTIVARS` entries are `sample` and stay `noindex, follow` and out of the sitemap. `sour-diesel` is `verified`, so it is `index, follow` and its `<loc>` is in the sitemap.",
     );
     expect(MATRIX).toContain(
-      "Today all ten `VERDANT_CULTIVARS` entries are `sample`, so all ten slugs are `noindex, follow` and not in the sitemap.",
-    );
-    expect(MATRIX).toContain(
-      "- No cultivar detail document is indexable today. `buildStaticCultivarJsonLd` still gives each `/cultivars/<slug>` document WebPage, a cultivar collection node, FAQPage, BreadcrumbList, and Article, but all ten are `noindex, follow` (see the inventory), so that schema is not on an indexable document.",
+      "- `/cultivars/sour-diesel` is the indexable cultivar detail document. `buildStaticCultivarJsonLd` gives each `/cultivars/<slug>` document WebPage, a cultivar collection node, FAQPage, BreadcrumbList, and Article. The other nine stay `noindex, follow` (see the inventory).",
     );
   });
 

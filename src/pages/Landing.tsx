@@ -11,6 +11,7 @@ import { useAuth } from "@/store/auth";
 import BrandLogo from "@/components/BrandLogo";
 import LeadCaptureForm from "@/components/LeadCaptureForm";
 import LandingAuthedOnboardingBridge from "@/components/LandingAuthedOnboardingBridge";
+import LandingRealRunHero from "@/components/LandingRealRunHero";
 import PublicOneTentTour from "@/components/PublicOneTentTour";
 import { usePageSeo } from "@/hooks/usePageSeo";
 import {
@@ -19,6 +20,11 @@ import {
   VERDANT_TRUST,
 } from "@/constants/verdantPositioningCopy";
 import { VERDANT_SEO_LANDING_SECTIONS, VERDANT_LANDING_FAQ } from "@/constants/verdantSeoCopy";
+import {
+  HOMEPAGE_DISCOVERY_LINKS,
+  HOMEPAGE_DISCOVERY_NAV_LABEL,
+} from "@/constants/homepageDiscoveryLinks";
+import { HOMEPAGE_SOFTWARE_ONLY_FOOTER } from "@/lib/homepageMerchantCopyRules";
 import { buildFaqPageJsonLd, safeJsonLdStringify } from "@/lib/seoStructuredData";
 import { trackPricingEvent } from "@/lib/pricingAnalytics";
 import {
@@ -37,11 +43,16 @@ import { resolveKnownRouteReturnTo } from "@/lib/authRedirectRules";
  *    tents, sensors, alerts, or action_queue queries),
  *  - call Supabase with user-scoped data queries,
  *  - expose private dashboard internals,
- *  - display any live metrics, sensor values, or AI Coach output,
+ *  - display any live metrics, account sensor values, or AI Coach output,
  *  - introduce any write path.
  *
  * Copy lives in `src/constants/verdantPositioningCopy.ts`. This file is a
  * presenter only.
+ *
+ * The hero's real-run panel (`LandingRealRunHero`) is fixed copy from
+ * `src/constants/landingRealRunHeroCopy.ts`: recorded lines from one real
+ * run, with its one climate chip labeled as a manual reading. It reads no
+ * account and nothing on it is live.
  */
 export interface LandingProps {
   canonicalPath?: "/";
@@ -157,8 +168,8 @@ export default function Landing({ canonicalPath = "/", trackPageView = true }: L
           {VERDANT_HERO.eyebrow}
         </p>
         <h1 className="mt-2 font-display text-3xl font-bold leading-tight tracking-tight sm:mt-4 sm:text-4xl md:text-6xl">
-          See what changed.
-          <span className="block text-primary">Decide what to do next.</span>
+          When a plant looks off,{" "}
+          <span className="block text-primary">see what changed.</span>
         </h1>
         <p className="mx-auto mt-3 max-w-2xl text-sm leading-tight text-muted-foreground sm:mt-6 sm:text-base sm:leading-relaxed md:text-lg">
           {VERDANT_HERO.subheadline}
@@ -219,6 +230,8 @@ export default function Landing({ canonicalPath = "/", trackPageView = true }: L
           </a>
         </div>
         <p className="mt-3 text-xs text-muted-foreground sm:mt-6">{VERDANT_HERO.safetyLine}</p>
+        {/* A real run, after the CTAs so they stay first on a phone's first paint. */}
+        <LandingRealRunHero />
         {user && <LandingAuthedOnboardingBridge />}
       </section>
 
@@ -290,7 +303,7 @@ export default function Landing({ canonicalPath = "/", trackPageView = true }: L
           <li>Plant and tent tracking</li>
           <li>Sensor-aware dashboard — for safer insight, never blind automation</li>
           <li>Environment alerts</li>
-          <li>AI Doctor — cautious, evidence-based</li>
+          <li>AI Plant Check — cautious, evidence-based</li>
           <li>Approval-required Action Queue</li>
         </ul>
       </section>
@@ -322,7 +335,7 @@ export default function Landing({ canonicalPath = "/", trackPageView = true }: L
             Free 60-second check
           </p>
           <h2 className="mt-3 font-display text-2xl font-semibold md:text-3xl">
-            Is your grow context ready for AI Doctor?
+            Is your grow context ready for AI Plant Check?
           </h2>
           <p className="mx-auto mt-4 max-w-2xl text-sm leading-6 text-muted-foreground md:text-base">
             Check plant stage, medium, pot size, recent care, photos, sensors, grow targets, and
@@ -430,6 +443,20 @@ export default function Landing({ canonicalPath = "/", trackPageView = true }: L
             verdantgrowdiary.com
           </a>
         </p>
+        <nav
+          aria-label={HOMEPAGE_DISCOVERY_NAV_LABEL}
+          className="flex flex-wrap justify-center gap-x-6"
+        >
+          {HOMEPAGE_DISCOVERY_LINKS.map(({ to, label }) => (
+            <Link
+              key={to}
+              to={to}
+              className="inline-flex min-h-11 items-center rounded-sm underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
         <nav aria-label="Legal" className="flex flex-wrap justify-center gap-x-4 gap-y-1">
           <Link to="/terms" className="hover:text-foreground">
             Terms of Service
@@ -444,6 +471,7 @@ export default function Landing({ canonicalPath = "/", trackPageView = true }: L
         <p className="text-xs">
           Operated by Matthew Tyler Cheek. Payments processed by Paddle.com as Merchant of Record.
         </p>
+        <p className="text-xs">{HOMEPAGE_SOFTWARE_ONLY_FOOTER}</p>
       </footer>
     </main>
   );

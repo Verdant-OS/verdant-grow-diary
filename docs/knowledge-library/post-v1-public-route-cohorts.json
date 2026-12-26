@@ -31,6 +31,12 @@
       "sourcePullRequest": 3168,
       "rationale": "This public guide answers whether a grower needs the AC Infinity app, a dedicated grow diary, or both, states that AC Infinity app export import is not confirmed yet, and sits outside the immutable v1 roadmap allocation.",
       "paths": ["/guides/ac-infinity-app-vs-grow-diary"]
+    },
+    {
+      "id": "PV1-NUTRIENT-CHART-GROW-DIARY-GUIDE",
+      "sourcePullRequest": 3246,
+      "rationale": "This public guide replaces five near-identical brand nutrient guides with one guide on logging any nutrient chart, keeps Cronk as the first brand case study, adds no doses, and sits outside the immutable v1 roadmap allocation; the five v1 records are consolidated into it.",
+      "paths": ["/guides/nutrient-chart-grow-diary"]
     }
   ]
 }

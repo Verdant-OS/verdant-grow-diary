@@ -24,6 +24,18 @@ export function formatReportedPercentRange(min: number | null, max: number | nul
   return `${min}–${max}% reported`;
 }
 
+/** The guide already cites a sourced difficulty as a reported tendency. */
+export function sourcedDifficultyCitation(
+  sections: readonly {
+    reportedTendencies: readonly { text: string; evidenceKeys: readonly string[] }[];
+  }[],
+): string | null {
+  const match = sections
+    .flatMap((section) => section.reportedTendencies)
+    .find((item) => item.evidenceKeys.length > 0 && /notoriously difficult/i.test(item.text));
+  return match?.text ?? null;
+}
+
 export function buildCultivarSummaryRows(
   cultivar: VerdantCultivarProfile,
   formattedVerifiedDate: string,
@@ -39,7 +51,7 @@ export function buildCultivarSummaryRows(
     },
     {
       label: "Seed expression",
-      value: formatCultivarSeedExpression(cultivar.seedExpression),
+      value: cultivar.seedExpressionSummary ?? formatCultivarSeedExpression(cultivar.seedExpression),
     },
     {
       label: "Reported flower window",
@@ -47,11 +59,13 @@ export function buildCultivarSummaryRows(
     },
     {
       label: "Reported THC",
-      value: formatReportedPercentRange(cultivar.thcPctMin, cultivar.thcPctMax),
+      value:
+        cultivar.thcSummary ?? formatReportedPercentRange(cultivar.thcPctMin, cultivar.thcPctMax),
     },
     {
       label: "Reported CBD",
-      value: formatReportedPercentRange(cultivar.cbdPctMin, cultivar.cbdPctMax),
+      value:
+        cultivar.cbdSummary ?? formatReportedPercentRange(cultivar.cbdPctMin, cultivar.cbdPctMax),
     },
     {
       label: "Guide version",

@@ -44,9 +44,27 @@ type ForwardTarget = {
   diary: boolean;
 };
 
+export type CollectionHostOptions = {
+  /**
+   * Keep Playwright's own `navigator.webdriver === true`. The app never loads
+   * GA in a browser that reports automation, so a spec that asserts the tag
+   * after consent must look like a grower's browser. Only a spec that proves
+   * the automation guard sets this.
+   */
+  readonly reportAutomation?: boolean;
+};
+
+/**
+ * Init script: report `navigator.webdriver` as false, as a grower's browser
+ * does. Applied to every page the spec's context opens.
+ */
+export const PRESENT_AS_INTERACTIVE_BROWSER_SCRIPT =
+  'Object.defineProperty(Navigator.prototype, "webdriver", { configurable: true, get: () => false });';
+
 export function pointSpecAtGoogleAnalyticsCollectionHost(
   proxyPort: number,
   appPort = 5173,
+  options: CollectionHostOptions = {},
 ): string {
   const origin = `http://verdantgrowdiary.com:${proxyPort}`;
   test.use({
@@ -55,6 +73,11 @@ export function pointSpecAtGoogleAnalyticsCollectionHost(
       await apply(launchOptionsForCollectionHost(collectionBrowserName(browserName), proxyPort));
     },
   });
+  if (!options.reportAutomation) {
+    test.beforeEach(async ({ context }) => {
+      await context.addInitScript({ content: PRESENT_AS_INTERACTIVE_BROWSER_SCRIPT });
+    });
+  }
   // Listen in the worker only. Playwright also loads this file to collect tests,
   // and a second bind on the same port fails. The browser launches after this hook.
   test.beforeAll(async () => {

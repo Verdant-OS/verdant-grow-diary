@@ -1,4 +1,5 @@
 import VpdStageMissingBadge from "@/components/VpdStageMissingBadge";
+import TimelineGrowVisitRecorder from "@/components/TimelineGrowVisitRecorder";
 import EcowittTentSnapshotV0Card from "@/components/EcowittTentSnapshotV0Card";
 import EnvironmentStabilityCard from "@/components/EnvironmentStabilityCard";
 import WateringCadenceHistoryStrip from "@/components/WateringCadenceHistoryStrip";
@@ -8,6 +9,8 @@ import { CaptureFreshness } from "@/lib/captureFreshnessRules";
 import { computeEnvironmentStability } from "@/lib/environmentStabilityRules";
 import { formatTentHeaderDescription, formatTentLightLine } from "@/lib/tentDetailBlankFieldRules";
 import { useParams, Link, useSearchParams } from "@/lib/react-router-compat";
+import { useHasRole } from "@/hooks/useHasRole";
+import { SensorDevToolingAccess } from "@/lib/sensorDevToolingAccess";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { useAuth } from "@/store/auth";
 import { useNowTick } from "@/hooks/useNowTick";
@@ -38,6 +41,7 @@ import { useTentManualDiarySnapshots } from "@/hooks/useTentManualDiarySnapshots
 import { buildTentManualHistoryRead } from "@/lib/tentManualEnvironmentEventRules";
 import ManualSnapshotTimelineSection from "@/components/ManualSnapshotTimelineSection";
 import TimelineMemorySection from "@/components/TimelineMemorySection";
+import { TimelineMemoryFilterProvider } from "@/lib/timelineMemoryFilterContext";
 import QuickLogGroupedTimelineSection from "@/components/QuickLogGroupedTimelineSection";
 
 import ImportedSensorHistoryPanel from "@/components/ImportedSensorHistoryPanel";
@@ -98,13 +102,25 @@ import {
 } from "@/lib/environmentStageTargetRules";
 import { cn } from "@/lib/utils";
 import GlanceNameList from "@/components/GlanceNameList";
+import TentPlantGlanceRow from "@/components/TentPlantGlanceRow";
 import TentSensorStrip from "@/components/TentSensorStrip";
 import TentDetailQuickLogButton from "@/components/TentDetailQuickLogButton";
 import { buildGlanceNameListView } from "@/lib/glanceNameListRules";
+import { buildTentPlantLastSeen, TENT_PLANT_LAST_SEEN_COPY } from "@/lib/tentPlantLastSeenRules";
 import {
   resolveTentSensorStripFreshness,
   resolveTentSensorStripVpd,
+  tentEnvironmentHeaderVisible,
 } from "@/lib/tentSensorStripRules";
+import {
+  TENT_SENSOR_STRIP_READ_TIMEOUT_MS,
+  buildTentSensorStripPill,
+  resolveTentSensorReadState,
+  tentSensorReadWaiting,
+  tentSensorStripClimateQuality,
+  tentSensorStripEmptyCopy,
+} from "@/lib/tentSensorStripPillRules";
+import { useReadTimedOut } from "@/hooks/useReadTimedOut";
 import FirstPlantMemoryCta from "@/components/FirstPlantMemoryCta";
 import { buildPlantQuickLogPrefill } from "@/lib/plantQuickLogPrefillRules";
 import TentPlantRosterPanel from "@/components/TentPlantRosterPanel";
@@ -148,7 +164,10 @@ import {
   tentDetailCaptureClimate,
   tentDetailVpdNeedsOwnProvenance,
 } from "@/lib/tentDetailVpdRules";
-import { withMetricDeviceIds } from "@/lib/dashboardSensorEvidenceRules";
+import {
+  selectCurrentStateSourceRows,
+  withMetricDeviceIds,
+} from "@/lib/dashboardSensorEvidenceRules";
 
 const EMPTY_TENT_PLANTS: never[] = [];
 
@@ -171,6 +190,11 @@ export default function TentDetail() {
     writeTentPlantRosterIncludeArchived(id ?? null, next);
   };
   const [searchParams, setSearchParams] = useSearchParams();
+  const operatorRole = useHasRole("operator");
+  const customerSurface = SensorDevToolingAccess.isCustomerSurface({
+    requested: searchParams.get("operator") === "1",
+    roleStatus: operatorRole.status,
+  });
   const [selectedPlantTabId, setSelectedPlantTabIdState] = useState<string | null>(
     () => readTentPlantTabsUrlPlantId(searchParams) ?? readTentPlantTabsSelectedPlantId(id ?? null),
   );
@@ -244,7 +268,12 @@ export default function TentDetail() {
     [readings, quickLogManuals.data],
   );
   const nowMs = useNowTick();
-  const sensorHeader = buildTentSensorHeaderView(readings, nowMs);
+  // Simulated, demo and unknown-source rows never stand as this tent's current
+  // reading (#3196): the plant page and Dashboard drop them by the same source
+  // policy (#3171). Quality-flagged rows stay so the page can label a rejected
+  // capture. The chart and history lists keep reading every row.
+  const currentStateReadings = useMemo(() => selectCurrentStateSourceRows(readings), [readings]);
+  const sensorHeader = buildTentSensorHeaderView(currentStateReadings, nowMs);
   const sensorSnap = sensorHeader.snapshot;
   // Environment chips merge per metric: a strictly newer Quick Log manual
   // temperature or humidity replaces only that metric; CO₂ and every other
@@ -267,6 +296,11 @@ export default function TentDetail() {
     displayedSource: displayedClimate.snapshot?.source ?? null,
     nowMs,
   });
+  const showEnvironmentHeader = tentEnvironmentHeaderVisible({
+    currentHasReadings: sensorHeader.hasReadings,
+    anySensorRowsHadReadings: buildTentSensorHeaderView(readings, nowMs).hasReadings,
+    headerCapturedAt: environmentHeader.capturedAt,
+  });
   const climateChipStale = tentClimateChipStale({
     manualMetrics: displayedClimate.manualMetrics,
     manualStale: displayedClimate.manualStale,
@@ -280,9 +314,11 @@ export default function TentDetail() {
   // the cohort makes `sensorSnap.source` manual (Copilot P1 on #2430 at fcd86356).
   // Each header metric's device, so its capture refs never match another
   // device at the same instant (Copilot and Codex on #2451 at 6d0fa53c).
-  const snapWithDevices = sensorSnap ? withMetricDeviceIds(sensorSnap, readings) : sensorSnap;
+  const snapWithDevices = sensorSnap
+    ? withMetricDeviceIds(sensorSnap, currentStateReadings)
+    : sensorSnap;
   const storedVpdRowUntrusted = tentDetailVpdRowUntrusted(
-    readings,
+    currentStateReadings,
     sensorHeader.capturedAt,
     sensorSnap?.metric_refs?.vpd?.source ?? null,
     snapWithDevices?.metric_device_ids?.vpd ?? null,
@@ -324,7 +360,7 @@ export default function TentDetail() {
     // RH (Codex P2 on #2303 at 3e689090).
     contributors: tonightMetrics.find((metric) => metric.key === "vpd")?.inputs ?? null,
     captureClimate: tentDetailCaptureClimate(
-      readings,
+      currentStateReadings,
       tonightSnapshot.status === "ok" ? tonightSnapshot.snapshot : null,
     ),
     nowMs,
@@ -378,7 +414,8 @@ export default function TentDetail() {
   const activeCount = getActivePlantCount(visibilityPlants);
   const rosterActivity = useTentPlantRosterActivity(allPlants);
   // A card without a profile photo shows the plant's newest diary photo, like
-  // /plants (#3121) and the Plant Detail hero, from the roster rows above.
+  // /plants (#3121) and the Plant Detail hero, from the roster rows above. The
+  // rows at the top show the newest diary photo for every plant.
   const plantCardPhotos = usePlantCardPhotoFallback({
     plants: visiblePlants,
     diaryRows: rosterActivity.rows,
@@ -388,8 +425,18 @@ export default function TentDetail() {
   useEffect(() => {
     setPlantsGlanceExpanded(false);
   }, [id]);
+  // Each row at the top reuses what the page already loaded: the newest diary
+  // photo and the last log, both from the roster rows above.
+  const glancePlants = filterVisiblePlants(visibilityPlants, { showArchived: false });
+  const glancePlantById = new Map(glancePlants.map((p) => [p.id, p]));
+  const glanceLastSeen = buildTentPlantLastSeen({
+    plantIds: glancePlants.map((p) => p.id),
+    diaryRows: rosterActivity.rows,
+    readStateByPlantId: rosterActivity.readStateByPlantId,
+    nowMs,
+  });
   const plantsGlance = buildGlanceNameListView({
-    items: filterVisiblePlants(visibilityPlants, { showArchived: false }).map((p) => ({
+    items: glancePlants.map((p) => ({
       id: p.id,
       label: p.name,
       href: plantDetailPath(p.id, { tentId: tent?.id ?? id ?? null }),
@@ -416,6 +463,62 @@ export default function TentDetail() {
       ? fallbackVpdSourceLabel
       : (sensorHeader.sourceLabel ?? headerVpdObservation.sourceLabel ?? null),
   });
+  const stripTemperature = convertCelsiusForDisplay(snap?.temp);
+  // Only the strip waits on this read. A slow or failed one changes the strip's
+  // words, never the plants, diary or Quick Log on this page.
+  const sensorReadState = resolveTentSensorReadState({
+    isPending: sensorReadings.isPending,
+    isError: sensorReadings.isError,
+    timedOut: useReadTimedOut(
+      tentSensorReadWaiting(sensorReadings),
+      id ?? "none",
+      TENT_SENSOR_STRIP_READ_TIMEOUT_MS,
+    ),
+  });
+  // Hand-typed Quick Log readings are a separate read. The strip says that
+  // nothing is there only after both have answered.
+  const manualReadState = resolveTentSensorReadState({
+    isPending: quickLogManuals.isPending,
+    isError: quickLogManuals.isError,
+    timedOut: useReadTimedOut(
+      tentSensorReadWaiting(quickLogManuals),
+      id ?? "none",
+      TENT_SENSOR_STRIP_READ_TIMEOUT_MS,
+    ),
+  });
+  const stripPillInput = {
+    read: sensorReadState,
+    manualRead: manualReadState,
+    sensorCapturedAt: sensorHeader.capturedAt,
+    hasStoredReadings: readings.length > 0 || quickLogManuals.data.length > 0,
+    nowMs,
+  };
+  const climatePill = buildTentSensorStripPill({
+    ...stripPillInput,
+    freshness: sensorStripFreshness,
+    source: displayedClimate.fromManual ? "manual" : (sensorSnap?.source ?? null),
+    quality: tentSensorStripClimateQuality({
+      truth: sensorHeader.truth,
+      rows: currentStateReadings,
+      capturedAt: sensorHeader.capturedAt,
+      replacedByManual: displayedClimate.manualMetrics,
+    }),
+  });
+  const sensorStripPills = {
+    climate: climatePill,
+    // Without a VPD the strip says "VPD unavailable." and the pill still says
+    // how the tent's latest reading stands.
+    vpd:
+      sensorStripVpd.value === null
+        ? climatePill
+        : buildTentSensorStripPill({
+            ...stripPillInput,
+            freshness: sensorStripVpd.freshness,
+            source: headerVpdObservation.source,
+            // The page withholds a VPD its truth checks reject.
+            quality: "ok",
+          }),
+  };
 
   // Reconcile persisted/URL selected tab against currently visible plants.
   // If the restored plant id no longer exists, or is archived while archived
@@ -558,6 +661,7 @@ export default function TentDetail() {
 
   return (
     <div>
+      <TimelineGrowVisitRecorder growId={tent.growId} reason="route" />
       {/* A tent with exactly one active plant can prove its plant target, so
           the sheet opens plant-scoped and the grower reaches Better/Same/Worse
           without reselecting. Several plants keep the tent scope and one
@@ -594,8 +698,9 @@ export default function TentDetail() {
       />
 
       {/* Plants first, right under the tent name: compact, tappable plant
-          names, then a compact sensor strip with the latest readings and
-          their freshness (Cheek, 2026-11-28). Detailed metrics follow below. */}
+          rows (photo, last log, one-tap log), then a compact sensor strip with
+          the latest readings and their freshness (Cheek, 2026-11-28 and
+          2026-12-25). Detailed metrics follow below. */}
       <GlanceNameList
         view={plantsGlance}
         title="Plants"
@@ -605,16 +710,30 @@ export default function TentDetail() {
         unknownText={plantListRead.message ?? "Plant list not loaded yet."}
         onToggle={() => setPlantsGlanceExpanded((open) => !open)}
         testId="tent-detail-plants-glance"
+        renderRow={(item, itemTestId) => (
+          <TentPlantGlanceRow
+            name={item.label}
+            href={item.href}
+            status={glanceLastSeen.get(item.id)?.text ?? TENT_PLANT_LAST_SEEN_COPY.unavailable}
+            diaryPhotoUrl={plantCardPhotos.newestByPlantId.get(item.id) ?? null}
+            profilePhoto={glancePlantById.get(item.id)?.photo ?? null}
+            quickLogPrefill={buildPlantQuickLogPrefill({
+              plantId: item.id,
+              plantName: item.label,
+              growId: glancePlantById.get(item.id)?.growId ?? tent.growId ?? null,
+              tentId: tent.id,
+              tentName: tent.name,
+            })}
+            testId={itemTestId}
+          />
+        )}
       />
       <TentSensorStrip
         climateFreshness={sensorStripFreshness}
         temperature={
-          snap?.temp !== null && snap?.temp !== undefined
-            ? {
-                value: (convertCelsiusForDisplay(snap.temp) ?? 0).toFixed(1),
-                unit: getTemperatureUnitSymbol(),
-              }
-            : null
+          stripTemperature === null
+            ? null
+            : { value: stripTemperature.toFixed(1), unit: getTemperatureUnitSymbol() }
         }
         humidity={snap?.rh !== null && snap?.rh !== undefined ? String(snap.rh) : null}
         vpd={sensorStripVpd}
@@ -623,6 +742,8 @@ export default function TentDetail() {
             ? null
             : formatSensorValue("vpd_kpa", sensorStripVpd.value).replace(/\s*kPa$/, "")
         }
+        pills={sensorStripPills}
+        emptyCopy={tentSensorStripEmptyCopy([sensorReadState, manualReadState])}
       />
 
       {/* One-Tent Loop continuity card. Enable "Open plant" only when
@@ -1088,7 +1209,7 @@ export default function TentDetail() {
       <div className="glass rounded-2xl p-4 mb-6">
         <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
           <h2 className="font-display font-semibold">Environment</h2>
-          {sensorHeader.hasReadings && (
+          {showEnvironmentHeader && (
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               {environmentHeader.capturedAt && (
                 <span data-testid="tent-detail-sensor-captured">
@@ -1162,9 +1283,10 @@ export default function TentDetail() {
 
       <ManualSnapshotTimelineSection scope="tent" tentId={id ?? null} />
 
-      <QuickLogGroupedTimelineSection scope="tent" tentId={id ?? null} />
-
-      <TimelineMemorySection scope="tent" tentId={id ?? null} />
+      <TimelineMemoryFilterProvider>
+        <QuickLogGroupedTimelineSection scope="tent" tentId={id ?? null} />
+        <TimelineMemorySection scope="tent" tentId={id ?? null} />
+      </TimelineMemoryFilterProvider>
 
       <ImportedSensorHistoryPanel
         tentId={id ?? null}
@@ -1194,8 +1316,8 @@ export default function TentDetail() {
         }}
       />
 
-      {id && <TentSensorWebhookSettingsCard tentId={id} />}
-      {id && <TentBridgeTokensCard tentId={id} />}
+      {id && !customerSurface && <TentSensorWebhookSettingsCard tentId={id} />}
+      {id && !customerSurface && <TentBridgeTokensCard tentId={id} />}
       {id && <TentSensorSourceHealthCard tentId={id} />}
 
       <TentAiDoctorSessionsPanel tentId={id ?? null} />

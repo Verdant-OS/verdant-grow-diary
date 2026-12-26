@@ -19,8 +19,8 @@ const LANDING = readFileSync(resolve(__dirname, "..", "pages/Landing.tsx"), "utf
 
 describe("Verdant positioning copy constants", () => {
   it("hero uses the strong grower-facing headline", () => {
-    expect(VERDANT_HERO.headline).toMatch(/See what changed/);
-    expect(VERDANT_HERO.headline).toMatch(/Decide what to do next/);
+    expect(VERDANT_HERO.headline).toMatch(/When a plant looks off/);
+    expect(VERDANT_HERO.headline).toMatch(/see what changed/);
   });
 
   it("subheadline names the anti-lock-in wedge (gear you already own)", () => {
@@ -82,8 +82,8 @@ describe("Verdant positioning copy constants", () => {
 
 describe("Landing page renders the polished positioning", () => {
   it("hero headline appears in the landing source", () => {
-    expect(LANDING).toMatch(/See what changed/);
-    expect(LANDING).toMatch(/Decide what to do next/);
+    expect(LANDING).toMatch(/When a plant looks off/);
+    expect(LANDING).toMatch(/see what changed/);
   });
 
   it("subheadline / trust copy references gear you already own and equipment safety", () => {

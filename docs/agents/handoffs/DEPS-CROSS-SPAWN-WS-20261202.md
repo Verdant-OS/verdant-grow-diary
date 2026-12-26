@@ -1,7 +1,8 @@
 # DEPS-CROSS-SPAWN-WS-20261202
 
 ```text
-TASK DEPS-CROSS-SPAWN-WS-20261202  priority: P1  status: OPEN
+TASK DEPS-CROSS-SPAWN-WS-20261202  priority: P1  status: CLOSED
+closed: 2026-12-04 by Claude thread session (cross-spawn 1251581 task). Reason: merged. #3148 merged 2026-12-03T06:50:14Z as f1f57990a926c1cbf631fa80c73ea63782447b43 (PR head 0a7e9236a739ac4cda61eaae650d89dce65b5d3a), read from the GitHub API. Follow-up for the later cross-spawn advisory 1251581 is DEPS-CROSS-SPAWN-1251581-20261204.
 goal: `bun run check:deps` passes again, so the "Dependency & Security CI" lane stops failing on every pull request and on the deploy branch.
 why: Since 2026-12-02 01:19 UTC (merge-group run 46786245064; the last pass was a PR run on 2026-11-30 15:59 UTC) every run of the lane fails at "Dependency security scan" with "check-dependency-security: BLOCKED - bun: Advisory on "cross-spawn" is critical severity (id=1250823). - bun: Advisory on "ws" is high severity (id=1251030)." Seen on deploy-branch pushes c3092cc19, b8580e3a0 and a7ec088df, and on PRs #3135 (85ba9938), #3144 (6e982a25) and #3145 (833dff7b). The PRs' own code is not the cause: the advisories are new and match the lockfile the PRs inherit from the base. Cheek asked for the failing checks on #3077, #3135, #3144 and #3145 to be fixed (2026-12-02 19:23 UTC).
 advisories: cross-spawn GHSA-ghv9-86vm-4v8m (critical, >=7.0.0 <7.1.0, command injection on Windows batch files); ws GHSA-37g9-w4hg-h9qr (high, >=8.0.0 <8.23.0, memory exhaustion via unbounded automatic pong responses). Both from `bun audit --json`.

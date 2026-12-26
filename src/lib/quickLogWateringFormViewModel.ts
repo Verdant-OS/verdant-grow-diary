@@ -6,6 +6,7 @@
  * mapper never derives a watering schedule, target, diagnosis, or dryback.
  */
 
+import { normalizeQuickLogStage } from "./quickLogStageDefaultRules";
 import { isExplicitNegativeDecimal, resolveEcPpm500Pair } from "./ecPpm500PairRules";
 import {
   ROOT_ZONE_DRAINAGE_OBSERVATIONS,
@@ -89,6 +90,12 @@ export interface BuildWateringFormPayloadInput {
   humidityPct?: string | null;
   vpdKpa?: string | null;
   baseDetails?: Record<string, unknown> | null;
+  /**
+   * Stage stored on the resolved target (the plant's stage for a plant, the
+   * tent's for a tent), the same stage a Note save stamps. A canonical stage
+   * is written as `details.stage`; a missing or unknown one is left out.
+   */
+  stage?: string | null;
 }
 
 export type WateringFormFailureReason =
@@ -291,6 +298,11 @@ export function buildWateringFormPayload(
     if (!manualObservation) return { ok: false, reason: "manual_observation:invalid" };
     details[ROOT_ZONE_MANUAL_OBSERVATION_DETAILS_KEY] = manualObservation;
   }
+  // Zero-defect board D8: the watering RPC writes no stage column, so a
+  // watering showed "Stage not recorded" beside same-day notes. Keep the
+  // target's stage at save time in details; the Timeline reads it back.
+  const stage = normalizeQuickLogStage(input.stage ?? null);
+  if (stage) details[QUICK_LOG_WATERING_STAGE_DETAILS_KEY] = stage;
 
   const note = trim(input.note);
   const payload: WateringTypedEventInput = {
@@ -311,6 +323,9 @@ export function buildWateringFormPayload(
 
   return { ok: true, payload };
 }
+
+/** Details key that carries a Quick Log watering's stage at save time (D8). */
+export const QUICK_LOG_WATERING_STAGE_DETAILS_KEY = "stage" as const;
 
 export const WATERING_SAVE_SUCCESS_MESSAGE = "Watering logged." as const;
 export const WATERING_SAVE_FAILURE_MESSAGE =

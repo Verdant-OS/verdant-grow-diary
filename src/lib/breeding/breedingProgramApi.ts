@@ -161,7 +161,7 @@ export async function createBreedingProgram(
     step_key: s.step_key,
     generation_label: s.generation_label,
     instruction_summary: s.instruction_summary,
-    required_criteria: JSON.parse(JSON.stringify(s.required_criteria)) as Json,
+    required_criteria: JSON.parse(JSON.stringify(s.required_criteria)) as NonNullable<Json>,
     status: s.status,
   }));
 

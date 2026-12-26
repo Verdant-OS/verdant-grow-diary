@@ -1,7 +1,13 @@
 {
   "//": [
-    "Pinned mirror of the required status checks on ruleset 20421416 (\"verdant-grow-diary merge queue\"),",
-    "which targets refs/heads/verdant-grow-diary.",
+    "Pinned mirror of the required status checks on ruleset 24445196 (\"verdant-grow-diary deploy branch\"),",
+    "which targets refs/heads/verdant-grow-diary. It replaced ruleset 20421416, which no longer exists.",
+    "",
+    "A second active ruleset, 26731444 (\"copilot-advisory-review\"), requires 4 more contexts on the same",
+    "branch: Claude locked paths, EcoWitt custom-upload claims pgTAP (disposable local Postgres),",
+    "Analyze (actions) and Analyze (python). They are deliberately NOT in required: the audit reads one",
+    "ruleset, and Claude locked paths runs only on claude-slice/ pull requests, so it is skipped on",
+    "ordinary merges and a skipped required context fails the audit. 35 + 4 = 39 (read 2026-12-04).",
     "",
     "WHY PINNED AND NOT READ LIVE: GET /repos/{owner}/{repo}/rulesets needs Administration:read.",
     "The Actions permissions: block has no administration scope, so GITHUB_TOKEN can never read it.",
@@ -15,16 +21,16 @@
     "             Only a present-and-red context fails the audit here, so path-filtered or opt-in",
     "             workflows that simply did not run cannot produce a false red."
   ],
-  "rulesetId": 20421416,
-  "rulesetName": "verdant-grow-diary merge queue",
+  "rulesetId": 24445196,
+  "rulesetName": "verdant-grow-diary deploy branch",
   "branch": "verdant-grow-diary",
   "enforcement": "active",
   "refNameConditions": {
     "include": ["refs/heads/verdant-grow-diary"],
     "exclude": []
   },
-  "strictRequiredStatusChecksPolicy": true,
-  "capturedAt": "2026-08-10",
+  "strictRequiredStatusChecksPolicy": false,
+  "capturedAt": "2026-12-04",
   "required": [
     "Full test suite (shard 1/32)",
     "Full test suite (shard 10/32)",

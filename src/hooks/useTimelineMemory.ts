@@ -30,6 +30,7 @@ import type {
 } from "@/lib/timelineFilterRules";
 import { deriveSensorEvidenceMode } from "@/lib/aiDoctorSessionPersistence";
 import { isQuickLogCompanionDiaryRow } from "@/lib/quick-log/quickLogDiaryCompanionRules";
+import { quickLogCompanionPhotoEvidence } from "@/lib/aiDoctorReadinessEffectiveSensorRules";
 import { buildEarlyStageTimelineViewModel } from "@/lib/earlyStageTimelineViewModel";
 import {
   attachQuickLogCompanionSnapshots,
@@ -55,6 +56,7 @@ import {
   contextEvidenceReadStatus,
   type ContextEvidenceReadStatus,
 } from "@/lib/aiDoctorContextReadStateRules";
+import { TentMemoryQuery } from "@/lib/tentMemoryQueryRules";
 
 export const TIMELINE_MEMORY_DEFAULT_LIMIT = 100;
 
@@ -92,20 +94,27 @@ function readPhotosArray(details: unknown): unknown {
   return undefined;
 }
 
+function withOwningPlant(item: TimelineDiaryItem, plantId: string | null): TimelineDiaryItem {
+  return Object.assign(item, { plantId });
+}
+
 function diaryRowToDiaryItem(row: RawRow): TimelineDiaryItem {
-  return {
-    kind: "diary",
-    key: row.id,
-    occurredAt: row.entry_at,
-    eventType: readEventType(row.details),
-    hasPhoto: !!row.photo_url,
-    note: row.note,
-    sensorSnapshot: readSensorSnapshot(row.details),
-    photoUrl: row.photo_url ?? null,
-    photos: readPhotosArray(row.details),
-    stage: readStage(row.stage, row.details),
-    earlyStage: buildEarlyStageTimelineViewModel(row.details),
-  };
+  return withOwningPlant(
+    {
+      kind: "diary",
+      key: row.id,
+      occurredAt: row.entry_at,
+      eventType: readEventType(row.details),
+      hasPhoto: !!row.photo_url,
+      note: row.note,
+      sensorSnapshot: readSensorSnapshot(row.details),
+      photoUrl: row.photo_url ?? null,
+      photos: readPhotosArray(row.details),
+      stage: readStage(row.stage, row.details),
+      earlyStage: buildEarlyStageTimelineViewModel(row.details),
+    },
+    typeof row.plant_id === "string" && row.plant_id.length > 0 ? row.plant_id : null,
+  );
 }
 
 function groupedParentToDiaryItem(entry: QuickLogTimelineEntry): TimelineDiaryItem | null {
@@ -162,7 +171,13 @@ async function fetchRows(scope: TimelineMemoryScope, limit: number): Promise<Raw
       .from("diary_entries")
       .select("id, plant_id, tent_id, entry_at, note, photo_url, stage, details");
     if (withRetractionFilter) q = q.is("retracted_at", null);
-    q = scope.kind === "plant" ? q.eq("plant_id", scope.plantId) : q.eq("tent_id", scope.tentId);
+    if (scope.kind === "plant") {
+      q = q.eq("plant_id", scope.plantId);
+    } else {
+      // Tent page only. Companion mirrors are a second capped read. Leaving
+      // them in this page lets a hidden mirror evict a visible card.
+      q = q.eq("tent_id", scope.tentId).is("details->>linked_grow_event_id" as never, null);
+    }
     return q.order("entry_at", { ascending: false }).limit(limit);
   });
   if (error) throw error;
@@ -289,6 +304,11 @@ export interface UseTimelineMemoryResult {
    * Optional only so older test doubles remain source-compatible.
    */
   displayItems?: TimelineMemoryItem[];
+  /**
+   * Rows the chips count. On a tent this adds the grouped Quick Log card.
+   * That card is rendered by the grouped section, which uses the same chip.
+   */
+  filterItems?: TimelineMemoryItem[];
   /** Exact-linked manual companions, exposed for ownership-aware presenters. */
   companionItems?: TimelineManualSnapshotItem[];
   /** A linked row existed, but its companion/parent verification read failed. */
@@ -326,14 +346,17 @@ export function useTimelineMemory(
     enabled: false,
   });
   const query = useQuery({
-    queryKey: [
-      "timeline_memory",
-      scope?.kind ?? "none",
-      scope?.kind === "plant" ? scope.plantId : null,
-      scope?.kind === "plant" ? (scope.tentId ?? null) : null,
-      scope?.kind === "tent" ? scope.tentId : null,
-      limit,
-    ],
+    queryKey:
+      scope?.kind === "tent"
+        ? TentMemoryQuery.memoryListQueryKey(scope.tentId, limit)
+        : [
+            "timeline_memory",
+            scope?.kind ?? "none",
+            scope?.kind === "plant" ? scope.plantId : null,
+            scope?.kind === "plant" ? (scope.tentId ?? null) : null,
+            null,
+            limit,
+          ],
     enabled: scope !== null,
     queryFn: async (): Promise<{
       items: TimelineMemoryItem[];
@@ -356,22 +379,29 @@ export function useTimelineMemory(
         fetchAiDoctorAuditRows(scope, limit),
         fetchQuickLogCompanionRows(scope, limit),
       ]);
-      const linkedGrowEventIds = selectQuickLogCompanionLinkedGrowEventIds(companionResult.rows);
+      const linkedGrowEventIds = [
+        ...new Set([
+          ...selectQuickLogCompanionLinkedGrowEventIds(companionResult.rows),
+          ...quickLogCompanionPhotoEvidence(companionResult.rows)
+            .map((photo) => photo.linkedGrowEventId)
+            .filter((id): id is string => typeof id === "string" && id.length > 0),
+        ]),
+      ];
       const parentResult = companionResult.unavailable
         ? { rows: [] as RawGrowEventRow[], unavailable: false }
         : await fetchQuickLogParentRows(scope, linkedGrowEventIds);
       const displayItems: TimelineMemoryItem[] = [];
       for (const row of rows) {
-        // Quick Log v1 companion rows duplicate a grow_event already
-        // rendered by QuickLogGroupedTimelineSection. Skip them here so
-        // the same event never appears twice on a page that mounts both
-        // sections. The grouped timeline renders the canonical event.
+        // The grouped section owns the Quick Log card, including its photo,
+        // volume, snapshot, and edit controls. Memory does not render the mirror.
         if (isQuickLogCompanionDiaryRow(row)) continue;
-        const snap = rowToManualSnapshotItem(row);
+        const photo = TentMemoryQuery.scopePhotoUrl(row, scope.kind);
+        const displayRow = photo === row.photo_url ? row : { ...row, photo_url: photo };
+        const snap = rowToManualSnapshotItem(displayRow);
         if (snap) {
           displayItems.push(snap);
         } else {
-          displayItems.push(diaryRowToDiaryItem(row));
+          displayItems.push(diaryRowToDiaryItem(displayRow));
         }
       }
 
@@ -410,10 +440,29 @@ export function useTimelineMemory(
           return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
         });
 
+      const parentActionIds = new Set(
+        actionEntries
+          .map((entry) => (entry.kind === "environment" ? null : entry.action.id))
+          .filter((id): id is string => typeof id === "string" && id.length > 0),
+      );
+      const photoByParent = new Map<string, string | null>();
+      for (const photo of quickLogCompanionPhotoEvidence(companionResult.rows)) {
+        const parentId = photo.linkedGrowEventId;
+        if (!parentId || !parentActionIds.has(parentId)) continue;
+        if (!photoByParent.has(parentId)) photoByParent.set(parentId, photo.plantId);
+      }
       const groupedParentItems: TimelineDiaryItem[] = [];
       for (const entry of actionEntries) {
         const parentItem = groupedParentToDiaryItem(entry);
-        if (parentItem) groupedParentItems.push(parentItem);
+        if (!parentItem) continue;
+        const actionId = entry.kind === "environment" ? null : entry.action.id;
+        const owner = actionId ? photoByParent.get(actionId) : undefined;
+        groupedParentItems.push(
+          withOwningPlant(
+            owner === undefined ? parentItem : { ...parentItem, hasPhoto: true },
+            owner === undefined ? null : owner,
+          ),
+        );
       }
 
       sortItems(displayItems);
@@ -435,13 +484,18 @@ export function useTimelineMemory(
       if (parentItem) groupedParentItems.push(parentItem);
     }
   }
+  const displayItems = buildTimelineMemoryDisplayItems(
+    baseDisplayItems,
+    companionItems,
+    groupedTimeline.data ?? [],
+  );
   return {
     items: mergeTimelineMemoryItems([...(query.data?.items ?? []), ...groupedParentItems]),
-    displayItems: buildTimelineMemoryDisplayItems(
-      baseDisplayItems,
-      companionItems,
-      groupedTimeline.data ?? [],
-    ),
+    displayItems,
+    filterItems:
+      scope?.kind === "tent"
+        ? [...displayItems, ...TentMemoryQuery.chipItems(groupedTimeline.data ?? [])]
+        : undefined,
     companionItems,
     companionEvidenceUnavailable: query.data?.companionEvidenceUnavailable ?? false,
     auditEvidenceUnavailable: query.data?.auditEvidenceUnavailable ?? false,

@@ -75,8 +75,6 @@ import {
   requestGrantsAnalyticsCapture,
 } from "../_shared/posthogAiObservability.ts";
 
-const SUPABASE_JS_SPECIFIER = "npm:@supabase/supabase-js@2";
-
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -100,9 +98,13 @@ export type AiDoctorHandlerDeps = {
   createClient?: AiDoctorCreateClient;
 };
 
+// The specifier must stay a string literal. Supabase bundles only the imports
+// it can see in the source; a computed specifier left supabase-js out of the
+// deployed function, which then threw TypeError at stage=auth (live log
+// 2026-12-04). Tests inject createClient and never load this module.
 async function loadSupabaseClientFactory(): Promise<AiDoctorCreateClient> {
-  const mod = await import(/* @vite-ignore */ SUPABASE_JS_SPECIFIER);
-  return mod.createClient as AiDoctorCreateClient;
+  const mod = await import("./supabaseClientFactory.ts");
+  return mod.createClient as unknown as AiDoctorCreateClient;
 }
 
 const TIMEOUT_MS = 25_000;

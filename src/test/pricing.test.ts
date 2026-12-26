@@ -109,7 +109,7 @@ describe("Craft tier", () => {
 
   it("Craft card highlights the Pro Blueprint and 300 AI Doctor credits", () => {
     expect(CONSTANTS).toMatch(/Pro Blueprint: live per-stage SOP scoring/);
-    expect(CONSTANTS).toMatch(/300 AI Doctor credits \/ month/);
+    expect(CONSTANTS).toMatch(/300 AI Plant Check credits \/ month/);
   });
 
   it("Craft CTAs open Paddle checkout with craft price keys", () => {
@@ -252,11 +252,11 @@ describe("Monthly/Annual billing toggle", () => {
 
 describe("AI Doctor credits", () => {
   it("Free card mentions 3 AI Doctor credits per grow", () => {
-    expect(CONSTANTS).toMatch(/3 AI Doctor credits per grow/);
+    expect(CONSTANTS).toMatch(/3 AI Plant Check credits per grow/);
   });
 
   it("Pro card mentions 100 AI Doctor credits / month", () => {
-    expect(CONSTANTS).toMatch(/100 AI Doctor credits \/ month/);
+    expect(CONSTANTS).toMatch(/100 AI Plant Check credits \/ month/);
   });
 
   it("AI credit copy does not sell Founder Lifetime", () => {
@@ -267,7 +267,7 @@ describe("AI Doctor credits", () => {
     expect(founderSentences).toEqual([EXISTING_FOUNDER_HOLDER_NOTE]);
     expect(EXISTING_FOUNDER_HOLDER_NOTE).toMatch(/^Existing Founder members /);
     expect(EXISTING_FOUNDER_HOLDER_NOTE).not.toMatch(/\$|\bbuy|purchase|\bseat|\bslot|lifetime/i);
-    expect(CONSTANTS).toMatch(/100 AI Doctor credits \/ month/);
+    expect(CONSTANTS).toMatch(/100 AI Plant Check credits \/ month/);
   });
 
   it("constants never say unlimited AI", () => {

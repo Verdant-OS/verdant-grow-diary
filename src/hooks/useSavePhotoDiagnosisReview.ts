@@ -64,7 +64,7 @@ export function useSavePhotoDiagnosisReview(options: UseSavePhotoDiagnosisReview
           tent_id: draft.tent_id,
           note: draft.note,
           entry_at: draft.details.recorded_at,
-          details: draft.details as unknown as Json,
+          details: draft.details as unknown as NonNullable<Json>,
         });
 
         if (error) {

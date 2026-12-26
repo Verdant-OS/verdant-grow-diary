@@ -245,12 +245,20 @@ export function buildEnvironmentAlerts(inputs: AlertInputs): EnvironmentAlert[] 
   // When no grow targets exist, evaluate temp/RH/VPD against conservative
   // default ranges. Only triggers from real, non-stale, non-sim snapshots.
   if (targets && targets.status === "missing_targets") {
+    // A null stage is "no single stage", not "skip extremes". Omit it so the
+    // conservative stage-agnostic band still catches dangerous readings.
+    // An explicit stage keeps its own band. Seedling ranges are never
+    // substituted for a missing stage.
+    const explicitStage =
+      "stage" in inputs && inputs.stage != null && String(inputs.stage).trim() !== ""
+        ? inputs.stage
+        : undefined;
     const defaults = buildDefaultThresholdAlerts({
       snapshot,
       now,
       deviceLabel: inputs.deviceLabel ?? null,
       createdAt,
-      ...("stage" in inputs ? { stage: inputs.stage ?? null } : {}),
+      ...(explicitStage !== undefined ? { stage: explicitStage } : {}),
     });
     alerts.push(...defaults);
   }

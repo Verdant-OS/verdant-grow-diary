@@ -33,8 +33,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  findGrowTargetRangeError,
+  parseGrowTargetInput,
+  type GrowTargetFieldKey,
+} from "@/lib/growTargetRangeRules";
 
-type Field = "temp" | "rh" | "vpd" | "soil_wc" | "soil_ec" | "soil_temp" | "ppfd";
+type Field = GrowTargetFieldKey;
 
 interface FieldDef {
   key: Field;
@@ -119,9 +124,7 @@ export function rowToForm(
 }
 
 function parseField(v: string): number | null {
-  if (v.trim() === "") return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
+  return parseGrowTargetInput(v);
 }
 
 interface Props {
@@ -173,16 +176,8 @@ export default function GrowTargetsEditor({
     };
   }, [open, user, growId, toast, unit]);
 
-  const invalid = useMemo(() => {
-    for (const f of FIELDS) {
-      const min = parseField(form[`${f.key}_min`]);
-      const max = parseField(form[`${f.key}_max`]);
-      if (min !== null && max !== null && min > max) {
-        return `${f.label} min must be ≤ max`;
-      }
-    }
-    return null;
-  }, [form]);
+  // Entry bounds (humidity 0–100 %) and min ≤ max live in growTargetRangeRules.
+  const invalid = useMemo(() => findGrowTargetRangeError(form, FIELDS), [form]);
 
   async function handleSave() {
     if (!user) return;

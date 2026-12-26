@@ -97,7 +97,7 @@ export interface DiaryEntryInsertPayload {
   tent_id: string | null;
   plant_id: string | null;
   note: string;
-  details: Json;
+  details: NonNullable<Json>;
 }
 
 interface VerifiedActionRow {
@@ -128,7 +128,7 @@ export function buildActionFollowUpInsertPayload(
       photo_reference: draft.photoReference ?? null,
       sensor_snapshot_id: draft.sensorSnapshotId ?? null,
       idempotency_key: buildActionFollowUpIdempotencyKey(verifiedAction.id),
-    } as unknown as Json,
+    } as unknown as NonNullable<Json>,
   };
 }
 

@@ -58,7 +58,7 @@ describe("Verdant SEO landing copy", () => {
       "grow diary app",
       "grow room VPD tracker",
       "gear you already own",
-      "AI grow doctor",
+      "AI Plant Check",
       "plant memory",
     ]) {
       expect(combined.toLowerCase()).toContain(phrase.toLowerCase());

@@ -36,7 +36,7 @@ export const CULTIVAR_SEED_PAYLOAD_TAG = "verdant_cultivar_payload";
  * constant to it; published migrations are never edited.
  */
 export const CULTIVAR_PARITY_MIGRATION_PATH =
-  "supabase/migrations/20261001160000_strain_reference_library_v1_1_parity.sql";
+  "supabase/migrations/20261205040000_sour_diesel_verified_profile_parity.sql";
 
 /** Context strings the V1 seed wrote for its stored-but-not-rendered claims. */
 const CHEMOTYPE_CLAIM_CONTEXT = {
@@ -75,12 +75,26 @@ export interface CultivarSeedPayloadSource {
   source_type: string;
   retrieved_at: string;
   license_or_usage_notes: string;
+  link_policy?: "nofollow" | "unlinked";
 }
 
 export interface CultivarSeedPayloadBreeder {
   name: string;
   normalized_name: string;
   slug: string;
+}
+
+/**
+ * The retired Sour Diesel placeholder. It names no reviewed breeder and never
+ * becomes a breeders row. Match the whole sentence so a real breeder whose
+ * name begins with "Unknown" is still inserted.
+ */
+export const UNREVIEWED_BREEDER_SENTENCE =
+  "Unknown / disputed. Kept and spread by AJ; a breeder known as the Weasel is credited in competing accounts.";
+
+/** True only for the retired placeholder sentence above. */
+export function isUnreviewedBreederSentence(name: string): boolean {
+  return name === UNREVIEWED_BREEDER_SENTENCE;
 }
 
 export interface CultivarSeedPayloadClaim {
@@ -151,6 +165,19 @@ export interface CultivarSeedPayloadCultivar {
     finish_note: string;
   }[];
   publication_status: string;
+  lineage_claims: VerdantCultivarProfile["lineageClaims"];
+  same_name_lines: VerdantCultivarProfile["sameNameLines"];
+  same_name_note: string | null;
+  editorial_faq: VerdantCultivarProfile["editorialFaq"];
+  dek: string | null;
+  meta_description: string | null;
+  seo_title: string | null;
+  article_headline: string | null;
+  date_published: string | null;
+  date_modified: string | null;
+  seed_expression_summary: string | null;
+  thc_summary: string | null;
+  cbd_summary: string | null;
   verification_status: string;
   data_origin: string;
   last_verified_at: string;
@@ -193,9 +220,27 @@ function stableUuid(prefix: string, ordinal: number): string {
   return `${prefix}-0000-4000-8000-${String(ordinal).padStart(12, "0")}`;
 }
 
-/** V1 seed numbering: shared literature 1–4, profile sources 101+. */
-function sourceOrdinal(index: number): number {
-  return index < 4 ? index + 1 : 100 + (index - 3);
+/** V1 seed numbering: shared literature 1–4, profile sources 101–110.
+ * New sources continue at 111 so a removed V1 key does not renumber the rest. */
+const V1_SOURCE_ORDINALS: Readonly<Record<string, number>> = {
+  "watts-2021-terpene-genetics": 1,
+  "cannabinoid-method-context-2019": 2,
+  "cannabinoid-spatial-variability-2025": 3,
+  "chemotype-genomics-2021": 4,
+  "sour-diesel-public-profile": 101,
+  "og-kush-public-profile": 102,
+  "blue-dream-public-profile": 103,
+  "gg4-public-profile": 104,
+  "lemon-cherry-gelato-public-profile": 105,
+  "oreoz-public-profile": 106,
+  "do-si-dos-public-profile": 107,
+  "blue-cookies-public-profile": 108,
+  "jack-herer-public-profile": 109,
+  "sour-stomper-product-info": 110,
+};
+
+function sourceOrdinal(key: string, newSourceIndex: number): number {
+  return V1_SOURCE_ORDINALS[key] ?? 111 + newSourceIndex;
 }
 
 function slugifyNormalized(normalized: string): string {
@@ -238,8 +283,7 @@ export function expectedAliasSourceKey(profile: VerdantCultivarProfile): string 
   return profile.sourceKeys[0] ?? null;
 }
 
-/** The ten sample profiles all carry a sourced difficulty. A null difficulty
- * cannot enter the seed payload while the column is NOT NULL. */
+/** The seed column is NOT NULL. A null public difficulty cannot be stored. */
 function requireDifficulty(
   profile: VerdantCultivarProfile,
 ): Exclude<VerdantCultivarProfile["difficulty"], null> {
@@ -256,8 +300,15 @@ function requireDifficulty(
 export function buildCultivarDatabaseSeedPayload(
   input: CultivarSeedPayloadInput,
 ): CultivarSeedPayload {
-  const sources: CultivarSeedPayloadSource[] = input.sources.map((source, index) => ({
-    id: stableUuid("51000000", sourceOrdinal(index)),
+  let newSourceIndex = 0;
+  const sources: CultivarSeedPayloadSource[] = input.sources.map((source) => ({
+    id: stableUuid(
+      "51000000",
+      sourceOrdinal(
+        source.key,
+        source.key in V1_SOURCE_ORDINALS ? 0 : newSourceIndex++,
+      ),
+    ),
     source_key: source.key,
     title: source.title,
     publisher: source.publisher,
@@ -265,12 +316,14 @@ export function buildCultivarDatabaseSeedPayload(
     source_type: source.sourceType,
     retrieved_at: source.retrievedAt,
     license_or_usage_notes: source.licenseNotes,
+    ...(source.linkPolicy ? { link_policy: source.linkPolicy } : {}),
   }));
 
   const breederNames = [
     ...new Set(input.profiles.map((profile) => profile.breeder).filter((b) => b !== null)),
   ] as string[];
   const breeders = breederNames
+    .filter((name) => !isUnreviewedBreederSentence(name))
     .map((name) => {
       const normalized = normalizeSharedSearchText(name);
       return {
@@ -286,6 +339,10 @@ export function buildCultivarDatabaseSeedPayload(
 
   const cultivars = input.profiles.map((profile, index): CultivarSeedPayloadCultivar => {
     const ordinal = index + 1;
+    // Version 1 keeps the V1 ordinals. A later guide version must not reuse them:
+    // the v1 sour-diesel guide is 5500…0009 and its terpene claims use 5600…0101+.
+    const claimOrdinal = profile.guideVersion === 1 ? ordinal : 1000 + ordinal;
+    const slugOrdinal = slugsInOrder.indexOf(profile.slug) + 1;
     const profileSourceKey = profile.sourceKeys[0];
     if (!profileSourceKey) throw new Error(`${profile.slug} has no profile source`);
 
@@ -303,7 +360,7 @@ export function buildCultivarDatabaseSeedPayload(
         context.decarboxylation_factor = claim.context.decarboxylationFactor;
       }
       claims.push({
-        id: stableUuid("57000000", ordinal * 100 + (traitKey === "reported_thc_pct" ? 1 : 2)),
+        id: stableUuid("57000000", claimOrdinal * 100 + (traitKey === "reported_thc_pct" ? 1 : 2)),
         trait_key: traitKey,
         value_min: claim.valueMinPct,
         value_max: claim.valueMaxPct,
@@ -317,7 +374,7 @@ export function buildCultivarDatabaseSeedPayload(
       });
     }
     claims.push({
-      id: stableUuid("57000000", ordinal * 100 + 3),
+      id: stableUuid("57000000", claimOrdinal * 100 + 3),
       trait_key: "chemotype",
       value_min: null,
       value_max: null,
@@ -330,7 +387,7 @@ export function buildCultivarDatabaseSeedPayload(
       verified_at: profile.lastVerifiedAt,
     });
     claims.push({
-      id: stableUuid("57000000", ordinal * 100 + 4),
+      id: stableUuid("57000000", claimOrdinal * 100 + 4),
       trait_key: "reported_dominant_terpenes",
       value_min: null,
       value_max: null,
@@ -346,7 +403,7 @@ export function buildCultivarDatabaseSeedPayload(
       if (terpene.rank === null) throw new Error(`${profile.slug}: unranked terpene claim`);
       const hasValue = terpene.valueMinPct !== null || terpene.valueMaxPct !== null;
       claims.push({
-        id: stableUuid("56000000", ordinal * 100 + terpene.rank),
+        id: stableUuid("56000000", claimOrdinal * 100 + terpene.rank),
         trait_key: CULTIVAR_TERPENE_TRAIT,
         value_min: terpene.valueMinPct,
         value_max: terpene.valueMaxPct,
@@ -405,7 +462,10 @@ export function buildCultivarDatabaseSeedPayload(
       slug: profile.slug,
       canonical_name: profile.name,
       normalized_name: normalizeSharedSearchText(profile.name),
-      breeder_normalized_name: profile.breeder ? normalizeSharedSearchText(profile.breeder) : null,
+      breeder_normalized_name:
+        profile.breeder && !isUnreviewedBreederSentence(profile.breeder)
+          ? normalizeSharedSearchText(profile.breeder)
+          : null,
       life_cycle: profile.lifeCycle,
       seed_expression: profile.seedExpression,
       market_classification: profile.marketClassification,
@@ -436,6 +496,19 @@ export function buildCultivarDatabaseSeedPayload(
         finish_note: pheno.finishNote,
       })),
       publication_status: profile.publicationStatus,
+      lineage_claims: profile.lineageClaims,
+      same_name_lines: profile.sameNameLines,
+      same_name_note: profile.sameNameNote,
+      editorial_faq: profile.editorialFaq,
+      dek: profile.dek,
+      meta_description: profile.metaDescription,
+      seo_title: profile.seoTitle ?? null,
+      article_headline: profile.articleHeadline ?? null,
+      date_published: profile.datePublished ?? null,
+      date_modified: profile.dateModified ?? null,
+      seed_expression_summary: profile.seedExpressionSummary ?? null,
+      thc_summary: profile.thcSummary ?? null,
+      cbd_summary: profile.cbdSummary ?? null,
       verification_status: profile.verificationStatus,
       data_origin: CULTIVAR_DATA_ORIGIN_DATABASE_VALUES[profile.dataOrigin],
       last_verified_at: profile.lastVerifiedAt,
@@ -451,7 +524,10 @@ export function buildCultivarDatabaseSeedPayload(
       })),
       claims,
       guide: {
-        id: stableUuid("55000000", slugsInOrder.indexOf(profile.slug) + 1),
+        id: stableUuid(
+          "55000000",
+          profile.guideVersion === 1 ? slugOrdinal : slugOrdinal * 100 + profile.guideVersion,
+        ),
         version: profile.guideVersion,
         title: `${profile.name} sample reference guide`,
         base_template_key:

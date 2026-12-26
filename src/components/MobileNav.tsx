@@ -36,6 +36,7 @@ import {
 } from "@/lib/analyticsConsentBannerLayout";
 import { useState } from "react";
 import OperatorModeLink from "@/components/OperatorModeLink";
+import { AiPlantCheckDisplayCopy } from "@/constants/aiPlantCheckDisplayCopy";
 import { isNavigationItemActive, type NavigationActiveRule } from "@/lib/navigationActiveRules";
 import {
   LABS_NAVIGATION_DESTINATIONS,
@@ -120,7 +121,7 @@ export const moreGroups: MoreGroup[] = [
     items: [
       { to: "/alerts", label: "Alerts", icon: Bell },
       { to: "/sensors", label: "Sensors", icon: Activity },
-      { to: "/doctor", label: "AI Doctor", icon: Stethoscope },
+      { to: "/doctor", label: AiPlantCheckDisplayCopy.productName(), icon: Stethoscope },
       { to: "/reports", label: "Reports", icon: LineChart },
     ],
   },

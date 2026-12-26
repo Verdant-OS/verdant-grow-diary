@@ -15,7 +15,7 @@ describe("public One-Tent tour rules", () => {
       "Quick Log",
       "Timeline",
       "Sensor Snapshot",
-      "AI Doctor",
+      "AI Plant Check",
       "Alert",
       "Action Queue",
     ]);

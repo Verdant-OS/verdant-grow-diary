@@ -22,9 +22,8 @@
  *  3. The tents contribute at most ONE candidate, by CONSENSUS: when every
  *     recognized tent stage normalizes to the same stage, that stage is the
  *     tent candidate; when recognized tent stages disagree with each other,
- *     the tents abstain. (A grow running tents at mixed stages has no
- *     single tent truth — the grow row's declared stage governs, exactly
- *     as it did before this helper existed. Callers classifying a reading
+ *     no stage is resolved (rule 9). (A grow running tents at mixed
+ *     stages has no single tent truth. Callers classifying a reading
  *     from one specific tent should pass only that tent's stage — the
  *     scoped Dashboard passes the snapshot-selection tents.)
  *  4. HARVEST CAP: a tent-sourced candidate that normalizes to "harvest"
@@ -62,11 +61,20 @@
  *     although Flower targets are 40–55%. Rank ties go grow > tent > plant,
  *     and omitting `plantStages` behaves exactly as before.
  *
+ *  9. MIXED TENTS (Vegetation Alpha, 2026-12-07; Cheek, 2026-12-08): every
+ *     recognized tent stage votes, including seedling. `tents.stage` is
+ *     NOT NULL DEFAULT 'seedling' and Edit Tent lets a grower choose
+ *     Seedling, so a stored seedling is not evidence of an untouched
+ *     default. When recognized tent stages disagree, the result is null.
+ *     Callers then use the stage-agnostic default band (not a seedling
+ *     band, and not one tent's band). Callers that know the reading's tent
+ *     pass that tent alone, so they never reach this rule.
+ *
  * Net contract: tent stages can RESCUE a stale-trailing grow row (the
  * audited bug), but can never silently regress an actively-staged grow to
- * harvest/context-only, and never override the grow row in a mixed-stage
- * layout. Every path where the tents are ignored behaves exactly like the
- * pre-resolver code (grow row governs).
+ * harvest/context-only. In a mixed-stage layout no stage is guessed. Every
+ * path where the tents are ignored behaves exactly like the pre-resolver
+ * code (grow row governs).
  *
  * Pure: no I/O, no React, no Supabase, no time.
  */
@@ -115,6 +123,8 @@ function asRawStage(value: unknown): string | null {
 function consensusCandidate(stages: ReadonlyArray<unknown> | null | undefined): {
   raw: string | null;
   normalized: VpdStage;
+  /** True when two recognized stages disagree (the candidate abstained). */
+  disagreed: boolean;
 } {
   let raw: string | null = null;
   let normalized: VpdStage = "unknown";
@@ -127,11 +137,17 @@ function consensusCandidate(stages: ReadonlyArray<unknown> | null | undefined): 
       raw = value;
       normalized = stage;
     } else if (stage !== normalized) {
-      return { raw: null, normalized: "unknown" };
+      return { raw: null, normalized: "unknown", disagreed: true };
     }
   }
-  return { raw, normalized };
+  return { raw, normalized, disagreed: false };
 }
+
+const NO_STAGE: ResolvedAlertContextStage = {
+  stage: null,
+  normalizedStage: "unknown",
+  source: null,
+};
 
 export function resolveAlertContextStage(
   input: ResolveAlertContextStageInput,
@@ -146,6 +162,18 @@ export function resolveAlertContextStage(
     candidate.normalized === "harvest" && growKnown && growNormalized !== "harvest"
       ? { raw: null, normalized: "unknown" as VpdStage }
       : candidate;
+  // MIXED TENTS (rule 9): tents at different stages leave no single stage
+  // for a reading that spans them, so nothing is graded. A leftover
+  // harvest/cure tent the HARVEST CAP already ignores does not count as a
+  // disagreement, so it cannot switch an active grow's alerting off here
+  // either.
+  const harvestCapped = growKnown && growNormalized !== "harvest";
+  const comparableTentStages = (input.tentStages ?? []).filter(
+    (s) => !(harvestCapped && normalizeVpdStage(asRawStage(s)) === "harvest"),
+  );
+  if (consensusCandidate(comparableTentStages).disagreed) return NO_STAGE;
+  // The tent candidate still sees a harvest tent the cap will drop, so a
+  // leftover harvest tent beside a live stage abstains instead of winning.
   const tent = capHarvest(consensusCandidate(input.tentStages));
   const plant = capHarvest(consensusCandidate(input.plantStages));
 
@@ -154,7 +182,7 @@ export function resolveAlertContextStage(
   // stands.
   let best: ResolvedAlertContextStage = growKnown
     ? { stage: growRaw, normalizedStage: growNormalized, source: "grow" }
-    : { stage: null, normalizedStage: "unknown", source: null };
+    : NO_STAGE;
   let bestRank = growKnown ? progressionRank(growNormalized) : -1;
   for (const [candidate, source] of [
     [tent, "tent"],

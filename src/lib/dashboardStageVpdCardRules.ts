@@ -1,6 +1,11 @@
 /**
  * The VPD the Dashboard's Stage-aware VPD card shows, and whether it is stale.
  *
+ * A stored VPD is shown only when its capture is at least as new as the
+ * temperature and RH pair (`storedVpdSupersededByPair`, VER-535): a blank-VPD
+ * manual reading newer than the stored VPD shows the VPD calculated from that
+ * reading, never the older stored one.
+ *
  * A stored VPD is shown dated by the snapshot, unless the temperature and RH
  * beside it are stuck or unrealistic: then it reads Invalid, as Tonight does,
  * because a stored 1.10 kPa next to RH 0% is not a reading to trust (Seat C on
@@ -33,13 +38,26 @@
  *
  * Pure: no React, no I/O; the clock is a parameter.
  */
-import { hasCalculatedVpd, type AlertEvaluationSnapshot } from "@/lib/alertSnapshotDerivedVpdRules";
-import type { QuickLogMergedSnapshot } from "@/lib/latestSnapshotQuickLogMerge";
+import {
+  hasCalculatedVpd,
+  pairCaptureRejected,
+  pairInputsInvalid,
+  pairMetricDevice,
+  pairMetricSource,
+  pairSourceFamily,
+  withCaptureDerivedVpd,
+  type AlertEvaluationSnapshot,
+  type PairSnapshot,
+} from "@/lib/alertSnapshotDerivedVpdRules";
 import { CaptureFreshness } from "@/lib/captureFreshnessRules";
+import { formatAgeLabel } from "@/lib/sensorSnapshotFreshnessRules";
 import { isSnapshotStale, type SensorSnapshot } from "@/lib/sensorSnapshot";
-import type { SensorSnapshotCaptureEvidence } from "@/lib/sensorSnapshotCaptureEvidence";
 import { captureRefsMatch, sensorCaptureRef } from "@/lib/sensorCaptureRefRules";
-import { classifyManualMetric, isHumidityStuckExtreme } from "@/lib/sensorTruthRules";
+import { classifyManualMetric } from "@/lib/sensorTruthRules";
+import {
+  snapshotMetricCapturedAt,
+  storedVpdSupersededByPair,
+} from "@/lib/snapshotVpdPrecedenceRules";
 import { isClimateMetric, TONIGHT_FUTURE_SKEW_MS } from "@/lib/tonightTentHomeViewModel";
 import { classifyCurrentStateSource } from "@/lib/sensorTruthCanon";
 import { classifyLiveMembershipRoles } from "@/lib/sensorLiveMembership";
@@ -66,6 +84,49 @@ export function dashboardStageVpdInvalidText(reason: DashboardStageVpdInvalidRea
     : DASHBOARD_STAGE_VPD_INVALID_TEXT;
 }
 
+/** The Latest Environment panel's VPD tile labels; data, so tests pin them. */
+export const DASHBOARD_LATEST_ENV_VPD_LABEL = {
+  stored: "VPD",
+  calculated: "VPD (calculated)",
+  stale: "Stale",
+} as const;
+
+/**
+ * The Latest Environment panel's VPD tile. It reads the VPD the alerts grade
+ * (`withCaptureDerivedVpd`), so a blank-VPD reading newer than the stored VPD
+ * shows its calculated VPD, labelled as calculated (VER-535). A calculated VPD
+ * passes the Stage card's own fences (future skew, gradeable source such as
+ * no imported CSV pair, freshness), so the tile never shows one the card
+ * withholds. The panel header dates the snapshot's newest reading; a VPD from
+ * an older pair (a CO2-only Quick Log came later) names its own age, and
+ * Stale when its pair is stale.
+ */
+export function dashboardLatestEnvironmentVpd(
+  snapshot: PairSnapshot | null | undefined,
+  nowMs: number,
+): { label: string; kpa: number | null } {
+  const shown = withCaptureDerivedVpd(snapshot ?? null);
+  if (!snapshot || !hasCalculatedVpd(shown)) {
+    return { label: DASHBOARD_LATEST_ENV_VPD_LABEL.stored, kpa: shown?.vpd ?? null };
+  }
+  const card = dashboardStageCardVpd(snapshot, shown, nowMs);
+  const notes: string[] = [];
+  if (card.value !== null) {
+    if (card.stale) notes.push(DASHBOARD_LATEST_ENV_VPD_LABEL.stale);
+    const pairAt = snapshotMetricCapturedAt(snapshot, "temp");
+    const pairMs = pairAt ? Date.parse(pairAt) : Number.NaN;
+    const headerMs = snapshot.ts ? Date.parse(snapshot.ts) : Number.NaN;
+    if (Number.isFinite(pairMs) && pairMs !== headerMs) {
+      const age = formatAgeLabel(Math.max(0, nowMs - pairMs));
+      if (age) notes.push(age);
+    }
+  }
+  return {
+    label: [DASHBOARD_LATEST_ENV_VPD_LABEL.calculated, ...notes].join(" · "),
+    kpa: card.value,
+  };
+}
+
 /** The Stage card badge's tone: green, amber or muted. */
 export type DashboardStageVpdTone = "ok" | "warn" | "muted";
 
@@ -86,9 +147,7 @@ export function dashboardStageVpdTone(vpd: VpdClassificationResult): DashboardSt
   }
 }
 
-type StageCardSnapshot = SensorSnapshot &
-  SensorSnapshotCaptureEvidence &
-  Pick<QuickLogMergedSnapshot, "manual_metric_refs">;
+type StageCardSnapshot = PairSnapshot;
 
 export interface DashboardStageCardVpd {
   value: number | null;
@@ -110,25 +169,29 @@ export function dashboardStageCardVpd(
 ): DashboardStageCardVpd {
   if (!snapshot) return { value: null, stale: false };
   const snapshotStale = isSnapshotStale(snapshot, nowMs);
-  const inputsInvalid = presentPairInvalid(snapshot);
-  if (typeof snapshot.vpd === "number" && Number.isFinite(snapshot.vpd)) {
+  const inputsInvalid = pairInputsInvalid(snapshot);
+  if (
+    typeof snapshot.vpd === "number" &&
+    Number.isFinite(snapshot.vpd) &&
+    !storedVpdSupersededByPair(snapshot)
+  ) {
     if (inputsInvalid) return invalidVpd("inputs", snapshotStale);
     // A stored VPD passes the same fences as a calculated one: no capture
     // time (an inherited value after a Quick Log merge), a time past Tonight's
     // skew, or imported/unknown provenance shows no grade (Seat A on #3135 at
     // 7d2acec1, P2-1).
-    const vpdAt = metricCapturedAt(snapshot, "vpd");
+    const vpdAt = snapshotMetricCapturedAt(snapshot, "vpd");
     const vpdMs = vpdAt ? Date.parse(vpdAt) : Number.NaN;
     if (!Number.isFinite(vpdMs) || vpdMs > nowMs + TONIGHT_FUTURE_SKEW_MS) {
       return { value: null, stale: snapshotStale };
     }
-    if (!isGradeablePairSource(metricSource(snapshot, "vpd"))) {
+    if (!isGradeablePairSource(pairMetricSource(snapshot, "vpd"))) {
       return { value: null, stale: true };
     }
     const vpdDevice = snapshot.manual_metric_refs?.vpd
       ? null
       : (snapshot.metric_device_ids?.vpd ?? null);
-    const vpdRef = sensorCaptureRef(vpdAt, metricSource(snapshot, "vpd"), vpdDevice);
+    const vpdRef = sensorCaptureRef(vpdAt, pairMetricSource(snapshot, "vpd"), vpdDevice);
     const rejected = (snapshot.rejected_quality_rows ?? []).some((row) => {
       if (!isClimateMetric(row.metric)) return false;
       const rowRef = sensorCaptureRef(row.captured_at, row.source, row.device_id);
@@ -141,10 +204,13 @@ export function dashboardStageCardVpd(
     // old (Seat A on #3135 at cb6b4fe4).
     return {
       value: snapshot.vpd,
-      stale: CaptureFreshness.stale(vpdAt, nowMs, metricSource(snapshot, "vpd")),
+      stale: CaptureFreshness.stale(vpdAt, nowMs, pairMetricSource(snapshot, "vpd")),
     };
   }
-  if (!graded || !hasCalculatedVpd(graded) || typeof graded.vpd !== "number") {
+  // A calculation the alert fences withheld still reaches the card's own
+  // fences below, so the card says why it shows no VPD.
+  const calculatedKpa = hasCalculatedVpd(graded) ? graded?.vpd : graded?.withheld_calculated_vpd;
+  if (typeof calculatedKpa !== "number") {
     // The calculation refuses a pair it cannot use (25°C at 101% RH): a present
     // but unrealistic pair still reads Invalid, not missing (Copilot on #3135
     // at 41cf7f44).
@@ -152,8 +218,8 @@ export function dashboardStageCardVpd(
       ? invalidVpd("inputs", snapshotStale)
       : { value: null, stale: snapshotStale };
   }
-  const tempAt = metricCapturedAt(snapshot, "temp");
-  const rhAt = metricCapturedAt(snapshot, "rh");
+  const tempAt = snapshotMetricCapturedAt(snapshot, "temp");
+  const rhAt = snapshotMetricCapturedAt(snapshot, "rh");
   const tempMs = tempAt ? Date.parse(tempAt) : Number.NaN;
   if (!Number.isFinite(tempMs) || !rhAt || Date.parse(rhAt) !== tempMs) {
     return { value: null, stale: snapshotStale };
@@ -164,29 +230,22 @@ export function dashboardStageCardVpd(
   if (tempMs > nowMs + TONIGHT_FUTURE_SKEW_MS) {
     return { value: null, stale: snapshotStale };
   }
-  const tempSource = metricSource(snapshot, "temp");
-  const rhSource = metricSource(snapshot, "rh");
+  const tempSource = pairMetricSource(snapshot, "temp");
+  const rhSource = pairMetricSource(snapshot, "rh");
   if (tempSource === null || rhSource === null) {
     return { value: null, stale: snapshotStale };
   }
-  if (sourceFamily(tempSource) !== sourceFamily(rhSource)) {
+  if (pairSourceFamily(tempSource) !== pairSourceFamily(rhSource)) {
     return { value: null, stale: snapshotStale };
   }
-  const tempDevice = metricDevice(snapshot, "temp");
-  const rhDevice = metricDevice(snapshot, "rh");
+  const tempDevice = pairMetricDevice(snapshot, "temp");
+  const rhDevice = pairMetricDevice(snapshot, "rh");
   if (tempDevice && rhDevice && tempDevice !== rhDevice) {
     return { value: null, stale: snapshotStale };
   }
-  const pairRef = sensorCaptureRef(tempAt, tempSource, tempDevice ?? rhDevice ?? null);
-  const rejected = (snapshot.rejected_quality_rows ?? []).some((row) => {
-    if (!isClimateMetric(row.metric)) return false;
-    const rowRef = sensorCaptureRef(row.captured_at, row.source, row.device_id);
-    if (pairRef && rowRef) return captureRefsMatch(pairRef, rowRef);
-    return Date.parse(row.captured_at) === tempMs;
-  });
-  if (rejected) return { value: null, stale: snapshotStale };
+  if (pairCaptureRejected(snapshot)) return { value: null, stale: snapshotStale };
   if (inputsInvalid) return invalidVpd("inputs", snapshotStale);
-  if (!classifyManualMetric("vpd_kpa", graded.vpd).valid) {
+  if (!classifyManualMetric("vpd_kpa", calculatedKpa).valid) {
     return invalidVpd("vpd_range", snapshotStale);
   }
   // Only a live, manual or diary pair can be graded. An imported CSV pair (or
@@ -198,7 +257,7 @@ export function dashboardStageCardVpd(
     return { value: null, stale: true };
   }
   return {
-    value: graded.vpd,
+    value: calculatedKpa,
     stale: CaptureFreshness.stale(tempAt, nowMs, tempSource),
   };
 }
@@ -219,56 +278,4 @@ function isGradeablePairSource(source: string | null): boolean {
   return classifyLiveMembershipRoles(source).some(
     (role) => role === "receiving_transport" || role === "trust_live_alias",
   );
-}
-
-/** Both inputs present, and one is stuck or unrealistic under the sensor-truth rules. */
-function presentPairInvalid(snapshot: StageCardSnapshot): boolean {
-  const { temp, rh } = snapshot;
-  if (typeof temp !== "number" || !Number.isFinite(temp)) return false;
-  if (typeof rh !== "number" || !Number.isFinite(rh)) return false;
-  return (
-    isHumidityStuckExtreme(rh) ||
-    !classifyManualMetric("temperature_c", temp).valid ||
-    !classifyManualMetric("humidity_pct", rh).valid
-  );
-}
-
-function metricCapturedAt(snapshot: StageCardSnapshot, key: PairKey): string | null {
-  const own =
-    snapshot.manual_metric_refs?.[key]?.captured_at ?? snapshot.metric_refs?.[key]?.captured_at;
-  if (own) return own;
-  // After a Quick Log merge, `snapshot.ts` is the newest manual reading, not
-  // this inherited metric's time: use the retained diary entry time, or none
-  // (Seat C on #3135 at 7d2acec1, P2-1).
-  if (Object.keys(snapshot.manual_metric_refs ?? {}).length > 0) {
-    return snapshot.diary_evidence_ref?.entry_at ?? null;
-  }
-  return snapshot.ts ?? null;
-}
-
-type PairKey = "temp" | "rh" | "vpd";
-
-/** The sensor device behind `key`; none for a metric a Quick Log reading supplies. */
-function metricDevice(snapshot: StageCardSnapshot, key: "temp" | "rh"): string | null {
-  if (snapshot.manual_metric_refs?.[key]) return null;
-  return snapshot.metric_device_ids?.[key] ?? null;
-}
-
-function metricSource(snapshot: StageCardSnapshot, key: PairKey): string | null {
-  if (snapshot.manual_metric_refs?.[key]) return "manual";
-  const source = snapshot.metric_refs?.[key]?.source ?? snapshot.source;
-  return typeof source === "string" && source ? source.toLowerCase() : null;
-}
-
-/**
- * The pair's provenance family, so `pi_bridge` and `live` compare as one
- * live capture, as Tonight reads them (Copilot on #3135). A source the canon
- * classifier leaves unknown (ESPHome, Home Assistant, a webhook) keeps its
- * own token: two unknown vendors are not one family, and `metricSource`
- * itself stays the raw source, which the gradeable-source check and the
- * capture refs need.
- */
-function sourceFamily(source: string): string {
-  const kind = classifyCurrentStateSource(source);
-  return kind === "unknown" ? source : kind;
 }

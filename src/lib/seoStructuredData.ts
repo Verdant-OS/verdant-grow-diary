@@ -319,7 +319,9 @@ export interface ArticleJsonLd {
     readonly "@type": "Organization";
     readonly name: string;
     readonly url?: string;
+    readonly logo?: { readonly "@type": "ImageObject"; readonly url: string };
   };
+  readonly citation?: readonly string[];
   readonly mainEntityOfPage: { readonly "@type": "WebPage"; readonly "@id": string };
 }
 
@@ -338,6 +340,8 @@ export function buildArticleJsonLd({
   authorName = "Verdant Grow Diary",
   authorType = "Organization",
   publisherName = "Verdant Grow Diary",
+  publisherLogo,
+  citation,
   siteUrl,
 }: {
   headline: string;
@@ -350,6 +354,9 @@ export function buildArticleJsonLd({
   /** Organization is the default and the only type used by existing pages. */
   authorType?: "Organization" | "Person";
   publisherName?: string;
+  /** Passed only by pages that already use this URL as their article image. */
+  publisherLogo?: string;
+  citation?: readonly string[];
   siteUrl?: string;
 }): ArticleJsonLd {
   if (!headline.trim()) throw new Error("buildArticleJsonLd: headline required");
@@ -386,7 +393,11 @@ export function buildArticleJsonLd({
       "@type": "Organization",
       name: publisherName,
       ...(siteUrl ? { url: siteUrl } : {}),
+      ...(publisherLogo
+        ? { logo: { "@type": "ImageObject" as const, url: publisherLogo } }
+        : {}),
     },
+    ...(citation && citation.length > 0 ? { citation } : {}),
     mainEntityOfPage: { "@type": "WebPage", "@id": url },
   };
 }
@@ -397,23 +408,26 @@ export interface CultivarCollectionJsonLd {
   readonly name: string;
   readonly description: string;
   readonly url: string;
-  readonly about: {
-    readonly "@type": "Thing";
-    readonly name: string;
-    readonly alternateName?: string;
-    readonly additionalProperty: ReadonlyArray<{
-      readonly "@type": "PropertyValue";
-      readonly name: string;
-      readonly value: string;
-    }>;
-  };
+  readonly about: ReadonlyArray<
+    | {
+        readonly "@type": "Thing";
+        readonly name: string;
+        readonly alternateName?: string;
+      }
+    | {
+        readonly "@type": "PropertyValue";
+        readonly name: string;
+        readonly value: string;
+      }
+  >;
 }
 
 /**
  * Build a schema.org CollectionPage JSON-LD document for a cultivar profile.
  * CollectionPage rather than Product because cultivars are not sold here —
  * the page collects horticultural evidence about the strain. Strain traits
- * are encoded as PropertyValue entries under `about`.
+ * are encoded as PropertyValue topics alongside the cultivar Thing under
+ * `about`. Bare Thing does not support schema.org's `additionalProperty`.
  */
 export function buildCultivarCollectionJsonLd({
   name,
@@ -433,7 +447,7 @@ export function buildCultivarCollectionJsonLd({
   if (!/^https?:\/\//i.test(url)) {
     throw new Error(`buildCultivarCollectionJsonLd: url must be absolute (got "${url}")`);
   }
-  const additionalProperty = properties
+  const traitTopics = properties
     .filter((p) => p.name.trim() && p.value.trim())
     .map((p) => ({ "@type": "PropertyValue" as const, name: p.name, value: p.value }));
   return {
@@ -442,11 +456,13 @@ export function buildCultivarCollectionJsonLd({
     name,
     description,
     url,
-    about: {
-      "@type": "Thing",
-      name,
-      ...(alternateName ? { alternateName } : {}),
-      additionalProperty,
-    },
+    about: [
+      {
+        "@type": "Thing",
+        name,
+        ...(alternateName ? { alternateName } : {}),
+      },
+      ...traitTopics,
+    ],
   };
 }

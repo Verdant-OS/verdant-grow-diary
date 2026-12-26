@@ -1,10 +1,10 @@
 # Merge queue — `verdant-grow-diary`
 
 **Status:** Active (repository ruleset)  
-**Ruleset:** union of classic protection and ruleset 24445196 (currently 35 required checks). The previously written ruleset id was `20421416`. Live ruleset 24445196, the 35-check union, and the queue settings were not re-read for this change (`NOT_MEASURED`).  
+**Rulesets (read live 2026-12-04; classic branch protection is off):** `24445196` ("verdant-grow-diary deploy branch") holds the merge queue and 35 required checks; `26731444` ("copilot-advisory-review") requires 4 more, so 39 in all; `27609146` ("verdant-grow-diary") requires one approving review (stale approvals dismissed, the last push must be approved by someone else) and blocks deletion and force-push. The previously written ruleset id was `20421416`, which no longer exists.  
 **Target branch:** `verdant-grow-diary` only  
 **Merge method:** **MERGE**  
-**Grouping:** `ALLGREEN` · max 1 entry merged per group · up to 5 building  
+**Grouping:** `ALLGREEN` · max 1 entry merged per group · up to 2 building  
 **Check timeout:** 360 minutes  
 **Admin bypass:** repository **Admin** role may bypass on a pull request (emergency only; Cheek)  
 **Who may enqueue:** the Merge Steward seat only (backup: Steward Backup). The Merge Steward has no authority over the PR #1971 hold, which stays with the Coordinator.
@@ -15,7 +15,7 @@ Serializes merges so two PRs cannot race the same base (the #720/#721 class of p
 
 ## How agents / humans merge
 
-The Merge Steward queues only after a non-author Reviewer seat APPROVES the exact head, 35/35 required checks are green at that sha, and the other Steward preconditions in `docs/agents/OWNERSHIP.md` hold. Builder and Fixer seats never enqueue.
+The Merge Steward queues only after a non-author Reviewer seat APPROVES the exact head, all 39 required checks pass at that sha (38 green, plus `Claude locked paths`, which is skipped outside `claude-slice/` PRs), and the other Steward preconditions in `docs/agents/OWNERSHIP.md` hold. Builder and Fixer seats never enqueue.
 
 ```bash
 # Steward only. Pin the head. A mismatch must abort.
@@ -27,14 +27,20 @@ Do **not** expect a direct `gh pr merge` without queue when the ruleset is activ
 
 ## Required status checks (queue + ruleset)
 
-Same required set as classic protection:
+Ruleset 24445196 (35, all from `ci.yml`, pinned in `config/required-status-checks.json`):
 
 - `Lint, typecheck, test, build`
 - `Preflight — edge shared-lib mirror in sync`
 - `test:legal-seo`
 - `Full test suite (shard 1/32)` … `(shard 32/32)`
 
-`strict_required_status_checks_policy: true` — branch must be up to date with the base/queue tip for checks.
+Ruleset 26731444 (4 more):
+
+- `Claude locked paths` — runs only on PRs from `claude-slice/` branches; skipped (counted as passing) elsewhere, the queue included
+- `EcoWitt custom-upload claims pgTAP (disposable local Postgres)`
+- `Analyze (actions)`, `Analyze (python)`
+
+`strict_required_status_checks_policy: false` on both rulesets: a PR does not have to be up to date with the base for its checks to count. The queue still re-tests each entry against the latest queue tip before it lands.
 
 Non-required reds (deps scan, security-db-local, browser census, etc.) remain **UNSTABLE**, not queue blockers unless later added to this list.
 

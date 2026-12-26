@@ -83,8 +83,9 @@ export const PUBLIC_CORE_CENSUS_ROUTES = [
   },
   { path: "/guides", label: "Grower guides", fieldPolicy: "audit-only" },
   {
-    path: "/guides/cronk-nutrients-grow-diary",
-    label: "CRONK nutrient diary guide",
+    // The Cronk guide merged here (its old address now redirects); Cronk stays the first case study.
+    path: "/guides/nutrient-chart-grow-diary",
+    label: "Nutrient chart diary guide",
     fieldPolicy: "audit-only",
   },
   {

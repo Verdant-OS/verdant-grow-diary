@@ -11,6 +11,9 @@ import { selectWithRetractionCompat } from "@/lib/quick-log/retractionFilterComp
 import { CriticalReadDeadlineError, withCriticalReadDeadline } from "@/lib/boundedReadRules";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import TimelineEmptyState from "@/components/TimelineEmptyState";
+import TimelineUnloggedGap from "@/components/TimelineUnloggedGap";
+import { buildTimelineUnloggedGaps, type TimelineLogLane } from "@/lib/timelineUnloggedGapRules";
+import { resolveSensorObservationTime } from "@/lib/sensorObservationTimeRules";
 import TimelineLightingGuideCard from "@/components/TimelineLightingGuideCard";
 import SymptomEvidenceChecklistCard from "@/components/SymptomEvidenceChecklistCard";
 import {
@@ -120,6 +123,7 @@ import {
   buildTimelineGrowSwitcher,
   timelineGrowSwitchSearch,
 } from "@/lib/timelineGrowSwitcherRules";
+import { TimelineUrlTentScope } from "@/lib/timelineUrlTentScopeRules";
 import {
   actionDetailPath,
   alertDetailPath,
@@ -143,6 +147,7 @@ import {
 } from "@/lib/diaryRangeReportNavigationRules";
 import { TimelineCsvContextGate } from "@/components/TimelineCsvContextGate";
 import { requireEffectiveSensorReadings } from "@/lib/effectiveSensorReadingRules";
+import { TimelineActivityLaneReachRules } from "@/lib/timelineActivityLaneReachRules";
 import { TimelineBoundedRead } from "@/lib/timelineBoundedRead";
 import PhenoHuntTimelineSection from "@/components/PhenoHuntTimelineSection";
 import { cn } from "@/lib/utils";
@@ -163,6 +168,13 @@ import {
   timelineManualSnapshotHistoryNotice,
 } from "@/lib/timelineManualSensorMeasurementRules";
 import { TimelineQuickLogEnvironmentSnapshotReadback } from "@/lib/timelineQuickLogEnvironmentSnapshotReadback";
+import {
+  describeReadingAtSave,
+  formatReadingAtSaveCaption,
+  projectSavedSensorEnvelope,
+  resolveStageHintSensor,
+  resolveTimelineReadingAtSave,
+} from "@/lib/timelineReadingAtSaveRules";
 import { mergeLinkedGrowEventVolume } from "@/lib/timelineLinkedGrowEventVolumeRules";
 import {
   applyTimelineInitialSignedPhoto,
@@ -263,6 +275,8 @@ import {
   resolveTimelineCardSensorResolution,
   resolveTimelineCardVpdStageValue,
 } from "@/lib/timelineSensorSnapshotViewModel";
+import { resolveTimelineNoSensorBadge } from "@/lib/timelineCardSensorPresenceRules";
+import { TimelineDiaryDetailsReadback } from "@/lib/timelineDiaryDetailsReadback";
 import {
   classifyTimelineSensorSource,
   type TimelineSensorSourceKind,
@@ -324,6 +338,7 @@ import {
   type TimelineCoreReadState,
   type TimelineSupplementalReadSource,
 } from "@/lib/timelinePageReadStateRules";
+import { TimelineOpenedGrow } from "@/lib/timelineOpenedGrow";
 import { formatStatusTransition } from "@/lib/statusTransitionLabelRules";
 
 // URL query params mirroring the Pro date-range filter, matching the
@@ -590,7 +605,6 @@ export default function Timeline() {
   // render; depending on that object would retrigger the Timeline loader.
   const user = authUser?.id ?? null;
   const {
-    activeGrow: storeActiveGrow,
     activeGrowId: rawStoreGrowId,
     grows,
     loading: growsLoading,
@@ -617,18 +631,39 @@ export default function Timeline() {
   const urlGrowId = rawUrlGrowId?.trim() || null;
   // The stored id is restored from local storage verbatim; trim it like the
   // URL id so the query and the read key always name the same grow.
-  const storeGrowId = rawStoreGrowId?.trim() || null;
+  const persistedGrowId = rawStoreGrowId?.trim() || null;
+  // Read on every render. A useMemo keyed only to the owner keeps the first
+  // snapshot for the life of the mount, so a choice recorded after open
+  // (Timeline switcher, Quick Log grow select) is invisible. Clearing the
+  // URL then resolves the old visit and writes it back over the newer choice.
+  const openedGrowVisits = TimelineOpenedGrow.read(
+    TimelineOpenedGrow.browserSessionStorage(),
+    ownerId,
+  );
+  const openedGrow = TimelineOpenedGrow.resolve({
+    urlGrowId: null,
+    visits: openedGrowVisits,
+    storeGrowId: persistedGrowId,
+    grows: grows.map((grow) => ({ id: grow.id, createdAt: grow.created_at ?? null })),
+    growsSettled: !growsLoading && !growsError,
+  });
+  // A visit or confirmed log replaces the stored id before the URL check.
+  // The URL still wins: `urlGrowId ?? storeGrowId`.
+  const storeGrowId = openedGrow.growId ?? persistedGrowId;
   const { hasInvalidScope } = resolveTimelineFetchScope({
     urlGrowId,
-    storeGrowId,
+    storeGrowId: persistedGrowId,
     growsLoading,
     growsError,
     isValidScopedGrow,
   });
-  // URL scope wins over the store's active grow. Same precedence as
-  // resolveTimelineFetchScope; kept here so the page states it directly.
-  const activeGrowId = hasInvalidScope ? null : (urlGrowId ?? storeGrowId);
-  const activeGrow = urlGrowId ? (isValidScopedGrow ? scopedGrow : null) : storeActiveGrow;
+  const activeGrowId = hasInvalidScope ? null : urlGrowId ?? storeGrowId;
+  const activeGrow =
+    urlGrowId && urlGrowId === activeGrowId
+      ? isValidScopedGrow
+        ? scopedGrow
+        : null
+      : (grows.find((grow) => grow.id === activeGrowId) ?? null);
   const isLogsRoute = pathname.startsWith("/logs");
   const scopeLabel = isLogsRoute ? "logs" : "timeline";
   const clearTo = isLogsRoute ? logsPath() : timelinePath();
@@ -639,8 +674,14 @@ export default function Timeline() {
   useEffect(() => {
     if (!urlGrowId) return;
     if (!grows.some((g) => g.id === urlGrowId)) return;
-    if (urlGrowId !== storeGrowId) setActiveGrowId(urlGrowId);
-  }, [urlGrowId, grows, storeGrowId, setActiveGrowId]);
+    if (urlGrowId !== persistedGrowId) setActiveGrowId(urlGrowId);
+  }, [urlGrowId, grows, persistedGrowId, setActiveGrowId]);
+  useEffect(() => {
+    if (urlGrowId) return;
+    if (!activeGrowId) return;
+    if (!grows.some((g) => g.id === activeGrowId)) return;
+    if (activeGrowId !== persistedGrowId) setActiveGrowId(activeGrowId);
+  }, [urlGrowId, activeGrowId, grows, persistedGrowId, setActiveGrowId]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [diaryPhotoIds, setDiaryPhotoIds] = useState<ReadonlySet<string>>(
     () => EMPTY_TIMELINE_DIARY_PHOTO_IDS,
@@ -651,6 +692,9 @@ export default function Timeline() {
   // Read-side receipts only — never a second write path.
   const [manualSensorMeasurementEntries, setManualSensorMeasurementEntries] = useState<Entry[]>([]);
   const [manualSensorHistoryLimited, setManualSensorHistoryLimited] = useState(false);
+  // When every hand-typed reading was taken, for the unlogged-gap line. `null`
+  // until that read succeeds, so a failed read never looks like an empty one.
+  const [manualSensorLogLane, setManualSensorLogLane] = useState<TimelineLogLane | null>(null);
   // Keyset pagination (audit M1): the diary is unbounded but the page used
   // to silently cap at the newest 100 rows and report "Showing 100 of 100".
   // Server count minus the blank Quick Log mirrors hidden from fetched pages,
@@ -724,10 +768,10 @@ export default function Timeline() {
     setTentFilter("");
     setSearchParams(timelineGrowSwitchSearch(searchParams, growId));
   }
-  // Tent remains a one-shot continuity seed. Plant scope is canonical URL
-  // state and is mirrored below so source-summary links, filter edits, and
-  // clear actions stay in sync.
-  const [didSeedTentFilter, setDidSeedTentFilter] = useState(false);
+  // Tent follows the committed timeline URL. A one-shot seed captured the
+  // previous plant's tent while navigation was still pending (#3225 left
+  // that page mounted). The same URL tent does not clobber a dropdown edit.
+  const appliedUrlTentIdRef = useRef<string | null>(null);
   const [eventTypeFilter, setEventTypeFilter] = useState("");
   const [lightboxPhotoId, setLightboxPhotoId] = useState<string | null>(null);
   // Source filter state is mirrored to/from the `?sensorSources=` URL
@@ -868,12 +912,15 @@ export default function Timeline() {
   // One-shot seed of tent filter from URL params written by the Quick
   // Log → Timeline continuity link. Plant is canonical URL state above.
   useEffect(() => {
-    if (didSeedTentFilter) return;
-    const seededTent = searchParams.get("tentId");
-    if (seededTent && !tentFilter) setTentFilter(seededTent);
-    if (seededTent) setDidSeedTentFilter(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
+    const decision = TimelineUrlTentScope.resolve({
+      pathname,
+      urlTentId: searchParams.get("tentId"),
+      appliedUrlTentId: appliedUrlTentIdRef.current,
+      tentFilter,
+    });
+    appliedUrlTentIdRef.current = decision.appliedUrlTentId;
+    if (decision.tentFilter !== tentFilter) setTentFilter(decision.tentFilter);
+  }, [pathname, searchParams, tentFilter]);
 
   const load = useCallback(async () => {
     const requestId = ++readRequestIdRef.current;
@@ -996,9 +1043,10 @@ export default function Timeline() {
       if (hasTimelineRequiredReadError(entriesResult)) throw entriesResult.error;
       if (hasTimelineRequiredReadError(growEventsResult)) throw growEventsResult.error;
 
-      const entriesPage = projectTimelineDiaryPage(
-        (entriesResult.data as Entry[]).map((row) => ({ ...row })),
+      const fetchedDiaryRows = (entriesResult.data as Entry[]).map((row) =>
+        TimelineDiaryDetailsReadback.withCardDetails({ ...row }),
       );
+      const entriesPage = projectTimelineDiaryPage(fetchedDiaryRows);
       const rows = entriesPage.rows;
       const nextDiaryPhotoIds = collectTimelineDiaryPhotoIds(rows, user);
       const { rows: coreRows, privatePhotoPathById } = buildTimelineDiaryPhotoDisplayRows(
@@ -1049,7 +1097,7 @@ export default function Timeline() {
         previousHiddenRows: hiddenFetchedRowsRef.current,
         firstPageRows: coreRows,
         firstPageCursor: entriesPage.oldestFetchedCursor,
-        firstPageHiddenRows: timelineHiddenFetchedRows(entriesResult.data as Entry[], rows),
+        firstPageHiddenRows: timelineHiddenFetchedRows(fetchedDiaryRows, rows),
         // entriesTotal is the server count minus the hidden fetched rows.
         previousServerCount:
           entriesTotalRef.current === null
@@ -1057,7 +1105,9 @@ export default function Timeline() {
             : entriesTotalRef.current + hiddenFetchedRowsRef.current.length,
         firstPageServerCount: typeof entriesResult.count === "number" ? entriesResult.count : null,
       });
-      const committedRows = refreshed.rows;
+      const committedRows = refreshed.rows.map((row) =>
+        TimelineDiaryDetailsReadback.withCardDetails(row),
+      );
       entriesReadKeyRef.current = requestedReadKey;
       discardLoadedPagesRef.current = false;
       hiddenFetchedRowsRef.current = refreshed.hiddenRows;
@@ -1067,6 +1117,7 @@ export default function Timeline() {
           ? unionTimelineDiaryPhotoIds(current, nextDiaryPhotoIds)
           : nextDiaryPhotoIds,
       );
+      setManualSensorLogLane(null);
       setManualSensorMeasurementEntries([]);
       setManualSensorHistoryLimited(false);
       setEntriesTotal(
@@ -1281,6 +1332,7 @@ export default function Timeline() {
         setPartialReadSources((current) => mergeTimelinePartialSources(current, [source]));
       };
       setDirectorySensorsLoading(true);
+      setManualSensorLogLane(null);
       try {
         // The tent lookup is bounded too: a hung lookup would otherwise never
         // reach the reading deadline below or mark the source partial.
@@ -1298,6 +1350,7 @@ export default function Timeline() {
           .map((row) => (typeof row.id === "string" ? row.id : null))
           .filter((id): id is string => Boolean(id));
         if (tentIds.length === 0) {
+          setManualSensorLogLane({ times: [], hasMore: false, oldestLoadedAt: null });
           setManualSensorMeasurementEntries([]);
           setManualSensorHistoryLimited(false);
           return;
@@ -1359,6 +1412,12 @@ export default function Timeline() {
         }
         setManualSensorMeasurementEntries(receipts as Entry[]);
         setManualSensorHistoryLimited(manualPage.hasOlderRows);
+        const manualLogTimes = manualPage.rows.map((row) => resolveSensorObservationTime(row));
+        setManualSensorLogLane({
+          times: manualLogTimes,
+          hasMore: manualPage.hasOlderRows,
+          oldestLoadedAt: manualLogTimes[manualLogTimes.length - 1] ?? null,
+        });
       } catch {
         if (!isCurrentRequest()) return;
         markPartial("manual_sensor_readings");
@@ -1423,14 +1482,18 @@ export default function Timeline() {
       });
       if (!isCurrentPage()) return;
       if (hasTimelineRequiredReadError(olderResult)) throw olderResult.error;
-      const olderPage = projectTimelineDiaryPage(
-        ((olderResult.data as Entry[] | null) ?? []).map((row) => ({ ...row })),
+      const fetchedOlderRows = ((olderResult.data as Entry[] | null) ?? []).map((row) =>
+        TimelineDiaryDetailsReadback.withCardDetails({ ...row }),
       );
+      const olderPage = projectTimelineDiaryPage(fetchedOlderRows);
       const rawOlder = olderPage.rows;
       const olderPhotoIds = collectTimelineDiaryPhotoIds(rawOlder, user);
-      const { rows: older, privatePhotoPathById } = buildTimelineDiaryPhotoDisplayRows(
+      const { rows: olderDisplayRows, privatePhotoPathById } = buildTimelineDiaryPhotoDisplayRows(
         rawOlder,
         user,
+      );
+      const older = olderDisplayRows.map((row) =>
+        TimelineDiaryDetailsReadback.withCardDetails(row),
       );
       const paths = [...new Set(privatePhotoPathById.values())];
       if (paths.length) {
@@ -1464,7 +1527,7 @@ export default function Timeline() {
         setOldestFetchedCursor(olderPage.oldestFetchedCursor);
         hiddenFetchedRowsRef.current = [
           ...hiddenFetchedRowsRef.current,
-          ...timelineHiddenFetchedRows(olderResult.data as Entry[] | null, rawOlder),
+          ...timelineHiddenFetchedRows(fetchedOlderRows, rawOlder),
         ];
         if (olderPage.hiddenCount > 0) {
           setEntriesTotal((total) => (total === null ? null : total - olderPage.hiddenCount));
@@ -2359,6 +2422,44 @@ export default function Timeline() {
     });
     return groups;
   }, [filtered]);
+  // Only on the whole diary: a filtered list hides entries, it does not lack them.
+  const wholeDiaryShown =
+    coreCommittedForActiveScope &&
+    !evidenceActive &&
+    stageFilter === "all" &&
+    eventFilter === "all";
+  const unloggedGapByEntryId = useMemo(
+    () =>
+      buildTimelineUnloggedGaps({
+        enabled: wholeDiaryShown,
+        rows: filtered,
+        lanes: [
+          {
+            times: entries.map((row) => row.entry_at),
+            hasMore: entriesTotal === null ? null : entriesTotal > entries.length,
+            oldestLoadedAt: oldestFetchedCursor?.entryAt ?? null,
+          },
+          {
+            times: growEvents.map((row) => row.occurred_at),
+            hasMore: TimelineActivityLaneReachRules.hasMore(growEvents.length, growEventsTotal),
+            oldestLoadedAt: growEvents[growEvents.length - 1]?.occurred_at ?? null,
+          },
+          manualSensorLogLane,
+        ],
+        timeZone: TIMELINE_LOCAL_TIME_ZONE,
+        now: new Date(),
+      }),
+    [
+      wholeDiaryShown,
+      filtered,
+      entries,
+      entriesTotal,
+      oldestFetchedCursor,
+      growEvents,
+      growEventsTotal,
+      manualSensorLogLane,
+    ],
+  );
   // Item 10 (#2785): only the newest photos load on their own; older ones on tap.
   const [revealedPhotoIds, setRevealedPhotoIds] = useState<ReadonlySet<string>>(() => new Set());
   const eagerPhotoIds = useMemo(
@@ -3280,12 +3381,12 @@ export default function Timeline() {
                 <div className="h-px flex-1 bg-border/50" />
               </div>
               <ul className="space-y-3">
-                {group.items.map((e) => {
+                {group.items.flatMap((e) => {
                   const isHighlighted = diaryEntryMatchesHighlight(e, highlight);
                   const primaryAnchorId =
                     buildTimelineEntryAnchorId(e.id) ?? `timeline-entry-${e.id}`;
                   const linkedGrowEventAnchorId = buildLinkedGrowEventTimelineAnchorId(e.details);
-                  return (
+                  const card = (
                     <li
                       key={e.id}
                       id={primaryAnchorId}
@@ -3413,9 +3514,12 @@ export default function Timeline() {
                             resolveTimelineCardSensorResolution(
                               (e.details as Record<string, unknown> | null | undefined) ?? null,
                             );
+                          // A reading saved with the note keeps its metrics
+                          // nested under `metrics`; lift them for the chips only.
+                          const chipSensor = projectSavedSensorEnvelope(sensor);
                           const { sensorViewModel, reviewMessage, warningMessage } =
                             buildTimelineCardSensorSnapshotViewModel(
-                              { sensor, useManualValidation },
+                              { sensor: chipSensor, useManualValidation },
                               { validateManualCompatibility: true, temperatureUnit },
                             );
                           const rawSource =
@@ -3784,8 +3888,22 @@ export default function Timeline() {
                                       fallback: "manual",
                                       context: "persisted_snapshot",
                                     });
-                                    const stageVpd = resolveTimelineCardVpdStageValue({
+                                    const readingAtSave = resolveTimelineReadingAtSave({
                                       sensor,
+                                      sourceKind: sourceBadge.kind,
+                                    });
+                                    const readingAtSaveCaption = readingAtSave
+                                      ? formatReadingAtSaveCaption(
+                                          describeReadingAtSave({
+                                            sensor,
+                                            noteAt: e.entry_at ?? null,
+                                          }),
+                                        )
+                                      : null;
+                                    // A source-less save envelope keeps its nested VPD
+                                    // out of the stage hint, as in the drawer and export.
+                                    const stageVpd = resolveTimelineCardVpdStageValue({
+                                      sensor: resolveStageHintSensor(sensor),
                                       useManualValidation,
                                       sensorViewModel,
                                       canAssessStage: sourceBadge.canAssessStage,
@@ -3811,9 +3929,37 @@ export default function Timeline() {
                                       >
                                         <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300">
                                           <Gauge className="h-3 w-3" />
-                                          Manual snapshot
+                                          {/* A reading saved with the note reads "Sensor reading".
+                                              Manual stays "Manual snapshot"; an import or another
+                                              sensor reading is not labelled manual. The source
+                                              badge beside it carries the trust verdict. */}
+                                          {readingAtSave
+                                            ? "Sensor reading"
+                                            : sourceBadge.kind === "manual"
+                                              ? "Manual snapshot"
+                                              : sourceBadge.kind === "csv"
+                                                ? "Imported snapshot"
+                                                : "Sensor snapshot"}
                                         </span>
-                                        <TimelineSensorSourceBadge badge={sourceBadge} />
+                                        {readingAtSave ? (
+                                          <span
+                                            className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border font-medium bg-muted/40 border-border text-muted-foreground"
+                                            data-testid="timeline-reading-at-save-badge"
+                                            title={readingAtSave.description}
+                                          >
+                                            {readingAtSave.label}
+                                          </span>
+                                        ) : (
+                                          <TimelineSensorSourceBadge badge={sourceBadge} />
+                                        )}
+                                        {readingAtSaveCaption && (
+                                          <span
+                                            className="text-[11px] text-muted-foreground"
+                                            data-testid="timeline-reading-at-save-caption"
+                                          >
+                                            {readingAtSaveCaption}
+                                          </span>
+                                        )}
                                         {manualHistoryNotice && (
                                           <span
                                             className="text-[11px] text-muted-foreground"
@@ -3885,6 +4031,32 @@ export default function Timeline() {
                                   }}
                                 </TimelineSnapshotClock>
                               )}
+                              {(() => {
+                                // A Quick Log saved with no reading says so, with
+                                // the reason recorded at save time. Older rows
+                                // have no marker and show nothing.
+                                const noSensorBadge = resolveTimelineNoSensorBadge({
+                                  details:
+                                    (e.details as Record<string, unknown> | null | undefined) ??
+                                    null,
+                                  hasResolvedSensor: Boolean(sensor),
+                                });
+                                if (!noSensorBadge) return null;
+                                return (
+                                  <div
+                                    className="mt-2 flex flex-wrap items-center gap-1.5"
+                                    data-testid="timeline-no-sensor-data"
+                                  >
+                                    <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-muted border border-border text-muted-foreground">
+                                      <Gauge className="h-3 w-3" aria-hidden="true" />
+                                      {noSensorBadge.label}
+                                    </span>
+                                    <span className="text-[11px] text-muted-foreground">
+                                      {noSensorBadge.detail}
+                                    </span>
+                                  </div>
+                                );
+                              })()}
                               {detailLines.length > 0 && (
                                 <div
                                   className="mt-2 flex flex-wrap gap-1.5"
@@ -3967,6 +4139,10 @@ export default function Timeline() {
                       </div>
                     </li>
                   );
+                  const gap = unloggedGapByEntryId.get(e.id);
+                  return gap
+                    ? [card, <TimelineUnloggedGap key={`${e.id}-unlogged-gap`} gap={gap} />]
+                    : [card];
                 })}
               </ul>
             </section>

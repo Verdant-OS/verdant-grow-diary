@@ -135,3 +135,21 @@ export function resolveTentSensorStripVpd(input: {
     },
   };
 }
+
+/**
+ * Whether the tent page's Environment header shows its source, capture time
+ * and staleness. It shows whenever the current-state sensor rows have a
+ * reading, as before. When simulated, demo or unknown-source rows were the
+ * only sensor rows (#3196) and dropping them left none, the header still
+ * shows if a manual Quick Log capture now stands as the displayed climate, so
+ * that fallback keeps its provenance (Copilot on #3200). A tent that never had
+ * a stored sensor reading keeps no header, exactly as before.
+ */
+export function tentEnvironmentHeaderVisible(input: {
+  currentHasReadings: boolean;
+  anySensorRowsHadReadings: boolean;
+  headerCapturedAt: string | null;
+}): boolean {
+  if (input.currentHasReadings) return true;
+  return input.anySensorRowsHadReadings && validIso(input.headerCapturedAt) !== null;
+}

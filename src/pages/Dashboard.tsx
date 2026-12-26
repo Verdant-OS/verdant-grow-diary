@@ -22,6 +22,7 @@ import { Link } from "@/lib/react-router-compat";
 import { AlertTriangle, Box, Sprout, Sparkles, ArrowRight } from "lucide-react";
 import type { Stage, SensorReading } from "@/mock";
 import PageHeader from "@/components/PageHeader";
+import TimelineGrowVisitRecorder from "@/components/TimelineGrowVisitRecorder";
 import { FieldNotebookScope } from "@/components/FieldNotebookMount";
 import {
   buildFieldNotebookReadingsByTent,
@@ -82,6 +83,7 @@ import { useScopedGrow } from "@/hooks/useScopedGrow";
 import { useDashboardScopedData } from "@/hooks/useDashboardScopedData";
 import { useLatestSensorSnapshot } from "@/hooks/useLatestSensorSnapshot";
 import { LatestSnapshotQuickLogMerge } from "@/lib/latestSnapshotQuickLogMerge";
+import { withQuickLogAlertEligibility } from "@/lib/alertsSnapshotQuickLogRules";
 import { useEnvironmentTrends } from "@/hooks/useEnvironmentTrends";
 import { isDashboardSupplementalLoading } from "@/lib/dashboardSupplementalLoadingRules";
 import { useGrowTargets } from "@/hooks/useGrowTargets";
@@ -91,6 +93,7 @@ import {
 } from "@/lib/environmentTargetComparison";
 import { withCaptureDerivedVpd } from "@/lib/alertSnapshotDerivedVpdRules";
 import {
+  dashboardLatestEnvironmentVpd,
   dashboardStageCardVpd,
   dashboardStageVpdInvalidText,
   dashboardStageVpdTone,
@@ -248,6 +251,10 @@ export default function Dashboard() {
     (dashboardReadingsQuery as { fetchStatus?: string }).fetchStatus === "fetching";
   const exportIncomplete = quickLogManualsIncomplete || sensorReadingsIncomplete;
   const quickLogManualReadings = chartQuickLogManualQuery.data ?? [];
+  // A pending, refreshing, paused or failed manual read never backs a saved
+  // alert: its readings may be superseded (Copilot on #3144, same rule here).
+  const quickLogManualsSettled =
+    !quickLogManualsIncomplete && chartQuickLogManualQuery.fetchStatus !== "paused";
   const dashboardExportReadings = mergeDashboardChartReadingsWithQuickLogManuals(
     readings as unknown as SensorReading[],
     quickLogManualReadings,
@@ -280,21 +287,32 @@ export default function Dashboard() {
   const selectedTentIds = resolveSelectedTentIds(selectableTents, tentSelection);
   const baseSensorState = useLatestSensorSnapshot(scopedGrowId ?? null, selectedTentIds);
   // Quick Log snapshots are not in the sensor or diary read; the manuals this
-  // page already loads join it, newest capture wins (#2821).
+  // page already loads join it, newest capture wins (#2821). A snapshot made
+  // entirely of one Quick Log capture can back a saved alert, judged as the
+  // Alerts page judges it (Cheek, 2026-12-02).
   const sensorState = useMemo(
     () =>
       baseSensorState.status === "ok"
         ? {
             ...baseSensorState,
-            snapshot: LatestSnapshotQuickLogMerge.merge(
-              baseSensorState.snapshot,
-              quickLogManualReadings,
+            snapshot: withQuickLogAlertEligibility(
+              LatestSnapshotQuickLogMerge.merge(
+                baseSensorState.snapshot,
+                quickLogManualReadings,
+                selectedTentIds,
+              ),
+              quickLogManualsSettled ? quickLogManualReadings : [],
               selectedTentIds,
             ),
           }
         : baseSensorState,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [baseSensorState, chartQuickLogManualQuery.data, selectedTentIds.join("|")],
+    [
+      baseSensorState,
+      chartQuickLogManualQuery.data,
+      selectedTentIds.join("|"),
+      quickLogManualsSettled,
+    ],
   );
   // Stage for alert/threshold evaluation on the scoped Dashboard (live
   // audit #14). Resolved from the grow row PLUS the tents in the SAME
@@ -678,6 +696,9 @@ export default function Dashboard() {
   // the route Outlet, so the page root must not nest another.
   return (
     <div className="min-w-0 max-w-full space-y-4 md:space-y-6" data-testid="dashboard-root">
+      {isValidScopedGrow ? (
+        <TimelineGrowVisitRecorder growId={urlGrowId} reason="route" />
+      ) : null}
       <GrowBreadcrumbs
         growId={urlGrowId}
         growName={scopedGrowName}
@@ -1499,7 +1520,12 @@ export default function Dashboard() {
                       value: formatTemperatureDisplay(sensorState.snapshot.temp, { digits: 1 }),
                     },
                     { label: "Humidity", value: formatValue(sensorState.snapshot.rh, "%") },
-                    { label: "VPD", value: formatValue(sensorState.snapshot.vpd, " kPa", 2) },
+                    // A blank-VPD pair newer than the stored VPD shows its
+                    // calculated VPD, as the Stage card and alerts do (VER-535).
+                    (() => {
+                      const vpd = dashboardLatestEnvironmentVpd(sensorState.snapshot, nowTick);
+                      return { label: vpd.label, value: formatValue(vpd.kpa, " kPa", 2) };
+                    })(),
                     { label: "Soil water", value: formatValue(sensorState.snapshot.soil, "%") },
                     {
                       label: "Soil EC",

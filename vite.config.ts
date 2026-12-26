@@ -11,6 +11,8 @@
 // bare package specifier — Node will resolve `main` again.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config/dist/index.js";
 
+import { COLD_START_OPTIMIZE_DEPS } from "./src/lib/build/coldStartOptimizeDeps";
+
 // NOTE (TanStack migration): the legacy `staticSocialRouteDocuments` Vite
 // plugin (removed with the SPA shell) emitted 74 per-route HTML documents plus
 // dist/seo-manifest.json by patching Vite's single index.html. That shell no
@@ -29,6 +31,11 @@ import { defineConfig } from "@lovable.dev/vite-tanstack-config/dist/index.js";
 // vite dev/build rewrote a TREE_HASH_ROOTS path. The committed bundle stays
 // hand-synced; regenerate only via an explicit owner-approved path.
 export default defineConfig({
+  vite: {
+    // Pre-bundle the framework's own imports at startup so the dev server does
+    // not re-bundle and force-reload every open page mid-session. See the module.
+    optimizeDeps: { include: [...COLD_START_OPTIMIZE_DEPS] },
+  },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this

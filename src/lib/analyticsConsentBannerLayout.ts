@@ -29,3 +29,18 @@ export const ANALYTICS_CONSENT_BANNER_LIFT_CLASS =
  */
 export const ANALYTICS_CONSENT_BANNER_SPACER_CLASS =
   "h-[var(--analytics-consent-banner-offset,0px)] shrink-0" as const;
+
+/**
+ * Marks the banner's root element, so a modal sheet can tell a tap on the
+ * banner from a tap on its own backdrop.
+ */
+export const ANALYTICS_CONSENT_BANNER_ATTRIBUTE = "data-analytics-consent-banner" as const;
+
+/**
+ * True when an outside-interaction target sits inside the consent banner.
+ * Null-safe: anything that is not an Element is not the banner.
+ */
+export function isInsideAnalyticsConsentBanner(target: unknown): boolean {
+  if (typeof Element === "undefined" || !(target instanceof Element)) return false;
+  return target.closest(`[${ANALYTICS_CONSENT_BANNER_ATTRIBUTE}]`) !== null;
+}

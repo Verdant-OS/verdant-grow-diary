@@ -602,6 +602,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
           { label: "Understand sensor truth", to: "/guides/sensor-truth-grow-room" },
           { label: "Open the stage-aware VPD calculator", to: "/tools/vpd-calculator" },
           { label: "VPD chart by growth stage", to: "/vpd-chart" },
+          { label: "Look up VPD in the glossary", to: "/glossary" },
         ],
       },
       {
@@ -1395,6 +1396,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
             label: "Log an Athena feed chart week by week",
             to: "/guides/athena-feed-chart-log",
           },
+          { label: "Log any brand's nutrient chart", to: "/guides/nutrient-chart-grow-diary" },
         ],
       },
       {
@@ -1423,6 +1425,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       {
         heading: "Harvest timing needs trichome and pistil evidence",
         body: "Days on a seed pack are estimates. The most reliable harvest signals are trichome color — clear, then milky, then amber — and pistil maturity. A jeweler's loupe or handheld microscope is enough. Rushing by calendar alone is a common source of regret.",
+        links: [{ label: "Look up trichome in the glossary", to: "/glossary" }],
       },
     ],
     faq: CANNABIS_PLANT_CARE_FAQ,
@@ -1487,7 +1490,12 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
           "About 30 seconds. Nickname, what you did or saw, and — when it is easy — a photo. Anything slower than that competes with the rest of your life and loses.",
       },
     ],
-    related: ["what-to-log-in-a-grow-journal", "daily-grow-log-checklist", "grow-diary-app"],
+    related: [
+      "what-to-log-in-a-grow-journal",
+      "daily-grow-log-checklist",
+      "grow-diary-app",
+      "grow-journal-app-without-account",
+    ],
   },
   {
     slug: "what-to-log-in-a-grow-journal",
@@ -1612,6 +1620,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       "what-to-log-in-a-grow-journal",
       "grow-log-app-vs-grow-journal",
       "grow-log-without-spreadsheets",
+      "grow-journal-app-without-account",
     ],
   },
   {
@@ -1653,7 +1662,12 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
           "You can draft watering entries in the public Quick Log starter at /quick-log with no account — the draft is stored only in your browser. A free account turns entries into a plant timeline you can read across weeks.",
       },
     ],
-    related: ["what-to-log-in-a-grow-journal", "daily-grow-log-checklist", "grow-room-vpd-tracker"],
+    related: [
+      "what-to-log-in-a-grow-journal",
+      "daily-grow-log-checklist",
+      "grow-room-vpd-tracker",
+      "grow-journal-app-without-account",
+    ],
   },
   {
     slug: "grow-journal-app-without-account",
@@ -1774,18 +1788,18 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
     modifiedOn: "2026-07-30",
   },
   {
-    slug: "cronk-nutrients-grow-diary",
-    title: "Using Cronk Nutrients with a grow diary | Verdant Grow Diary",
-    h1: "Using Cronk Nutrients with a grow diary: what to log so you can tell if the chart is working",
+    slug: "nutrient-chart-grow-diary",
+    title: "Nutrient chart grow diary | Verdant Grow Diary",
+    h1: "Using a nutrient chart with a grow diary: what to log so you can tell if the chart is working",
     description:
-      "Use a Cronk Nutrients grow diary to track the official chart step, product line, medium, stage, input pH/EC, runoff trends, photos, and plant response.",
-    targetKeyword: "Cronk Nutrients grow diary",
+      "Log any nutrient line in a grow diary, from Cronk to Athena, Jack's, House & Garden or Canna: chart step, input pH/EC, runoff, photos and plant response.",
+    targetKeyword: "nutrient chart grow diary",
     intro:
-      "A Cronk Nutrients grow diary should answer a practical question: did you follow the current manufacturer chart, and how did this plant respond in this medium and environment? Verdant treats Cronk Nutrients as its first brand-specific case study because it is used consistently in real grows. That makes it useful for repeatable plant memory, not a universal recommendation for every grower.",
+      "A nutrient chart grow diary should answer a practical question: did you follow the manufacturer's current chart, and how did this plant respond in this medium and environment? The log is the same whichever line you run. Verdant treats Cronk Nutrients as its first brand-specific case study because it is used consistently in real grows. That makes it useful for repeatable plant memory, not a universal recommendation for every grower. Verdant is not affiliated with Athena, Jack's, House & Garden or Canna and does not sell or recommend their products.",
     sections: [
       {
         heading: "Start with the exact chart you actually followed",
-        body: "Record the Cronk product line, the current official chart or revision you referenced, the plant stage, and the medium. Verdant does not reproduce or rewrite a manufacturer feeding chart. Keeping the source and version beside the log prevents a later chart update—or a different product line—from quietly changing what your history means.",
+        body: "Record the brand, the product line, the current official chart or revision you referenced, the plant stage, and the medium. Verdant does not reproduce or rewrite a manufacturer feeding chart. Keeping the source and version beside the log prevents a later chart update—or a different product line—from quietly changing what your history means.",
       },
       {
         heading: "Log what went into the feed, not what the chart intended",
@@ -1807,20 +1821,26 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
           { label: "How AI Doctor works", to: "/how-ai-doctor-works" },
         ],
       },
+      {
+        heading: "Cronk, Athena, Jack's, House & Garden and Canna use the same log",
+        body: "Whichever line you run, the record is the same: the brand, the product line, the chart revision, what you actually mixed, and how the plant responded. Cronk Nutrients is the line Verdant studies first. Athena growers who want a step-by-step feed record can use the Athena feed chart log. For Jack's Nutrients, House & Garden and Canna, use the manufacturer's current official chart and log against it the same way.",
+        links: [{ label: "Athena feed chart log", to: "/guides/athena-feed-chart-log" }],
+      },
     ],
     faq: [
       {
-        question: "Does Verdant provide a Cronk Nutrients feeding chart?",
+        question:
+          "Does Verdant provide a feeding chart for Cronk, Athena, Jack's, House & Garden or Canna?",
         answer:
-          "No. Use Cronk Nutrients' current official chart for the product line and medium you run. Verdant records which chart step you followed, what you actually mixed, and how the plant responded; it does not copy, reconstruct, or replace the manufacturer's chart.",
+          "No. Verdant is not affiliated with Athena, Jack's, House & Garden or Canna and does not sell or recommend their products. Use the manufacturer's current official chart for the product line and medium you run. Verdant records which chart step you followed, what you actually mixed, and how the plant responded; it does not copy, reconstruct, or replace the manufacturer's chart.",
       },
       {
-        question: "What should I log when using Cronk Nutrients?",
+        question: "What should I log when following a nutrient chart?",
         answer:
-          "Log the product line, chart or revision, plant stage, medium, product names and actual amounts, total feed volume, water source, input pH, input EC or PPM, and—when useful—runoff or drain pH and EC. Add a consistent photo and room conditions so the plant response has context.",
+          "Log the brand, product line, chart or revision, plant stage, medium, product names and actual amounts, total feed volume, water source, input pH, input EC or PPM, and—when useful—runoff or drain pH and EC. Add a consistent photo and room conditions so the plant response has context.",
       },
       {
-        question: "Can one runoff reading prove Cronk Nutrients is burning my plant?",
+        question: "Can one runoff reading prove my nutrients are burning my plant?",
         answer:
           "No. A single runoff value can be affected by medium, sampling method, irrigation history, and measurement quality. Look for a repeatable trend alongside leaf-tip changes, plant posture, water use, input readings, and environment before drawing a conclusion.",
       },
@@ -1831,235 +1851,13 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       },
     ],
     related: [
+      "cannabis-nutrient-schedule",
       "what-to-log-in-a-grow-journal",
       "plant-watering-log",
       "grow-room-vpd-tracker",
       "ai-grow-doctor",
     ],
-  },
-  {
-    slug: "athena-nutrients-grow-diary",
-    title: "Using Athena Nutrients with a grow diary | Verdant Grow Diary",
-    h1: "Using Athena Nutrients with a grow diary: what to log so you can tell if the chart is working",
-    description:
-      "Use an Athena Nutrients grow diary to track the official chart step, product line, medium, stage, input pH/EC, runoff trends, photos, and plant response.",
-    targetKeyword: "Athena Nutrients grow diary",
-    intro:
-      "An Athena Nutrients grow diary should answer a practical question: did you follow the current manufacturer chart, and how did this plant respond in this medium and environment? Verdant treats Athena as a brand-specific case study because it is used consistently in real grows — useful for repeatable plant memory, not a universal recommendation. Verdant is not affiliated with Athena and does not sell or recommend its products.",
-    sections: [
-      {
-        heading: "Start with the exact chart you actually followed",
-        body: "Record the Athena product line (for example Pro Line or the Blended Line), the current official chart or revision you referenced, the plant stage, and the medium. Verdant does not reproduce or rewrite a manufacturer feeding chart. Keeping the source and version beside the log prevents a later chart update—or a different product line—from quietly changing what your history means.",
-      },
-      {
-        heading: "Log what went into the feed, not what the chart intended",
-        body: "For each feeding, capture the date, product names, actual amounts used, total mixed volume, water source, input pH, and input EC or PPM. If a field was not measured, leave it unknown instead of inventing a value. The goal is an honest record of the feed the plant received, not a perfect-looking checklist.",
-      },
-      {
-        heading: "Pair the input with root-zone and room context",
-        body: "Where the medium and routine make it useful, add runoff or drain pH and EC, pot weight or soil-moisture context, temperature, humidity, VPD, and a photo. Keep every sensor reading source-labeled and time-stamped. One runoff number or leaf photo does not prove nutrient burn; trends and surrounding conditions are what make the reading interpretable.",
-      },
-      {
-        heading: "Compare chart adherence with the plant's response",
-        body: "Check the plant again over the next day and the next few days: leaf posture, tip color, new growth, water use, and any visible change. Compare that response with the feed and environment already on the timeline. AI Doctor can review this history cautiously and identify missing context, but it should not turn one symptom into an aggressive nutrient change or an automatic action.",
-      },
-    ],
-    faq: [
-      {
-        question: "Does Verdant provide an Athena Nutrients feeding chart?",
-        answer:
-          "No. Verdant is not affiliated with Athena and does not sell or recommend its products. Use Athena's current official chart for the product line and medium you run. Verdant records which chart step you followed, what you actually mixed, and how the plant responded; it does not copy, reconstruct, or replace the manufacturer's chart.",
-      },
-      {
-        question: "What should I log when using Athena Nutrients?",
-        answer:
-          "Log the product line, chart or revision, plant stage, medium, product names and actual amounts, total feed volume, water source, input pH, input EC or PPM, and—when useful—runoff or drain pH and EC. Add a consistent photo and room conditions so the plant response has context.",
-      },
-      {
-        question: "Can one runoff reading prove Athena Nutrients is burning or starving my plant?",
-        answer:
-          "No. A single runoff value can be affected by medium, sampling method, irrigation history, and measurement quality. Look for a repeatable trend alongside leaf-tip changes, plant posture, water use, input readings, and environment before drawing a conclusion.",
-      },
-      {
-        question: "Should I change the feeding chart after one symptom?",
-        answer:
-          "Not from one weak signal. Confirm the chart and mix, check meter quality and environment, add a fresh photo, and compare the plant over time. Make nutrient changes cautiously and keep the grower—not software—in control of the decision.",
-      },
-    ],
-    related: [
-      "what-to-log-in-a-grow-journal",
-      "plant-watering-log",
-      "grow-room-vpd-tracker",
-      "ai-grow-doctor",
-    ],
-  },
-  {
-    slug: "jacks-nutrients-grow-diary",
-    title: "Using Jack's Nutrients with a grow diary | Verdant Grow Diary",
-    h1: "Using Jack's Nutrients with a grow diary: what to log so you can tell if the chart is working",
-    description:
-      "Use a Jack's Nutrients grow diary to log the chart or revision, product line, medium, stage, input pH/EC, runoff trends, photos, and how the plant responded.",
-    targetKeyword: "Jack's Nutrients grow diary",
-    intro:
-      "A Jack's Nutrients grow diary should answer a practical question: did you follow the current manufacturer chart, and how did this plant respond in this medium and environment? Verdant treats Jack's as a brand-specific case study because it is used consistently in real grows — useful for repeatable plant memory, not a universal recommendation. Verdant is not affiliated with Jack's and does not sell or recommend its products.",
-    sections: [
-      {
-        heading: "Start with the exact chart you actually followed",
-        body: "Record the Jack's product line (for example the Jack's 3-2-1 program, or Part A and Part B), the current official chart or revision you referenced, the plant stage, and the medium. Verdant does not reproduce or rewrite a manufacturer feeding chart. Keeping the source and version beside the log prevents a later chart update—or a different product line—from quietly changing what your history means.",
-      },
-      {
-        heading: "Log what went into the feed, not what the chart intended",
-        body: "For each feeding, capture the date, product names, actual amounts used, total mixed volume, water source, input pH, and input EC or PPM. If a field was not measured, leave it unknown instead of inventing a value. The goal is an honest record of the feed the plant received, not a perfect-looking checklist.",
-      },
-      {
-        heading: "Pair the input with root-zone and room context",
-        body: "Where the medium and routine make it useful, add runoff or drain pH and EC, pot weight or soil-moisture context, temperature, humidity, VPD, and a photo. Keep every sensor reading source-labeled and time-stamped. One runoff number or leaf photo does not prove nutrient burn; trends and surrounding conditions are what make the reading interpretable.",
-      },
-      {
-        heading: "Compare chart adherence with the plant's response",
-        body: "Check the plant again over the next day and the next few days: leaf posture, tip color, new growth, water use, and any visible change. Compare that response with the feed and environment already on the timeline. AI Doctor can review this history cautiously and identify missing context, but it should not turn one symptom into an aggressive nutrient change or an automatic action.",
-      },
-    ],
-    faq: [
-      {
-        question: "Does Verdant provide a Jack's Nutrients feeding chart?",
-        answer:
-          "No. Verdant is not affiliated with Jack's and does not sell or recommend its products. Use Jack's current official chart for the product line and medium you run. Verdant records which chart step you followed, what you actually mixed, and how the plant responded; it does not copy, reconstruct, or replace the manufacturer's chart.",
-      },
-      {
-        question: "What should I log when using Jack's Nutrients?",
-        answer:
-          "Log the product line, chart or revision, plant stage, medium, product names and actual amounts, total feed volume, water source, input pH, input EC or PPM, and—when useful—runoff or drain pH and EC. Add a consistent photo and room conditions so the plant response has context.",
-      },
-      {
-        question: "Can one runoff reading prove Jack's Nutrients is burning or starving my plant?",
-        answer:
-          "No. A single runoff value can be affected by medium, sampling method, irrigation history, and measurement quality. Look for a repeatable trend alongside leaf-tip changes, plant posture, water use, input readings, and environment before drawing a conclusion.",
-      },
-      {
-        question: "Should I change the feeding chart after one symptom?",
-        answer:
-          "Not from one weak signal. Confirm the chart and mix, check meter quality and environment, add a fresh photo, and compare the plant over time. Make nutrient changes cautiously and keep the grower—not software—in control of the decision.",
-      },
-    ],
-    related: [
-      "what-to-log-in-a-grow-journal",
-      "plant-watering-log",
-      "grow-room-vpd-tracker",
-      "ai-grow-doctor",
-    ],
-  },
-  {
-    slug: "house-and-garden-nutrients-grow-diary",
-    title: "Using House & Garden Nutrients with a grow diary | Verdant Grow Diary",
-    h1: "Using House & Garden Nutrients with a grow diary: what to log so you can tell if the chart is working",
-    description:
-      "Use a House & Garden grow diary to record the feed chart, product line, medium, stage, input pH/EC, runoff trends, photos, and measured plant response.",
-    targetKeyword: "House & Garden Nutrients grow diary",
-    intro:
-      "A House & Garden Nutrients grow diary should answer a practical question: did you follow the current manufacturer chart, and how did this plant respond in this medium and environment? Verdant treats House & Garden as a brand-specific case study because it is used consistently in real grows — useful for repeatable plant memory, not a universal recommendation. Verdant is not affiliated with House & Garden and does not sell or recommend its products.",
-    sections: [
-      {
-        heading: "Start with the exact chart you actually followed",
-        body: "Record the House & Garden product line (for example Cocos, Aqua Flakes, or Soil A&B), the current official chart or revision you referenced, the plant stage, and the medium. Verdant does not reproduce or rewrite a manufacturer feeding chart. Keeping the source and version beside the log prevents a later chart update—or a different product line—from quietly changing what your history means.",
-      },
-      {
-        heading: "Log what went into the feed, not what the chart intended",
-        body: "For each feeding, capture the date, product names, actual amounts used, total mixed volume, water source, input pH, and input EC or PPM. If a field was not measured, leave it unknown instead of inventing a value. The goal is an honest record of the feed the plant received, not a perfect-looking checklist.",
-      },
-      {
-        heading: "Pair the input with root-zone and room context",
-        body: "Where the medium and routine make it useful, add runoff or drain pH and EC, pot weight or soil-moisture context, temperature, humidity, VPD, and a photo. Keep every sensor reading source-labeled and time-stamped. One runoff number or leaf photo does not prove nutrient burn; trends and surrounding conditions are what make the reading interpretable.",
-      },
-      {
-        heading: "Compare chart adherence with the plant's response",
-        body: "Check the plant again over the next day and the next few days: leaf posture, tip color, new growth, water use, and any visible change. Compare that response with the feed and environment already on the timeline. AI Doctor can review this history cautiously and identify missing context, but it should not turn one symptom into an aggressive nutrient change or an automatic action.",
-      },
-    ],
-    faq: [
-      {
-        question: "Does Verdant provide a House & Garden feeding chart?",
-        answer:
-          "No. Verdant is not affiliated with House & Garden and does not sell or recommend its products. Use House & Garden's current official chart for the product line and medium you run. Verdant records which chart step you followed, what you actually mixed, and how the plant responded; it does not copy, reconstruct, or replace the manufacturer's chart.",
-      },
-      {
-        question: "What should I log when using House & Garden Nutrients?",
-        answer:
-          "Log the product line, chart or revision, plant stage, medium, product names and actual amounts, total feed volume, water source, input pH, input EC or PPM, and—when useful—runoff or drain pH and EC. Add a consistent photo and room conditions so the plant response has context.",
-      },
-      {
-        question: "Can one runoff reading prove House & Garden is burning or starving my plant?",
-        answer:
-          "No. A single runoff value can be affected by medium, sampling method, irrigation history, and measurement quality. Look for a repeatable trend alongside leaf-tip changes, plant posture, water use, input readings, and environment before drawing a conclusion.",
-      },
-      {
-        question: "Should I change the feeding chart after one symptom?",
-        answer:
-          "Not from one weak signal. Confirm the chart and mix, check meter quality and environment, add a fresh photo, and compare the plant over time. Make nutrient changes cautiously and keep the grower—not software—in control of the decision.",
-      },
-    ],
-    related: [
-      "what-to-log-in-a-grow-journal",
-      "plant-watering-log",
-      "grow-room-vpd-tracker",
-      "ai-grow-doctor",
-    ],
-  },
-  {
-    slug: "canna-nutrients-grow-diary",
-    title: "Using Canna Nutrients with a grow diary | Verdant Grow Diary",
-    h1: "Using Canna Nutrients with a grow diary: what to log so you can tell if the chart is working",
-    description:
-      "Use a Canna Nutrients grow diary to capture the official chart, product line, medium, stage, input pH/EC, runoff trends, photos, and the plant's response.",
-    targetKeyword: "Canna Nutrients grow diary",
-    intro:
-      "A Canna Nutrients grow diary should answer a practical question: did you follow the current manufacturer chart, and how did this plant respond in this medium and environment? Verdant treats Canna as a brand-specific case study because it is used consistently in real grows — useful for repeatable plant memory, not a universal recommendation. Verdant is not affiliated with Canna and does not sell or recommend its products.",
-    sections: [
-      {
-        heading: "Start with the exact chart you actually followed",
-        body: "Record the Canna product line (for example Coco A&B, Terra, Aqua, or Bio), the current official chart or revision you referenced, the plant stage, and the medium. Verdant does not reproduce or rewrite a manufacturer feeding chart. Keeping the source and version beside the log prevents a later chart update—or a different product line—from quietly changing what your history means.",
-      },
-      {
-        heading: "Log what went into the feed, not what the chart intended",
-        body: "For each feeding, capture the date, product names, actual amounts used, total mixed volume, water source, input pH, and input EC or PPM. If a field was not measured, leave it unknown instead of inventing a value. The goal is an honest record of the feed the plant received, not a perfect-looking checklist.",
-      },
-      {
-        heading: "Pair the input with root-zone and room context",
-        body: "Where the medium and routine make it useful, add runoff or drain pH and EC, pot weight or soil-moisture context, temperature, humidity, VPD, and a photo. Keep every sensor reading source-labeled and time-stamped. One runoff number or leaf photo does not prove nutrient burn; trends and surrounding conditions are what make the reading interpretable.",
-      },
-      {
-        heading: "Compare chart adherence with the plant's response",
-        body: "Check the plant again over the next day and the next few days: leaf posture, tip color, new growth, water use, and any visible change. Compare that response with the feed and environment already on the timeline. AI Doctor can review this history cautiously and identify missing context, but it should not turn one symptom into an aggressive nutrient change or an automatic action.",
-      },
-    ],
-    faq: [
-      {
-        question: "Does Verdant provide a Canna Nutrients feeding chart?",
-        answer:
-          "No. Verdant is not affiliated with Canna and does not sell or recommend its products. Use Canna's current official chart for the product line and medium you run. Verdant records which chart step you followed, what you actually mixed, and how the plant responded; it does not copy, reconstruct, or replace the manufacturer's chart.",
-      },
-      {
-        question: "What should I log when using Canna Nutrients?",
-        answer:
-          "Log the product line, chart or revision, plant stage, medium, product names and actual amounts, total feed volume, water source, input pH, input EC or PPM, and—when useful—runoff or drain pH and EC. Add a consistent photo and room conditions so the plant response has context.",
-      },
-      {
-        question: "Can one runoff reading prove Canna Nutrients is burning or starving my plant?",
-        answer:
-          "No. A single runoff value can be affected by medium, sampling method, irrigation history, and measurement quality. Look for a repeatable trend alongside leaf-tip changes, plant posture, water use, input readings, and environment before drawing a conclusion.",
-      },
-      {
-        question: "Should I change the feeding chart after one symptom?",
-        answer:
-          "Not from one weak signal. Confirm the chart and mix, check meter quality and environment, add a fresh photo, and compare the plant over time. Make nutrient changes cautiously and keep the grower—not software—in control of the decision.",
-      },
-    ],
-    related: [
-      "what-to-log-in-a-grow-journal",
-      "plant-watering-log",
-      "grow-room-vpd-tracker",
-      "ai-grow-doctor",
-    ],
+    modifiedOn: "2026-12-14",
   },
   {
     slug: "bud-rot-prevention-identification",
@@ -2205,6 +2003,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
         links: [
           { label: "Sensor truth in the grow room", to: "/guides/sensor-truth-grow-room" },
           { label: "What to log in a grow journal", to: "/guides/what-to-log-in-a-grow-journal" },
+          { label: "Log any brand's nutrient chart", to: "/guides/nutrient-chart-grow-diary" },
         ],
       },
     ],
@@ -2486,6 +2285,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
         links: [
           { label: "Sensor truth in a grow room", to: "/guides/sensor-truth-grow-room" },
           { label: "Daily grow log checklist", to: "/guides/daily-grow-log-checklist" },
+          { label: "Look up breeding terms in the glossary", to: "/glossary" },
         ],
       },
       {
@@ -2719,6 +2519,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
         links: [
           { label: "Cannabis nutrient schedule guide", to: "/guides/cannabis-nutrient-schedule" },
           { label: "Plant watering log", to: "/guides/plant-watering-log" },
+          { label: "Log any brand's nutrient chart", to: "/guides/nutrient-chart-grow-diary" },
         ],
       },
       {

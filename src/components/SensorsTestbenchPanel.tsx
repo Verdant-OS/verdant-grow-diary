@@ -105,7 +105,6 @@ import {
   type SensorDiagnosticsRunHistoryEntry,
   type SensorIngestHistoryItem,
 } from "@/lib/sensorDiagnosticsExportRules";
-import JSZip from "jszip";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string;
 // Canonical ingest URL — single source of truth. Do not concatenate in JSX.
@@ -213,6 +212,7 @@ export default function SensorsTestbenchPanel({ tentId, tentName }: Props) {
   const [lastPayload, setLastPayload] = useState<unknown>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const validationDetailsRef = useRef<HTMLDivElement | null>(null);
+  const bundleDownloadInFlight = useRef(false);
 
   // Reset reveal/result/history when tent changes — plaintext token must
   // never be reused across tents, and history is per-tent only.
@@ -761,12 +761,15 @@ export default function SensorsTestbenchPanel({ tentId, tentName }: Props) {
 
   async function downloadDiagnosticsBundle() {
     if (typeof window === "undefined") return;
+    if (bundleDownloadInFlight.current) return;
+    bundleDownloadInFlight.current = true;
     try {
       const files = buildDiagnosticsBundleFiles({
         diagnosticsJson: diagnosticsExportToJson(buildDiagnosticsPayload()),
         diagnosticsText: diagnosticsExportToText(buildDiagnosticsPayload()),
         historyJson: historyExportToJson(buildHistoryPayload()),
       });
+      const { default: JSZip } = await import("jszip");
       const zip = new JSZip();
       for (const f of files) zip.file(f.name, f.content);
       const blob = await zip.generateAsync({ type: "blob" });
@@ -784,6 +787,8 @@ export default function SensorsTestbenchPanel({ tentId, tentName }: Props) {
         title: "Bundle download unavailable — copy individual exports instead.",
         variant: "destructive",
       });
+    } finally {
+      bundleDownloadInFlight.current = false;
     }
   }
 

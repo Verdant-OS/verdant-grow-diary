@@ -189,6 +189,8 @@ import {
 } from "@/lib/videoAttachmentRules";
 import { buildQuickLogTargetPanel } from "@/lib/quickLogTargetPanelViewModel";
 import QuickLogTargetPanel from "@/components/QuickLogTargetPanel";
+import { QuickLogTargetButtons } from "@/components/QuickLogTargetButtons";
+import { buildQuickLogTargetButtonRow } from "@/lib/quickLogTargetButtonRules";
 import { useGrows } from "@/store/grows";
 import { dispatchQuickLogV2EntryCreated } from "@/lib/quickLogV2EntryCreatedEvent";
 import { buildQuickLogPhotoGateState } from "@/lib/quickLogPhotoGateRules";
@@ -1867,6 +1869,23 @@ function QuickLogV2SheetForOwner({
     if (submissionLockedRef.current) return;
     setForm((prev) => (prev[k] === v ? prev : { ...prev, [k]: v }));
   };
+
+  // Shared by the target dropdown and the one-tap target buttons.
+  const selectTarget = (key: string) => {
+    if (videoValidationInFlightRef.current) resetVideoSelection();
+    setField("selectedKey", key);
+    setLocalError(null);
+    setSaveStatus("");
+  };
+  // The dropdown never reports the option already chosen; a button can be
+  // tapped again. That tap changes nothing and clears nothing.
+  const selectTargetButton = (key: string) => {
+    if (contextBlocked || submissionLockedRef.current || key === form.selectedKey) return;
+    selectTarget(key);
+  };
+  const targetButtonRow = contextBlocked
+    ? null
+    : buildQuickLogTargetButtonRow({ options, selectedKey: form.selectedKey, openTentId });
 
   // A response marker describes a PLANT. If the grower switches the target to
   // a tent after picking Better/Same/Worse, the chips disappear but the line
@@ -4011,16 +4030,19 @@ function QuickLogV2SheetForOwner({
             </div>
           )}
 
+          {targetButtonRow && (
+            <QuickLogTargetButtons
+              row={targetButtonRow}
+              disabled={submissionLocked}
+              onSelect={selectTargetButton}
+            />
+          )}
+
           <div>
             <Label htmlFor="qlv2-target">Target</Label>
             <Select
               value={form.selectedKey ?? ""}
-              onValueChange={(v) => {
-                if (videoValidationInFlightRef.current) resetVideoSelection();
-                setField("selectedKey", v);
-                setLocalError(null);
-                setSaveStatus("");
-              }}
+              onValueChange={selectTarget}
               disabled={contextBlocked || submissionLocked}
             >
               <SelectTrigger

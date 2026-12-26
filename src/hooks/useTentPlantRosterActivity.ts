@@ -23,6 +23,7 @@ import { selectWithRetractionCompat } from "@/lib/quick-log/retractionFilterComp
 import { buildPlantRecentActivity } from "@/lib/plantRecentActivityRules";
 import { buildPlantDetailHarvestWatchCardViewModel } from "@/lib/plantDetailHarvestWatchCardViewModel";
 import { isHarvestWatchEligible } from "@/lib/harvestWatchEligibilityRules";
+import type { TentPlantLogReadState } from "@/lib/tentPlantLastSeenRules";
 
 export const TENT_PLANT_ROSTER_ACTIVITY_LIMIT = 10;
 
@@ -68,6 +69,11 @@ export interface UseTentPlantRosterActivityResult {
    * by the tent page's plant-card photo fallback; never written.
    */
   rows: ReadonlyArray<unknown>;
+  /**
+   * Where each plant's own diary read stands, so an empty result is only read
+   * as "no logs" once that plant's read has finished.
+   */
+  readStateByPlantId: Readonly<Record<string, TentPlantLogReadState>>;
   isLoading: boolean;
   isError: boolean;
 }
@@ -182,9 +188,21 @@ export function useTentPlantRosterActivity(
     [results],
   );
 
+  const readStateByPlantId = useMemo<Record<string, TentPlantLogReadState>>(() => {
+    const out: Record<string, TentPlantLogReadState> = {};
+    ids.forEach((plantId, index) => {
+      const result = results[index];
+      // A read waiting for a connection has not answered either.
+      if (!result || result.isError || result.fetchStatus === "paused") out[plantId] = "error";
+      else out[plantId] = result.data === undefined ? "loading" : "ready";
+    });
+    return out;
+  }, [ids, results]);
+
   return {
     byPlantId,
     rows,
+    readStateByPlantId,
     isLoading: results.some((r) => r.isLoading),
     isError: results.some((r) => r.isError),
   };

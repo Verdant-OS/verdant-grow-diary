@@ -213,7 +213,7 @@ describe("tent page plant card diary-photo fallback", () => {
     expect(within(card("Bravo")).getByText("No plant photo yet")).toBeInTheDocument();
   });
 
-  it("keeps the profile photo first and signs no diary photo for that plant", async () => {
+  it("keeps the profile photo first on the card and signs one diary photo for the row", async () => {
     tentPlants = [plant("A", "Alpha", "https://cdn.example/profile-a.jpg")];
     renderTentDetail();
     await waitFor(() => {
@@ -222,7 +222,7 @@ describe("tent page plant card diary-photo fallback", () => {
         "https://cdn.example/profile-a.jpg",
       );
     });
-    expect([...signer.paths]).toEqual([]);
+    expect([...signer.paths]).toEqual([`${USER_ID}/diary/a-new.jpg`]);
   });
 
   it("never signs or shows a photo stored under another owner's path", async () => {

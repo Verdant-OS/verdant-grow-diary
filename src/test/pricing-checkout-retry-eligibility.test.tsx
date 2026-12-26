@@ -145,7 +145,7 @@ describe("Pricing credit-pack retry eligibility", () => {
   it("preserves subscription retry while the pack entitlement read is unverified", async () => {
     const user = userEvent.setup();
     const view = render(pricing());
-    await user.click(screen.getByTestId("pricing-cta-pro-annual"));
+    await user.click(screen.getByTestId("pricing-cta-craft-annual"));
     mocks.openCheckout.mockClear();
     mocks.blockedReason = "Checkout interrupted. Please try again.";
     mocks.lookupFailed = true;
@@ -154,7 +154,7 @@ describe("Pricing credit-pack retry eligibility", () => {
     expect(screen.getByTestId("pricing-checkout-retry")).toBeEnabled();
     await user.click(screen.getByTestId("pricing-checkout-retry"));
     expect(mocks.openCheckout).toHaveBeenCalledWith({
-      priceId: "pro_annual",
+      priceId: "craft_annual",
       successUrl: undefined,
     });
   });

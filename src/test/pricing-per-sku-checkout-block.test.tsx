@@ -29,8 +29,10 @@ const mocks = vi.hoisted(() => ({
   dismissBlocked: vi.fn(),
   track: vi.fn(),
   paidEntitlement: {
-    effectivePlanId: "pro_monthly",
-    displayPlanId: "pro_monthly",
+    // Display plan stays free so the Pro purchase CTAs this file asserts
+    // are still on the page. A Pro subscriber no longer sees them.
+    effectivePlanId: "free",
+    displayPlanId: "free",
     status: "active",
     isActive: true,
     capabilities: {

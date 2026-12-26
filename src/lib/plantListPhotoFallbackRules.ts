@@ -44,7 +44,10 @@ export function liftDiaryEventType(raw: unknown): Record<string, unknown> {
  * the fallback too. Storage references retain priority while signing; the
  * caller can enable a fallback after that exact profile reference fails.
  */
-function hasUsableProfilePhoto(plant: PlantListPhotoFallbackPlant, viewerUserId: string): boolean {
+export function hasUsableProfilePhoto(
+  plant: PlantListPhotoFallbackPlant,
+  viewerUserId: string | null,
+): boolean {
   const kind = parsePlantProfilePhotoReference(plant.photo, { viewerUserId }).kind;
   return kind !== "clear" && kind !== "invalid";
 }

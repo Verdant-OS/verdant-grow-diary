@@ -15,6 +15,9 @@
 export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
 export const OG_CARD_FOOTER_BASELINE_Y = 580;
+// Match the existing gap between the final description and footer baselines
+// on cards with a three-line, 60 px title.
+const MIN_FOOTER_BASELINE_GAP = 48;
 
 /** Approximate glyph-width factor for sans-serif fonts (0.55 * font size). */
 const CHAR_WIDTH_FACTOR = 0.55;
@@ -150,7 +153,12 @@ export function resolveOgCardTextLayout(input: Pick<OgCardInput, "title" | "desc
   const descriptionMaxLines = titleLines.length >= 3 ? 2 : 3;
   const descriptionLines = wrapText(input.description, 1040, 30, descriptionMaxLines);
   const lastTitleBaselineY = titleStartY + (titleLines.length - 1) * titleLineHeight;
-  const descriptionStartY = lastTitleBaselineY + titleFontSize + 32;
+  // Move the description up only if the wrapped lines would crowd the footer.
+  const descriptionSpan = Math.max(0, descriptionLines.length - 1) * descriptionLineHeight;
+  const descriptionStartY = Math.min(
+    lastTitleBaselineY + titleFontSize + 32,
+    OG_CARD_FOOTER_BASELINE_Y - MIN_FOOTER_BASELINE_GAP - descriptionSpan,
+  );
 
   return {
     titleFontSize,

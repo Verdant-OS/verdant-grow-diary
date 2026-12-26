@@ -46,6 +46,11 @@ export interface PlantDetailAiDoctorReadinessInput {
   /** True when a recent photo exists for this plant. */
   hasRecentPhoto: boolean;
   /**
+   * False when the photo window failed or has not resolved. The card then
+   * stays quiet instead of saying the plant has no photo.
+   */
+  photoEvidenceKnown?: boolean;
+  /**
    * Legacy presence hint — TRUE if any timeline row carried a snapshot.
    * This boolean alone NEVER counts as healthy sensor evidence. The
    * healthy gate is `sensorSnapshot` (a contract `Classification`).
@@ -222,7 +227,7 @@ function buildMissing(input: PlantDetailAiDoctorReadinessInput): AiDoctorReadine
   if (!input.hasTimelineEntries) {
     out.push({ kind: "no_timeline", label: MISSING_BULLETS.no_timeline });
   }
-  if (!input.hasRecentPhoto) {
+  if (input.photoEvidenceKnown !== false && !input.hasRecentPhoto) {
     out.push({ kind: "no_photo", label: MISSING_BULLETS.no_photo });
   }
   if (!input.hasSensorSnapshot) {

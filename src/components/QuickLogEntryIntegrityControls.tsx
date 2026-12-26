@@ -14,7 +14,7 @@
  *   - Fixed copy; never echoes raw DB errors.
  */
 import { useId, useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { PencilLine, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTemperatureUnitPreference } from "@/hooks/useTemperatureUnitPreference";
@@ -43,7 +43,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
 import {
   QUICKLOG_CORRECT_DIALOG_BODY,
   QUICKLOG_CORRECT_DIALOG_TITLE,
@@ -64,6 +63,11 @@ import {
 import { quickLogCorrectionStructuredReadingsNote } from "@/lib/quickLogStructuredReadingRules";
 import type { QuickLogEntryHandle } from "@/lib/quickLogRevisionService";
 import { useQuickLogRevisionMutation } from "@/hooks/useQuickLogRevisionMutation";
+import { useQuickLogCorrectionPlantOptions } from "@/hooks/useQuickLogCorrectionPlantOptions";
+import {
+  QUICKLOG_CORRECTION_PLANT_NOT_OFFERED_COPY,
+  resolveQuickLogCorrectionPlantPick,
+} from "@/lib/quickLogCorrectionPlantOptionRules";
 import { useAuth } from "@/store/auth";
 import {
   QUICKLOG_REVISION_INVALIDATION_KEY_CONTAINS,
@@ -81,35 +85,16 @@ export interface QuickLogEntryIntegrityControlsProps {
   correctionValues?: QuickLogCorrectionValueContext | null;
   /** Saved `details`; Environment checks get a note on readings the dialog has no field for. */
   environmentCheckDetails?: unknown;
-  /** Invalidation scope (best-effort; broad prefixes are used regardless). */
+  /**
+   * Invalidation scope (best-effort; broad prefixes are used regardless).
+   * These come from the screen, which may pass the active grow. The Plant
+   * picker does not use them: it reads the entry's own row through `handle`.
+   */
   plantId?: string | null;
   tentId?: string | null;
   growId?: string | null;
   onChanged?: () => void;
   className?: string;
-}
-
-interface OwnedPlantOption {
-  id: string;
-  name: string;
-}
-
-function useOwnedPlantOptions(enabled: boolean, ownerId: string | null) {
-  return useQuery({
-    queryKey: ["quicklog_correction_plants", ownerId],
-    enabled: enabled && !!ownerId,
-    staleTime: 60_000,
-    queryFn: async (): Promise<OwnedPlantOption[]> => {
-      const { data, error } = await supabase
-        .from("plants")
-        .select("id, name, is_archived")
-        .eq("is_archived", false)
-        .order("name", { ascending: true })
-        .limit(200);
-      if (error) return [];
-      return (data ?? []).map((p) => ({ id: p.id, name: p.name }));
-    },
-  });
 }
 
 function draftSensor(
@@ -264,7 +249,9 @@ function RevisionControls({
   const [correctFailureReason, setCorrectFailureReason] = useState<string | null>(null);
   const [retractFailureReason, setRetractFailureReason] = useState<string | null>(null);
 
-  const plantsQuery = useOwnedPlantOptions(correctOpen, ownerId);
+  // Only plants in the grow saved on this entry's own row: never the whole
+  // account's roster, and never the grow the screen happens to be showing.
+  const plantsQuery = useQuickLogCorrectionPlantOptions(correctOpen, ownerId, handle);
 
   const hasHandle = !!handle.growEventId || !!handle.diaryEntryId;
   const invalidate = useMemo(
@@ -345,9 +332,23 @@ function RevisionControls({
       const parsed = new Date(timeDraft);
       if (!Number.isNaN(parsed.getTime())) changes.occurredAt = parsed.toISOString();
     }
-    if (plantDraft && plantDraft !== (currentPlantId ?? "")) {
+    const plantPick = resolveQuickLogCorrectionPlantPick({
+      pickedPlantId: plantDraft,
+      currentPlantId,
+      offered: plantsQuery.data,
+      // An unconfirmed change is frozen and replayed as first sent.
+      retryingUnconfirmed: unconfirmed,
+    });
+    if (plantPick.kind === "not_offered") {
+      // The list was read again, or is being read, since the pick was made.
+      // Nothing is sent; the select goes back to what it now shows.
+      setPlantDraft(currentPlantId ?? "");
+      toast.error(QUICKLOG_CORRECTION_PLANT_NOT_OFFERED_COPY);
+      return;
+    }
+    if (plantPick.kind === "move") {
       changes.targetType = "plant";
-      changes.targetId = plantDraft;
+      changes.targetId = plantPick.plantId;
     }
     if (
       correctionValues?.kind === "watering" ||

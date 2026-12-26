@@ -290,3 +290,64 @@ export function listSourceTimeZones(
     isValidIanaTimeZone,
   );
 }
+
+/**
+ * Picker choices. A runtime enumeration is already a list of zones this
+ * engine accepts, so only the device zone is checked with a formatter.
+ * An empty enumeration still uses {@link listSourceTimeZones}, which checks
+ * each fallback name.
+ */
+export function buildCsvImportTimeZoneChoices(
+  deviceZone: string | null,
+  runtimeZones: readonly string[] | null,
+): string[] {
+  if (runtimeZones && runtimeZones.length > 0) {
+    const acceptedDevice =
+      deviceZone != null && isValidIanaTimeZone(deviceZone) ? deviceZone : null;
+    return [...new Set([...(acceptedDevice ? [acceptedDevice] : []), ...runtimeZones, "UTC"])];
+  }
+  return listSourceTimeZones(deviceZone, null);
+}
+
+export type CsvImportTimeZoneChoices = {
+  deviceZone: string | null;
+  zones: readonly string[];
+};
+
+let csvImportTimeZoneChoiceCache: CsvImportTimeZoneChoices | null = null;
+
+function readDeviceTimeZone(): string | null {
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return typeof zone === "string" && zone !== "" ? zone : null;
+  } catch {
+    return null;
+  }
+}
+
+function readRuntimeTimeZones(): readonly string[] | null {
+  try {
+    const supportedValuesOf = (
+      Intl as { supportedValuesOf?: (key: string) => readonly string[] }
+    ).supportedValuesOf;
+    if (typeof supportedValuesOf !== "function") return null;
+    const zones = supportedValuesOf("timeZone");
+    return Array.isArray(zones) && zones.length > 0 ? zones : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Reads Intl once per process. Call only when the picker is on screen. */
+export function readCsvImportTimeZoneChoices(): CsvImportTimeZoneChoices {
+  if (csvImportTimeZoneChoiceCache) return csvImportTimeZoneChoiceCache;
+  const deviceZone = readDeviceTimeZone();
+  const zones = buildCsvImportTimeZoneChoices(deviceZone, readRuntimeTimeZones());
+  csvImportTimeZoneChoiceCache = { deviceZone, zones };
+  return csvImportTimeZoneChoiceCache;
+}
+
+/** Test-only. Drops the process cache so a later read enumerates again. */
+export function clearCsvImportTimeZoneChoiceCache(): void {
+  csvImportTimeZoneChoiceCache = null;
+}

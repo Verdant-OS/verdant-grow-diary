@@ -129,7 +129,12 @@ export function useRequireAuth(
       return;
     }
 
-    setStatus("loading");
+    // AppShell passes the current page as the return path, so this check runs
+    // again on every in-app navigation. Once the session is confirmed, keep it
+    // while the re-check runs: dropping back to "loading" swaps the whole page
+    // for the Loading gate, unmounts every reader and aborts reads in flight.
+    // The re-check's outcome still applies (redirect or revalidation_failed).
+    setStatus((current) => (current === "authenticated" ? current : "loading"));
     armBound();
 
     void supabase.auth.getUser().then(

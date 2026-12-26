@@ -1,9 +1,10 @@
 /**
  * Pure verdict logic for the post-merge required-status-check audit.
  *
- * A green merge is not proof that the gates ran. Ruleset 20421416 grants
- * `RepositoryRole 5` a `pull_request` bypass, so an admin can merge a PR whose
- * required contexts are red — which is exactly what happened to PR #769, where
+ * A green merge is not proof that the gates ran. Ruleset 20421416 (since
+ * deleted; the pin now mirrors ruleset 24445196) granted `RepositoryRole 5` a
+ * `pull_request` bypass, so an admin could merge a PR whose required contexts
+ * were red — which is exactly what happened to PR #769, where
  * `Full test suite (shard 26/32)` reported `failure` and the merge landed
  * anyway, leaving the deploy branch red for roughly nine hours.
  *

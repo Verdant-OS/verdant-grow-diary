@@ -52,7 +52,11 @@ import { PUBLIC_QUICK_LOG_STARTER_COPY as COPY } from "@/constants/publicQuickLo
 
 const PAGE_URL = `${VERDANT_SITE_ORIGIN}${PUBLIC_QUICK_LOG_STARTER_PATH}`;
 
-export default function QuickLogStarter() {
+export default function QuickLogStarter({
+  routeOwnsFaq = false,
+}: {
+  routeOwnsFaq?: boolean;
+} = {}) {
   // The SSR shell makes the public page readable immediately, but controls
   // must wait for React's first client render. Otherwise an eager visitor can
   // type or click into static markup before handlers exist and lose the input.
@@ -65,7 +69,9 @@ export default function QuickLogStarter() {
   });
 
   useEffect(() => {
-    // The root route already emits the sitewide SoftwareApplication node.
+    // The public route supplies its FAQ through staticRouteHead, including
+    // on client navigation. Only a standalone starter needs this fallback.
+    if (routeOwnsFaq) return;
     const faq = buildFaqPageJsonLd({ pageUrl: PAGE_URL, questions: COPY.faq });
     const faqScript = document.createElement("script");
     faqScript.type = "application/ld+json";
@@ -75,7 +81,7 @@ export default function QuickLogStarter() {
     return () => {
       faqScript.remove();
     };
-  }, []);
+  }, [routeOwnsFaq]);
 
   const location = useLocation();
   const signupHref = useMemo(

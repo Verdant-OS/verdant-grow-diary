@@ -110,7 +110,7 @@ describe("Founder Lifetime retained Blueprint copy", () => {
         BLUEPRINT_FEATURE.replace("Pro Blueprint: ", ""),
       );
       expect(EXISTING_FOUNDER_HOLDER_NOTE).toContain(
-        "100 AI Doctor credits per UTC calendar month",
+        "100 AI Plant Check credits per UTC calendar month",
       );
       expect(screen.queryByTestId("pricing-card-founder")).toBeNull();
       expect(body).not.toMatch(/\$129/);

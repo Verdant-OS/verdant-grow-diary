@@ -348,7 +348,7 @@ describe("cultivar reference source resolution", () => {
     });
     expect(empty).toMatchObject({ state: "bundled_fallback", reason: "database_empty" });
     for (const profile of empty.catalog.profiles) {
-      expect(profile.verificationStatus).toBe("sample");
+      expect(profile.verificationStatus).toBe(profile.slug === "sour-diesel" ? "verified" : "sample");
     }
     for (const notice of Object.values(CULTIVAR_REFERENCE_SOURCE_COPY)) {
       expect(notice).toMatch(/sample reference/i);

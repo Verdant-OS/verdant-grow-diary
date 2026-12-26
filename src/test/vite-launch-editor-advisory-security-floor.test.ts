@@ -1,6 +1,7 @@
 /**
  * Advisories 1242661 (vite >=8.2.0 <=8.2.3; GHSA-rq7h-c2jc-7f22 also lists >=8.3.0 <=8.3.2,
- * patched in 8.3.3) and 1242663 (launch-editor <=2.14.1),
+ * patched in 8.3.3), GHSA-p4f5-76q4-ffq7 (vite >=8.3.0 <8.3.7, critical),
+ * and 1242663 (launch-editor <=2.14.1),
  * both high: launch-editor's `fs.existsSync()` check can be bypassed on Windows.
  * The lockfile policy's floors must reject a vulnerable vite or launch-editor on
  * their own, independent of the manifest range and the exact
@@ -73,23 +74,28 @@ function evaluateWith(name: string, version: string) {
 const floorErrors = (name: string, result: { errors: string[] }) =>
   result.errors.filter((error) => error.includes(`security floor for ${name}`));
 
-describe("vite and launch-editor security floors (advisories 1242661, 1242663)", () => {
+describe("vite and launch-editor security floors (advisories 1242661, GHSA-p4f5-76q4-ffq7, 1242663)", () => {
   it("rejects the vulnerable releases on their own", () => {
     expect(floorErrors("vite", evaluateWith("vite", "8.2.0"))).toEqual([
-      "bun.lock security floor for vite is 8.3.3; found 8.2.0.",
+      "bun.lock security floor for vite is 8.3.7; found 8.2.0.",
     ]);
-    // The advisory's ranges are disjoint: 8.2.4 is patched but 8.3.0-8.3.2 are not,
-    // so the floor sits at 8.3.3 and the last vulnerable 8.3 release must fail too.
+    // GHSA-rq7h-c2jc-7f22 left 8.3.0-8.3.2 unpatched. GHSA-p4f5-76q4-ffq7 then
+    // covers vite >=8.3.0 <8.3.7, so 8.3.3-8.3.6 must fail and the floor sits at 8.3.7.
     expect(floorErrors("vite", evaluateWith("vite", "8.3.2"))).toEqual([
-      "bun.lock security floor for vite is 8.3.3; found 8.3.2.",
+      "bun.lock security floor for vite is 8.3.7; found 8.3.2.",
     ]);
+    for (const version of ["8.3.3", "8.3.4", "8.3.5", "8.3.6"]) {
+      expect(floorErrors("vite", evaluateWith("vite", version))).toEqual([
+        `bun.lock security floor for vite is 8.3.7; found ${version}.`,
+      ]);
+    }
     expect(floorErrors("launch-editor", evaluateWith("launch-editor", "2.14.1"))).toEqual([
       "bun.lock security floor for launch-editor is 2.14.2; found 2.14.1.",
     ]);
   });
 
   it("accepts the first fixed releases", () => {
-    expect(floorErrors("vite", evaluateWith("vite", "8.3.3"))).toEqual([]);
+    expect(floorErrors("vite", evaluateWith("vite", "8.3.7"))).toEqual([]);
     expect(floorErrors("launch-editor", evaluateWith("launch-editor", "2.14.2"))).toEqual([]);
   });
 });

@@ -20,11 +20,15 @@ describe("Strain Reference Library V1 data contract", () => {
         "Lemon Cherry Gelato",
       ]),
     );
-    expect(VERDANT_CULTIVARS.every((profile) => profile.dataOrigin === "sample")).toBe(true);
-    expect(VERDANT_CULTIVARS.every((profile) => profile.verificationStatus === "sample")).toBe(
-      true,
-    );
-    expect(VERDANT_CULTIVARS.every((profile) => profile.guideVersion === 1)).toBe(true);
+    const sourDiesel = VERDANT_CULTIVARS.find((profile) => profile.slug === "sour-diesel");
+    const samples = VERDANT_CULTIVARS.filter((profile) => profile.slug !== "sour-diesel");
+    expect(sourDiesel?.verificationStatus).toBe("verified");
+    expect(sourDiesel?.dataOrigin).toBe("editorial");
+    expect(sourDiesel?.guideVersion).toBe(2);
+    expect(samples).toHaveLength(9);
+    expect(samples.every((profile) => profile.dataOrigin === "sample")).toBe(true);
+    expect(samples.every((profile) => profile.verificationStatus === "sample")).toBe(true);
+    expect(samples.every((profile) => profile.guideVersion === 1)).toBe(true);
     expect(VERDANT_CULTIVARS.every((profile) => profile.contentSchemaVersion === 1)).toBe(true);
   });
 
@@ -66,7 +70,7 @@ describe("Strain Reference Library V1 data contract", () => {
 
   it("keeps direct summary ranges aligned with the cited Wave 1 records", () => {
     const bySlug = new Map(VERDANT_CULTIVARS.map((profile) => [profile.slug, profile]));
-    expect(bySlug.get("sour-diesel")?.floweringDaysMin).toBe(77);
+    expect(bySlug.get("sour-diesel")?.floweringDaysMin).toBe(70);
     expect(bySlug.get("og-kush")?.floweringDaysMax).toBe(56);
     expect(bySlug.get("blue-dream")?.thcPctMin).toBe(21);
     expect(bySlug.get("sour-stomper")?.floweringDaysMin).toBe(65);

@@ -31,9 +31,9 @@ Governance docs define seats and duties. `docs/agents/constitution/roster.md` is
 These are Matthew's own GitHub accounts, not seats.
 
 - `cheekhimself`: Matthew's owner account (also the shared account used by the seats above).
-- `cheekhimselfonetent-boop`: Matthew's own second account. Its approval counts as owner sign-off only, never an independent review.
-- `matt816cheek-bit`: Matthew's own account (Matthew, 2026-11-24). It no longer holds a Reviewer seat. Its approval is Matthew's owner sign-off, never an independent seat review, under the same conditions as `VReviewer` below.
-- `VReviewer`: Matthew's own account. Its approval is Matthew's owner sign-off and the counting GitHub approve click, never an independent seat review. Matthew clicks it himself, only after an independent seat pass at the exact head plus his own-words yes naming the PR and SHA. No agent or app holds its login (Matthew, 2026-11-23 6:44 AM CT).
+- `cheekhimselfonetent-boop`: Matthew's own second account. It is not in use for approvals: GitHub hides its profile and does not find it when someone tries to add it to the repository (measured 2026-12-24), so it has no write access. Do not ask for or wait on its approval.
+- `matt816cheek-bit`: Matthew's own account (Matthew, 2026-11-24) and his active GitHub approval account (Matthew, 2026-12-24 8:45 AM CT). It no longer holds a Reviewer seat. Its approval is Matthew's owner sign-off and the counting GitHub approve click, never an independent seat review. Matthew clicks it himself, only after an independent seat pass at the exact head plus his own-words yes naming the PR and SHA. GitHub counts the click only while this account has write access to the repository.
+- `VReviewer`: Matthew's own account, retired (Matthew, 2026-12-24 6:36 AM CT). Do not ask for or wait on its approval. Approvals it gave before then stay on record as Matthew's owner sign-off, never an independent seat review. No agent or app holds its login (Matthew, 2026-11-23 6:44 AM CT).
 
 ## Rules
 
@@ -136,7 +136,7 @@ Preserved from the constitution as it stood before names moved here:
 - Durban Poison remains eligible when available.
 - Exclude every author and repairer, including after a task transfer.
 - Graft's exact-head pass counts only on Graft's existing low-risk allowlist, and only when Graft neither authored nor repaired the work. Governance, protected, or mixed scopes still need an eligible outside reviewer.
-- The merge gate is every required check in `config/required-status-checks.json` (the ruleset count at the time of writing is 35) plus an independent pass at the exact head, with no P1 or P2.
+- The merge gate is every required check (39 at the 2026-12-04 live read: the 35 that `config/required-status-checks.json` mirrors from ruleset 24445196 plus the 4 of ruleset 26731444; see the merge path in `CLAUDE.md`) plus an independent pass at the exact head, with no P1 or P2.
 - Security and Council Chair are retired roles. Historical receipts stay as history; their safety and quality checks remain in the assigned QA/review scope.
 - The preferred cross-role sequence is research, architecture, build, QA audit, founder approval. It is a path, not rank.
 - New branches for the Codex seat use `codex/<task-id>-<slug>`. Other seats preserve the branch they were given.

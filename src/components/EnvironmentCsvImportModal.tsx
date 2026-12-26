@@ -39,7 +39,7 @@ import {
   startParsingState,
   type ImportState,
 } from "@/lib/environmentCsvImportViewModel";
-import { listSourceTimeZones } from "@/lib/csvTimestampRules";
+import { readCsvImportTimeZoneChoices } from "@/lib/csvTimestampRules";
 import {
   CSV_SOIL_ONLY_MESSAGE,
   parseEnvironmentCSV,
@@ -85,6 +85,7 @@ import {
   buildCsvExcludedRowsNote,
   buildCsvUnresolvedTimeMessage,
   csvTimeZoneNote,
+  csvAmbiguousCommaGroupingNote,
   csvSoilMeaningNote,
   csvUnsupportedColumnsNote,
   mergeCsvImportFailureReceipts,
@@ -149,24 +150,6 @@ const ERROR_COPY: Record<string, string> = {
   invalid_time_zone: "That time zone isn’t recognized.",
 };
 
-/** IANA zones from the runtime, device zone first. Listing it is not choosing it. */
-function listTimeZones(): { deviceZone: string | null; zones: string[] } {
-  let deviceZone: string | null = null;
-  try {
-    deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? null;
-  } catch {
-    deviceZone = null;
-  }
-  const supported =
-    typeof (Intl as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf ===
-    "function"
-      ? (Intl as unknown as { supportedValuesOf: (k: string) => string[] }).supportedValuesOf(
-          "timeZone",
-        )
-      : null;
-  return { deviceZone, zones: listSourceTimeZones(deviceZone, supported) };
-}
-
 export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps) {
   const {
     open,
@@ -196,7 +179,13 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
   const [deviceLookupPending, setDeviceLookupPending] = useState(false);
   const [deviceLookupNote, setDeviceLookupNote] = useState<string | null>(null);
   const zoneSelectId = useId();
-  const { deviceZone, zones } = useMemo(listTimeZones, []);
+  // The full IANA list is built only while the confirmation picker is visible.
+  const zoneChoices = useMemo(
+    () => (open && state.phase === "time_confirm" ? readCsvImportTimeZoneChoices() : null),
+    [open, state.phase],
+  );
+  const deviceZone = zoneChoices?.deviceZone ?? null;
+  const zones = zoneChoices?.zones ?? [];
 
   const inFlightRef = useRef(false);
   const failureReceiptRef = useRef<CsvImportFailureReceipt | null>(null);
@@ -393,6 +382,7 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
   const timeBlocked = timeBlocksWrite(state.parsed, state.timeExclusion);
   const canOfferExclusion = timeBlocked && (state.parsed?.validRows.length ?? 0) > 0;
   const unsupportedNote = csvUnsupportedColumnsNote(state.parsed?.unsupportedColumns ?? []);
+  const commaGroupingNote = csvAmbiguousCommaGroupingNote(coverage.rowWarnings);
   const parsedRows = state.parsed?.validRows ?? [];
   const soilNote = csvSoilMeaningNote(
     parsedRows.some((r) => r.soil_moisture_pct != null),
@@ -559,6 +549,11 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
               >
                 {coverage.partialMessage}
               </div>
+            ) : null}
+            {commaGroupingNote ? (
+              <p data-testid="csv-import-comma-grouping" className="text-xs" role="note">
+                {commaGroupingNote}
+              </p>
             ) : null}
             {soilNote ? (
               <p data-testid="csv-import-soil-meaning" className="text-xs" role="note">
@@ -792,6 +787,11 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
                   : state.errorMessage) ||
                 "Something went wrong."}
             </p>
+            {commaGroupingNote ? (
+              <p data-testid="csv-import-comma-grouping" className="text-xs" role="note">
+                {commaGroupingNote}
+              </p>
+            ) : null}
             <DialogFooter>
               {state.errorCode === "insert_failed" ? (
                 <>

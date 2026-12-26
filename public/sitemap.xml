@@ -187,32 +187,8 @@
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://verdantgrowdiary.com/guides/cronk-nutrients-grow-diary</loc>
-    <lastmod>2026-07-16</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://verdantgrowdiary.com/guides/athena-nutrients-grow-diary</loc>
-    <lastmod>2026-07-20</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://verdantgrowdiary.com/guides/jacks-nutrients-grow-diary</loc>
-    <lastmod>2026-07-20</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://verdantgrowdiary.com/guides/house-and-garden-nutrients-grow-diary</loc>
-    <lastmod>2026-07-20</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://verdantgrowdiary.com/guides/canna-nutrients-grow-diary</loc>
-    <lastmod>2026-07-20</lastmod>
+    <loc>https://verdantgrowdiary.com/guides/nutrient-chart-grow-diary</loc>
+    <lastmod>2026-12-14</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -335,6 +311,12 @@
     community. Reviewed and verified profiles are the only slugs that belong
     here. The hub above stays advertised.
   -->
+  <url>
+    <loc>https://verdantgrowdiary.com/cultivars/sour-diesel</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
   <!--
     Added 2026-08-20. These routes were already live, HTTP 200, self-canonical
     and "index, follow", but absent from this sitemap — the long-standing

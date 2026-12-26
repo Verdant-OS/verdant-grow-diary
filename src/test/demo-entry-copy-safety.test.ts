@@ -149,8 +149,8 @@ describe("Public / demo-entry copy safety scanner", () => {
 /* ---------------------------------------------------------------------- */
 
 describe("Centralized positioning copy stays coherent", () => {
-  it("core headline is the canonical two-sentence line", () => {
-    expect(VERDANT_HERO.headline).toBe("See what changed. Decide what to do next.");
+  it("core headline is the canonical plant-looks-off line", () => {
+    expect(VERDANT_HERO.headline).toBe("When a plant looks off, see what changed.");
   });
 
   it("core value sentence names the anti-lock-in and no-control promises", () => {

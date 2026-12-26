@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { newQuickLogSaveKey } from "@/lib/quickLogIdempotencyKey";
 import {
   Dialog,
@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { QuickLogSheetSaveFooterRules } from "@/lib/quickLogSheetSaveFooterRules";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -82,6 +83,14 @@ import {
   buildQuickLogSavedNoteExcerpt,
   isDuplicateOfPanelSavedNote,
 } from "@/lib/quickLogNoteSaveRules";
+import { QuickLogPlainNoteHistoryLookup } from "@/lib/quickLogPlainNoteHistoryLookup";
+import {
+  QuickLogPlainNoteRepeatGuard,
+  type QuickLogPlainNoteLookupSnapshot,
+} from "@/lib/quickLogPlainNoteRepeatGuard";
+import { QuickLogPlainNoteSessionCache } from "@/lib/quickLogPlainNoteSessionCache";
+import { QuickLogReadingLostReplyRecovery } from "@/lib/quickLogReadingLostReplyRecovery";
+import { QuickLogReadingSignatureRules } from "@/lib/quickLogReadingSignatureRules";
 import { buildQuickLogPhotoSavedToast } from "@/lib/quickLogPhotoSavedToastRules";
 import {
   appendHardwareReadingsToNote,
@@ -176,10 +185,18 @@ import {
   parseRecentTargetRecord,
   resolveRecentTargetSuggestion,
 } from "@/lib/quickLogRecentTargetSuggestion";
+import { TimelineOpenedGrow } from "@/lib/timelineOpenedGrow";
 import { rememberRecentQuickLogTarget } from "@/lib/quickLogRecentTargetStore";
 import { resolveQuickLogTargetPlan } from "@/lib/quickLogTargetResolutionRules";
 import { buildSensorSnapshotSavePayload } from "@/lib/latestSensorSnapshotRules";
 import { persistedSensorSourceLabel } from "@/lib/quickLogSnapshotStripAdapter";
+import {
+  isQuickLogAttachSource,
+  QUICK_LOG_IN_WINDOW_ATTACH_COPY,
+  QUICK_LOG_NO_RECENT_READING_COPY,
+  QUICK_LOG_NO_RECENT_SENSOR_CONTEXT,
+  resolveQuickLogAttachWiring,
+} from "@/lib/quickLogSnapshotAttachWindowRules";
 import {
   quickLogDraftPreservedFailureMessage,
   quickLogReasonToOperatorMessage,
@@ -420,6 +437,13 @@ function rememberLastTarget(target: LastQuickLogTarget, userId?: string | null) 
   // account's plant because the key carries the user id, and with no user
   // there is no key and nothing is written at all.
   rememberRecentQuickLogTarget(target, userId ?? null);
+  TimelineOpenedGrow.record({
+    storage: TimelineOpenedGrow.browserSessionStorage(),
+    ownerId: userId ?? null,
+    growId: target.growId,
+    reason: "log",
+    atMs: Date.now(),
+  });
 }
 
 /** Read the account-scoped recent target. Never throws; never falls back. */
@@ -460,6 +484,13 @@ export default function QuickLog({
   const queryClient = useQueryClient();
   const diaryEntries = useOptionalDiaryEntries();
   const recentDiaryRef = diaryEntries.rowsRef;
+  const plainNoteLookupRef = useRef<QuickLogPlainNoteLookupSnapshot>({
+    plantId: null,
+    settled: false,
+    queryable: false,
+    failed: false,
+    rows: [],
+  });
   const { save: saveViaRpc } = useQuickLogV2Save();
   const verifiedPublicStarterWatering = isVerifiedPublicStarterWateringHandoff(
     prefill,
@@ -624,9 +655,55 @@ export default function QuickLog({
   // submission, and a dedupe hit would hand back the OLD entry while the
   // edits silently never saved.
   const saveIdempotencyKeyRef = useRef<string>(newQuickLogSaveKey());
+  const readingRecoveryCleanupFailedRef = useRef(new Set<string>());
   // Signature (key + timestamp excluded) of the last FAILED attempt's
   // payload, so an edited retry is distinguished from a pure retry.
   const lastFailedSaveSigRef = useRef<string | null>(null);
+  const saveLifetimeRef = useRef(0);
+  useLayoutEffect(() => {
+    saveLifetimeRef.current += 1;
+    return () => {
+      saveLifetimeRef.current += 1;
+    };
+  }, [open, plantId, user?.id]);
+
+  useEffect(() => {
+    const lookupPlantId = typeof plantId === "string" && plantId.length > 0 ? plantId : null;
+    if (!open || !lookupPlantId) {
+      plainNoteLookupRef.current = {
+        plantId: null,
+        settled: false,
+        queryable: false,
+        failed: false,
+        rows: [],
+      };
+      return;
+    }
+    let cancelled = false;
+    plainNoteLookupRef.current = {
+      plantId: lookupPlantId,
+      settled: false,
+      queryable: false,
+      failed: false,
+      rows: [],
+    };
+    void QuickLogPlainNoteHistoryLookup.lookupRecentSamePlant({
+      plantId: lookupPlantId,
+      now: new Date(),
+    }).then((lookup) => {
+      if (cancelled) return;
+      plainNoteLookupRef.current = {
+        plantId: lookupPlantId,
+        settled: true,
+        queryable: lookup.queryable,
+        failed: lookup.failed,
+        rows: lookup.rows,
+      };
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, plantId]);
 
   useEffect(() => {
     if (!open || !user?.id) {
@@ -1111,7 +1188,8 @@ export default function QuickLog({
    * though they had just used a target.
    *
    * A grow- or tent-scoped save carries no plantId; there is nothing to
-   * remember, and inventing one is exactly what this slice forbids.
+   * remember, and inventing one is exactly what this slice forbids. The
+   * opened-grow log mark still records the grow that was saved.
    */
   const handleAllActivitiesSaveSuccess = useCallback(
     (result: QuickLogAllActivitiesSaveSuccess) => {
@@ -1133,6 +1211,15 @@ export default function QuickLog({
             savedAt,
           }),
         );
+        if (user?.id) {
+          QuickLogPlainNoteSessionCache.remember({
+            ownerId: user.id,
+            plantId: result.target.plantId as string,
+            note: result.noteText as string,
+            eventType: "note",
+            savedAt,
+          });
+        }
       }
       if (result.noteText) {
         setPanelSavedNote({ text: result.noteText, plantId: result.target.plantId ?? null });
@@ -1152,7 +1239,16 @@ export default function QuickLog({
       if (draftHandoffKey !== null) setSavedDraftHandoffKey(draftHandoffKey);
       consumeReviewedPublicStarterDraft();
       const plantId = result.target.plantId;
-      if (!plantId) return;
+      if (!plantId) {
+        TimelineOpenedGrow.record({
+          storage: TimelineOpenedGrow.browserSessionStorage(),
+          ownerId: user?.id ?? null,
+          growId: result.target.growId,
+          reason: "log",
+          atMs: Date.now(),
+        });
+        return;
+      }
       rememberLastTarget(
         {
           plantId,
@@ -1221,23 +1317,53 @@ export default function QuickLog({
     [sensorState.status, sensorState.snapshot, sensorTentId, snapshot, temperatureUnitPreference],
   );
 
+  // Copy tracks the live decision. The save handler captures its own instant.
+  const [attachClock, setAttachClock] = useState(() => new Date());
+  useEffect(() => {
+    if (!open) return;
+    setAttachClock(new Date());
+    const id = window.setInterval(() => setAttachClock(new Date()), 30_000);
+    return () => window.clearInterval(id);
+  }, [open]);
+
+  const persistedSnapshotForAttach = sensorState.snapshot
+    ? {
+        ...sensorState.snapshot,
+        source: persistedSensorSourceLabel(
+          sensorState.snapshot.source,
+        ) as typeof sensorState.snapshot.source,
+      }
+    : null;
+  // Same function the save path uses. The Live label stays on the 15-minute
+  // rule; this flag is only the 60-minute attach window.
+  const attachWiring = resolveQuickLogAttachWiring(
+    persistedSnapshotForAttach,
+    attachClock,
+    snapshot,
+  );
+  const windowAttachable = attachWiring.attachable;
+  // Sources outside live/manual/csv keep today's strip gate.
+  const legacyAttachable =
+    stripView.status === "usable" &&
+    stripView.trustBadge.attachable &&
+    persistedSnapshotForAttach != null &&
+    !isQuickLogAttachSource(persistedSnapshotForAttach.source);
+  const outOfWindowFamily =
+    attachWiring.saveMarker &&
+    persistedSnapshotForAttach != null &&
+    isQuickLogAttachSource(persistedSnapshotForAttach.source);
+
   useEffect(() => {
     if (!open || saveInFlightRef.current) return;
     if (snapshotUserTouchedRef.current) return;
     if (!selectedPlant?.tent_id) return;
-    // Auto-attach only when the trust verdict says this snapshot may be
-    // attached (`trustBadge.attachable`). A usable-but-non-attachable row
-    // must never self-enable the toggle — the save path below will not
-    // include it.
-    if (stripView.status === "usable" && stripView.trustBadge.attachable && !snapshot)
-      setSnapshot(true);
-  }, [open, stripView.status, stripView.trustBadge.attachable, selectedPlant?.tent_id, snapshot]);
+    if ((windowAttachable || legacyAttachable) && !snapshot) setSnapshot(true);
+  }, [open, windowAttachable, legacyAttachable, selectedPlant?.tent_id, snapshot]);
 
   useEffect(() => {
     if (!open || saveInFlightRef.current) return;
-    if ((stripView.status !== "usable" || !stripView.trustBadge.attachable) && snapshot)
-      setSnapshot(false);
-  }, [open, stripView.status, stripView.trustBadge.attachable, snapshot]);
+    if (!windowAttachable && !legacyAttachable && snapshot) setSnapshot(false);
+  }, [open, windowAttachable, legacyAttachable, snapshot]);
 
   useEffect(() => {
     if (!open || saveInFlightRef.current) return;
@@ -1569,6 +1695,8 @@ export default function QuickLog({
   }
 
   async function runSubmit() {
+    const submissionLifetime = saveLifetimeRef.current;
+    const canContinueNote = () => saveLifetimeRef.current === submissionLifetime;
     setSaveError(null);
 
     const effectiveEventType = eventTypeUserTouchedRef.current
@@ -1672,23 +1800,40 @@ export default function QuickLog({
     setBusy(true);
     try {
       const noteWithHardware = appendHardwareReadingsToNote(note, hardware);
-      // Honor `trustBadge.attachable` on the save path (GDP / Blue Dream
-      // #1168 residual): attachable=false means this log must NOT include
-      // the snapshot as sensor context, whatever the toggle says.
+      // Persist a contract-valid source for manual/CSV aliases.
+      // See persistedSensorSourceLabel — Codex P1 + Copilot on #1170.
+      const persistedSnapshot = sensorState.snapshot
+        ? {
+            ...sensorState.snapshot,
+            source: persistedSensorSourceLabel(
+              sensorState.snapshot.source,
+            ) as typeof sensorState.snapshot.source,
+          }
+        : null;
+      // One save instant for the decision and the payload. The server stamps
+      // the log because p_occurred_at is null, so the window is measured
+      // from this moment, not from when the dialog opened.
+      // The 60-minute window deliberately overrides attachable=false
+      // per Cheek's call on Dec 9, 2026. Toggle OFF saves no sensor and no marker.
+      // A loaded snapshot the window rejects still saves the marker.
+      const saveNow = new Date();
+      const saveWiring = resolveQuickLogAttachWiring(persistedSnapshot, saveNow, snapshot);
+      const legacyAliasGate =
+        snapshot &&
+        !!sensorTentId &&
+        stripView.status === "usable" &&
+        stripView.trustBadge.attachable &&
+        persistedSnapshot != null &&
+        !isQuickLogAttachSource(persistedSnapshot.source);
       const sensorAttachPayload =
-        snapshot && sensorTentId && stripView.status === "usable" && stripView.trustBadge.attachable
-          ? buildSensorSnapshotSavePayload(
-              sensorState.snapshot
-                ? {
-                    ...sensorState.snapshot,
-                    // Persist a contract-valid source for manual/CSV aliases.
-                    // See persistedSensorSourceLabel — Codex P1 + Copilot on #1170.
-                    source: persistedSensorSourceLabel(
-                      sensorState.snapshot.source,
-                    ) as typeof sensorState.snapshot.source,
-                  }
-                : sensorState.snapshot,
-            )
+        saveWiring.saveSensor && sensorTentId && saveWiring.selection.kind === "attach"
+          ? buildSensorSnapshotSavePayload(saveWiring.selection.snapshot)
+          : legacyAliasGate
+            ? buildSensorSnapshotSavePayload(persistedSnapshot)
+            : null;
+      const noRecentSensorContext =
+        sensorAttachPayload == null && saveWiring.saveMarker && sensorTentId
+          ? QUICK_LOG_NO_RECENT_SENSOR_CONTEXT
           : null;
       const earlyStageEnvelope = buildEarlyStageDetails({
         milestone: earlyMilestone,
@@ -1769,6 +1914,7 @@ export default function QuickLog({
         details,
         stage: saveStage,
         sensorAttachPayload,
+        noRecentSensorContext,
         earlyStage: earlyStageRecord,
         environmentCheck: environmentCheckRecord,
         phenoEvidenceReceipt,
@@ -1785,8 +1931,24 @@ export default function QuickLog({
       // last failed attempt: a change means new content, so a fresh key —
       // otherwise a lost-response dedupe would return the old entry and
       // silently drop the edits.
+      // A retry that only crosses the attach window keeps the same key.
+      // The signature uses the snapshot id, not the clock-derived sensor or
+      // marker body. An edited note, a different snapshot, or a toggle-off
+      // save that drops both still mints a new key.
+      const detailsForRetry = built.payload.p_details;
+      let detailsForSig: unknown = detailsForRetry;
+      if (detailsForRetry && typeof detailsForRetry === "object") {
+        const copy = { ...(detailsForRetry as Record<string, unknown>) };
+        if ("sensor" in copy || "sensor_context" in copy) {
+          delete copy.sensor;
+          delete copy.sensor_context;
+          copy.attach_retry_identity = persistedSnapshot?.sensor_snapshot_id ?? null;
+        }
+        detailsForSig = copy;
+      }
       const attemptSig = JSON.stringify({
         ...built.payload,
+        p_details: detailsForSig,
         p_idempotency_key: null,
         p_occurred_at: null,
       });
@@ -1797,16 +1959,90 @@ export default function QuickLog({
       const persistedNote = typeof built.payload.p_note === "string" ? built.payload.p_note : note;
       // Only a plain note can repeat: readings, a photo, water or a check
       // make a new entry even with the same text.
-      const plainNoteSave = isPlainNoteSavePayload(built.payload);
+      const hardwareReadingSave = hasAnyHardwareReading(hardware);
+      const plainNoteSave = isPlainNoteSavePayload(built.payload) && !hardwareReadingSave;
+      const readingSignature = hardwareReadingSave
+        ? QuickLogReadingSignatureRules.dailyGrowCheckReadingSignature({
+            plantId: savePlant.id,
+            note,
+            hardware,
+            payload: built.payload,
+            attachRetryIdentity: persistedSnapshot?.sensor_snapshot_id ?? null,
+          })
+        : null;
+      if (hardwareReadingSave && user?.id && readingSignature) {
+        if (
+          readingRecoveryCleanupFailedRef.current.has(readingSignature) &&
+          QuickLogReadingLostReplyRecovery.matchingRecord({
+            ownerId: user.id,
+            plantId: savePlant.id,
+            signature: readingSignature,
+            nowMs: Date.now(),
+          })
+        ) {
+          setSaveError(
+            "Your reading was saved, but Verdant could not clear the retry record. Refresh before saving the same reading again.",
+          );
+          return;
+        }
+        const recoveredReading = QuickLogReadingLostReplyRecovery.matchingRecord({
+          ownerId: user.id,
+          plantId: savePlant.id,
+          signature: readingSignature,
+          nowMs: Date.now(),
+        });
+        if (recoveredReading) {
+          saveIdempotencyKeyRef.current = recoveredReading.key;
+          built.payload.p_idempotency_key = recoveredReading.key;
+          if (typeof recoveredReading.note === "string") {
+            built.payload.p_note = recoveredReading.note;
+          }
+        }
+        const stored = QuickLogReadingLostReplyRecovery.remember({
+          ownerId: user.id,
+          plantId: savePlant.id,
+          signature: readingSignature,
+          key: saveIdempotencyKeyRef.current,
+          savedAt: Date.now(),
+          ...(typeof built.payload.p_note === "string" ? { note: built.payload.p_note } : {}),
+        });
+        if (!stored) {
+          setSaveError(
+            "Verdant could not store the reading retry record. Check browser storage and try again.",
+          );
+          return;
+        }
+      }
+      const settledLookup = QuickLogPlainNoteRepeatGuard.settledSnapshot(
+        plainNoteLookupRef.current,
+        savePlant.id,
+      );
+      const recentEntries = !plainNoteSave
+        ? []
+        : settledLookup
+          ? QuickLogPlainNoteRepeatGuard.recentEntriesFromKnown({
+              plantId: savePlant.id,
+              diaryRows: recentDiaryRef.current,
+              ownerId: user?.id ?? null,
+              lookupRows: settledLookup.rows,
+              lookupQueryable: settledLookup.queryable,
+              lookupFailed: settledLookup.failed,
+              now: new Date(),
+            })
+          : await QuickLogPlainNoteRepeatGuard.recentEntries({
+              plantId: savePlant.id,
+              diaryRows: recentDiaryRef.current,
+              ownerId: user?.id ?? null,
+              now: new Date(),
+            });
+      if (!canContinueNote()) return;
       if (
         plainNoteSave &&
         QuickLogNoteRepeatSaveRules.isRepeatOfRecentSavedNote({
           note: persistedNote,
           plantId: savePlant.id,
           eventType: saveEventType,
-          recentEntries: QuickLogNoteRepeatSaveRules.candidatesFromDiaryRows(
-            recentDiaryRef.current,
-          ),
+          recentEntries,
           now: new Date(),
           sameSaveRetry: lastFailedSaveSigRef.current === attemptSig,
         })
@@ -1954,6 +2190,24 @@ export default function QuickLog({
             savedAt,
           }),
         );
+        if (user?.id) {
+          QuickLogPlainNoteSessionCache.remember({
+            ownerId: user.id,
+            plantId: savePlant.id,
+            note: persistedNote,
+            eventType: saveEventType,
+            savedAt,
+          });
+        }
+      }
+      let readingCleanupFailed = false;
+      if (user?.id && readingSignature) {
+        if (!QuickLogReadingLostReplyRecovery.settleConfirmed(user.id, readingSignature)) {
+          readingRecoveryCleanupFailedRef.current.add(readingSignature);
+          readingCleanupFailed = true;
+        } else {
+          readingRecoveryCleanupFailedRef.current.delete(readingSignature);
+        }
       }
 
       const confirmedTarget = result.savedWaterTarget ?? saveTarget;
@@ -2055,7 +2309,7 @@ export default function QuickLog({
         waterContextChanged,
         noteExcerpt: buildQuickLogSavedNoteExcerpt(note),
       });
-      onCreated?.();
+      if (canContinueNote()) onCreated?.();
       // Public starter handoff consume-once: the shared helper clears the
       // anonymous on-device draft only after either authenticated save path
       // confirms a write, and only when storage still has the exact revision
@@ -2078,6 +2332,12 @@ export default function QuickLog({
           detail: { createdAt: new Date().toISOString() },
         }),
       );
+      if (readingCleanupFailed) {
+        setSaveError(
+          "Your reading was saved, but Verdant could not clear the retry record. Refresh before saving the same reading again.",
+        );
+        return;
+      }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to save";
       setSaveError(QUICK_LOG_SAVE_FAILED_MESSAGE);
@@ -2285,13 +2545,10 @@ export default function QuickLog({
     }
   }
 
-  const snapshotUsable = stripView.status === "usable";
-  // Trust verdict, not toggle state: only truth-contract-approved context
-  // is attachable. Usable-but-non-attachable rows render a disabled,
-  // unchecked toggle and save as manual logs only.
-  const snapshotAttachable = stripView.trustBadge.attachable;
-  const attachDisabled =
-    saveLocked || !resolvedTarget?.tentId || !snapshotUsable || !snapshotAttachable;
+  const snapshotUsable = stripView.status === "usable" || windowAttachable;
+  // Attach eligibility is the 60-minute window, not the Live label.
+  const snapshotAttachable = windowAttachable || legacyAttachable;
+  const attachDisabled = saveLocked || !resolvedTarget?.tentId || !snapshotAttachable;
   const showMismatch = !!(
     prefill?.plantId &&
     selectedPlant &&
@@ -3081,7 +3338,11 @@ export default function QuickLog({
                     : "Sensor context is present but not attachable. This will save as a manual log only."
                   : stripView.status === "no_data"
                     ? "No usable sensor context. This will save as a manual log only."
-                    : "Sensor context is not usable enough to attach. This will save as a manual log only."}
+                    : windowAttachable
+                      ? QUICK_LOG_IN_WINDOW_ATTACH_COPY
+                      : outOfWindowFamily
+                        ? QUICK_LOG_NO_RECENT_READING_COPY
+                        : "Sensor context is not usable enough to attach. This will save as a manual log only."}
               </p>
 
               <div
@@ -3159,9 +3420,14 @@ export default function QuickLog({
                       <span data-testid="quick-log-snapshot-non-attachable-helper">
                         This snapshot is view-only and won't be included in this log.
                       </span>
+                    ) : selectedPlant && windowAttachable && stripView.status !== "usable" ? (
+                      <span data-testid="quick-log-snapshot-window-attach-copy">
+                        {QUICK_LOG_IN_WINDOW_ATTACH_COPY}
+                      </span>
                     ) : selectedPlant && !snapshotUsable && stripView.status !== "no_data" ? (
                       <span data-testid="quick-log-snapshot-stale-helper">
                         {buildStaleSnapshotHelperCopy(stripView.capturedAt)}
+                        {outOfWindowFamily ? ` ${QUICK_LOG_NO_RECENT_READING_COPY}` : ""}
                       </span>
                     ) : (
                       "Applies to this log only. Closing Quick Log resets this choice."
@@ -3176,6 +3442,8 @@ export default function QuickLog({
                 growId={resolvedTarget?.growId ?? null}
                 tentId={resolvedTarget?.tentId ?? null}
                 attached={snapshot && !!resolvedTarget && snapshotAttachable}
+                showAttachWindowCopy
+                attachLogTime={attachClock}
               />
             )}
 
@@ -4065,6 +4333,10 @@ export default function QuickLog({
               </p>
             )}
 
+            <div
+              data-testid="quick-log-save-footer"
+              className={QuickLogSheetSaveFooterRules.footerClassName()}
+            >
             <Button
               type="submit"
               disabled={
@@ -4075,7 +4347,7 @@ export default function QuickLog({
                 !!savedTarget
               }
               data-testid="quick-log-save"
-              className="gradient-leaf text-primary-foreground"
+              className="gradient-leaf text-primary-foreground w-full"
             >
               {busy || childSaveBusy ? (
                 <>
@@ -4088,11 +4360,12 @@ export default function QuickLog({
             </Button>
             <p
               data-testid="quick-log-save-helper"
-              className="text-[11px] text-muted-foreground -mt-2"
+              className="text-[11px] text-muted-foreground mt-2"
             >
               Failed saves keep your input in place. You can add more detail later from the
               timeline.
             </p>
+            </div>
 
             {savedTarget && (
               <div

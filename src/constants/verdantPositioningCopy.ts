@@ -14,9 +14,9 @@
 
 export const VERDANT_HERO = {
   eyebrow: "Verdant Grow Diary · Grow OS",
-  headline: "See what changed. Decide what to do next.",
+  headline: "When a plant looks off, see what changed.",
   subheadline:
-    "Verdant turns your grow logs, photos, and sensor readings from the gear you already own into one plant timeline — with AI that cites its evidence and cannot touch your equipment.",
+    "Verdant is a cannabis grow diary. It turns your logs, photos, and sensor readings from the gear you already own into one plant timeline, with AI that cites its evidence and cannot touch your equipment.",
   tagline: "Plant memory. Sensor truth. Grower-approved decisions.",
   primaryCtaLabel: "Start Free",
   pricingCtaLabel: "See Pro & Craft plans",
@@ -38,7 +38,7 @@ export const VERDANT_VALUE_DRIVERS: ReadonlyArray<{
   },
   {
     title: "One plant timeline",
-    body: "See notes, photos, watering, feeding, sensor snapshots, alerts, AI Doctor results, and outcomes in one plant-scoped history.",
+    body: "See notes, photos, watering, feeding, sensor snapshots, alerts, AI Plant Check results, and outcomes in one plant-scoped history.",
   },
   {
     title: "Log the moment in 30 seconds",
@@ -46,7 +46,7 @@ export const VERDANT_VALUE_DRIVERS: ReadonlyArray<{
   },
   {
     title: "AI that shows its work",
-    body: "AI Doctor cites evidence, shows confidence, names missing information, and tells you what not to do before suggesting next steps.",
+    body: "AI Plant Check cites evidence, shows confidence, names missing information, and tells you what not to do before suggesting next steps.",
   },
 ];
 

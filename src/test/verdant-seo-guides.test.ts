@@ -62,14 +62,11 @@ const EXPECTED_SLUGS: ReadonlyArray<string> = [
   "plant-watering-log",
   "grow-journal-app-without-account",
   "daily-grow-log-checklist",
-  "cronk-nutrients-grow-diary",
-  "athena-nutrients-grow-diary",
-  "jacks-nutrients-grow-diary",
-  "house-and-garden-nutrients-grow-diary",
-  "canna-nutrients-grow-diary",
+  // One guide for every nutrient line; the five near-identical brand guides merged here.
+  "nutrient-chart-grow-diary",
   "bud-rot-prevention-identification",
   // Nutrient demand cluster: stage requirements, feed frequency, damage control.
-  // Schedule-neutral by design — brand-named nutrient guides above cover
+  // Schedule-neutral by design — the nutrient chart guide above covers
   // logging, not dosing.
   "cannabis-nutrient-schedule",
   // Lighting demand cluster: measured setup and cautious symptom comparison.

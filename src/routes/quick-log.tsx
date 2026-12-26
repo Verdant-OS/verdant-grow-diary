@@ -8,5 +8,5 @@ export const Route = createFileRoute("/quick-log")({
 });
 
 function RouteComponent() {
-  return <QuickLogStarter />;
+  return <QuickLogStarter routeOwnsFaq />;
 }

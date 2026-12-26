@@ -48,7 +48,7 @@ flowchart TB
   D --> E["Validate: exact counts, scoped honestly"]
   E --> F["PR: template + TDD evidence + safety section"]
   F --> G["Required checks green on head"]
-  G --> H["Cheek approval -> merge queue (squash)"]
+  G --> H["Cheek approval -> merge queue (merge)"]
   H --> I["Record outcome; never claim deploy from merge"]
 ```
 
@@ -107,7 +107,7 @@ owner controls — credentials are never pasted into an agent session.
 - Required checks (ruleset + queue): `Lint, typecheck, test, build`,
   `Preflight — edge shared-lib mirror in sync`, `test:legal-seo`,
   `Full test suite (shard 1/32)`…`(32/32)`.
-- After Cheek approval: **merge queue, squash** — never a direct merge while
+- After Cheek approval: **merge queue (merge method MERGE)** — never a direct merge while
   the ruleset is active (`docs/agents/merge-queue.md`). Green checks from a
   pre-queue SHA do not count.
 - Non-required reds stay visible and owned; they are not queue blockers and

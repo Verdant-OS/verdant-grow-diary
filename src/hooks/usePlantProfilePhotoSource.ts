@@ -71,7 +71,9 @@ export function usePlantProfilePhotoSource(
     case "storage":
       return {
         displayUrl: query.data ?? null,
-        isLoading: query.isLoading,
+        // isLoading is false while a request is paused. isPending stays true
+        // until the read settles, including that pause.
+        isLoading: query.isPending,
         isError: query.isError,
       };
   }

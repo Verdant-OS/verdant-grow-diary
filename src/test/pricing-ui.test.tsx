@@ -6,9 +6,9 @@
  * - Default billing state is Annual.
  * - Toggle switches Pro price between $99/year and $12/month.
  * - Pro card displays "Most Popular".
- * - Free card displays 3 AI Doctor credits per grow.
- * - Pro card displays 100 AI Doctor credits/month.
- * - Founder Lifetime card displays 100 AI Doctor credits/month and never says unlimited AI.
+ * - Free card displays 3 AI Plant Check credits per grow.
+ * - Pro card displays 100 AI Plant Check credits/month.
+ * - Founder Lifetime card displays 100 AI Plant Check credits/month and never says unlimited AI.
  * - Trust strip renders read-only / honest labels / no blind automation copy.
  * - Pricing constants are imported by the page.
  * - No Stripe, Supabase, fetch, functions.invoke, insert/update/upsert/delete/rpc calls.
@@ -81,16 +81,16 @@ describe("Pricing Page UI", () => {
     expect(proCard.textContent).toContain("Most Popular");
   });
 
-  it("Free card displays 3 AI Doctor credits per grow", () => {
+  it("Free card displays 3 AI Plant Check credits per grow", () => {
     renderPricing();
     const freeCard = screen.getByTestId("pricing-card-free");
-    expect(freeCard.textContent).toContain("3 AI Doctor credits per grow");
+    expect(freeCard.textContent).toContain("3 AI Plant Check credits per grow");
   });
 
-  it("Pro card displays 100 AI Doctor credits/month", () => {
+  it("Pro card displays 100 AI Plant Check credits/month", () => {
     renderPricing();
     const proCard = screen.getByTestId("pricing-card-pro");
-    expect(proCard.textContent).toContain("100 AI Doctor credits / month");
+    expect(proCard.textContent).toContain("100 AI Plant Check credits / month");
   });
 
   it("a founder deep link does not render a Founder credit card", () => {

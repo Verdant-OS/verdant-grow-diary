@@ -23,7 +23,7 @@ describe("<AiCreditRemainingBadge />", () => {
       <AiCreditRemainingBadge credit={{ remaining: 2, scope: "per_grow", scope_limit: 3 }} />,
     );
     expect(getByTestId("ai-credit-remaining-badge-label").textContent).toBe(
-      "2 of 3 AI Doctor credits left for this grow",
+      "2 of 3 AI Plant Check credits left for this grow",
     );
     expect(queryByTestId("ai-credit-remaining-badge-helper")).toBeNull();
     expect(queryByRole("link")).toBeNull();
@@ -45,7 +45,7 @@ describe("<AiCreditRemainingBadge />", () => {
       />,
     );
     expect(getByTestId("ai-credit-remaining-badge-label").textContent).toBe(
-      "100 of 100 AI Doctor credits left this month",
+      "100 of 100 AI Plant Check credits left this month",
     );
     expect(getByTestId("ai-credit-remaining-badge-helper").textContent).toBe(
       "Resets on the 1st of the month (UTC).",

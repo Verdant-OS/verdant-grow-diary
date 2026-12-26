@@ -122,9 +122,10 @@ Server-only secrets (configured via Lovable Cloud → Secrets, never in
   (`sandbox` or `live`; ignored client-supplied `env`)
 - `PAYMENTS_SANDBOX_WEBHOOK_SECRET` / `PAYMENTS_LIVE_WEBHOOK_SECRET` — used
   by `payments-webhook` to verify Paddle signatures
-- `PADDLE_SANDBOX_API_KEY` / `PADDLE_LIVE_API_KEY` — gateway connection keys
-  for `get-paddle-price` and any server-side Paddle API calls
-- `LOVABLE_API_KEY` — project-level gateway auth
+- `PADDLE_SANDBOX_API_KEY` / `PADDLE_LIVE_API_KEY` — API keys made in our own
+  Paddle account, one per Paddle environment. Every server-side Paddle call uses
+  them against Paddle's own API; see [Direct Paddle connection](#direct-paddle-connection)
+- `LOVABLE_API_KEY` — used by email and Cultivar Q&A. No Paddle call reads it
 - `SUPABASE_SERVICE_ROLE_KEY` — used inside AI Doctor / AI Coach only after
   caller JWT verification to invoke protected credit spend/refund RPCs. The
   browser never receives this key and cannot provide `user_id`, plan, model
@@ -141,7 +142,7 @@ Server-only secrets (configured via Lovable Cloud → Secrets, never in
 At the live switch, the four sellable names (Pro monthly, Pro annual, both
 credit packs) must hold live price ids. `get-paddle-price` reads only this set
 of seven names, and `PAYMENTS_ENVIRONMENT` (not `PADDLE_ENVIRONMENT`) selects
-the gateway. `PADDLE_PRICE_FOUNDER_LIFETIME` needs no value: the function
+the Paddle environment. `PADDLE_PRICE_FOUNDER_LIFETIME` needs no value: the function
 answers `410 plan_retired` before any lookup. The two Craft names stay empty
 while Craft has no live product (`price_not_configured`):
 
@@ -211,9 +212,47 @@ infers it from which Paddle keys are configured.
   fails closed to `live`: verified live rows still entitle, and sandbox rows
   never do. The edge runtime logs `billing_environment_unresolved` once with the
   reason.
-- `get-paddle-price` picks the Paddle gateway with
+- `get-paddle-price` picks the Paddle environment with
   `resolveRequiredServerBillingEnvironment()` and returns
   `503 price_resolution_unavailable` when the selector is unset or invalid.
+
+## Direct Paddle connection
+
+`get-paddle-price`, `paddle-portal-session`, `delete-account` and
+`payments-webhook` call Paddle's own API with our own account's key. They do not
+use Lovable's connector gateway: no Lovable key goes to Paddle, and no Paddle key
+goes to Lovable. The code is `supabase/functions/_shared/paddle.ts` and
+`supabase/functions/_shared/paddleDirectApi.ts`.
+
+| Environment | Host                             | Secret                   | Key starts with    |
+| ----------- | -------------------------------- | ------------------------ | ------------------ |
+| live        | `https://api.paddle.com`         | `PADDLE_LIVE_API_KEY`    | `pdl_live_apikey_` |
+| sandbox     | `https://sandbox-api.paddle.com` | `PADDLE_SANDBOX_API_KEY` | `pdl_sdbx_apikey_` |
+
+- **Permissions.** The key needs `price.read` and `product.read` (checkout),
+  `subscription.write` (cancel on account deletion) and
+  `customer_portal_session.write` (Manage billing). Paddle answers `403` for a
+  missing one.
+- **Expiry.** Paddle keys expire: 90 days by default, one year at most. When the
+  key expires, checkout, Manage billing and account deletion with an active plan
+  all fail closed. Replace the key before that date.
+- **Wrong key.** A missing key, a sandbox key in the live name (or the reverse)
+  and a webhook secret pasted as a key are refused before any request. Logs,
+  responses and stored errors hold a short code, never the key or Paddle's answer.
+- **Names.** The secret names are the ones the gateway connection used. Lovable
+  could overwrite or delete them if its built-in Paddle provider is connected or
+  disconnected again. A deleted key closes checkout. A Lovable connection key
+  saved there would be sent to Paddle and refused. Do not reconnect that provider
+  while these names hold our keys, and check the names after any provider change.
+- **External ids.** Paddle has no price lookup by external id, so the server reads
+  the active prices and matches `import_meta.external_id` itself. A price needs
+  its plan id there (`pro_monthly`, `pro_annual`, `credit_pack_50`,
+  `credit_pack_150`), and a subscription's product needs a non-empty one too,
+  because `payments-webhook` grants access from those fields. Without them
+  checkout stays closed (`price_not_configured`), so nobody pays and stays on Free.
+  Paddle's public API can read `import_meta` but not set it.
+- **One account.** The client token, the price ids, the API key and the webhook
+  secret must all come from the same Paddle account.
 
 ## AI credit environment boundary
 

@@ -11,7 +11,8 @@ to go ahead with the read-only 'Ask your diary' assistant as a new edge-function
 with a spec and handoff block, and attach the repo with push access so I can open a draft PR?"
 
 That yes covers this spec, its handoff and a draft pull request. It does not name the edge-function
-build, a credit weight, or a pull request and SHA. Section 9 lists what he still has to decide.
+build, a credit weight, or a pull request and SHA. Section 9 records the five decisions made later
+the same day and where that record comes from.
 
 Evidence labels in this file follow `CLAUDE.md`: `established fact` is read from the tree at the base
 above; `inference` and `uncertainty` are marked where they occur.
@@ -90,7 +91,7 @@ same provider. It adds no provider and no SDK.
   and refunds with an append-only reversal when the call fails, using the same ledger path as
   `ai-coach` (`established fact`: `ai-coach` calls the `ai_credit_spend`, `ai_credit_refund` and
   `ai_credit_attach_result` RPCs). The client cannot set weight, tier, model or plan. The weight is
-  Matthew's decision (D1). Quota denial is a calm response.
+  decided in D1. Quota denial is a calm response.
   **This requirement cannot be built without a schema decision (D5).** `established fact` at the
   base: the ledger accepts only two feature names. `feature` carries
   `CHECK (feature IN ('ai_doctor_review','ai_coach'))` in
@@ -100,7 +101,8 @@ same provider. It adds no provider and no SDK.
   `20260728090736_ai_credit_pack_portability.sql` raises `invalid_feature`. Whether production
   matches the committed migrations is `NOT_MEASURED`. A third metered feature therefore needs
   either a new additive migration that widens those checks and the RPC allowlists, or metering
-  under an existing feature name. Both are Matthew's call; neither is assumed here.
+  under an existing feature name. D5 records the first; the migration itself still needs its own
+  approval.
 - **A10. Pinned route, fail closed.** The model call goes through `geminiDirectChat.ts` under a new
   pinned feature name. A missing key or an unpinned feature fails before any network call, as
   today. There is no model escalation.
@@ -244,22 +246,35 @@ Under D5 option 1 the widened ledger checks stay in place after a code revert: a
 is permanent, and narrowing the checks again would need another additive migration and would fail
 while rows with the new feature name exist. That is the cost of option 1.
 
-## 9. Decisions waiting on Matthew
+## 9. Founder decisions D1 to D5
 
-- **D1. Credit weight.** How many AI credits one question costs, on Free and on paid. This is a
-  money decision and the build cannot start without it.
-- **D2. Name the build.** Section 5 of `docs/agents/START_HERE.md` requires the founder to name an
-  edge-function change. Say so in words that name this feature, and who writes it.
-- **D3. Where it lives.** A box on the grow or tent timeline, or its own page. The timeline is the
-  recommendation: it is where the grower is already looking when the question comes up.
-- **D5. How the ledger learns about a third feature.** The ledger accepts only
-  `ai_doctor_review` and `ai_coach` today (A9). Option 1: a new additive migration adds a third
-  feature name; clean reporting, but it is a migration pull request held for you, applied by the
-  operator, and not reversible by a code revert. Option 2: meter questions under the existing
-  `ai_coach` name; no migration, but AI Coach and Ask your diary spend become indistinguishable
-  in the ledger. The build cannot start until one is chosen.
-- **D4. Model.** Reuse the id AI Coach uses, or a different one. Whichever is chosen is re-checked
-  against Google's model page at build time.
+Recorded on pull request #3296, comment 8077618930, posted by the `cheekhimself` account on
+2026-12-25 22:10 UTC. The comment states that Matthew replied "approve" to the five directions
+below and authorized recording them. `source claim`: this file repeats that comment. The spec's
+author did not receive these answers from Matthew directly, and agent sessions also post through
+that account. The comment keeps merge, migrations, paid testing and production on hold and
+authorizes no provider calls.
+
+- **D1. Credit weight.** One credit per question, on Free and on paid, covering every lookup in
+  that question, drawn from the existing shared allowance. A failure is refunded exactly once.
+  A retry never charges twice.
+- **D2. The build.** Claude is the sole builder of a separate read-only `ask-diary` edge function.
+  The Coordinator seat coordinates. The build starts with isolated synthetic tests after claims
+  and sequencing are checked, on its own branch and handoff, never on this spec branch.
+- **D3. Where it lives.** A collapsible question box on the grow and tent timelines. Every lookup
+  and citation stays within the selected grow and any selected tent.
+- **D4. Model.** Pin `gemini-3.5-flash-lite` for this feature, with no automatic escalation.
+  `uncertainty`: that id is not one the tree pins today and was not checked against Google's
+  model page for this spec. The build checks it and records the date before pinning it (2.2).
+- **D5. Ledger.** A distinct `ask_diary` ledger category, kept separate from AI Coach. This is
+  option 1 in A9: it needs a new additive migration, and the comment says any migration or SQL
+  needs its own prior approval. Until that approval exists the build uses a simulated ledger
+  offline and A9 is not met in production.
+
+Still open after these decisions: approval of the ledger migration named in D5; verification of
+the model id in D4; the holders' agreement on the open pull requests in section 3. The recording
+comment also names #3302 (shared Gemini route) and #3300 (timeline) as possible overlaps;
+neither was read for this spec.
 
 ## 10. Acceptance criteria for this spec pull request
 

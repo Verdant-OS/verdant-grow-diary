@@ -8,8 +8,8 @@ checkout: git fetch origin claude/ask-your-diary-assistant-spec verdant-grow-dia
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3296
 head_sha: see the pull request; this file is part of each commit so it cannot hold its own SHA. First pushed head d127bdb8ecc705910594d54c945919c9bf546e7b (2026-12-25 15:00 UTC), now superseded by the commit that fixes the three Codex P2 findings.
 state: pushed, docs only: one new spec, this handoff. The PR was opened as a draft. GitHub records `ready_for_review by cheekhimself` at 2026-12-25 18:05:54 UTC; this session did not do that and has asked Matthew whether he did. Left as is.
-current_step: Three P2 findings from the automatic Codex review at d127bdb8 are fixed in the spec in one pass. Waiting on Matthew's decisions D1 to D5 (spec section 9) and on an independent exact-head review at the new head.
-next_action: Matthew answers D1 (credit weight), D2 (names the edge-function build and its writer), D3 (placement), D4 (model), D5 (ledger: new additive migration, or meter under ai_coach). Then a reviewer seat that did not write this file reviews the exact head.
+current_step: Seat A exact-head review at 98f482777a8c829c75d17cc96720ea9a5846f276 was FAIL with two P2 findings (stale CI wording in the PR body; docs still said D1 to D5 were open). Both are fixed in one pass in the commit that carries this line. D1 to D5 are recorded in spec section 9 from PR comment 8077618930. Waiting on a new exact-head review of the new head.
+next_action: A reviewer seat that did not write this reviews the new exact head. Then the Merge Steward decides on queuing after Matthew's per-item yes at that head. The build is a separate task: open its own handoff and branch from the then-current base; do not build on this branch.
 post_merge_check: NOT_APPLICABLE (docs only; no user-facing behavior changes).
 active_writer: Claude (Taproot thread)
 decisions:
@@ -30,7 +30,7 @@ files_touched: docs/specs/ask-your-diary-assistant.md (new); docs/agents/handoff
 files_remaining:
 - none for this task. The build is a separate task with its own handoff once Matthew names it.
 blockers:
-- D1 to D5: Matthew.
+- Matthew's per-item yes at the exact head for this docs PR. The earlier GitHub approval by mcheekostick-web was at 98f48277 and does not carry to a new head.
 - Independent exact-head review of the spec: an eligible reviewer seat that did not write it. Not requested yet; GitHub comments by Claude are covered by the 2026-10-20 grant, routing is the Coordinator's.
 open_questions:
 - Does an owned-read helper for tents and plants of a grow already exist? Not checked.
@@ -47,12 +47,12 @@ links:
 - Existing Gemini route: supabase/functions/_shared/geminiDirectChat.ts
 - Existing owned-read helpers: src/lib/operatorAccountReadModels.ts
 artifacts: the two files above
-reviewer_seat: none assigned. The automatic Codex code review (chatgpt-codex-connector[bot]) commented at d127bdb8 with three P2 findings; it is an automated review, not the independent acceptance seat. Its security review was still running at 18:08 UTC.
-reviewer_sha: none (the Codex bot review covered d127bdb8ecc705910594d54c945919c9bf546e7b, superseded)
-session_state: Claude (Taproot thread), claude.ai session of 2026-12-25. No routines, no paused workflows. Pending human decisions: D1 to D5, and whether Matthew marked the PR ready.
+reviewer_seat: Seat A, posting as cheekhimself, reviewed 98f482777a8c829c75d17cc96720ea9a5846f276 on 2026-12-26 22:32 UTC: FAIL, P2:2. Earlier automatic Codex review at d127bdb8 had three P2 findings, fixed in 98f48277 and confirmed fixed by Seat A.
+reviewer_sha: 98f482777a8c829c75d17cc96720ea9a5846f276 (FAIL; superseded by the fix commit)
+session_state: Claude (Taproot thread), claude.ai session of 2026-12-25 and 2026-12-26. No routines, no paused workflows. Pending human decisions: approval of the D5 ledger migration; whether Matthew marked the PR ready. This session has not received D1 to D5 from Matthew directly; they are recorded from PR comment 8077618930.
 claimed_by: Claude (Taproot thread), 2026-12-25 14:56 UTC
 owner: Claude
-last_updated: 2026-12-25 12:15 CT, by Claude (Taproot thread)
+last_updated: 2026-12-26 16:40 CT, by Claude (Taproot thread)
 
-resume here: read docs/specs/ask-your-diary-assistant.md section 9, confirm Matthew's answers to D1 to D5 are recorded in his own words, re-read the open AI pull requests named in gotchas, then open a separate build task and handoff. Do not write the edge function under this task.
+resume here: read docs/specs/ask-your-diary-assistant.md section 9 and PR comment 8077618930, confirm the open items listed at the end of section 9, re-read the open AI pull requests named in gotchas plus #3302 and #3300, then open a separate build task and handoff. Do not write the edge function under this task.
 ```

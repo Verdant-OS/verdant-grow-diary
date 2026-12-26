@@ -1,6 +1,14 @@
 import { direct, gateway, pilot, type Row, type Send, sources } from "./pilot.ts";
 import { fileURLToPath } from "node:url";
-import { liveFeatures, liveSend, receiptUrl, reserve } from "./pilotLive.ts";
+import {
+  freeOptions,
+  freeSend,
+  liveFeatures,
+  paidLimitMicroUSD,
+  receiptUrl,
+  recordFree,
+  reserve,
+} from "./pilotLive.ts";
 function assert(ok: unknown, msg: string): asserts ok {
   if (!ok) throw Error(msg);
 }
@@ -35,12 +43,281 @@ Deno.test("refuses missing or fractional ceilings and any total above one dollar
   }
   assert(blockedCatalog, "Q&A is offline and reserves nothing");
 });
-Deno.test("the live run is Gemini-only: Doctor and Coach direct, Q&A offline", async () => {
+const evaluation = {
+  projectNumber: "123456789012",
+  keyId: "aaaaaaaa-1234-5678-9012-aaaaaaaaaaaa",
+  geminiKey: "synthetic-generation-credential",
+  checkToken: "synthetic-check-credential",
+};
+const project = { name: "projects/123456789012", projectId: "pilot-test", state: "ACTIVE" };
+const billing = {
+  name: "projects/pilot-test/billingInfo",
+  projectId: "pilot-test",
+  billingEnabled: false,
+  billingAccountName: "",
+};
+
+Deno.test("only free-only with a pinned tooling revision and project resource is accepted", () => {
+  const args = [
+    "--free-only",
+    "base",
+    "next",
+    "f".repeat(40),
+    evaluation.projectNumber,
+    evaluation.keyId,
+  ];
+  assert(freeOptions(args).keyId === evaluation.keyId, "valid free options");
+  for (
+    const invalid of [
+      [],
+      ["--paid-with-verified-ceilings", "base", "next", "f".repeat(40), '{"doctor":1,"coach":1}'],
+      ["--paid-with-verified-ceilings", ...args.slice(1)],
+      [...args, "override"],
+      [...args.slice(0, 3), "main", ...args.slice(4)],
+      [...args.slice(0, 4), "../other", evaluation.keyId],
+      [...args.slice(0, 5), evaluation.geminiKey],
+      [...args.slice(0, 5), evaluation.keyId + "?alt=json"],
+    ]
+  ) {
+    let rejected = false;
+    try {
+      freeOptions(invalid);
+    } catch {
+      rejected = true;
+    }
+    assert(rejected, "reject alternate modes and malformed resources");
+  }
+  assert(
+    paidLimitMicroUSD === 1_000_000 && reserve({ doctor: 45055, coach: 21000 }) === 999990,
+    "future paid ceiling",
+  );
+  let over = false;
+  try {
+    reserve({ doctor: 45056, coach: 21000 });
+  } catch {
+    over = true;
+  }
+  assert(over, "smallest possible total above one dollar");
+});
+
+const keyMetadata = {
+  name: project.name + "/locations/global/keys/" + evaluation.keyId,
+  restrictions: { apiTargets: [{ service: "generativelanguage.googleapis.com" }] },
+  serviceAccountEmail: "eval@pilot-test.iam.gserviceaccount.com",
+};
+type Evidence = {
+  metadata?: unknown;
+  project?: unknown;
+  billing?: (read: number) => unknown;
+  key?: unknown;
+};
+async function mockGoogle(
+  evidence: Evidence = {},
+  generate: typeof fetch = () => Promise.reject(Error("unexpected generation")),
+  credentials = evaluation,
+) {
+  const original = globalThis.fetch;
+  const receipt: unknown[] = [];
+  const calls = { billing: 0, key: 0, generation: 0, project: 0 };
+  const append = (row: unknown) => {
+    receipt.push(row);
+    return Promise.resolve();
+  };
+  globalThis.fetch = (input, init) => {
+    const url = String(input);
+    const headers = new Headers(init?.headers);
+    assert(init?.redirect === "error", "deny redirects");
+    assert(
+      !url.includes(evaluation.geminiKey) && !url.includes(evaluation.checkToken),
+      "no URL secrets",
+    );
+    if (url === direct) {
+      calls.generation++;
+      assert(
+        init?.method === "POST" &&
+          headers.get("Authorization") === "Bearer " + evaluation.geminiKey,
+        "generation key only",
+      );
+      assert(
+        !headers.has("x-goog-user-project") && !String(init.body).includes(evaluation.checkToken),
+        "no quota override or control token",
+      );
+      return generate(input, init);
+    }
+    assert(
+      init?.method === "GET" && init.cache === "no-store" &&
+        headers.get("Authorization") === "Bearer " + evaluation.checkToken && !init.body,
+      "read-only evidence",
+    );
+    let data;
+    if (url === "https://cloudresourcemanager.googleapis.com/v3/projects/123456789012") {
+      calls.project++;
+      data = evidence.project ?? project;
+    } else if (url === "https://cloudbilling.googleapis.com/v1/projects/pilot-test/billingInfo") {
+      calls.billing++;
+      data = evidence.billing ? evidence.billing(calls.billing) : billing;
+    } else if (url === "https://apikeys.googleapis.com/v2/" + keyMetadata.name) {
+      data = evidence.metadata ?? keyMetadata;
+    } else if (url === "https://apikeys.googleapis.com/v2/" + keyMetadata.name + "/keyString") {
+      calls.key++;
+      data = evidence.key ?? { keyString: evaluation.geminiKey };
+    } else throw Error("unapproved endpoint");
+    return Promise.resolve(data instanceof Response ? data : Response.json(data));
+  };
+  try {
+    const send = await freeSend(credentials, append);
+    return { calls, receipt, send, append };
+  } catch (error) {
+    return { calls, receipt, error };
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+
+Deno.test("free-only preflight refuses linked, absent, mismatched or unavailable evidence before generation", async () => {
+  for (
+    const evidence of [
+      { project: { ...project, name: "projects/777" } },
+      { project: { ...project, state: "DELETE_REQUESTED" } },
+      { project: { ...project, projectId: "../other" } },
+      { billing: () => ({ ...billing, billingEnabled: true }) },
+      { billing: () => ({ ...billing, billingAccountName: "billingAccounts/closed" }) },
+      { billing: () => ({ ...billing, billingAccountName: undefined }) },
+      { billing: () => ({ ...billing, billingEnabled: undefined }) },
+      { billing: () => ({ ...billing, billingEnabled: "false" }) },
+      { billing: () => ({ ...billing, projectId: "another" }) },
+      { billing: () => ({ ...billing, name: "projects/other/billingInfo" }) },
+      { billing: () => new Response("REDACT_ME", { status: 403 }) },
+      { billing: () => new Response("REDACT_ME") },
+      {
+        billing: () => {
+          throw Error("REDACT_ME");
+        },
+      },
+      { metadata: { ...keyMetadata, name: "projects/other/locations/global/keys/wrong" } },
+      { metadata: { ...keyMetadata, restrictions: {} } },
+      {
+        metadata: {
+          ...keyMetadata,
+          serviceAccountEmail: "eval@other-project.iam.gserviceaccount.com",
+        },
+      },
+      { metadata: { ...keyMetadata, deleteTime: "yesterday" } },
+      { key: { keyString: "different" } },
+      { key: {} },
+    ]
+  ) {
+    const result = await mockGoogle(evidence);
+    assert(
+      !result.send && result.calls.generation === 0 && !result.receipt.length,
+      "block before sending",
+    );
+    assert(!String(result.error).includes("REDACT_ME"), "redact verifier errors");
+    if (!evidence.key) assert(result.calls.key === 0, "verify billing before retrieving any key");
+  }
+  for (
+    const cred of [{ geminiKey: "" }, { checkToken: "" }, { keyId: "../other" }, {
+      projectNumber: "1/2",
+    }]
+  ) {
+    const result = await mockGoogle({}, undefined, { ...evaluation, ...cred });
+    assert(
+      !result.send && result.calls.project === 0,
+      "invalid credentials or resource refused locally",
+    );
+  }
+});
+
+Deno.test("billing changes after preflight or between trials stop the run before the next generation", async () => {
   const base = await sources(here, true);
-  const bounds = { doctor: 35000, coach: 20000 };
-  const orig = globalThis.fetch;
+  for (const limit of [0, 1]) {
+    const guard = await mockGoogle(
+      { billing: (read) => read > limit + 1 ? { ...billing, billingEnabled: true } : billing },
+      () =>
+        Promise.resolve(
+          Response.json({
+            choices: [{ message: { content: "{}" } }],
+            usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+          }),
+        ),
+    );
+    assert(guard.send, "preflight");
+    const rows: Row[] = [];
+    let stopped = false;
+    try {
+      await pilot(base, base, guard.send, (row) => {
+        rows.push(row);
+        return Promise.resolve();
+      }, ["coach"]);
+    } catch {
+      stopped = true;
+    }
+    assert(
+      stopped && guard.calls.generation === limit && guard.calls.billing === limit + 2 &&
+        rows.at(-1)?.failureStage === "transport",
+      "no generation after changed billing",
+    );
+  }
+});
+
+Deno.test("quota exhaustion is terminal and cannot use another key, service or retry", async () => {
+  const guard = await mockGoogle(
+    {},
+    () => Promise.resolve(Response.json({ error: "REDACT_ME" }, { status: 429 })),
+  );
+  assert(guard.send, "preflight");
+  const { row } = await firstFailure(guard.send);
+  assert(
+    row.httpStatus === 429 && guard.calls.generation === 1 && guard.calls.billing === 2,
+    "quota stop",
+  );
+});
+
+Deno.test("the free receipt records and stops on invalid or truncated handler output", async () => {
+  for (const outcome of ["ok", "truncated", "invalid", "contract_invalid", "NOT_MEASURED"]) {
+    const row: Row = { feature: "doctor", id: "strong-01", arm: "A", outcome, elapsedMs: 1 };
+    const rows: Row[] = [];
+    let stopped = false;
+    try {
+      await recordFree(row, (r) => {
+        rows.push(r);
+        return Promise.resolve();
+      });
+    } catch {
+      stopped = true;
+    }
+    assert(stopped === (outcome !== "ok") && rows[0] === row, "record before stopping");
+  }
+});
+Deno.test("the free runner retains the first rejected handler result and sends nothing further", async () => {
+  const base = await sources(here, true);
+  const guard = await mockGoogle({}, () =>
+    Promise.resolve(Response.json({
+      choices: [{
+        message: {
+          tool_calls: [{ function: { name: "submit_ai_doctor_review", arguments: "{}" } }],
+        },
+        finish_reason: "stop",
+      }],
+      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+    })));
+  assert(guard.send, "preflight");
+  let stopped = false;
+  try {
+    await pilot(base, base, guard.send, (row) => recordFree(row, guard.append), liveFeatures);
+  } catch {
+    stopped = true;
+  }
+  const last = guard.receipt.at(-1) as Row;
+  assert(
+    stopped && guard.calls.generation === 1 && guard.receipt.length === 3 &&
+      last.outcome === "contract_invalid" && last.feature === "doctor",
+    "stop and retain the invalid first result",
+  );
+});
+Deno.test("free transport checks every synthetic generation, with no Q&A or gateway", async () => {
+  const base = await sources(here, true);
   const endpoints: string[] = [];
-  const reserved: unknown[] = [];
   const stub: typeof fetch = (input, init) => {
     endpoints.push(input instanceof Request ? input.url : String(input));
     const body = typeof init?.body === "string" ? JSON.parse(init.body) : {};
@@ -55,32 +332,42 @@ Deno.test("the live run is Gemini-only: Doctor and Coach direct, Q&A offline", a
       }),
     );
   };
-  globalThis.fetch = stub;
+  const guard = await mockGoogle({}, stub);
+  assert(guard.send, "free preflight");
   const rows: Row[] = [];
-  try {
-    await pilot(
-      base,
-      base,
-      liveSend("dedicated-eval-key", bounds, (row) => {
-        reserved.push(row);
-        return Promise.resolve();
-      }),
-      (row) => {
-        rows.push(row);
-        return Promise.resolve();
-      },
-      liveFeatures,
-    );
-  } finally {
-    globalThis.fetch = orig;
-  }
+  await pilot(base, candidateDir ? await sources(candidateDir, false) : base, guard.send, (row) => {
+    rows.push(row);
+    return Promise.resolve();
+  }, liveFeatures);
   assert(
     rows.length === 27 && !rows.some((r) => r.feature === "catalog"),
-    "27 paid trials and no Q&A trial",
+    "27 simulated trials and no Q&A trial",
   );
   assert(endpoints.length === 27 && !endpoints.includes(gateway), "no gateway request");
   assert(endpoints.every((u) => u === direct), "every request goes direct to Google");
-  assert(reserved.length === 27, "every trial reserved before send");
+  assert(
+    guard.calls.billing === 28 && guard.calls.key === 1 && guard.calls.project === 1,
+    "preflight and 27 fresh reads",
+  );
+  assert(
+    guard.receipt.length === 28 &&
+      guard.receipt.slice(1).every((r) => (r as { reserved: number }).reserved === 0),
+    "reserve zero for each",
+  );
+  assert(!JSON.stringify(guard.receipt).includes("credential"), "credential-free receipt");
+  for (const feature of ["doctor", "coach", "catalog"] as const) {
+    let blocked = false;
+    try {
+      await guard.send(direct, {}, new AbortController().signal, {
+        id: "extra",
+        feature,
+        arm: "A",
+      });
+    } catch {
+      blocked = true;
+    }
+    assert(blocked && guard.calls.generation === 27, "no extra or catalog call");
+  }
 });
 const reply: Send = (endpoint, body, _signal, { id, arm, feature }) => {
   assert(endpoint === (feature === "catalog" ? gateway : direct), "endpoint");

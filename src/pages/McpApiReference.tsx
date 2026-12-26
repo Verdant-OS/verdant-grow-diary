@@ -75,7 +75,9 @@ function Section({
 }) {
   return (
     <section id={id} className="scroll-mt-24 space-y-4">
-      <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
+      <h2 className="text-2xl font-semibold tracking-tight [overflow-wrap:anywhere] max-[380px]:text-xl">
+        {title}
+      </h2>
       {children}
     </section>
   );
@@ -143,7 +145,10 @@ Authorization: Bearer <oauth_access_token>
 Content-Type: application/json`}</Code>
           <ul className="text-sm text-muted-foreground list-disc pl-6 space-y-1">
             <li>
-              Issuer: <code>https://knkwiiywfkbqznbxwqfh.supabase.co/auth/v1</code>
+              Issuer:{" "}
+              <code className="[overflow-wrap:anywhere]">
+                https://knkwiiywfkbqznbxwqfh.supabase.co/auth/v1
+              </code>
             </li>
             <li>
               Accepted audience: <code>authenticated</code>

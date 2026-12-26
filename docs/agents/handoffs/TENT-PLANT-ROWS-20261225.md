@@ -21,7 +21,7 @@ files_touched: src/components/TentPlantGlanceRow.tsx (new); src/components/Glanc
 files_remaining: none in scope
 blockers: none
 open_questions: none. The locked test tent-detail-plant-card-diary-photo-fallback.test.tsx changed one expected value (a plant with a profile photo now signs one diary photo, not none) and its title, on Matthew's answer above.
-gotchas: while the diary photo is loading, a row with a profile photo shows that one first. whole-tent logs carry no plant id, so they do not count toward a plant's line. A photo older than the plant's 10 newest logs is not loaded. On a tent with exactly one active plant the floating + still opens on that plant (existing rule). With more than 48 plants that have a log photo, a newly failed profile photo signs a new batch, so the log photos are blank until it returns; healthy plants past the 48th keep their profile photo.
+gotchas: while the diary photo is loading, a row with a profile photo shows that one first. whole-tent logs carry no plant id, so they do not count toward a plant's line. A photo older than the plant's 10 newest logs is not loaded. On a tent with exactly one active plant the floating + still opens on that plant (existing rule). With more than 48 plants that have a log photo, a newly failed profile photo signs a new batch, so the log photos are blank until it returns; healthy plants past the 48th keep their profile photo. tent-detail-plant-rows.test.tsx mocks TentPendingOutcomeNotice: its real request failed after teardown at 143c9144 (CI run 51975396142, shard 4/32, unhandled rejection, no assertion failed).
 links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3131 (the top list); https://github.com/Verdant-OS/verdant-grow-diary/pull/3141 (card photo fallback)
 artifacts: none
 reviewer_seat: pending
@@ -29,5 +29,5 @@ reviewer_sha: none at the current head
 session_state: node_modules was absent and not installed, so local vitest, typecheck, lint and build are BLOCKED; CI is the gate
 claimed_by: Claude session, 2026-12-25 15:00 UTC
 owner: Claude session on this branch
-last_updated: 2026-12-26 10:35 CT, by Claude
+last_updated: 2026-12-26 10:45 CT, by Claude
 ```

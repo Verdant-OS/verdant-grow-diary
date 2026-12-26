@@ -67,6 +67,9 @@ vi.mock("@/components/QuickLogGroupedTimelineSection", () => ({ default: () => n
 vi.mock("@/components/TentSensorWebhookSettingsCard", () => ({ default: () => null }));
 vi.mock("@/components/TentBridgeTokensCard", () => ({ default: () => null }));
 vi.mock("@/components/TentSensorSourceHealthCard", () => ({ default: () => null }));
+// Not part of the rows. Unmocked, it sends a real request that can answer after
+// this file is torn down.
+vi.mock("@/components/TentPendingOutcomeNotice", () => ({ default: () => null }));
 vi.mock("@/components/CreatePlantDialog", () => ({ default: () => null }));
 vi.mock("@/components/AddExistingPlantDialog", () => ({ default: () => null }));
 vi.mock("@/components/StartPhenoHuntButton", () => ({ default: () => null }));

@@ -79,6 +79,65 @@ describe("buildTentPlantLastSeen", () => {
     ).toBe("Photo · 1h ago");
   });
 
+  describe("photos and videos saved along with a log", () => {
+    const photo = action("quicklog_photo_attachment");
+    const video = action("quicklog_video_attachment");
+    const water = row("water", "p1", 2 * HOUR, action("watering"));
+    const textFor = (rows: unknown[]) => statusFor(rows, "ready")?.text;
+
+    it("names the watering, not the video saved with it", () => {
+      expect(textFor([row("video", "p1", 2 * HOUR - 4_000, video), water])).toBe("Watered 2h ago");
+    });
+
+    it("names the watering when both were attached, whichever was saved last", () => {
+      const videoLast = [
+        row("video", "p1", 2 * HOUR - 8_000, video),
+        row("photo", "p1", 2 * HOUR - 4_000, photo),
+        water,
+      ];
+      const photoLast = [
+        row("photo", "p1", 2 * HOUR - 8_000, photo),
+        row("video", "p1", 2 * HOUR - 4_000, video),
+        water,
+      ];
+      expect(textFor(videoLast)).toBe("Watered 2h ago");
+      expect(textFor(photoLast)).toBe("Watered 2h ago");
+    });
+
+    it("words a photo or video with no log of its own as what it is", () => {
+      expect(textFor([row("video", "p1", HOUR, video)])).toBe("Video · 1h ago");
+      expect(textFor([row("photo", "p1", HOUR, photo)])).toBe("Photo · 1h ago");
+      // Two attachments and no log: the newest one is named.
+      expect(
+        textFor([row("video", "p1", HOUR, video), row("photo", "p1", HOUR + 5_000, photo)]),
+      ).toBe("Video · 1h ago");
+    });
+
+    it("pairs up to five minutes after the log, and not beyond", () => {
+      const at = (type: Record<string, unknown>, afterMs: number) =>
+        textFor([row("media", "p1", 2 * HOUR - afterMs, type), water]);
+      expect(at(video, 5 * MINUTE)).toBe("Watered 2h ago");
+      expect(at(photo, 5 * MINUTE)).toBe("Watered 2h ago");
+      expect(at(video, 5 * MINUTE + 1)).toBe("Video · 1h ago");
+      expect(at(photo, 5 * MINUTE + 1)).toBe("Photo · 1h ago");
+    });
+
+    it("never borrows another plant's or the whole tent's log", () => {
+      const seen = buildTentPlantLastSeen({
+        plantIds: ["p1", "p2"],
+        diaryRows: [
+          row("video", "p1", HOUR, video),
+          row("other-water", "p2", HOUR + 2_000, action("watering")),
+          row("tent-water", null, HOUR + 1_000, action("watering")),
+        ],
+        readStateByPlantId: { p1: "ready", p2: "ready" },
+        nowMs: NOW,
+      });
+      expect(seen.get("p1")?.text).toBe("Video · 1h ago");
+      expect(seen.get("p2")?.text).toBe("Watered 1h ago");
+    });
+  });
+
   it("says No logs yet only after that plant's read finished empty", () => {
     expect(statusFor([], "ready")).toEqual({ kind: "none", text: "No logs yet" });
     expect(statusFor([], "loading")).toEqual({ kind: "loading", text: "Loading last log…" });

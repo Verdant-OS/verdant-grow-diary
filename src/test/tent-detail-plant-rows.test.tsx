@@ -4,7 +4,7 @@
 // page already loads. jsdom has no layout, so touch size is pinned by class and
 // the 375px check is recorded on the pull request.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes, useLocation } from "@/lib/react-router-compat";
@@ -44,7 +44,8 @@ vi.mock("@/hooks/usePlantProfilePhotoSource", () => ({
   usePlantProfilePhotoSource: (src: string | null | undefined) => ({
     displayUrl: src?.startsWith("https://") ? src : null,
     isLoading: false,
-    isError: false,
+    // An owned private photo whose file is gone.
+    isError: src?.endsWith("/gone.jpg") ?? false,
   }),
 }));
 vi.mock("@/hooks/use-sensor-readings", () => ({
@@ -235,6 +236,44 @@ describe("Tent page plant rows", () => {
     fireEvent.error(screen.getByTestId(`${ITEM}-photo`));
     expect(screen.getByTestId(`${ITEM}-no-photo`)).toBeInTheDocument();
   });
+
+  it.each([48, 49])(
+    "with %i plants, a failed last profile still gets its log photo on the card",
+    async (count) => {
+      const ids = Array.from({ length: count }, (_, i) => `P${String(i + 1).padStart(2, "0")}`);
+      const last = ids[count - 1];
+      fixture.plants = ids.map((id) =>
+        plant(
+          id,
+          `Plant ${id}`,
+          id === last
+            ? `storage://diary-photos/owner-1/grow-1/plant-profiles/${id}/gone.jpg`
+            : `https://cdn.example/${id}.jpg`,
+        ),
+      );
+      fixture.roster = roster(
+        ids.map((id) => log(`log-${id}`, id, "photo", 5 * HOUR, true)),
+        Object.fromEntries(ids.map((id) => [id, "ready"])),
+      );
+      renderTent();
+      const cardImage = (id: string) => {
+        const card = screen
+          .getAllByTestId("tent-detail-plant-card")
+          .find((el) => el.textContent?.includes(`Plant ${id}`));
+        return within(card!).queryByRole("img")?.getAttribute("src");
+      };
+      await waitFor(() =>
+        expect(cardImage(last)).toBe(`https://signed.example/owner-1/diary/log-${last}.jpg`),
+      );
+      // Rows show the log photo first, healthy cards keep the profile photo.
+      expect(screen.getAllByTestId(`${ITEM}-photo`)[0]).toHaveAttribute(
+        "src",
+        "https://signed.example/owner-1/diary/log-P01.jpg",
+      );
+      expect(cardImage("P01")).toBe("https://cdn.example/P01.jpg");
+      expect(cardImage(ids[count - 2])).toBe(`https://cdn.example/${ids[count - 2]}.jpg`);
+    },
+  );
 
   it("opens the shared Quick Log on that plant from + and stays on the tent", async () => {
     const user = userEvent.setup();

@@ -11,6 +11,11 @@ import { selectWithRetractionCompat } from "@/lib/quick-log/retractionFilterComp
 import { CriticalReadDeadlineError, withCriticalReadDeadline } from "@/lib/boundedReadRules";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import TimelineEmptyState from "@/components/TimelineEmptyState";
+import TimelineQuickFilterBar from "@/components/TimelineQuickFilterBar";
+import TimelineQuickFilterResults from "@/components/TimelineQuickFilterResults";
+import { TIMELINE_QUICK_FILTER_LISTED_ABOVE } from "@/constants/timelineQuickFilterCopy";
+import { useTimelineActivePlants } from "@/hooks/useTimelineActivePlants";
+import { buildTimelinePlantPills, buildTimelineQuickFilterItem, matchTimelineQuickFilter, timelineOlderLogsState, timelineQuickFilterCategory, timelineQuickLogKind, toTimelineQuickFilterRow } from "@/lib/timelineQuickFilterRules";
 import TimelineUnloggedGap from "@/components/TimelineUnloggedGap";
 import { buildTimelineUnloggedGaps, type TimelineLogLane } from "@/lib/timelineUnloggedGapRules";
 import { resolveSensorObservationTime } from "@/lib/sensorObservationTimeRules";

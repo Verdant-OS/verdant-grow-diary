@@ -38,8 +38,8 @@ Deno.test("standard routes resolve provider, native model, and recorded gateway 
   assert(coach.ok);
   assertEquals(coach.provider, GEMINI_DIRECT_PROVIDER);
   assertEquals(coach.url, GEMINI_OPENAI_CHAT_COMPLETIONS_URL);
-  assertEquals(coach.geminiModelId, "gemini-2.5-flash");
-  assertEquals(coach.recordedModelId, "google/gemini-2.5-flash");
+  assertEquals(coach.geminiModelId, "gemini-3.5-flash-lite");
+  assertEquals(coach.recordedModelId, "google/gemini-3.5-flash-lite");
   assertEquals(coach.feature, "ai_coach");
   assertEquals(coach.tier, "standard");
 });

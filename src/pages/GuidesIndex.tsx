@@ -68,6 +68,10 @@ export default function GuidesIndex() {
           <Link to="/glossary" className="font-medium text-primary hover:underline">
             Cultivation glossary
           </Link>
+          . For a specific variety, browse the{" "}
+          <Link to="/cultivars" className="font-medium text-primary hover:underline">
+            cultivar profiles
+          </Link>
           .
         </p>
       </section>

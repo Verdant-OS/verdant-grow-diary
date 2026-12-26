@@ -346,7 +346,8 @@ export default function CultivarPage({
             <CultivarPhenoSampleModule cultivar={cultivar} />
           </div>
 
-          <aside className="min-w-0 space-y-4 lg:sticky lg:top-32 lg:self-start">
+          {/* Let tall tables and the Sources target scroll with the page. */}
+          <aside className="min-w-0 space-y-4 lg:sticky lg:top-32 lg:self-start lg:has-[table]:static">
             <section className="rounded-xl border border-border/60 p-4">
               <h2 className="font-display text-lg font-semibold">Profile summary</h2>
               <dl className="mt-3 space-y-3 text-sm">

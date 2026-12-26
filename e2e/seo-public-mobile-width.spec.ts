@@ -98,3 +98,40 @@ for (const width of [320, 390]) {
     });
   });
 }
+
+test.describe("Sour Diesel on desktop", () => {
+  test.use({ viewport: { width: 1366, height: 850 } });
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto("/cultivars/sour-diesel");
+    await expect(page.getByRole("heading", { level: 1, name: "Sour Diesel" })).toBeVisible();
+    await expectPageToFit(page);
+  });
+
+  test("the first Sources click brings its heading into view", async ({ page }) => {
+    await page.getByRole("link", { name: "Sources", exact: true }).click();
+    await expect(page).toHaveURL(/#sources$/);
+    const heading = page.locator("#sources").getByRole("heading", { name: /^Sources/ });
+    await expect(heading).toBeInViewport({ ratio: 1 });
+  });
+
+  test("Tab reveals the second comparison table and the arrow key scrolls it", async ({ page }) => {
+    const tables = page.locator("aside table");
+    const lineage = tables.filter({ has: page.getByRole("columnheader", { name: "Claim" }) });
+    const comparison = tables.filter({
+      has: page.getByRole("columnheader", { name: "Seed type" }),
+    });
+    const first = lineage.locator("..");
+    const second = comparison.locator("..");
+
+    await first.focus();
+    await expect(first).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(second).toBeFocused();
+    await expect(second).toBeInViewport({ ratio: 0.5 });
+    const scrollLeft = () => second.evaluate((el) => el.scrollLeft);
+    const start = await scrollLeft();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(scrollLeft).toBeGreaterThan(start);
+  });
+});

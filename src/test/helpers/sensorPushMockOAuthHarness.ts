@@ -16,6 +16,9 @@ export const SENSORPUSH_OAUTH_PRODUCTION_CALLBACK_URI =
   "https://verdantgrowdiary.com/sensors/sensorpush/callback" as const;
 export const SENSORPUSH_OAUTH_LOCAL_CALLBACK_URI =
   "http://localhost:8080/sensors/sensorpush/callback" as const;
+export const SENSORPUSH_OAUTH_HOSTED_AUTHORIZE_URL = "https://cloud.sensorpush.com/prod/" as const;
+export const SENSORPUSH_OAUTH_TOKEN_URL = "https://api.sensorpush.com/api/v1/oauth/token" as const;
+export const SENSORPUSH_OAUTH_FAKE_CLIENT_ID = "sensorpush-client-id-fixture" as const;
 export const SENSORPUSH_OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 export const SENSORPUSH_OAUTH_ACCESS_TTL_MS = 60 * 60 * 1000;
 export const SENSORPUSH_SIMULATED_MODE = "simulated" as const;
@@ -81,7 +84,24 @@ type OauthState = {
   createdAtMs: number;
   used: boolean;
 };
-type Tokens = { accessToken: string; refreshToken: string; accessExpiresAtMs: number };
+type Tokens = {
+  accessToken: string;
+  refreshToken: string;
+  accessExpiresAtMs: number;
+  grantGeneration: number;
+};
+export type SensorPushTokenRequestRecord = {
+  method: "POST";
+  url: string;
+  headers: { "Content-Type": "application/json" };
+  body: Record<string, string>;
+};
+export type SensorPushRefreshTokenMode = "rotated" | "unchanged" | "omitted";
+export type SensorPushVendorAssumptions = {
+  readonly callbackStateEcho: "unconfirmed";
+  readonly tokenEndpointJsonPost: "unconfirmed";
+  readonly accountIdentityField: "unconfirmed";
+};
 type Conn = {
   id: string;
   userId: string;
@@ -95,6 +115,87 @@ type Conn = {
   lastPollAtMs: number | null;
   cursor: string | null;
 };
+
+export class SensorPushHostedAuthorizationRequest {
+  static build(input: { clientId: string; redirectUri: string; state: string }) {
+    if (!input.clientId) return SensorPushSimulated.fail("client id is required");
+    const uri = SensorPushCallbackUriRules.validate(input.redirectUri);
+    if (!uri.ok) return uri;
+    if (!input.state) return SensorPushSimulated.fail("oauth state is required");
+    const params = new URLSearchParams({
+      response_type: "code",
+      client_id: input.clientId,
+      redirect_uri: input.redirectUri,
+      state: input.state,
+    });
+    return SensorPushSimulated.ok({
+      url: `${SENSORPUSH_OAUTH_HOSTED_AUTHORIZE_URL}?${params.toString()}`,
+    });
+  }
+}
+
+export class SensorPushAccountIdentityRules {
+  static isStable(accountId: unknown): accountId is string {
+    return typeof accountId === "string" && accountId.trim().length > 0;
+  }
+  static matches(accountId: unknown, expectedAccountId: string): boolean {
+    return this.isStable(accountId) && accountId === expectedAccountId;
+  }
+}
+
+export class SensorPushGrantGenerationRules {
+  static next(current: number | undefined): number {
+    return (current ?? 0) + 1;
+  }
+  static same(current: number | undefined, captured: number): boolean {
+    return current === captured;
+  }
+}
+
+export class SensorPushTokenEndpointContract {
+  static parse(status: number, bodyText: string) {
+    if (status !== 200) return { ok: false as const, error: "unexpected token status" };
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(bodyText) as unknown;
+    } catch {
+      return { ok: false as const, error: "malformed token response" };
+    }
+    if (!parsed || typeof parsed !== "object") {
+      return { ok: false as const, error: "malformed token response" };
+    }
+    const row = parsed as Record<string, unknown>;
+    if (typeof row.access_token !== "string" || row.access_token.trim().length < 8) {
+      return { ok: false as const, error: "token response missing access_token" };
+    }
+    if (
+      typeof row.expires_in !== "number" ||
+      !Number.isFinite(row.expires_in) ||
+      row.expires_in <= 0
+    ) {
+      return { ok: false as const, error: "token response has bad expires_in" };
+    }
+    const refreshToken = SensorPushTokenEndpointContract.parseRefreshToken(row);
+    if (!refreshToken.ok) return refreshToken;
+    const accountId = typeof row.account_id === "string" ? row.account_id : null;
+    return {
+      ok: true as const,
+      accessToken: row.access_token,
+      refreshToken: refreshToken.value,
+      expiresIn: row.expires_in,
+      accountId,
+    };
+  }
+  static parseRefreshToken(row: Record<string, unknown>) {
+    if (!("refresh_token" in row) || row.refresh_token === undefined) {
+      return { ok: true as const, value: null };
+    }
+    if (typeof row.refresh_token !== "string" || row.refresh_token.trim().length < 8) {
+      return { ok: false as const, error: "token response has malformed refresh_token" };
+    }
+    return { ok: true as const, value: row.refresh_token };
+  }
+}
 
 export class SensorPushCallbackUriRules {
   static allowedUris(): readonly string[] {
@@ -198,14 +299,24 @@ export class SensorPushInMemoryStore {
   readonly discoveredSensors = new Map<string, string[]>();
   readonly readings: SensorPushPersistedReading[] = [];
   readonly readingKeys = new Set<string>();
+  readonly consumedCodes = new Set<string>();
+  readonly grantGenerations = new Map<string, number>();
   readonly audit: string[] = [];
-  readonly refreshInFlight = new Map<string, { refreshToken: string; promise: Promise<Tokens> }>();
+  readonly refreshInFlight = new Map<
+    string,
+    { refreshToken: string; grantGeneration: number; promise: Promise<Tokens> }
+  >();
   nextId = 1;
   log(message: string): void {
     this.audit.push(message);
   }
   allocateId(prefix: string): string {
     return `${prefix}-${this.nextId++}`;
+  }
+  nextGrantGeneration(accountId: string): number {
+    const next = SensorPushGrantGenerationRules.next(this.grantGenerations.get(accountId));
+    this.grantGenerations.set(accountId, next);
+    return next;
   }
 }
 
@@ -215,8 +326,16 @@ export class SensorPushFakeProvider {
   readonly refreshTokens = new Map<string, { accountId: string }>();
   refreshCalls = 0;
   listCalls = 0;
+  tokenCalls = 0;
+  samplesCalls = 0;
+  tokenRequests: SensorPushTokenRequestRecord[] = [];
   nextHttpStatus: number | null = null;
   nextRetryAfterSeconds: number | null = null;
+  nextTokenResponse: { status: number; bodyText: string } | null = null;
+  nextAccountId: string | null | undefined = undefined;
+  unstableAccountId: string | null = null;
+  nextRefreshTokenMode: SensorPushRefreshTokenMode = "rotated";
+  nextExchangeRedirectUri: string | null = null;
   samplesGate: Promise<void> | null = null;
   refreshGate: Promise<void> | null = null;
   truncatedOnce = false;
@@ -235,20 +354,44 @@ export class SensorPushFakeProvider {
     this.codes.set(code, { accountId, redirectUri, used: false });
     return code;
   }
-  exchangeCode(code: string, redirectUri: string, nowMs: number) {
+  exchangeCode(
+    code: string,
+    redirectUri: string,
+    nowMs: number,
+    clientSecret = "client-secret-fixture-value",
+  ) {
+    const postedRedirect = this.nextExchangeRedirectUri ?? redirectUri;
+    this.nextExchangeRedirectUri = null;
+    this.recordToken({
+      grant_type: "authorization_code",
+      client_id: SENSORPUSH_OAUTH_FAKE_CLIENT_ID,
+      client_secret: clientSecret,
+      code,
+      redirect_uri: postedRedirect,
+    });
+    const forced = this.takeTokenResponse(nowMs);
+    if (forced) return forced;
     const row = this.codes.get(code);
-    if (!row || row.used || row.redirectUri !== redirectUri) {
+    if (!row || row.used || row.redirectUri !== postedRedirect) {
       return { ok: false as const, error: "invalid authorization code" };
     }
     row.used = true;
-    return this.mint(row.accountId, nowMs);
+    return this.tokenResult(this.mint(row.accountId, nowMs, undefined), nowMs);
   }
-  async refresh(refreshToken: string, nowMs: number) {
+  async refresh(refreshToken: string, nowMs: number, clientSecret = "client-secret-fixture-value") {
     this.refreshCalls += 1;
+    this.recordToken({
+      grant_type: "refresh_token",
+      client_id: SENSORPUSH_OAUTH_FAKE_CLIENT_ID,
+      client_secret: clientSecret,
+      refresh_token: refreshToken,
+    });
     if (this.refreshGate) await this.refreshGate;
+    const forced = this.takeTokenResponse(nowMs);
+    if (forced) return forced;
     const row = this.refreshTokens.get(refreshToken);
     if (!row) return { ok: false as const, error: "invalid refresh token" };
-    return this.mint(row.accountId, nowMs);
+    return this.tokenResult(this.mint(row.accountId, nowMs, refreshToken), nowMs);
   }
   listSensors(accountId: string) {
     this.listCalls += 1;
@@ -256,6 +399,7 @@ export class SensorPushFakeProvider {
     return this.take429() ?? { ok: true as const, sensors };
   }
   async fetchSamples(input: { accountId: string; sensorId: string; startTime: string }) {
+    this.samplesCalls += 1;
     if (this.samplesGate) await this.samplesGate;
     const limited = this.take429();
     if (limited) return limited;
@@ -298,13 +442,71 @@ export class SensorPushFakeProvider {
     this.nextHttpStatus = this.nextRetryAfterSeconds = null;
     return { ok: false as const, status: 429 as const, retryAfterSeconds };
   }
-  private mint(accountId: string, nowMs: number) {
-    const n = this.refreshTokens.size + 1;
-    const accessToken = `access-${accountId}-${n}-fixturexx`;
-    const refreshToken = `refresh-${accountId}-${n}-fixturexx`;
-    this.refreshTokens.set(refreshToken, { accountId });
+  private recordToken(body: Record<string, string>): void {
+    this.tokenCalls += 1;
+    this.tokenRequests.push({
+      method: "POST",
+      url: SENSORPUSH_OAUTH_TOKEN_URL,
+      headers: { "Content-Type": "application/json" },
+      body,
+    });
+  }
+  private takeTokenResponse(nowMs: number) {
+    if (!this.nextTokenResponse) return null;
+    const forced = this.nextTokenResponse;
+    this.nextTokenResponse = null;
+    const parsed = SensorPushTokenEndpointContract.parse(forced.status, forced.bodyText);
+    if (!parsed.ok) return parsed;
     return {
       ok: true as const,
+      accountId: parsed.accountId,
+      accessToken: parsed.accessToken,
+      refreshToken: parsed.refreshToken,
+      expiresAtMs: nowMs + parsed.expiresIn * 1000,
+    };
+  }
+  private tokenResult(
+    minted: {
+      accountId: string;
+      accessToken: string;
+      refreshToken: string | null;
+      expiresAtMs: number;
+    },
+    nowMs: number,
+  ) {
+    const accountId = this.nextAccountId === undefined ? minted.accountId : this.nextAccountId;
+    this.nextAccountId = undefined;
+    const body: Record<string, unknown> = {
+      access_token: minted.accessToken,
+      expires_in: Math.round((minted.expiresAtMs - nowMs) / 1000) || 3600,
+      account_id: accountId,
+    };
+    if (minted.refreshToken) body.refresh_token = minted.refreshToken;
+    const parsed = SensorPushTokenEndpointContract.parse(200, JSON.stringify(body));
+    if (!parsed.ok) return parsed;
+    return {
+      ok: true as const,
+      accountId: parsed.accountId,
+      accessToken: parsed.accessToken,
+      refreshToken: parsed.refreshToken,
+      expiresAtMs: nowMs + parsed.expiresIn * 1000,
+    };
+  }
+  private mint(accountId: string, nowMs: number, previousRefreshToken?: string) {
+    const n = this.refreshTokens.size + 1;
+    const accessToken = `access-${accountId}-${n}-fixturexx`;
+    const mode = this.nextRefreshTokenMode;
+    this.nextRefreshTokenMode = "rotated";
+    let refreshToken: string | null = `refresh-${accountId}-${n}-fixturexx`;
+    if (mode === "unchanged") {
+      const existing = [...this.refreshTokens.entries()].find(
+        ([, row]) => row.accountId === accountId,
+      );
+      refreshToken = previousRefreshToken ?? existing?.[0] ?? refreshToken;
+    }
+    if (mode === "omitted") refreshToken = null;
+    if (refreshToken) this.refreshTokens.set(refreshToken, { accountId });
+    return {
       accountId,
       accessToken,
       refreshToken,
@@ -318,6 +520,11 @@ export class SensorPushMockOAuthHarness {
   readonly store: SensorPushInMemoryStore;
   readonly provider: SensorPushFakeProvider;
   readonly clientSecret: string;
+  readonly vendorAssumptions: SensorPushVendorAssumptions = {
+    callbackStateEcho: "unconfirmed",
+    tokenEndpointJsonPost: "unconfirmed",
+    accountIdentityField: "unconfirmed",
+  };
   constructor(input: {
     clock: SensorPushDeterministicClock;
     store: SensorPushInMemoryStore;
@@ -366,9 +573,15 @@ export class SensorPushMockOAuthHarness {
       createdAtMs: this.clock.nowMs(),
       used: false,
     });
+    const hosted = SensorPushHostedAuthorizationRequest.build({
+      clientId: SENSORPUSH_OAUTH_FAKE_CLIENT_ID,
+      redirectUri,
+      state,
+    });
+    if (!hosted.ok) return hosted;
     this.store.log(`simulated connect started for ${session.userId}`);
     return SensorPushSimulated.ok({
-      authorizeUrl: `https://oauth.sensorpush.example/authorize?state=${encodeURIComponent(state)}`,
+      authorizeUrl: hosted.url,
       state,
     });
   }
@@ -395,7 +608,9 @@ export class SensorPushMockOAuthHarness {
     if (!session.ok) return session;
     const params = new URLSearchParams(query);
     const error = params.get("error");
-    const state = params.get("state");
+    const states = params.getAll("state");
+    if (states.length > 1) return this.fail("duplicate oauth state");
+    const state = states[0] ?? null;
     if (!state) return this.fail("missing oauth state");
     const stored = this.store.oauthStates.get(state);
     if (!stored) return this.fail("unknown oauth state");
@@ -414,8 +629,38 @@ export class SensorPushMockOAuthHarness {
     if (!entitled.ok) return entitled;
     const code = params.get("code");
     if (!code) return this.fail("missing authorization code");
-    const exchanged = this.provider.exchangeCode(code, callbackUri, this.clock.nowMs());
+    if (this.store.consumedCodes.has(code) || this.provider.codes.get(code)?.used) {
+      return this.fail("authorization code already used");
+    }
+    const exchanged = this.provider.exchangeCode(
+      code,
+      stored.redirectUri,
+      this.clock.nowMs(),
+      this.clientSecret,
+    );
     if (!exchanged.ok) return this.fail(exchanged.error);
+    // Vendor assumption (unconfirmed): token JSON includes a stable account_id.
+    if (!SensorPushAccountIdentityRules.isStable(exchanged.accountId)) {
+      return this.fail("stable provider account identity required");
+    }
+    if (
+      this.provider.unstableAccountId &&
+      this.provider.unstableAccountId !== exchanged.accountId
+    ) {
+      this.provider.unstableAccountId = null;
+      return this.fail("unstable provider account identity");
+    }
+    this.provider.unstableAccountId = null;
+    const linkedByOther = [...this.store.connections.values()].some(
+      (c) =>
+        c.providerAccountId === exchanged.accountId &&
+        c.status !== "disconnected" &&
+        c.userId !== session.userId,
+    );
+    if (linkedByOther) return this.fail("provider account already linked by another user");
+    if (!exchanged.refreshToken) return this.fail("token response missing refresh_token");
+    this.store.consumedCodes.add(code);
+    const nextGeneration = this.store.nextGrantGeneration(exchanged.accountId);
     const id = this.store.allocateId("conn");
     this.store.connections.set(id, {
       id,
@@ -434,6 +679,7 @@ export class SensorPushMockOAuthHarness {
       accessToken: exchanged.accessToken,
       refreshToken: exchanged.refreshToken,
       accessExpiresAtMs: exchanged.expiresAtMs,
+      grantGeneration: nextGeneration,
     });
     this.store.log(`simulated callback completed for ${session.userId}`);
     const connection = this.store.connections.get(id);
@@ -677,7 +923,7 @@ export class SensorPushMockOAuthHarness {
       return SensorPushSimulated.ok({ accessToken: tokens.accessToken });
     }
     const existing = this.store.refreshInFlight.get(connection.providerAccountId);
-    if (existing?.refreshToken === tokens.refreshToken)
+    if (existing?.grantGeneration === tokens.grantGeneration)
       return existing.promise.then(
         (tokens) => SensorPushSimulated.ok({ accessToken: tokens.accessToken }),
         (err: unknown) => this.fail(err instanceof Error ? err.message : "refresh failed"),
@@ -685,23 +931,42 @@ export class SensorPushMockOAuthHarness {
     const pending = Promise.resolve().then(async () => {
       const current = this.store.tokens.get(connection.providerAccountId);
       if (!current) throw new Error("tokens missing");
+      if (!SensorPushGrantGenerationRules.same(current.grantGeneration, tokens.grantGeneration)) {
+        throw new Error("tokens missing");
+      }
       const startedRefreshToken = current.refreshToken;
-      const refreshed = await this.provider.refresh(startedRefreshToken, this.clock.nowMs());
+      const startedGeneration = current.grantGeneration;
+      const refreshed = await this.provider.refresh(
+        startedRefreshToken,
+        this.clock.nowMs(),
+        this.clientSecret,
+      );
       if (!refreshed.ok) throw new Error(refreshed.error);
+      if (
+        !SensorPushAccountIdentityRules.matches(refreshed.accountId, connection.providerAccountId)
+      ) {
+        throw new Error("stable provider account identity required");
+      }
       const latest = this.store.tokens.get(connection.providerAccountId);
-      if (!latest || latest.refreshToken !== startedRefreshToken) {
+      // Commit by grant generation, not refresh-token string equality.
+      if (
+        !latest ||
+        !SensorPushGrantGenerationRules.same(latest.grantGeneration, startedGeneration)
+      ) {
         throw new Error("tokens missing");
       }
       const next = {
         accessToken: refreshed.accessToken,
-        refreshToken: refreshed.refreshToken,
+        refreshToken: refreshed.refreshToken ?? latest.refreshToken,
         accessExpiresAtMs: refreshed.expiresAtMs,
+        grantGeneration: this.store.nextGrantGeneration(connection.providerAccountId),
       };
       this.store.tokens.set(connection.providerAccountId, next);
       return next;
     });
     this.store.refreshInFlight.set(connection.providerAccountId, {
       refreshToken: tokens.refreshToken,
+      grantGeneration: tokens.grantGeneration,
       promise: pending,
     });
     try {

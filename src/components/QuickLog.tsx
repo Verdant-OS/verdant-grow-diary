@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { newQuickLogSaveKey } from "@/lib/quickLogIdempotencyKey";
 import {
   Dialog,
@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { QuickLogSheetSaveFooterRules } from "@/lib/quickLogSheetSaveFooterRules";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -82,6 +83,14 @@ import {
   buildQuickLogSavedNoteExcerpt,
   isDuplicateOfPanelSavedNote,
 } from "@/lib/quickLogNoteSaveRules";
+import { QuickLogPlainNoteHistoryLookup } from "@/lib/quickLogPlainNoteHistoryLookup";
+import {
+  QuickLogPlainNoteRepeatGuard,
+  type QuickLogPlainNoteLookupSnapshot,
+} from "@/lib/quickLogPlainNoteRepeatGuard";
+import { QuickLogPlainNoteSessionCache } from "@/lib/quickLogPlainNoteSessionCache";
+import { QuickLogReadingLostReplyRecovery } from "@/lib/quickLogReadingLostReplyRecovery";
+import { QuickLogReadingSignatureRules } from "@/lib/quickLogReadingSignatureRules";
 import { buildQuickLogPhotoSavedToast } from "@/lib/quickLogPhotoSavedToastRules";
 import {
   appendHardwareReadingsToNote,
@@ -475,6 +484,13 @@ export default function QuickLog({
   const queryClient = useQueryClient();
   const diaryEntries = useOptionalDiaryEntries();
   const recentDiaryRef = diaryEntries.rowsRef;
+  const plainNoteLookupRef = useRef<QuickLogPlainNoteLookupSnapshot>({
+    plantId: null,
+    settled: false,
+    queryable: false,
+    failed: false,
+    rows: [],
+  });
   const { save: saveViaRpc } = useQuickLogV2Save();
   const verifiedPublicStarterWatering = isVerifiedPublicStarterWateringHandoff(
     prefill,
@@ -639,9 +655,55 @@ export default function QuickLog({
   // submission, and a dedupe hit would hand back the OLD entry while the
   // edits silently never saved.
   const saveIdempotencyKeyRef = useRef<string>(newQuickLogSaveKey());
+  const readingRecoveryCleanupFailedRef = useRef(new Set<string>());
   // Signature (key + timestamp excluded) of the last FAILED attempt's
   // payload, so an edited retry is distinguished from a pure retry.
   const lastFailedSaveSigRef = useRef<string | null>(null);
+  const saveLifetimeRef = useRef(0);
+  useLayoutEffect(() => {
+    saveLifetimeRef.current += 1;
+    return () => {
+      saveLifetimeRef.current += 1;
+    };
+  }, [open, plantId, user?.id]);
+
+  useEffect(() => {
+    const lookupPlantId = typeof plantId === "string" && plantId.length > 0 ? plantId : null;
+    if (!open || !lookupPlantId) {
+      plainNoteLookupRef.current = {
+        plantId: null,
+        settled: false,
+        queryable: false,
+        failed: false,
+        rows: [],
+      };
+      return;
+    }
+    let cancelled = false;
+    plainNoteLookupRef.current = {
+      plantId: lookupPlantId,
+      settled: false,
+      queryable: false,
+      failed: false,
+      rows: [],
+    };
+    void QuickLogPlainNoteHistoryLookup.lookupRecentSamePlant({
+      plantId: lookupPlantId,
+      now: new Date(),
+    }).then((lookup) => {
+      if (cancelled) return;
+      plainNoteLookupRef.current = {
+        plantId: lookupPlantId,
+        settled: true,
+        queryable: lookup.queryable,
+        failed: lookup.failed,
+        rows: lookup.rows,
+      };
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, plantId]);
 
   useEffect(() => {
     if (!open || !user?.id) {
@@ -1149,6 +1211,15 @@ export default function QuickLog({
             savedAt,
           }),
         );
+        if (user?.id) {
+          QuickLogPlainNoteSessionCache.remember({
+            ownerId: user.id,
+            plantId: result.target.plantId as string,
+            note: result.noteText as string,
+            eventType: "note",
+            savedAt,
+          });
+        }
       }
       if (result.noteText) {
         setPanelSavedNote({ text: result.noteText, plantId: result.target.plantId ?? null });
@@ -1624,6 +1695,8 @@ export default function QuickLog({
   }
 
   async function runSubmit() {
+    const submissionLifetime = saveLifetimeRef.current;
+    const canContinueNote = () => saveLifetimeRef.current === submissionLifetime;
     setSaveError(null);
 
     const effectiveEventType = eventTypeUserTouchedRef.current
@@ -1886,16 +1959,90 @@ export default function QuickLog({
       const persistedNote = typeof built.payload.p_note === "string" ? built.payload.p_note : note;
       // Only a plain note can repeat: readings, a photo, water or a check
       // make a new entry even with the same text.
-      const plainNoteSave = isPlainNoteSavePayload(built.payload);
+      const hardwareReadingSave = hasAnyHardwareReading(hardware);
+      const plainNoteSave = isPlainNoteSavePayload(built.payload) && !hardwareReadingSave;
+      const readingSignature = hardwareReadingSave
+        ? QuickLogReadingSignatureRules.dailyGrowCheckReadingSignature({
+            plantId: savePlant.id,
+            note,
+            hardware,
+            payload: built.payload,
+            attachRetryIdentity: persistedSnapshot?.sensor_snapshot_id ?? null,
+          })
+        : null;
+      if (hardwareReadingSave && user?.id && readingSignature) {
+        if (
+          readingRecoveryCleanupFailedRef.current.has(readingSignature) &&
+          QuickLogReadingLostReplyRecovery.matchingRecord({
+            ownerId: user.id,
+            plantId: savePlant.id,
+            signature: readingSignature,
+            nowMs: Date.now(),
+          })
+        ) {
+          setSaveError(
+            "Your reading was saved, but Verdant could not clear the retry record. Refresh before saving the same reading again.",
+          );
+          return;
+        }
+        const recoveredReading = QuickLogReadingLostReplyRecovery.matchingRecord({
+          ownerId: user.id,
+          plantId: savePlant.id,
+          signature: readingSignature,
+          nowMs: Date.now(),
+        });
+        if (recoveredReading) {
+          saveIdempotencyKeyRef.current = recoveredReading.key;
+          built.payload.p_idempotency_key = recoveredReading.key;
+          if (typeof recoveredReading.note === "string") {
+            built.payload.p_note = recoveredReading.note;
+          }
+        }
+        const stored = QuickLogReadingLostReplyRecovery.remember({
+          ownerId: user.id,
+          plantId: savePlant.id,
+          signature: readingSignature,
+          key: saveIdempotencyKeyRef.current,
+          savedAt: Date.now(),
+          ...(typeof built.payload.p_note === "string" ? { note: built.payload.p_note } : {}),
+        });
+        if (!stored) {
+          setSaveError(
+            "Verdant could not store the reading retry record. Check browser storage and try again.",
+          );
+          return;
+        }
+      }
+      const settledLookup = QuickLogPlainNoteRepeatGuard.settledSnapshot(
+        plainNoteLookupRef.current,
+        savePlant.id,
+      );
+      const recentEntries = !plainNoteSave
+        ? []
+        : settledLookup
+          ? QuickLogPlainNoteRepeatGuard.recentEntriesFromKnown({
+              plantId: savePlant.id,
+              diaryRows: recentDiaryRef.current,
+              ownerId: user?.id ?? null,
+              lookupRows: settledLookup.rows,
+              lookupQueryable: settledLookup.queryable,
+              lookupFailed: settledLookup.failed,
+              now: new Date(),
+            })
+          : await QuickLogPlainNoteRepeatGuard.recentEntries({
+              plantId: savePlant.id,
+              diaryRows: recentDiaryRef.current,
+              ownerId: user?.id ?? null,
+              now: new Date(),
+            });
+      if (!canContinueNote()) return;
       if (
         plainNoteSave &&
         QuickLogNoteRepeatSaveRules.isRepeatOfRecentSavedNote({
           note: persistedNote,
           plantId: savePlant.id,
           eventType: saveEventType,
-          recentEntries: QuickLogNoteRepeatSaveRules.candidatesFromDiaryRows(
-            recentDiaryRef.current,
-          ),
+          recentEntries,
           now: new Date(),
           sameSaveRetry: lastFailedSaveSigRef.current === attemptSig,
         })
@@ -2043,6 +2190,24 @@ export default function QuickLog({
             savedAt,
           }),
         );
+        if (user?.id) {
+          QuickLogPlainNoteSessionCache.remember({
+            ownerId: user.id,
+            plantId: savePlant.id,
+            note: persistedNote,
+            eventType: saveEventType,
+            savedAt,
+          });
+        }
+      }
+      let readingCleanupFailed = false;
+      if (user?.id && readingSignature) {
+        if (!QuickLogReadingLostReplyRecovery.settleConfirmed(user.id, readingSignature)) {
+          readingRecoveryCleanupFailedRef.current.add(readingSignature);
+          readingCleanupFailed = true;
+        } else {
+          readingRecoveryCleanupFailedRef.current.delete(readingSignature);
+        }
       }
 
       const confirmedTarget = result.savedWaterTarget ?? saveTarget;
@@ -2144,7 +2309,7 @@ export default function QuickLog({
         waterContextChanged,
         noteExcerpt: buildQuickLogSavedNoteExcerpt(note),
       });
-      onCreated?.();
+      if (canContinueNote()) onCreated?.();
       // Public starter handoff consume-once: the shared helper clears the
       // anonymous on-device draft only after either authenticated save path
       // confirms a write, and only when storage still has the exact revision
@@ -2167,6 +2332,12 @@ export default function QuickLog({
           detail: { createdAt: new Date().toISOString() },
         }),
       );
+      if (readingCleanupFailed) {
+        setSaveError(
+          "Your reading was saved, but Verdant could not clear the retry record. Refresh before saving the same reading again.",
+        );
+        return;
+      }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to save";
       setSaveError(QUICK_LOG_SAVE_FAILED_MESSAGE);
@@ -4162,6 +4333,10 @@ export default function QuickLog({
               </p>
             )}
 
+            <div
+              data-testid="quick-log-save-footer"
+              className={QuickLogSheetSaveFooterRules.footerClassName()}
+            >
             <Button
               type="submit"
               disabled={
@@ -4172,7 +4347,7 @@ export default function QuickLog({
                 !!savedTarget
               }
               data-testid="quick-log-save"
-              className="gradient-leaf text-primary-foreground"
+              className="gradient-leaf text-primary-foreground w-full"
             >
               {busy || childSaveBusy ? (
                 <>
@@ -4185,11 +4360,12 @@ export default function QuickLog({
             </Button>
             <p
               data-testid="quick-log-save-helper"
-              className="text-[11px] text-muted-foreground -mt-2"
+              className="text-[11px] text-muted-foreground mt-2"
             >
               Failed saves keep your input in place. You can add more detail later from the
               timeline.
             </p>
+            </div>
 
             {savedTarget && (
               <div

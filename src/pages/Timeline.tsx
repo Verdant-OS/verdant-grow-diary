@@ -151,6 +151,7 @@ import {
 } from "@/lib/diaryRangeReportNavigationRules";
 import { TimelineCsvContextGate } from "@/components/TimelineCsvContextGate";
 import { requireEffectiveSensorReadings } from "@/lib/effectiveSensorReadingRules";
+import { TimelineActivityLaneReachRules } from "@/lib/timelineActivityLaneReachRules";
 import { TimelineBoundedRead } from "@/lib/timelineBoundedRead";
 import PhenoHuntTimelineSection from "@/components/PhenoHuntTimelineSection";
 import { cn } from "@/lib/utils";
@@ -279,6 +280,7 @@ import {
   resolveTimelineCardVpdStageValue,
 } from "@/lib/timelineSensorSnapshotViewModel";
 import { resolveTimelineNoSensorBadge } from "@/lib/timelineCardSensorPresenceRules";
+import { TimelineDiaryDetailsReadback } from "@/lib/timelineDiaryDetailsReadback";
 import {
   classifyTimelineSensorSource,
   type TimelineSensorSourceKind,
@@ -1047,9 +1049,10 @@ export default function Timeline() {
       if (hasTimelineRequiredReadError(entriesResult)) throw entriesResult.error;
       if (hasTimelineRequiredReadError(growEventsResult)) throw growEventsResult.error;
 
-      const entriesPage = projectTimelineDiaryPage(
-        (entriesResult.data as Entry[]).map((row) => ({ ...row })),
+      const fetchedDiaryRows = (entriesResult.data as Entry[]).map((row) =>
+        TimelineDiaryDetailsReadback.withCardDetails({ ...row }),
       );
+      const entriesPage = projectTimelineDiaryPage(fetchedDiaryRows);
       const rows = entriesPage.rows;
       const nextDiaryPhotoIds = collectTimelineDiaryPhotoIds(rows, user);
       const { rows: coreRows, privatePhotoPathById } = buildTimelineDiaryPhotoDisplayRows(
@@ -1100,7 +1103,7 @@ export default function Timeline() {
         previousHiddenRows: hiddenFetchedRowsRef.current,
         firstPageRows: coreRows,
         firstPageCursor: entriesPage.oldestFetchedCursor,
-        firstPageHiddenRows: timelineHiddenFetchedRows(entriesResult.data as Entry[], rows),
+        firstPageHiddenRows: timelineHiddenFetchedRows(fetchedDiaryRows, rows),
         // entriesTotal is the server count minus the hidden fetched rows.
         previousServerCount:
           entriesTotalRef.current === null
@@ -1108,7 +1111,9 @@ export default function Timeline() {
             : entriesTotalRef.current + hiddenFetchedRowsRef.current.length,
         firstPageServerCount: typeof entriesResult.count === "number" ? entriesResult.count : null,
       });
-      const committedRows = refreshed.rows;
+      const committedRows = refreshed.rows.map((row) =>
+        TimelineDiaryDetailsReadback.withCardDetails(row),
+      );
       entriesReadKeyRef.current = requestedReadKey;
       discardLoadedPagesRef.current = false;
       hiddenFetchedRowsRef.current = refreshed.hiddenRows;
@@ -1486,14 +1491,18 @@ export default function Timeline() {
       });
       if (!isCurrentPage()) return;
       if (hasTimelineRequiredReadError(olderResult)) throw olderResult.error;
-      const olderPage = projectTimelineDiaryPage(
-        ((olderResult.data as Entry[] | null) ?? []).map((row) => ({ ...row })),
+      const fetchedOlderRows = ((olderResult.data as Entry[] | null) ?? []).map((row) =>
+        TimelineDiaryDetailsReadback.withCardDetails({ ...row }),
       );
+      const olderPage = projectTimelineDiaryPage(fetchedOlderRows);
       const rawOlder = olderPage.rows;
       const olderPhotoIds = collectTimelineDiaryPhotoIds(rawOlder, user);
-      const { rows: older, privatePhotoPathById } = buildTimelineDiaryPhotoDisplayRows(
+      const { rows: olderDisplayRows, privatePhotoPathById } = buildTimelineDiaryPhotoDisplayRows(
         rawOlder,
         user,
+      );
+      const older = olderDisplayRows.map((row) =>
+        TimelineDiaryDetailsReadback.withCardDetails(row),
       );
       const paths = [...new Set(privatePhotoPathById.values())];
       if (paths.length) {
@@ -1527,7 +1536,7 @@ export default function Timeline() {
         setOldestFetchedCursor(olderPage.oldestFetchedCursor);
         hiddenFetchedRowsRef.current = [
           ...hiddenFetchedRowsRef.current,
-          ...timelineHiddenFetchedRows(olderResult.data as Entry[] | null, rawOlder),
+          ...timelineHiddenFetchedRows(fetchedOlderRows, rawOlder),
         ];
         if (olderPage.hiddenCount > 0) {
           setEntriesTotal((total) => (total === null ? null : total - olderPage.hiddenCount));
@@ -2434,32 +2443,19 @@ export default function Timeline() {
       buildTimelineUnloggedGaps({
         enabled: everyLogShown,
         rows: filtered,
-        lanes: timelineGapLanes(
-          [
-            {
-              logs: entries.map((row) => ({
-                at: row.entry_at,
-                plantId: row.plant_id,
-                tentId: row.tent_id,
-              })),
-              hasMore: entriesTotal === null ? null : entriesTotal > entries.length,
-              oldestLoadedAt: oldestFetchedCursor?.entryAt ?? null,
-            },
-            {
-              logs: growEvents.map((row) => ({
-                at: row.occurred_at,
-                plantId: row.plant_id,
-                tentId: row.tent_id,
-              })),
-              hasMore: growEventsTotal === null ? null : growEventsTotal > growEvents.length,
-              oldestLoadedAt: growEvents[growEvents.length - 1]?.occurred_at ?? null,
-            },
-            manualSensorLogSource,
-          ],
-          plantFilter
-            ? { plantId: plantFilter, tentId: plantTentIdsById?.get(plantFilter) ?? null }
-            : null,
-        ),
+        lanes: [
+          {
+            times: entries.map((row) => row.entry_at),
+            hasMore: entriesTotal === null ? null : entriesTotal > entries.length,
+            oldestLoadedAt: oldestFetchedCursor?.entryAt ?? null,
+          },
+          {
+            times: growEvents.map((row) => row.occurred_at),
+            hasMore: TimelineActivityLaneReachRules.hasMore(growEvents.length, growEventsTotal),
+            oldestLoadedAt: growEvents[growEvents.length - 1]?.occurred_at ?? null,
+          },
+          manualSensorLogLane,
+        ],
         timeZone: TIMELINE_LOCAL_TIME_ZONE,
         now: new Date(),
       }),

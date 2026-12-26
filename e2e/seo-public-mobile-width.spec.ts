@@ -124,14 +124,22 @@ test.describe("Sour Diesel on desktop", () => {
     const first = lineage.locator("..");
     const second = comparison.locator("..");
 
-    await first.focus();
-    await expect(first).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(second).toBeFocused();
-    await expect(second).toBeInViewport({ ratio: 0.5 });
-    const scrollLeft = () => second.evaluate((el) => el.scrollLeft);
-    const start = await scrollLeft();
-    await page.keyboard.press("ArrowRight");
-    await expect.poll(scrollLeft).toBeGreaterThan(start);
+    // WebKit skips scroll containers without an explicit tab stop.
+    await page.getByRole("link", { name: "Sources", exact: true }).focus();
+    for (const [region, name] of [
+      [first, "Lineage claims"],
+      [second, "Same name, different plant"],
+    ] as const) {
+      await expect(region).toHaveAttribute("tabindex", "0");
+      await expect(region).toHaveRole("region");
+      await expect(region).toHaveAccessibleName(name);
+      await page.keyboard.press("Tab");
+      await expect(region).toBeFocused();
+      await expect(region).toBeInViewport({ ratio: 0.5 });
+      const scrollLeft = () => region.evaluate((el) => el.scrollLeft);
+      const start = await scrollLeft();
+      await page.keyboard.press("ArrowRight");
+      await expect.poll(scrollLeft).toBeGreaterThan(start);
+    }
   });
 });

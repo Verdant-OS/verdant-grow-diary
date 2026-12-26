@@ -387,8 +387,15 @@ export default function CultivarPage({
 
             {cultivar.lineageClaims.length > 0 ? (
               <section className="rounded-xl border border-border/60 p-4">
-                <h2 className="font-display text-lg font-semibold">Lineage claims</h2>
-                <div className="mt-3 overflow-x-auto">
+                <h2 id="cultivar-lineage-claims" className="font-display text-lg font-semibold">
+                  Lineage claims
+                </h2>
+                <div
+                  role="region"
+                  aria-labelledby="cultivar-lineage-claims"
+                  tabIndex={0}
+                  className="mt-3 overflow-x-auto"
+                >
                   <table className="w-full min-w-[28rem] text-left text-sm">
                     <thead>
                       <tr className="text-xs uppercase tracking-wide text-muted-foreground">
@@ -412,11 +419,18 @@ export default function CultivarPage({
             ) : null}
             {cultivar.sameNameLines.length > 0 ? (
               <section className="rounded-xl border border-border/60 p-4">
-                <h2 className="font-display text-lg font-semibold">Same name, different plant</h2>
+                <h2 id="cultivar-same-name-lines" className="font-display text-lg font-semibold">
+                  Same name, different plant
+                </h2>
                 {cultivar.sameNameNote ? (
                   <p className="mt-2 text-sm text-muted-foreground">{cultivar.sameNameNote}</p>
                 ) : null}
-                <div className="mt-3 overflow-x-auto">
+                <div
+                  role="region"
+                  aria-labelledby="cultivar-same-name-lines"
+                  tabIndex={0}
+                  className="mt-3 overflow-x-auto"
+                >
                   <table className="w-full min-w-[36rem] text-left text-sm">
                     <thead>
                       <tr className="text-xs uppercase tracking-wide text-muted-foreground">

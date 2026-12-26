@@ -165,7 +165,7 @@ function runDry(dir, extraEnv = {}) {
       "--previous-dir",
       "artifacts/seo/previous",
     ],
-    { cwd: dir, encoding: "utf8", env: { ...process.env, HOME: dir, ...extraEnv } },
+    { cwd: dir, encoding: "utf8", env: fixtureEnv(dir, extraEnv) },
   );
 }
 
@@ -176,10 +176,11 @@ const GSC_CREDENTIAL_KEYS = [
   "GSC_SITE_URL",
 ];
 
-function withoutGscCredentials(extraEnv = {}) {
-  const env = { ...process.env, ...extraEnv };
+function fixtureEnv(dir, extraEnv = {}) {
+  const env = { ...process.env };
   for (const key of GSC_CREDENTIAL_KEYS) delete env[key];
-  return env;
+  // Write simulated results inside this fixture, never to the workflow summary.
+  return { ...env, HOME: dir, ...extraEnv, GITHUB_STEP_SUMMARY: join(dir, "test-step-summary.md") };
 }
 
 function runLiveWithoutOauth(dir) {
@@ -196,7 +197,7 @@ function runLiveWithoutOauth(dir) {
       "--previous-dir",
       "artifacts/seo/previous",
     ],
-    { cwd: dir, encoding: "utf8", env: withoutGscCredentials() },
+    { cwd: dir, encoding: "utf8", env: fixtureEnv(dir) },
   );
 }
 
@@ -212,7 +213,7 @@ function runInvalidSitemap(dir) {
       "--now",
       "2026-07-02T00:00:00Z",
     ],
-    { cwd: dir, encoding: "utf8", env: withoutGscCredentials() },
+    { cwd: dir, encoding: "utf8", env: fixtureEnv(dir) },
   );
 }
 
@@ -232,7 +233,7 @@ function runInvalidAllowlist(dir) {
       "--now",
       "2026-07-02T00:00:00Z",
     ],
-    { cwd: dir, encoding: "utf8", env: withoutGscCredentials() },
+    { cwd: dir, encoding: "utf8", env: fixtureEnv(dir) },
   );
 }
 
@@ -278,7 +279,7 @@ globalThis.fetch = async (input) => {
     mkdirSync(join(dir, "artifacts/seo/gsc-url-inspection.json"));
   }
 
-  const env = withoutGscCredentials();
+  const env = fixtureEnv(dir);
   Object.assign(env, {
     GSC_CLIENT_ID: "test-client-id",
     GSC_CLIENT_SECRET: "test-client-secret",
@@ -412,6 +413,7 @@ test("job-summary JSON mirrors metrics: artifact paths, run URL, and stable flag
     );
     // Markdown includes the run link + stable paths.
     const md = readFileSync(join(dir, "artifacts/seo/seo-job-summary.md"), "utf8");
+    assert.equal(readFileSync(join(dir, "test-step-summary.md"), "utf8"), md);
     assert.match(md, /actions\/runs\/777/);
     assert.match(md, /seo-allowlist-suppressions\.md/);
     assert.match(md, /Operation status:\*\* PASS/);
@@ -554,6 +556,10 @@ test("token refresh failure records access failure and skipped inspection", () =
     assert.equal(summary.gsc_access_status, "FAIL");
     assert.equal(summary.gsc_execution_status, "SKIPPED");
     assert.equal(summary.gsc_token_refresh_status, "FAIL");
+    assert.equal(
+      readFileSync(join(dir, "test-step-summary.md"), "utf8"),
+      readFileSync(join(dir, "artifacts/seo/seo-job-summary.md"), "utf8"),
+    );
     assert.equal(summary.gsc_inspection_attempted, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });

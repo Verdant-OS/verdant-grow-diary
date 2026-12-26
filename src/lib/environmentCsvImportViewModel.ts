@@ -16,6 +16,7 @@ import {
   type ParseEnvironmentCsvResult,
   type ParsedEnvironmentRow,
   type UnresolvedTimeRow,
+  type CsvRowWarning,
 } from "@/lib/csvParser";
 
 export type ImportPhase =
@@ -221,6 +222,7 @@ export interface CoveragePreview {
   dateRange: { start: string; end: string } | null;
   partialSuccess: boolean;
   partialMessage: string | null;
+  rowWarnings: readonly CsvRowWarning[];
 }
 
 export function buildCoveragePreview(parsed: ParseEnvironmentCsvResult | null): CoveragePreview {
@@ -233,6 +235,7 @@ export function buildCoveragePreview(parsed: ParseEnvironmentCsvResult | null): 
       dateRange: null,
       partialSuccess: false,
       partialMessage: null,
+      rowWarnings: [],
     };
   }
   const valid = parsed.validRows.length;
@@ -256,6 +259,7 @@ export function buildCoveragePreview(parsed: ParseEnvironmentCsvResult | null): 
     partialMessage: partialSuccess
       ? `Ready to import. ${skipped} row${skipped === 1 ? "" : "s"} will be skipped. Nothing is saved until you confirm.`
       : null,
+    rowWarnings: parsed.rowWarnings ?? [],
   };
 }
 

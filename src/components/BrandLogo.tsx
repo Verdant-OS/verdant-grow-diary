@@ -69,7 +69,7 @@ export default function BrandLogo({
         src={LOGO_SRC}
         srcSet={LOGO_SRC_SET}
         sizes={`${px}px`}
-        alt={decorative ? "" : ALT}
+        alt={decorative || showText ? "" : ALT}
         width={px}
         height={px}
         loading={isHero ? "eager" : "lazy"}

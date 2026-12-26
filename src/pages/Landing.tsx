@@ -128,7 +128,7 @@ export default function Landing({ canonicalPath = "/", trackPageView = true }: L
         Skip to main content
       </a>
       <header className="px-6 py-5 flex items-center justify-between max-w-6xl mx-auto">
-        <BrandLogo size="md" showText decorative />
+        <BrandLogo size="md" showText />
         <nav aria-label="Primary" className="flex items-center gap-2">
           <Button asChild variant="ghost" size="sm" className="min-h-11">
             <Link

@@ -23,12 +23,19 @@ evidence:
   GREEN at this change: the same scan -> "OK (10 advisory findings parsed, 0 reviewed blocked findings, 0 unreviewed blocked)"; `bun run check:lockfile` OK; the four floors pass; CI's pinned bun 1.3.14 `install --lockfile-only` leaves bun.lock byte-identical.
   Remaining 10 findings are low or moderate and do not block: fast-xml-parser, glob, minimatch, postcss-selector-parser, semver, seroval.
   NOT_MEASURED locally: typecheck, build, vitest, Playwright (no dependency install was run in the authoring session). Take them from CI at the PR head.
+  Cross-major override compatibility (domutils 4.1.2, parse5 8.1.1):
+    VERIFIED in CI at d3a414cae3e249de54717c2c810eead536796802, where package.json, bun.lock and the contract test are identical to c08f812e:
+      full suite 32/32 shards (run 51792957656; shard 6 passed on attempt 2, after a timing failure in a test this change does not touch). Every shard installs jsdom 20 with parse5 8.
+      src/test/auth-email-webhook-route.test.ts, 13 tests passed (same run, shard 20): the real email renderer over domutils 4, HTML and plain text.
+      "Dependency & Security CI" (run 51792957636): frozen install, 239 tests passed across all 5 dependency-security contract files (not only the overrides), typecheck, build, Playwright smoke.
+    NOT_MEASURED: a production sign-in email received and read after the next publish (see post_merge_check).
+    A commit cannot record its own SHA or CI. For the commit that added this note and any later one, take the head and its runs from the PR body.
 locked_checks_changed: package.json (3 override lines); src/test/dependency-security-phase-a-contract.test.ts (hono floor 4.13.11 -> 4.13.26, hono pin 4.13.16 -> 4.13.26, new floors for axios 1.22.0, domutils 4.1.0, parse5 8.1.1, one new test pinning the two cross-major overrides). Nothing removed or loosened.
 not_in_scope: every other dependency and advisory; the hono floor in scripts/check-bun-lockfile-policy.mjs (still 4.13.11).
 commands: bun audit --json ; node scripts/check-dependency-security.mjs ; bun run check:lockfile ; bun x bun@1.3.14 install --lockfile-only ; node scripts/scorer-lock.mjs --report --strict
 files_touched: package.json; bun.lock; src/test/dependency-security-phase-a-contract.test.ts; this file
 files_remaining: none for this slice
-next_action: (1) "Dependency & Security CI" green at the PR head. (2) Done: the PR left draft on Matthew's word (2026-12-25), and the full test suite passed 32/32 shards at c08f812e (CI run 51775052863); `src/test/auth-email-webhook-route.test.ts` ("renders every branded template to real HTML that names the site") is the one that exercises the domutils change through the real email renderer, HTML and plain text. (3) One independent exact-head review by a session that did not write this. (4) Matthew's per-item yes naming the PR and SHA, then the Merge Steward queues it. Open PRs pick it up by merging the base.
+next_action: (1) "Dependency & Security CI" green at the PR head (it was at d3a414ca, run 51792957636; re-check each new head). (2) Done: the PR left draft on Matthew's word (2026-12-25), and the full test suite passed 32/32 shards at c08f812e (CI run 51775052863) and at d3a414ca (CI run 51792957656); `src/test/auth-email-webhook-route.test.ts` ("renders every branded template to real HTML that names the site") is the one that exercises the domutils change through the real email renderer, HTML and plain text. (3) One independent exact-head review by a session that did not write this. (4) Matthew's per-item yes naming the PR and SHA, then the Merge Steward queues it. Open PRs pick it up by merging the base.
 post_merge_check: the next push run of "Dependency & Security CI" on verdant-grow-diary passes "Dependency security scan" and the steps after it. After the next publish, request one sign-in email and confirm that it arrives and reads normally.
 blockers: none
 reviewer_seat: any eligible session that did not write this change (OWNERSHIP.md section 4.3)
@@ -36,5 +43,5 @@ reviewer_sha: none yet
 session_state: no routines, no paused workflows. Pending human decisions: Matthew's merge yes after review.
 claimed_by: Claude thread session (dependency advisories task), 2026-12-25 10:40 UTC
 owner: Claude thread session (dependency advisories task)
-last_updated: 2026-12-25 10:50 UTC, by Claude thread session (dependency advisories task)
+last_updated: 2026-12-26 18:31 UTC, by Claude thread session (dependency advisories task)
 ```

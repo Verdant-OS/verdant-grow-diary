@@ -87,6 +87,19 @@ const CONDITIONAL_KEY_SET = new Set<string>(
 );
 
 /**
+ * Lists behind the "Repeat last watering" button and the Water prefill. One tap
+ * can save what they hold, so a save drops the cached rows instead of only
+ * marking them stale. Until the new read lands, or if it fails, nothing is
+ * offered rather than the amount from before the save.
+ */
+const PLANT_WATERINGS_KEY_HEAD = "quicklog_v2_water_volume_defaults";
+const WHOLE_TENT_WATERINGS_KEY_HEAD = "quicklog_v2_whole_tent_waterings";
+const DROP_ON_SAVE_KEY_HEADS: ReadonlySet<unknown> = new Set([
+  PLANT_WATERINGS_KEY_HEAD,
+  WHOLE_TENT_WATERINGS_KEY_HEAD,
+]);
+
+/**
  * Build the list of query-key prefixes to invalidate after a successful
  * QuickLog v2 save. Always returns a non-empty list; never returns keys
  * derived from an unrelated "default" plant/tent.
@@ -109,6 +122,7 @@ export function buildQuickLogV2RefreshQueryKeys(
 
   if (scope.targetType === "plant") {
     keys.push(["plant_recent_activity", scope.targetId]);
+    keys.push([PLANT_WATERINGS_KEY_HEAD, scope.targetId]);
     // The Tent page rows and roster show this plant's newest log and photo.
     keys.push(["tent_plant_roster_activity", scope.targetId]);
     keys.push(["plant_manual_sensor_history", scope.targetId]);
@@ -131,6 +145,7 @@ export function buildQuickLogV2RefreshQueryKeys(
     // Tent target: scope grouped timeline + recent activity to the tent.
     keys.push(["quick_log_grouped_timeline", scope.targetId]);
     keys.push(["tent_recent_activity", scope.targetId]);
+    keys.push([WHOLE_TENT_WATERINGS_KEY_HEAD, scope.targetId]);
     keys.push(["ai_doctor_readiness", scope.targetId]);
     keys.push(["ai_doctor_context", scope.targetId]);
   }
@@ -163,6 +178,8 @@ export function resolveQuickLogV2RefreshScope(target: {
  */
 export interface QuickLogV2RefreshClient {
   invalidateQueries: (opts: { queryKey: readonly unknown[] }) => unknown;
+  /** Drops cached rows and refetches mounted readers. Falls back to invalidate when absent. */
+  resetQueries?: (opts: { queryKey: readonly unknown[] }) => unknown;
   getQueryCache: () => {
     findAll: (opts: { queryKey: readonly unknown[]; exact?: boolean }) => ReadonlyArray<unknown>;
   };
@@ -171,8 +188,9 @@ export interface QuickLogV2RefreshClient {
 /**
  * Apply the refresh plan against a queryClient handle. Conditional
  * prefixes (Dashboard) are skipped when the cache contains no query
- * with that prefix. Returns the list of keys actually invalidated so
- * callers (and tests) can verify behavior without spying on internals.
+ * with that prefix. The watering lists are dropped and read again. Returns
+ * the list of keys actually refreshed so callers (and tests) can verify
+ * behavior without spying on internals.
  */
 export function applyQuickLogV2Refresh(
   client: QuickLogV2RefreshClient,
@@ -186,7 +204,11 @@ export function applyQuickLogV2Refresh(
       const matches = client.getQueryCache().findAll({ queryKey: key as readonly unknown[] });
       if (!matches || matches.length === 0) continue;
     }
-    client.invalidateQueries({ queryKey: key as readonly unknown[] });
+    if (DROP_ON_SAVE_KEY_HEADS.has(key[0]) && client.resetQueries) {
+      client.resetQueries({ queryKey: key as readonly unknown[] });
+    } else {
+      client.invalidateQueries({ queryKey: key as readonly unknown[] });
+    }
     invalidated.push(key);
   }
   return invalidated;

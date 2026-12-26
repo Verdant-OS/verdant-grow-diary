@@ -10,7 +10,7 @@ checkout: git fetch origin cursor/timeline-unlogged-gap-prod-repro-8e56 verdant-
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3315 (open, non-draft)
 head_sha: the commit that last edits this file, unless the PR says a later one
 state: pushed; PR #3315 open and non-draft
-current_step: handoff status corrected; required CI at the new head is pending until checks report
+current_step: handoff status corrected; CI status is the live checks page https://github.com/Verdant-OS/verdant-grow-diary/pull/3315/checks
 next_action: required checks at the PR head, then a Seat A review at that exact SHA
 post_merge_check: after /version.json reports the merge SHA, open the fixture grow Timeline with no filters. Two entries more than two days apart show the line. A known truncated activity read still shows no line. NOT_MEASURED until that live SHA is served.
 active_writer: Grok cloud agent bc-5b6cbd81-b23c-50ee-b700-5f62b4988e56
@@ -23,7 +23,7 @@ blockers: none known
 open_questions: the signed-in production activity count, sensor-lane state, and whether the QA page showed a partial-read warning were NOT_MEASURED. The local repro matches the quoted header only when the activity count is missing and no activity row is loaded.
 gotchas: open PR #3297 and PR #3300 also edit src/pages/Timeline.tsx. This branch does not take those branches over. Do not edit the locked tests src/test/timeline-unlogged-gap-mounted.test.tsx or src/test/timeline-unlogged-gap-rules.test.ts.
 links: production bug from merged PR #3295
-artifacts: required CI at 85bc7f3187d1118de834dded7e2b0a75361b8bca reported 39 pass, 0 fail, 1 skip of 40 (Claude locked paths skipped). Non-required Dependency & Security CI failed on the same axios, domutils, hono, and parse5 advisories that fail on verdant-grow-diary. CI for the commit that edits this file is pending until checks report.
+artifacts: CI status is the live checks page https://github.com/Verdant-OS/verdant-grow-diary/pull/3315/checks
 reviewer_seat: Seat A
 reviewer_sha: none yet
 session_state: cloud agent bc-5b6cbd81-b23c-50ee-b700-5f62b4988e56. No merge, no force-push.

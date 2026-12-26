@@ -64,7 +64,7 @@ export default function BrandLogo({
   // late-discovered resources. Smaller variants keep lazy behavior.
   const isHero = size === "hero";
   return (
-    <span className={`inline-flex items-center gap-2 ${className ?? ""}`.trim()}>
+    <span className={`relative inline-flex items-center gap-2 ${className ?? ""}`.trim()}>
       <img
         src={LOGO_SRC}
         srcSet={LOGO_SRC_SET}
@@ -81,7 +81,7 @@ export default function BrandLogo({
 
       {showText && (
         <span
-          className={`hidden min-[380px]:inline whitespace-nowrap font-display font-semibold tracking-tight ${TEXT_CLASS[size]}`}
+          className={`sr-only min-[380px]:not-sr-only max-[379px]:!inline hidden min-[380px]:inline whitespace-nowrap font-display font-semibold tracking-tight ${TEXT_CLASS[size]}`}
         >
           Verdant Grow Diary
         </span>

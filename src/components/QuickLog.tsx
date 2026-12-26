@@ -1981,7 +1981,7 @@ export default function QuickLog({
           })
         ) {
           setSaveError(
-            "Your reading was saved, but Verdant could not clear the retry record. Refresh before saving the same reading again.",
+            "Your reading was saved, but Verdant could not clear the retry record. Check Timeline, and do not save the same reading again for 10 minutes.",
           );
           return;
         }
@@ -2334,7 +2334,7 @@ export default function QuickLog({
       );
       if (readingCleanupFailed) {
         setSaveError(
-          "Your reading was saved, but Verdant could not clear the retry record. Refresh before saving the same reading again.",
+          "Your reading was saved, but Verdant could not clear the retry record. Check Timeline, and do not save the same reading again for 10 minutes.",
         );
         return;
       }

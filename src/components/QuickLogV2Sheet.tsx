@@ -2497,9 +2497,10 @@ function QuickLogV2SheetForOwner({
       return;
     }
 
-    // Only a plain note can repeat: typed readings or a photo make a new entry.
+    // Only a plain note can repeat: typed readings, a photo, or a video make a new entry.
     const plainNoteForm =
       !photoFile &&
+      !videoFile &&
       !structuredHasContent &&
       !hasQuickLogMaturityEvidence(maturityEvidenceForm) &&
       [form.temperatureC, form.humidityPct, form.vpdKpa].every(

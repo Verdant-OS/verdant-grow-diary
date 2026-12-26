@@ -4,14 +4,14 @@
 TASK QUICK-LOG-AUDIT-20261224  priority: P2  status: OPEN
 goal: Fix the three Dec 24 2026 Quick Log audit findings in one draft PR: keep a committed watering plus failed photo attachment visible without duplicating the watering; reconcile a lost-reply reading on Plant Detail and Daily Grow Check reload+resubmit; keep repeated plain-note protection when history is delayed or failed, including backdated rows and a plain-note session cache.
 why: The Dec 24 audit found the sheet closing over a partial water+photo warning, duplicate readings after a lost reply and reload, and #3105 failing open when Recent Activity history had not loaded.
-branch: cursor/quick-log-audit-20261224-d302
-base: verdant-grow-diary at 1574825666f05f436c4bf0935c8f1ed68ed3ab4b
-checkout: git fetch origin cursor/quick-log-audit-20261224-d302 verdant-grow-diary && git switch cursor/quick-log-audit-20261224-d302 && git merge --ff-only "$VERIFIED_SHA" && test "$(git rev-parse HEAD)" = "$VERIFIED_SHA" && git merge origin/verdant-grow-diary
-pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3279 (ready for review; owner marked ready)
+branch: cursor/quick-log-audit-followup-d302
+base: verdant-grow-diary at dcbe4ef8686eb119cdfb2834d44634f40bb80ea3
+checkout: git fetch origin cursor/quick-log-audit-followup-d302 verdant-grow-diary && git switch cursor/quick-log-audit-followup-d302 && git merge --ff-only "$VERIFIED_SHA" && test "$(git rev-parse HEAD)" = "$VERIFIED_SHA"
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3316 (ready for review); merged predecessor https://github.com/Verdant-OS/verdant-grow-diary/pull/3279
 head_sha: see the latest dated correction on this file
-state: ready PR; see the latest dated correction for the head and CI receipt
-current_step: required CI on the latest pushed head; do not change draft/ready state
-next_action: do not change draft/ready state; do not approve, queue, or merge
+state: follow-up ready for review; #3279 merged 2026-12-25 as f58b723aa746b3541b4d11905cb1ad4112a0b972
+current_step: Seat C P2 and P3 addressed on the working tree; push the new head, then wait for CI and a new exact-head review
+next_action: do not change draft/ready state; do not approve, queue, merge, or request reviews
 post_merge_check: After merge and publish, a signed-in grower watering with a photo whose attachment fails still sees the warning, and a lost-reply reading resubmit does not write a second reading. Live production check is NOT_MEASURED from this session.
 active_writer: Cursor cloud agent bc-6c968fad-7f13-57fc-ad8a-4cc9409fd302
 decisions:
@@ -37,25 +37,31 @@ files_touched:
   - src/lib/quickLogPlainNoteRepeatGuard.ts
   - src/lib/quickLogPlainNoteSessionCache.ts
   - src/lib/quickLogReadingLostReplyRecovery.ts
+  - src/lib/quickLogCommittedPlainNoteRules.ts
+  - src/lib/quickLogNoteSaveRules.ts
+  - src/lib/quickLogReadingSignatureRules.ts
   - src/test/quick-log-audit-20261224-water-photo.test.tsx
   - src/test/quick-log-audit-20261224-readings-lost-reply.test.tsx
   - src/test/quick-log-audit-20261224-note-repeat-recovery.test.tsx
+  - src/test/quick-log-audit-followup-video-plain-note.test.tsx
+  - src/test/quick-log-audit-followup-water-photo-23505.test.tsx
+  - src/test/quick-log-audit-followup-cleanup-copy.test.tsx
   - docs/agents/handoffs/QUICK-LOG-AUDIT-20261224.md
 files_remaining: none for this slice
 blockers: Aikido scan BLOCKED — aikido_login required. Live UI screenshots NOT_MEASURED — no production access and no signed-in local fixture session.
 open_questions: none
 gotchas:
-  - HOLD #3240 at 3836adcc76c92499c1ccdadf0ac60f15844eba5e and #3242 at 485818fbc8962b28c6efcb785cfee6da341412f3. Both still touch QuickLogV2Sheet.tsx. Do not merge or cherry-pick them.
+  - Do not touch #3240 or #3242. #3240 closed unmerged on 2026-12-26 at head 3836adcc76c92499c1ccdadf0ac60f15844eba5e. #3242 merged on 2026-12-25.
   - Locked watering test expects post-save UI after a rejected photo insert.
   - src/test/setup.ts does not clear the new session cache key.
 links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3279 https://github.com/Verdant-OS/verdant-grow-diary/pull/3240 https://github.com/Verdant-OS/verdant-grow-diary/pull/3242
 artifacts: local vitest and typecheck logs in this session
 reviewer_seat: Seat A + Seat C exact-head, then owner Antigravity recheck
-reviewer_sha: Seat A FAIL at 69c2a46a6ffd87b8fd40925f26780eb0a0c4d3f9; successor review not yet recorded
-session_state: cloud agent bc-6c968fad-7f13-57fc-ad8a-4cc9409fd302; draft PR only; no merge
+reviewer_sha: Seats A and C passed #3279 at 7bbb449538ea8891311d8507d743885598bb487b; Seat C commented PASS-with-P2 on #3316 at fb255a4823b4eb75c06971c303e3fb7f9e65cb0b; that verdict does not carry to a later head
+session_state: cloud agent bc-6c968fad-7f13-57fc-ad8a-4cc9409fd302; follow-up PR ready for review; no merge
 claimed_by: Cursor cloud agent, 2026-12-24
-owner: Cursor cloud agent for this draft slice
-last_updated: 2026-12-24 23:46 UTC, Cursor cloud agent
+owner: Cursor cloud agent for this follow-up slice
+last_updated: 2026-12-26 23:24 UTC, Cursor cloud agent
 ```
 
 ## Correction 2026-12-24 14:44 UTC
@@ -216,3 +222,31 @@ Seat A review `6503200730` and Seat C review `6503222558` required three Daily G
 Updated audit test: `reconciles a Daily Grow Check lost reply when the retyped pH is 6.20` now compares the saved note to the replayed `p_note` and returns `receipt_mismatch` when they differ. New audit tests: `matches a Daily Grow Check pending key after sensor time-drift and the 60m sensor_context flip` and `mints a fresh Daily Grow Check key when EC, EC unit, nutrients, or training change after a lost reply`.
 
 Local proof on the working tree for this correction, before the commit: required 9-file run, 9 files, 123 passed. `bun run typecheck` passed. Scorer-lock strict against `origin/verdant-grow-diary` and against `1574825666f05f436c4bf0935c8f1ed68ed3ab4b` reported no tracked scorer modified. Leaving `sensor` and `sensor_context` in the signature failed the time-drift test. Wiping `p_note` failed the EC / EC unit / nutrients / training key test. Removing the recovered `p_note` replay failed the `6.20` receipt test. Mutation log: `/opt/cursor/artifacts/quick-log-audit-seat-ac-recovery-mutations.log`. The pull request body records the pushed head. Required CI at that head is recorded only in the pull request `## CI` section. Live production behavior is `NOT_MEASURED`. Aikido scan is `BLOCKED` because this session is not signed in to Aikido.
+
+## Correction 2026-12-26 22:15 UTC
+
+This note appends to the 2026-12-25 02:28 UTC correction. It does not rewrite it. PR #3279 merged on 2026-12-25 as `f58b723aa746b3541b4d11905cb1ad4112a0b972`. Matthew approved one follow-up repair. This agent does not approve, queue, merge, or request reviews.
+
+The follow-up branch is `cursor/quick-log-audit-followup-d302`, cut from `origin/verdant-grow-diary` at `dcbe4ef8686eb119cdfb2834d44634f40bb80ea3`. The merged branch `cursor/quick-log-audit-20261224-d302` was not pushed. Quick Log V2 `plainNoteForm` now requires `!videoFile`, so a video whose caption matches a recent plain note saves as a new non-plain entry. A repeated plain note stays blocked. Plant Detail and Daily Grow Check cleanup-failure copy no longer tells the grower to refresh. The new copy says the reading was saved, to check Timeline, and not to save the same reading again for 10 minutes.
+
+`files_touched` now includes the three files omitted from #3279: `src/lib/quickLogCommittedPlainNoteRules.ts`, `src/lib/quickLogNoteSaveRules.ts`, and `src/lib/quickLogReadingSignatureRules.ts`, plus the two new follow-up tests. Seats A and C passed #3279 at `7bbb449538ea8891311d8507d743885598bb487b`. The follow-up still needs its own reviews. UK Cheese routes Seats A and C once the new head is green.
+
+New tests: `saves a video with the same caption as a recent plain note`, `still blocks a repeated plain note with that caption`, `recovers one owner photo after a lost reply and a 23505 retry`, and `does not accept another owner's row after a 23505 retry`. Before `!videoFile`, `bunx vitest run src/test/quick-log-audit-followup-video-plain-note.test.tsx --reporter=dot` failed the video-caption case: save was called 1 time, expected 2. The water+photo 23505 cases already passed on the deploy tip. After the fix, `bunx vitest run src/test/quick-log-audit-followup-video-plain-note.test.tsx src/test/quick-log-audit-followup-water-photo-23505.test.tsx --reporter=dot` reported 2 files, 4 passed. Removing `!videoFile` failed the video-caption test again. Mutation log: `/opt/cursor/artifacts/quick-log-followup-video-mutation.log`. `bun run typecheck` passed. Scorer-lock strict against `origin/verdant-grow-diary` reported no tracked scorer modified. Open PR #3294 and open PR #3240 also edit `QuickLogV2Sheet.tsx`; #3294 also edits `QuickLog.tsx`. This follow-up stays a one-line `plainNoteForm` change and the cleanup-copy replacements. Live production behavior is `NOT_MEASURED`. Aikido scan is `BLOCKED` because this session is not signed in to Aikido. Follow-up draft PR: https://github.com/Verdant-OS/verdant-grow-diary/pull/3316. Head before this handoff note: `7f4497ed1a151001429d66250673c1af697225a2`.
+
+## Correction 2026-12-26 23:15 UTC
+
+This note appends to the 2026-12-26 22:15 UTC correction. It does not rewrite it. The 22:15 note recorded the follow-up as a draft and called #3240 open, which matched the pull request at that time. `cheekhimself` marked #3316 ready for review at 2026-12-26 22:18:41 UTC. #3240 closed unmerged at 2026-12-26 22:19:29 UTC. #3242 had already merged on 2026-12-25. This agent does not approve, queue, merge, or request reviews.
+
+Seat C review on #3316 at `fb255a4823b4eb75c06971c303e3fb7f9e65cb0b` was COMMENT, PASS-with-P2, P1 0, P2 2, P3 1. The issue comment recorded FAIL 0/2/1. P2-1 was the stale draft claim in the pull request body and this handoff. P2-2 was the stale "open #3240" claim. P3-1 was that no test asserted the new cleanup-failure copy. The header now records #3316 as ready for review. #3240 is closed, not open. A new test file, `src/test/quick-log-audit-followup-cleanup-copy.test.tsx`, asserts the Timeline and 10-minute copy on Plant Detail and Daily Grow Check, including the repeat save that hits the in-memory fence, and asserts the old refresh sentence is absent. Existing locked tests were not edited. The do-not-merge hold relayed on #3316 remains. Live production behavior is `NOT_MEASURED`.
+
+## Correction 2026-12-26 23:22 UTC
+
+This note appends to the 23:15 UTC correction. It does not rewrite it. The new cleanup-copy test restores `Storage.prototype` in `afterEach`, so a failed assertion cannot leave the next case unable to store the retry record.
+
+`bunx vitest run src/test/quick-log-audit-followup-cleanup-copy.test.tsx --reporter=dot` passed: 1 file, 2 tests. Replacing the four cleanup-failure strings with the old refresh sentence made both tests fail. Each received `Your reading was saved, but Verdant could not clear the retry record. Refresh before saving the same reading again.` The components were restored with `git checkout`. The restored run passed again: 1 file, 2 tests. `bunx vitest run src/test/quick-log-audit-followup-cleanup-copy.test.tsx src/test/quick-log-audit-followup-video-plain-note.test.tsx src/test/quick-log-audit-followup-water-photo-23505.test.tsx src/test/quick-log-audit-20261224-readings-lost-reply.test.tsx --reporter=dot` passed: 4 files, 30 tests. `bun run typecheck` passed.
+
+`origin/verdant-grow-diary` moved from the cut base `dcbe4ef8686eb119cdfb2834d44634f40bb80ea3` to `12a269c6355873f456df9ed984d9ab1d288c7cc3`. Scorer-lock strict against the cut base reported no tracked scorer modified. Scorer-lock strict against the live deploy tip reported three locked tests present on deploy and absent here, because those files landed after the cut: `src/test/ai-reply-length-cap.test.ts`, `src/test/tent-detail-environment-source-flagged.test.tsx`, and `src/test/tent-environment-source-rules.test.ts`. This slice did not edit those files. The next step is to merge `origin/verdant-grow-diary` into this branch, then re-run scorer-lock against the live tip. Aikido scan is `BLOCKED` because this session is not signed in to Aikido. New-head CI is `NOT_MEASURED` until it runs. The Seat C verdict at `fb255a4823b4eb75c06971c303e3fb7f9e65cb0b` does not carry.
+
+## Correction 2026-12-26 23:24 UTC
+
+This note appends to the 23:22 UTC correction. It does not rewrite it. `origin/verdant-grow-diary` at `12a269c6355873f456df9ed984d9ab1d288c7cc3` was merged into `cursor/quick-log-audit-followup-d302` with the ort strategy and no conflicts. After that merge, `node scripts/scorer-lock.mjs --report --strict --base origin/verdant-grow-diary` reported no tracked scorer modified. `bunx vitest run src/test/quick-log-audit-followup-cleanup-copy.test.tsx --reporter=dot` passed: 1 file, 2 tests. `bun run typecheck` passed. The cleanup-failure copy and the `!videoFile` guard are still present. New-head CI remains `NOT_MEASURED` until it runs.

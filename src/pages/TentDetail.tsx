@@ -119,6 +119,7 @@ import {
   tentSensorStripEmptyCopy,
 } from "@/lib/tentSensorStripPillRules";
 import { useReadTimedOut } from "@/hooks/useReadTimedOut";
+import { tentEnvironmentFlaggedSourceLabel } from "@/lib/tentEnvironmentSourceRules";
 import FirstPlantMemoryCta from "@/components/FirstPlantMemoryCta";
 import { buildPlantQuickLogPrefill } from "@/lib/plantQuickLogPrefillRules";
 import TentPlantRosterPanel from "@/components/TentPlantRosterPanel";

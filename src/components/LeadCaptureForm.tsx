@@ -22,6 +22,8 @@ import { toast } from "sonner";
  * - Anyone (signed in or not) can submit; RLS allows insert only.
  */
 
+const LEAD_CONTROL_BORDER = "border-[#576b60]";
+
 const LEAD_TYPES = [
   { value: "beta_user", label: "Join the beta" },
   { value: "hardware_partner", label: "Hardware partner" },
@@ -106,6 +108,7 @@ export default function LeadCaptureForm({
           <Label htmlFor="lead-name">Name</Label>
           <Input
             id="lead-name"
+            className={LEAD_CONTROL_BORDER}
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={100}
@@ -116,6 +119,7 @@ export default function LeadCaptureForm({
           <Label htmlFor="lead-email">Email *</Label>
           <Input
             id="lead-email"
+            className={LEAD_CONTROL_BORDER}
             type="email"
             required
             value={email}
@@ -128,6 +132,7 @@ export default function LeadCaptureForm({
           <Label htmlFor="lead-company">Company</Label>
           <Input
             id="lead-company"
+            className={LEAD_CONTROL_BORDER}
             value={company}
             onChange={(e) => setCompany(e.target.value)}
             maxLength={120}
@@ -136,8 +141,8 @@ export default function LeadCaptureForm({
         </div>
         <div className="space-y-2">
           <Label htmlFor="lead-type">I am a…</Label>
-          <Select value={leadType} onValueChange={setLeadType}>
-            <SelectTrigger id="lead-type">
+          <Select name="leadType" value={leadType} onValueChange={setLeadType}>
+            <SelectTrigger id="lead-type" className={LEAD_CONTROL_BORDER}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -154,6 +159,7 @@ export default function LeadCaptureForm({
         <Label htmlFor="lead-message">Message</Label>
         <Textarea
           id="lead-message"
+          className={LEAD_CONTROL_BORDER}
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           maxLength={2000}

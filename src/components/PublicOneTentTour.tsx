@@ -142,7 +142,6 @@ export default function PublicOneTentTour({
         <div
           id="public-one-tent-tour-panel"
           role="tabpanel"
-          aria-live="polite"
           aria-labelledby={`public-one-tent-tour-tab-${activeStep.id}`}
           className="mt-4 overflow-hidden rounded-2xl border border-border/70 bg-background shadow-sm"
           data-testid={`public-one-tent-tour-panel-${activeStep.id}`}
@@ -212,22 +211,26 @@ export default function PublicOneTentTour({
 
         <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
           {hasAccount ? (
-            <Link to="/" data-testid="public-one-tent-tour-dashboard-cta">
-              <Button size="lg">Open your dashboard</Button>
-            </Link>
+            <Button asChild size="lg">
+              <Link to="/" data-testid="public-one-tent-tour-dashboard-cta">
+                Open your dashboard
+              </Link>
+            </Button>
           ) : (
-            <Link
-              to={signupPath}
-              data-testid="public-one-tent-tour-signup-cta"
-              onClick={() =>
-                trackPricingEvent("landing_loop_signup_clicked", {
-                  source: "one_tent_tour",
-                  item: acquisitionSource,
-                })
-              }
-            >
-              <Button size="lg">Start your real grow free</Button>
-            </Link>
+            <Button asChild size="lg">
+              <Link
+                to={signupPath}
+                data-testid="public-one-tent-tour-signup-cta"
+                onClick={() =>
+                  trackPricingEvent("landing_loop_signup_clicked", {
+                    source: "one_tent_tour",
+                    item: acquisitionSource,
+                  })
+                }
+              >
+                Start your real grow free
+              </Link>
+            </Button>
           )}
           <Button asChild size="lg" variant="outline">
             <Link

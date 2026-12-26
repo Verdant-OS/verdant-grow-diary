@@ -48,9 +48,16 @@ export interface BrandLogoProps {
   size?: BrandLogoSize;
   showText?: boolean;
   className?: string;
+  /** Empty alt when the visible wordmark already names the mark. */
+  decorative?: boolean;
 }
 
-export default function BrandLogo({ size = "md", showText = false, className }: BrandLogoProps) {
+export default function BrandLogo({
+  size = "md",
+  showText = false,
+  className,
+  decorative = false,
+}: BrandLogoProps) {
   const px = SIZE_PX[size];
   // Hero variant is the landing LCP candidate — eager-load and hint the
   // browser to fetch it at high priority so it isn't deprioritized behind
@@ -62,7 +69,7 @@ export default function BrandLogo({ size = "md", showText = false, className }: 
         src={LOGO_SRC}
         srcSet={LOGO_SRC_SET}
         sizes={`${px}px`}
-        alt={ALT}
+        alt={decorative ? "" : ALT}
         width={px}
         height={px}
         loading={isHero ? "eager" : "lazy"}

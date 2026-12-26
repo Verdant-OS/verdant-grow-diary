@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useAnalyticsConsent } from "@/hooks/useAnalyticsConsent";
 import { Button } from "@/components/ui/button";
 import { useAnalyticsConsentBannerReachable } from "@/hooks/useAnalyticsConsentBannerReachable";
@@ -58,11 +59,10 @@ export function AnalyticsConsentBanner() {
 
   if (!visible) return null;
 
-  return (
+  const banner = (
     <div
       ref={bannerRef}
       role="dialog"
-      aria-live="polite"
       aria-label="Analytics consent"
       data-testid="analytics-consent-banner"
       data-analytics-consent-banner=""
@@ -96,6 +96,9 @@ export function AnalyticsConsentBanner() {
       </div>
     </div>
   );
+
+  if (typeof document === "undefined") return banner;
+  return createPortal(banner, document.body);
 }
 
 export default AnalyticsConsentBanner;

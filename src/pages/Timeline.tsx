@@ -147,6 +147,7 @@ import {
 } from "@/lib/diaryRangeReportNavigationRules";
 import { TimelineCsvContextGate } from "@/components/TimelineCsvContextGate";
 import { requireEffectiveSensorReadings } from "@/lib/effectiveSensorReadingRules";
+import { TimelineActivityLaneReachRules } from "@/lib/timelineActivityLaneReachRules";
 import { TimelineBoundedRead } from "@/lib/timelineBoundedRead";
 import PhenoHuntTimelineSection from "@/components/PhenoHuntTimelineSection";
 import { cn } from "@/lib/utils";
@@ -2440,7 +2441,7 @@ export default function Timeline() {
           },
           {
             times: growEvents.map((row) => row.occurred_at),
-            hasMore: growEventsTotal === null ? null : growEventsTotal > growEvents.length,
+            hasMore: TimelineActivityLaneReachRules.hasMore(growEvents.length, growEventsTotal),
             oldestLoadedAt: growEvents[growEvents.length - 1]?.occurred_at ?? null,
           },
           manualSensorLogLane,

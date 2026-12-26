@@ -529,20 +529,32 @@ function resultHasAffirmativeEvidence(result: AiDoctorReviewResult): boolean {
   return result.evidence.some((item) => !NON_AFFIRMATIVE_EVIDENCE_RE.test(item));
 }
 
-function hasUnsafeAutomationOrDeviceLanguage(result: AiDoctorReviewResult): boolean {
-  for (const text of outputTexts(result)) {
-    for (const rawClause of splitSafetyClauses(text)) {
-      for (const directiveClause of splitCautiousDirectiveClauses(rawClause)) {
-        const clause = directiveClause.trim();
-        if (!clause || isCautiousDirective(clause)) continue;
-        const hasAutomation = AUTOMATION_RE.test(clause);
-        const hasDevice = DEVICE_NOUN_RE.test(clause);
-        const hasControlAction = CONTROL_ACTION_RE.test(clause);
-        if (hasAutomation || (hasDevice && hasControlAction)) return true;
-      }
+/** Shared clause boundary. Callers can add stricter rules for their own response surfaces. */
+export function hasUnsafeDeviceDirective(
+  text: string,
+  surface: "doctor" | "coach" = "doctor",
+  extraCheck?: (clause: string) => boolean,
+): boolean {
+  for (const rawClause of splitSafetyClauses(text)) {
+    for (const directiveClause of splitCautiousDirectiveClauses(rawClause)) {
+      const clause = directiveClause.trim();
+      if (!clause || isCautiousDirective(clause)) continue;
+      // Doctor keeps its existing conservative match. In Coach history the
+      // noun "irrigation" can be a log label. Require a separate action.
+      const actionText = surface === "coach" ? clause.replace(/\birrigation\b/gi, " ") : clause;
+      if (
+        AUTOMATION_RE.test(clause) ||
+        (DEVICE_NOUN_RE.test(clause) && CONTROL_ACTION_RE.test(actionText)) ||
+        extraCheck?.(clause)
+      )
+        return true;
     }
   }
   return false;
+}
+
+function hasUnsafeAutomationOrDeviceLanguage(result: AiDoctorReviewResult): boolean {
+  return outputTexts(result).some((text) => hasUnsafeDeviceDirective(text));
 }
 
 function certaintyMatchIsExplicitlyNegated(clause: string, match: RegExpMatchArray): boolean {

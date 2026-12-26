@@ -30,7 +30,6 @@ export const AI_DOCTOR_REQUIRED_OUTPUT_SECTIONS: readonly string[] = Object.free
   "24-hour follow-up",
   "3-day recovery plan",
   "Risk level",
-  "Action Queue suggestion, if appropriate",
 ]);
 
 /**
@@ -49,8 +48,7 @@ export const IMPORTED_HISTORY_PROMPT_STRINGS = Object.freeze({
   sectionLabel: "Historical sensor context",
   notLiveCaveat:
     "The historical sensor data in this request is background context only. Do not treat it as current telemetry.",
-  notProofOfCurrent:
-    "Historical sensor data may show trends but is not proof of current conditions.",
+  notProofOfCurrent: "Historical context may show trends but is not proof of current conditions.",
   noAlertsFromHistoryAlone: "Do not create or recommend alerts solely from historical sensor data.",
   noActionQueueFromHistoryAlone:
     "Do not create or recommend Action Queue items solely from historical sensor data.",
@@ -87,6 +85,7 @@ export interface ImportedHistoryPromptFragment {
 export interface AiDoctorImportedHistoryPromptContext {
   imported_sensor_history?: unknown;
   missingLiveSensorReadings?: unknown;
+  hasFreshManualEvidence?: boolean;
 }
 
 function asPlainRecord(value: unknown): Record<string, unknown> | null {
@@ -153,6 +152,7 @@ function formatMetrics(metrics: unknown): string {
  */
 export function buildAiDoctorImportedHistoryPromptFragment(
   ctx: AiDoctorImportedHistoryPromptContext,
+  target: "report" | "tool" = "report",
 ): ImportedHistoryPromptFragment {
   const guidance: string[] = [];
   const s = IMPORTED_HISTORY_PROMPT_STRINGS;
@@ -189,21 +189,33 @@ export function buildAiDoctorImportedHistoryPromptFragment(
 
   let missingLiveReadingsBlock: string | null = null;
   if (ctx?.missingLiveSensorReadings === true) {
-    guidance.push(s.missingLiveReadings, s.missingInfoIncludeLive);
-    if (importedHistory) {
+    if (ctx.hasFreshManualEvidence) {
+      guidance.push(
+        "The fresh manual observation is usable evidence. Missing device telemetry does not erase it.",
+        "List the separate device gap in missing_information, e.g. 'A fresh sensor snapshot is needed.'",
+      );
+      missingLiveReadingsBlock =
+        "[Missing device telemetry] A fresh manual observation is available.";
+    } else {
+      guidance.push(s.missingLiveReadings, s.missingInfoIncludeLive);
+      missingLiveReadingsBlock = "[Missing current sensor readings] " + s.missingLiveReadings;
+    }
+    if (importedHistory && !ctx.hasFreshManualEvidence) {
       guidance.push(s.confidenceCap);
     }
-    missingLiveReadingsBlock = "[Missing current sensor readings] " + s.missingLiveReadings;
   }
 
-  // Always reinforce validator-safe response vocabulary and the required
-  // output structure (kept as single lines).
   if (guidance.length > 0) {
     guidance.push(s.validatorSafeVocabulary);
-    guidance.push(
-      "Preserve the AI Doctor required output structure: " +
-        AI_DOCTOR_REQUIRED_OUTPUT_SECTIONS.join(" | "),
-    );
+    // The human report can include a separate approval preview. The forced
+    // tool has no such property and its field list is assembled only once.
+    if (target === "report") {
+      guidance.push(
+        "Report sections: " +
+          AI_DOCTOR_REQUIRED_OUTPUT_SECTIONS.join(" | ") +
+          " | Action Queue suggestion, if appropriate",
+      );
+    }
   }
 
   return {

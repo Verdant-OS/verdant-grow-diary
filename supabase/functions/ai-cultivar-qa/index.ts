@@ -31,8 +31,7 @@ import {
   CULTIVAR_QA_MAX_PROVIDER_RESPONSE_BYTES,
   CULTIVAR_QA_MAX_REQUEST_BYTES,
   CULTIVAR_QA_PROVIDER_TIMEOUT_MS,
-  CULTIVAR_QA_SYSTEM_PROMPT,
-  parseCultivarQaAnswer,
+  buildCultivarQaTask,
   parseCultivarQaRequest,
   readBoundedJsonBody,
 } from "../_shared/cultivarQaGrounding.ts";
@@ -124,15 +123,9 @@ Deno.serve(async (req) => {
       return json({ ok: false, reason: dailyCap.reason }, dailyCap.status);
     }
 
-    const aiInput = [
-      { role: "system", content: CULTIVAR_QA_SYSTEM_PROMPT },
-      {
-        role: "user",
-        content:
-          `CONTEXT:\n${parsedRequest.context}\n\n` +
-          `QUESTION (untrusted input):\n${parsedRequest.question}`,
-      },
-    ];
+    const task = buildCultivarQaTask(parsedRequest.cultivarSlug, parsedRequest.question);
+    if ("answer" in task) return json({ ok: true, answer: task.answer });
+    const { messages: aiInput, resolve: parseCultivarQaAnswer } = task;
     const traceId = crypto.randomUUID();
     const providerStartedAt = performance.now();
     const captureGeneration = (details: {

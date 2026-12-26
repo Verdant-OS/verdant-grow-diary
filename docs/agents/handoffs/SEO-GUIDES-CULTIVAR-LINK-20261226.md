@@ -9,10 +9,11 @@ branch: codex/seo-guides-cultivar-link
 base: verdant-grow-diary @ 76c9e503c938662e09cba4e35f5658805f109183
 checkout: git fetch origin codex/seo-guides-cultivar-link verdant-grow-diary && git switch --detach origin/codex/seo-guides-cultivar-link && git rev-parse HEAD
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3310
-head_sha: a09cdb7c0d1cf54176b98d4e017de1bd9045fce4 (2026-12-26 11:28 UTC, last verified remote head before this update). The PR and Resume here record the final commit. Confirm the current head before work.
-state: Opened as a draft. GitHub shows the current review state. Check acceptance and release separately.
-current_step: Both new tests failed on the original page and passed after the change. All 644 targeted tests in ten files passed, with 26 operating loop checks also passing. Across 68 sitemap pages, 500 distinct internal source and destination pairs became 501. Only /guides to /cultivars was added. The directory is now two clicks from home in this build. Sour Diesel and the phenotype comparison each fell from four clicks to three. All eight offline navigation checks passed at widths of 320, 360, 390 and 1366 pixels with scripts off and on, including return navigation. A separate integration build including #3307 preserved the correct directory share image in all eight cases.
-next_action: Compare the pushed files with the tested copies. Record the exact head on the PR and check CI.
+head_sha: e2174b9243e8bdcdb7a52cbc0ff8633914630c61 (verified 2026-12-26 22:47 UTC before this documentation commit). The PR description and Resume here comment identify the resulting commit.
+state: Ready for review. This follow-up changes only the handoff. The earlier review flagged an outdated status in this file. Both status fields now match GitHub.
+current_step: The tested files are unchanged. The links below record the review history for e2174b9243e8bdcdb7a52cbc0ff8633914630c61. Prior comments and approvals apply only to that revision.
+verification: Both new tests failed on the original page and passed after the change. All 644 targeted tests in ten files passed, with 26 operating loop checks also passing. Across 68 sitemap pages, 500 distinct internal source and destination pairs became 501. Only /guides to /cultivars was added. The directory is now two clicks from home in this build. Sour Diesel and the phenotype comparison each fell from four clicks to three. All eight offline navigation checks passed at widths of 320, 360, 390 and 1366 pixels with scripts off and on, including return navigation. A separate integration build including #3307 preserved the correct directory share image in all eight cases.
+next_action: Match the PR head to the latest Resume here comment. Check the new CI results, then obtain independent review on that same revision.
 post_merge_check: After a separately approved release, open /guides with scripts off and on. Confirm the glossary and the new profiles link both work, then check the directory opens at /cultivars with no query. Return to Codex if the route changes.
 active_writer: Codex on this branch only.
 decisions: Add one link beside the glossary on the Guides page. Use the clean directory address so the reader arrives without a search filter or sign-in step. The library already exists in #418. The links in #3275 target three other pages from guide articles. This change has a separate page and test and does not touch cultivar markup.
@@ -33,12 +34,12 @@ files_remaining: None planned. Recheck if CI or review finds a defect.
 blockers: Independent review at the final commit and required CI. Matthew decides on merge and release.
 open_questions: None for the scoped change.
 gotchas: The glossary, cards, profile content, structured data, sitemap and indexing policy stay unchanged. On its own this branch still shows the existing logo fallback after a client-side transition. #3307 addresses that separately. Shorter paths do not guarantee indexing or rankings. Local checks use Node 24, locked dependencies and offline fixtures. Use VITE_SUPABASE_URL=https://verdant-offline.invalid and VITE_SUPABASE_PUBLISHABLE_KEY=offline-no-service for local builds and tests. Never run against customer services.
-links: https://github.com/Verdant-OS/verdant-grow-diary/pull/418 https://github.com/Verdant-OS/verdant-grow-diary/pull/3275 https://github.com/Verdant-OS/verdant-grow-diary/pull/3307 https://github.com/Verdant-OS/verdant-grow-diary/pull/3310/checks
+links: https://github.com/Verdant-OS/verdant-grow-diary/pull/418 https://github.com/Verdant-OS/verdant-grow-diary/pull/3275 https://github.com/Verdant-OS/verdant-grow-diary/pull/3307 https://github.com/Verdant-OS/verdant-grow-diary/pull/3310/checks https://github.com/Verdant-OS/verdant-grow-diary/pull/3310#pullrequestreview-6515960752 https://github.com/Verdant-OS/verdant-grow-diary/pull/3310#pullrequestreview-6517579019
 artifacts: https://github.com/Verdant-OS/verdant-grow-diary/pull/3310/files. Browser replay stayed local.
-reviewer_seat: Unassigned. Needs an eligible independent reviewer for this scope. Exclude this author and all repairers.
+reviewer_seat: An eligible independent reviewer must confirm the resulting commit. Exclude the author and anyone who repaired this change.
 reviewer_sha: NOT_MEASURED
-session_state: SEO draft only. No new automated job, live account access, release action or paid request.
-claimed_by: Codex, 2026-12-26 11:21 UTC
+session_state: Ready for review. Matthew authorized this documentation correction and the required notes. No changes to product code, tests, workflows, settings or release. No indexing request or spend.
+claimed_by: Codex, 2026-12-26 22:44 UTC
 owner: Codex
-last_updated: 2026-12-26 11:28 UTC, by Codex
+last_updated: 2026-12-26 22:47 UTC, by Codex
 ```

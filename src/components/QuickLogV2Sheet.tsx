@@ -189,6 +189,8 @@ import {
 } from "@/lib/videoAttachmentRules";
 import { buildQuickLogTargetPanel } from "@/lib/quickLogTargetPanelViewModel";
 import QuickLogTargetPanel from "@/components/QuickLogTargetPanel";
+import { QuickLogTargetButtons } from "@/components/QuickLogTargetButtons";
+import { buildQuickLogTargetButtonRow } from "@/lib/quickLogTargetButtonRules";
 import { useGrows } from "@/store/grows";
 import { dispatchQuickLogV2EntryCreated } from "@/lib/quickLogV2EntryCreatedEvent";
 import { buildQuickLogPhotoGateState } from "@/lib/quickLogPhotoGateRules";
@@ -249,6 +251,13 @@ import {
   buildWateringVolumeDefaults,
   WATERING_VOLUME_DEFAULTS_LABEL,
 } from "@/lib/wateringVolumeDefaultsViewModel";
+import {
+  clearQuickLogWaterAmount,
+  decideQuickLogWaterPrefillForTarget,
+  isQuickLogWaterPrefillUntouched,
+  markQuickLogWaterPrefill,
+  type QuickLogWaterPrefill,
+} from "@/lib/quickLogWaterPrefillTargetRules";
 import { QuickLogRepeatLastWateringRules } from "@/lib/quickLogRepeatLastWateringRules";
 import { QuickLogSheetSaveFooterRules } from "@/lib/quickLogSheetSaveFooterRules";
 import { loadWaterVolumeEntryUnit } from "@/lib/waterVolumeEntryUnitPreference";
@@ -771,6 +780,9 @@ function QuickLogV2SheetForOwner({
     Record<string, number>
   >({});
   const [wateringVolumeDefaultsApplied, setWateringVolumeDefaultsApplied] = useState(false);
+  // The amount copied from a target's last watering, and whose it was, so a
+  // target change can tell an untouched copy (clear) from grower edits (keep).
+  const [waterPrefill, setWaterPrefill] = useState<QuickLogWaterPrefill | null>(null);
   const [postSave, setPostSave] = useState<QuickLogPostSaveSuccess | null>(null);
   const [visitMode, setVisitMode] = useState<GrowWalkVisitMode>("fast_check");
   // A Watering refused for history review is not retryable; it uses the
@@ -1290,6 +1302,26 @@ function QuickLogV2SheetForOwner({
     [recentWateringsQ.data, resolvedContext.plantId],
   );
 
+  // A target change must not carry one target's last amount into another. The
+  // untouched copy is cleared so the new target's own prefill (or none)
+  // applies; an amount the grower changed is theirs and stays. Runs for every
+  // way the target can change, and never while a submission is frozen.
+  useEffect(() => {
+    if (submissionLockedRef.current) return;
+    const decision = decideQuickLogWaterPrefillForTarget({
+      prefill: waterPrefill,
+      targetKey: form.selectedKey,
+      form: wateringForm,
+    });
+    if (decision === "none") return;
+    setWaterPrefill(null);
+    if (decision === "keep") return;
+    setWateringForm(clearQuickLogWaterAmount);
+    largeWaterSessionRef.current = { inFlight: false, confirmedKey: null };
+    setLargeWaterConfirmedKey(null);
+    setWateringVolumeDefaultsApplied(false);
+  }, [form.selectedKey, waterPrefill, wateringForm, submissionLocked]);
+
   const isLoadingContext = Boolean(plantsQ.isLoading || tentsQ.isLoading);
   const hasFetchError = Boolean(plantsQ.isError || tentsQ.isError);
   const hasNoTargets = !isLoadingContext && !hasFetchError && options.length === 0;
@@ -1584,7 +1616,12 @@ function QuickLogV2SheetForOwner({
       clearLargeWaterConfirmation();
       setMaturityEvidenceForm(EMPTY_QUICK_LOG_MATURITY_EVIDENCE_FORM);
       setFeedingDefaultsApplied(Boolean(restoredPrefill));
-      setWateringVolumeDefaultsApplied(false);
+      // Same for a restored water amount that was filled in, not typed.
+      const restoredWaterPrefill = restorable?.wateringPrefill
+        ? markQuickLogWaterPrefill(restorable.form.selectedKey, restorable.wateringPrefill)
+        : null;
+      setWaterPrefill(restoredWaterPrefill);
+      setWateringVolumeDefaultsApplied(Boolean(restoredWaterPrefill));
       setLocalError(restorable?.saveFailed ? QUICK_LOG_OBSERVATION_SAVE_ERROR : null);
       setNoteFirstSaveFailedMessage(
         restorable?.saveFailed ? QUICK_LOG_OBSERVATION_SAVE_ERROR : null,
@@ -1657,9 +1694,7 @@ function QuickLogV2SheetForOwner({
         form.action === "water"
           ? quickLogWateringDraftFields(
               wateringForm,
-              wateringVolumeDefaultsApplied
-                ? applyWateringVolumeDefaultsToForm(wateringVolumeDefaults).volumeMl
-                : null,
+              wateringVolumeDefaultsApplied ? (waterPrefill?.volumeMl ?? null) : null,
             )
           : null,
       feeding:
@@ -1713,6 +1748,16 @@ function QuickLogV2SheetForOwner({
             wateringTempEntryUnit: wateringTempEntryUnitRef.current,
           }
         : {}),
+      ...(draftDetails.watering &&
+      waterPrefill?.targetKey === form.selectedKey &&
+      isQuickLogWaterPrefillUntouched(wateringForm, waterPrefill)
+        ? {
+            wateringPrefill: {
+              volumeMl: waterPrefill.volumeMl,
+              volumeEntryText: waterPrefill.volumeEntryText,
+            },
+          }
+        : {}),
       ...(draftDetails.feeding
         ? { feeding: draftDetails.feeding, feedingTempEntryUnit: feedingTempEntryUnitRef.current }
         : {}),
@@ -1735,7 +1780,7 @@ function QuickLogV2SheetForOwner({
     wateringForm,
     feedingDefaultsApplied,
     wateringVolumeDefaultsApplied,
-    wateringVolumeDefaults,
+    waterPrefill,
     postSave,
     localError,
     structuredInput,
@@ -1843,16 +1888,19 @@ function QuickLogV2SheetForOwner({
     if (wateringVolumeDefaultsApplied) return;
     if (!wateringVolumeDefaults.defaults) return;
     if (wateringForm.volumeMl.trim() !== "") return;
+    const { volumeMl } = applyWateringVolumeDefaultsToForm(wateringVolumeDefaults);
     setWateringForm((previous) => ({
       ...previous,
-      volumeMl: applyWateringVolumeDefaultsToForm(wateringVolumeDefaults).volumeMl,
+      volumeMl,
       // The field shows this stored ml in the entry unit; never a stale typed text.
       volumeEntryText: undefined,
     }));
+    setWaterPrefill(markQuickLogWaterPrefill(form.selectedKey, { volumeMl }));
     setWateringVolumeDefaultsApplied(true);
   }, [
     open,
     form.action,
+    form.selectedKey,
     wateringVolumeDefaults,
     wateringVolumeDefaultsApplied,
     wateringForm.volumeMl,
@@ -1867,6 +1915,23 @@ function QuickLogV2SheetForOwner({
     if (submissionLockedRef.current) return;
     setForm((prev) => (prev[k] === v ? prev : { ...prev, [k]: v }));
   };
+
+  // Shared by the target dropdown and the one-tap target buttons.
+  const selectTarget = (key: string) => {
+    if (videoValidationInFlightRef.current) resetVideoSelection();
+    setField("selectedKey", key);
+    setLocalError(null);
+    setSaveStatus("");
+  };
+  // The dropdown never reports the option already chosen; a button can be
+  // tapped again. That tap changes nothing and clears nothing.
+  const selectTargetButton = (key: string) => {
+    if (contextBlocked || submissionLockedRef.current || key === form.selectedKey) return;
+    selectTarget(key);
+  };
+  const targetButtonRow = contextBlocked
+    ? null
+    : buildQuickLogTargetButtonRow({ options, selectedKey: form.selectedKey, openTentId });
 
   // A response marker describes a PLANT. If the grower switches the target to
   // a tent after picking Better/Same/Worse, the chips disappear but the line
@@ -1947,6 +2012,7 @@ function QuickLogV2SheetForOwner({
       setWateringForm(EMPTY_QUICKLOG_WATERING_FORM);
       wateringTempEntryUnitRef.current = null;
       clearLargeWaterConfirmation();
+      setWaterPrefill(null);
       setWateringVolumeDefaultsApplied(false);
     }
     // Entering feed → maturity evidence surface hides; clear its draft
@@ -2205,6 +2271,8 @@ function QuickLogV2SheetForOwner({
     wateringStarterRevisionRef.current = null;
     setForm(restored.form);
     setWateringForm(restored.wateringForm);
+    // The frozen entry is what the grower submitted, never a prefill.
+    setWaterPrefill(null);
     manualTempEntryUnitRef.current = "celsius";
     wateringTempEntryUnitRef.current = "celsius";
     const historyCheck = Boolean(record.historyCheckReason);
@@ -2365,6 +2433,7 @@ function QuickLogV2SheetForOwner({
         if (queuedRepeat) {
           setField("action", "water");
           setWateringForm(queuedRepeat);
+          setWaterPrefill(markQuickLogWaterPrefill(form.selectedKey, queuedRepeat));
         }
         releaseUnstartedLargeWaterConfirm();
         return;
@@ -3848,6 +3917,7 @@ function QuickLogV2SheetForOwner({
     keepSubmissionLockedRef.current = false;
     setMaturityEvidenceForm(EMPTY_QUICK_LOG_MATURITY_EVIDENCE_FORM);
     setFeedingDefaultsApplied(false);
+    setWaterPrefill(null);
     setWateringVolumeDefaultsApplied(false);
     resetPhotoSelection();
     resetVideoSelection();
@@ -4012,16 +4082,19 @@ function QuickLogV2SheetForOwner({
             </div>
           )}
 
+          {targetButtonRow && (
+            <QuickLogTargetButtons
+              row={targetButtonRow}
+              disabled={submissionLocked}
+              onSelect={selectTargetButton}
+            />
+          )}
+
           <div>
             <Label htmlFor="qlv2-target">Target</Label>
             <Select
               value={form.selectedKey ?? ""}
-              onValueChange={(v) => {
-                if (videoValidationInFlightRef.current) resetVideoSelection();
-                setField("selectedKey", v);
-                setLocalError(null);
-                setSaveStatus("");
-              }}
+              onValueChange={selectTarget}
               disabled={contextBlocked || submissionLocked}
             >
               <SelectTrigger
@@ -4373,7 +4446,7 @@ function QuickLogV2SheetForOwner({
 
           {form.action === "water" && (
             <div className="space-y-2">
-              {wateringVolumeDefaultsApplied && wateringVolumeDefaults.label && (
+              {wateringVolumeDefaultsApplied && waterPrefill && wateringVolumeDefaults.label && (
                 <div
                   data-testid="qlv2-watering-volume-defaults-label"
                   className="rounded-md border border-border/60 bg-secondary/30 px-3 py-2 text-sm text-muted-foreground"

@@ -9,7 +9,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import QuickLogV2Sheet from "@/components/QuickLogV2Sheet";
-import { clearLocalStorageForTest } from "./helpers/localStorageTestHelper";
+import {
+  clearLocalStorageForTest,
+  setLocalStorageItemForTest,
+} from "./helpers/localStorageTestHelper";
 
 const GROW = "66666666-6666-4666-8666-666666666666";
 const TENT_A = "55555555-5555-4555-8555-55555555555a";
@@ -106,6 +109,11 @@ const prefillLabel = () => screen.queryByTestId("qlv2-watering-volume-defaults-l
 const type = (field: HTMLInputElement, value: string) =>
   fireEvent.change(field, { target: { value } });
 
+const storedEntry = () =>
+  Array.from({ length: window.sessionStorage.length }, (_, index) =>
+    window.sessionStorage.getItem(window.sessionStorage.key(index) ?? ""),
+  ).join("\n");
+
 const byButton = (name: string) =>
   fireEvent.click(
     within(screen.getByRole("group", { name: "In Tent A" })).getByRole("button", { name }),
@@ -137,6 +145,7 @@ async function openWaterWithPrefill(ml: string) {
 beforeEach(() => {
   window.sessionStorage.clear();
   clearLocalStorageForTest();
+  setLocalStorageItemForTest("verdant:waterVolumeEntryUnit", "ml");
   wateringWriterMock.mockReset();
   wateringWriterMock.mockResolvedValue({ ok: true, eventId: "water-event-1", reused: false });
   plantRows.current = [watering("w1", PLANT_1, 1500)];
@@ -215,6 +224,13 @@ describe("Water amount filled in from a last watering: what a switch keeps and s
     expect(ph()).toHaveValue("6.2");
   });
 
+  it("clears an amount shown in liters, the default unit", async () => {
+    clearLocalStorageForTest();
+    await openWaterWithPrefill("1.5");
+    byButton("SG-2");
+    await waitFor(() => expect(volume()).toHaveValue(""));
+  });
+
   it("saves the new plant's amount, not the old plant's", async () => {
     plantRows.current = [watering("w1", PLANT_1, 1500), watering("w2", PLANT_2, 900)];
     await openWaterWithPrefill("1500");
@@ -240,7 +256,7 @@ describe("Water amount filled in from a last watering: what a switch keeps and s
   it("still clears after the sheet is closed and the unsaved entry comes back", async () => {
     const first = await openWaterWithPrefill("1500");
     type(ph(), "6.2");
-    await waitFor(() => expect(JSON.stringify({ ...window.sessionStorage })).toContain("6.2"));
+    await waitFor(() => expect(storedEntry()).toContain("6.2"));
     first.unmount();
 
     renderSheet();

@@ -212,6 +212,18 @@ export default function Pricing() {
   const [interestPlan, setInterestPlan] = useState<SubscriberInterestPlanId>(
     preselect.plan ?? (preselect.billing === "monthly" ? "pro_monthly" : "pro_annual"),
   );
+  // `?plan=` can become readable after the first render: during an in-app
+  // redirect the router still reports the page being left (see
+  // selectCommittedLocation). Apply each new plan once, so a later toggle click
+  // wins; doing it while rendering avoids a paint with the old period.
+  const [appliedPlan, setAppliedPlan] = useState(preselect.plan);
+  if (preselect.plan !== appliedPlan) {
+    setAppliedPlan(preselect.plan);
+    if (preselect.plan && preselect.billing) {
+      setBilling(preselect.billing);
+      setInterestPlan(preselect.plan);
+    }
+  }
   // The SKU of the most recent checkout attempt, which may be a credit pack.
   // Typed as string rather than SubscriberInterestPlanId (= Exclude<PlanId,
   // "free">) because packs are deliberately not plans, yet "Try again" must

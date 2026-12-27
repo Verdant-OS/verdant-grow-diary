@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { grantAnalyticsConsent, waitForAnalyticsClientReady } from "./utils/analyticsConsent";
+import { blockPostHogRequests } from "./utils/blockPostHogRequests";
 import { pointSpecAtGoogleAnalyticsCollectionHost } from "./utils/googleAnalyticsCollectionHost";
 
 pointSpecAtGoogleAnalyticsCollectionHost(5193);
@@ -62,13 +63,15 @@ test.describe("GA4 config uniqueness across client-side navigation", () => {
     testInfo.setTimeout(120_000);
     const page = await browser.newPage({ baseURL });
     try {
+      await blockPostHogRequests(page.context());
       await waitForAnalyticsClientReady(page, "/");
     } finally {
       await page.close();
     }
   });
 
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, context }) => {
+    await blockPostHogRequests(context);
     await page.route("https://www.googletagmanager.com/**", (route) => route.abort());
     await grantAnalyticsConsent(page);
   });

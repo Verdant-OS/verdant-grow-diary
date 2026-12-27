@@ -26,15 +26,20 @@ function safeStorage(): Storage | null {
   }
 }
 
-export function loadWaterVolumeEntryUnit(): WaterEntryUnit {
+/** The unit the grower picked on this device, or null when none was ever picked or readable. */
+export function loadPickedWaterVolumeEntryUnit(): WaterEntryUnit | null {
   const storage = safeStorage();
-  if (!storage) return DEFAULT_WATER_ENTRY_UNIT;
+  if (!storage) return null;
   try {
     const value = storage.getItem(WATER_VOLUME_ENTRY_UNIT_STORAGE_KEY);
-    return isWaterEntryUnit(value) ? value : DEFAULT_WATER_ENTRY_UNIT;
+    return isWaterEntryUnit(value) ? value : null;
   } catch {
-    return DEFAULT_WATER_ENTRY_UNIT;
+    return null;
   }
+}
+
+export function loadWaterVolumeEntryUnit(): WaterEntryUnit {
+  return loadPickedWaterVolumeEntryUnit() ?? DEFAULT_WATER_ENTRY_UNIT;
 }
 
 /** True only when the stored value reads back as `unit`. */

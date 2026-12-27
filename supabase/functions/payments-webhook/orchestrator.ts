@@ -98,7 +98,10 @@ export interface Deps {
   getExistingEvent(
     paddle_event_id: string,
   ): Promise<{ ok: true; row: ExistingEventRow | null } | { ok: false; error: string }>;
-  upsertSubscription(row: UpsertRow): Promise<IoResult>;
+  upsertSubscription(
+    row: UpsertRow,
+    eventTime?: { occurredAt: string | null; eventId: string; environment: string },
+  ): Promise<IoResult>;
   updateSubscription(
     paddle_subscription_id: string,
     patch: UpdatePatch,
@@ -230,6 +233,14 @@ export function redactError(e: string): string {
     )
     .replace(/\bbearer\s+(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi, "[redacted]")
     .slice(0, 500);
+}
+
+function occurredAtFromPayload(rawPayload: unknown): string | null {
+  if (!rawPayload || typeof rawPayload !== "object") return null;
+  const record = rawPayload as Record<string, unknown>;
+  if (typeof record.occurred_at === "string") return record.occurred_at;
+  if (typeof record.occurredAt === "string") return record.occurredAt;
+  return null;
 }
 
 function resolvePaddleEventId(event: EventLikeWithId, env: PaddleEnv, now: Date): string {
@@ -490,7 +501,11 @@ export async function handleVerifiedEvent(
       }
       writeRes = { ok: true };
     } else {
-      writeRes = await deps.upsertSubscription(decision.row);
+      writeRes = await deps.upsertSubscription(decision.row, {
+        occurredAt: occurredAtFromPayload(rawPayload),
+        eventId: paddleEventId,
+        environment: env,
+      });
     }
   } else if (decision.kind === "grant_credit_pack") {
     // One-time AI credit-pack grant, idempotent on the Paddle transaction id
@@ -577,7 +592,11 @@ export async function handleVerifiedEvent(
       return { httpStatus: 500, reason: `write_failed:${redactError(err)}` };
     }
   } else if (decision.kind === "upsert_subscription") {
-    writeRes = await deps.upsertSubscription(decision.row);
+    writeRes = await deps.upsertSubscription(decision.row, {
+      occurredAt: occurredAtFromPayload(rawPayload),
+      eventId: paddleEventId,
+      environment: env,
+    });
   } else if (decision.kind === "upsert_customer") {
     // customer.created / customer.updated → paddle_customers mirror.
     // If the runtime dep isn't wired (pure unit tests), treat as no-op

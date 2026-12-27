@@ -5,12 +5,15 @@ import { MemoryRouter } from "@/lib/react-router-compat";
 
 const mocks = vi.hoisted(() => ({ track: vi.fn() }));
 
-vi.mock("@/hooks/usePageSeo", () => ({ usePageSeo: () => {} }));
 vi.mock("@/lib/pricingAnalytics", () => ({
   trackPricingEvent: (...args: unknown[]) => mocks.track(...args),
 }));
 
-import { buildPublicVpdShareData } from "@/lib/publicVpdCalculatorRules";
+import { staticRouteHead } from "@/lib/build/staticRouteHead";
+import {
+  buildPublicVpdShareData,
+  PUBLIC_VPD_CALCULATOR_PATH,
+} from "@/lib/publicVpdCalculatorRules";
 import PublicVpdCalculator from "@/pages/PublicVpdCalculator";
 
 const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
@@ -38,6 +41,31 @@ afterEach(() => {
 });
 
 describe("public VPD calculator page", () => {
+  it("keeps the server title and description across search and sharing tags after mount", () => {
+    const { meta } = staticRouteHead(PUBLIC_VPD_CALCULATOR_PATH);
+    const title = meta.find((tag) => tag.title)?.title;
+    const description = meta.find((tag) => tag.name === "description")?.content;
+    expect(title).toBeTruthy();
+    expect(description).toBeTruthy();
+
+    renderPage();
+
+    expect(document.title).toBe(title);
+    for (const [selector, expected] of [
+      ['meta[name="description"]', description],
+      ['meta[property="og:title"]', title],
+      ['meta[property="og:description"]', description],
+      ['meta[name="twitter:title"]', title],
+      ['meta[name="twitter:description"]', description],
+    ] as const) {
+      const tags = document.head.querySelectorAll<HTMLMetaElement>(selector);
+      expect(
+        Array.from(tags, (tag) => tag.content),
+        selector,
+      ).toEqual([expected]);
+    }
+  });
+
   it("links back to the complementary local Grow Help Toolkit without transferring inputs", () => {
     renderPage();
     const link = screen.getByTestId("vpd-grow-help-toolkit-link");

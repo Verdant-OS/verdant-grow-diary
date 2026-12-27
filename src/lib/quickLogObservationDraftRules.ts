@@ -15,6 +15,7 @@ import {
   isFeedingFormPristine,
   type QuickLogFeedingFormState,
 } from "@/lib/quickLogFeedingFormViewModel";
+import { readFeedingVolumeEntry } from "@/lib/quickLogFeedingVolumeUnitRules";
 import {
   EMPTY_QUICKLOG_WATERING_FORM,
   type QuickLogWateringFormState,
@@ -143,6 +144,7 @@ function readFeeding(value: unknown): QuickLogFeedingFormState | undefined {
       unit: readText(row.unit) || EMPTY_FEEDING_PRODUCT_ROW.unit,
     }));
   out.products = products.length > 0 ? products : [{ ...EMPTY_FEEDING_PRODUCT_ROW }];
+  Object.assign(out, readFeedingVolumeEntry(record, out));
   return out;
 }
 

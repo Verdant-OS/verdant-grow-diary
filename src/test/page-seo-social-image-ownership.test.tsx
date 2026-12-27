@@ -56,6 +56,47 @@ describe("usePageSeo social-image ownership", () => {
     expect(twitterImage.getAttribute("content")).toBe(ROUTE_IMAGE);
   });
 
+  it("leaves the next route's social images intact when the previous page unmounts", () => {
+    const first = render(<SeoProbe ogImage={EXPLICIT_IMAGE} />);
+    const og = document.head.querySelector<HTMLMetaElement>('meta[property="og:image"]')!;
+    const twitter = document.head.querySelector<HTMLMetaElement>('meta[name="twitter:image"]')!;
+    // The router commits the incoming head before React runs outgoing passive effects.
+    og.content = ROUTE_IMAGE;
+    twitter.content = ROUTE_IMAGE;
+    first.unmount();
+
+    expect(og.content).toBe(ROUTE_IMAGE);
+    expect(twitter.content).toBe(ROUTE_IMAGE);
+    render(<SeoProbe />);
+    expect(og.content).toBe(ROUTE_IMAGE);
+    expect(twitter.content).toBe(ROUTE_IMAGE);
+  });
+
+  it("does not reset replacement nodes, even when two routes share an image", () => {
+    const first = render(<SeoProbe ogImage={ROUTE_IMAGE} />);
+    document.head.querySelector('meta[property="og:image"]')?.remove();
+    document.head.querySelector('meta[name="twitter:image"]')?.remove();
+    const og = addRouteOwnedMeta("property", "og:image");
+    const twitter = addRouteOwnedMeta("name", "twitter:image");
+
+    first.unmount();
+
+    expect(og.content).toBe(ROUTE_IMAGE);
+    expect(twitter.content).toBe(ROUTE_IMAGE);
+  });
+
+  it("resets only the previous page's images when the destination supplies none", () => {
+    const first = render(<SeoProbe ogImage={EXPLICIT_IMAGE} />);
+    first.unmount();
+
+    expect(document.head.querySelector('meta[property="og:image"]')?.getAttribute("content")).toBe(
+      BRAND_IMAGE,
+    );
+    expect(document.head.querySelector('meta[name="twitter:image"]')?.getAttribute("content")).toBe(
+      BRAND_IMAGE,
+    );
+  });
+
   it("uses the brand fallback when neither the route nor the page supplies an image", () => {
     render(<SeoProbe />);
 

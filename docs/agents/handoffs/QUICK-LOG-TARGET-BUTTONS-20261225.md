@@ -17,7 +17,7 @@ decisions: (1) the buttons call the dropdown's own change handler, so a switch k
 tried_and_rejected: a single sideways-scrolling row (hides plants off screen, and the pressed one can be out of sight); cutting long names; removing the dropdown (it is the way to other tents and grows)
 commands: bun test src/test/quick-log-target-buttons-rules.test.ts src/test/quick-log-water-prefill-target-rules.test.ts; bunx vitest run src/test/quick-log-target-buttons-rules.test.ts src/test/quick-log-target-buttons-sheet.test.tsx src/test/quick-log-water-prefill-target-rules.test.ts src/test/quick-log-water-prefill-target-switch.test.tsx --reporter=dot
 files_touched: src/components/QuickLogTargetButtons.tsx (new); src/components/QuickLogV2Sheet.tsx; src/lib/quickLogTargetButtonRules.ts (new); src/lib/quickLogWaterPrefillTargetRules.ts (new); src/lib/quickLogObservationDraftRules.ts; src/test/quick-log-target-buttons-rules.test.ts (new); src/test/quick-log-target-buttons-sheet.test.tsx (new); src/test/quick-log-water-prefill-target-rules.test.ts (new); src/test/quick-log-water-prefill-target-switch.test.tsx (new); this file
-red_green: the tests without the fix are at 97d6c02546d4d7baaac0a8127f61eb55dbbbea93, Vitest Controlled Full Suite run 52145820227; read which cases fail there. GREEN is the PR's own CI at the head; results are on the PR
+red_green: the water amount tests without the fix are at c7acf2b2547acf39967c755ad5b800703e77e4a5 (branch claude/quick-log-water-prefill-red-proof, kept only as proof, never merge it), CI run 52148002691; read which cases fail there. GREEN is the PR's own CI at the head; results are on the PR
 files_remaining: none
 blockers: dependencies are not installed in the authoring container, so vitest, the project typecheck, eslint and a browser did not run there; CI is the evidence. Phone-size look: NOT_MEASURED
 open_questions: (a) a tent with exactly one active plant opens Quick Log on that plant, not on Whole tent (existing rule, unchanged here); the idea text asked for Whole tent first. Matthew decides. (b) closed by decision (8)
@@ -27,5 +27,5 @@ reviewer_sha: none yet
 session_state: this session holds the branch. No routines. No paused workflows
 claimed_by: Claude (target buttons session), 2026-12-25 13:40 UTC (assigned by Matthew)
 owner: Claude
-last_updated: 2026-12-27 11:36 CT, by Claude
+last_updated: 2026-12-27 11:52 CT, by Claude
 ```

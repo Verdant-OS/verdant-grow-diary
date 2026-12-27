@@ -3,15 +3,15 @@
 ```text
 TASK PRICING-LATE-PLAN-PRESELECT-20261227  priority: P2  status: OPEN
 goal: (1) A Pro Monthly link must open /pricing on Monthly, also when the page is reached by an in-app redirect. (2) The Paddle price check must fail when a price buyers need is missing or archived, and when the retired Founder price is still active.
-why: On the live site on 2026-12-27 14:27 CT (build 2cf6855d411c48ee160d580a6c380b430ec151c8, signed out), /billing/pro_monthly ended at /pricing?plan=pro_monthly with Annual on and $99 showing. A direct load of the same address shows Monthly, $12. A buyer who asked for Monthly is offered Annual. Matthew, 2026-12-27 14:32 CT: "Draft the fixes". Matthew, 2026-12-27 15:05 CT: "Unlock both files", for scripts/verify-paddle-craft-catalog.ts and scripts/render-paddle-craft-preflight-comment.mjs, with Founder archived and Craft allowed to be missing from live. That is a draft only: no ready mark, merge, deploy, secret, setting or price change.
+why: On the live site on 2026-12-27 14:27 CT (build 2cf6855d411c48ee160d580a6c380b430ec151c8, signed out), /billing/pro_monthly ended at /pricing?plan=pro_monthly with Annual on and $99 showing. A direct load of the same address shows Monthly, $12. A buyer who asked for Monthly is offered Annual. Matthew, 2026-12-27 14:32 CT: "Draft the fixes". Matthew, 2026-12-27 15:05 CT: "Unlock both files", for scripts/verify-paddle-craft-catalog.ts and scripts/render-paddle-craft-preflight-comment.mjs, with Founder archived and Craft allowed to be missing from live. Those words cover the code change only. They are not a yes to a merge, deploy, secret, setting or price change. Matthew marked the PR ready for review himself on 2026-12-27 at 16:34 CT.
 branch: claude/project-thread-z9n2sj
 base: verdant-grow-diary at 2cf6855d411c48ee160d580a6c380b430ec151c8
 checkout: git fetch origin claude/project-thread-z9n2sj verdant-grow-diary && git switch claude/project-thread-z9n2sj && git merge origin/verdant-grow-diary
-pr: the open draft PR from this branch; its body names the head SHA and the CI runs
+pr: #3320 (https://github.com/Verdant-OS/verdant-grow-diary/pull/3320); its body names the head SHA and the CI runs
 head_sha: the PR body names the full SHA
-state: draft
+state: open, not merged; GitHub shows whether it is ready, approved or queued
 current_step: RED measured in CI at 5d605099e50bc906a79d97e34800a6632426184a (test only, run 52168275736, shard 10/32): 6 cases of the new file failed on the old page. The fix is 023e9ba5994e2f563fb381653e57dbc375ff92e1. At 394e59b5edef8495ccb90c0ccfa55b6782bef74f the full run 52168922683 passed. The price check came after it. The PR body holds the result at the current head.
-next_action: one independent reviewer at the exact head (OWNERSHIP.md 4.3), then Matthew's yes naming the PR and SHA
+next_action: this PR is gated (billing page and tracked price-check scripts). It needs clean passes from both Seat A and Seat C at the same exact head, then Matthew's own-words yes in UK Cheese's chat naming #3320, the full SHA and the gated files, and Matthew's GitHub approval at that head. Then the Merge Steward queues it. A new commit voids earlier passes and the approval.
 post_merge_check: on the live build that contains the merge, signed out, open /billing/pro_monthly: Monthly is on and $12 shows. Then /billing/pro_annual: Annual, $99. For the price check: once the owner has added the two Paddle read keys in GitHub, the nightly run lists every id with its own price id. NOT_MEASURED until then.
 active_writer: Claude thread session (task u4aff534b25dd0a1776e88d3d4eaff813)
 decisions:
@@ -35,10 +35,10 @@ open_questions:
 gotchas:
 - src/test/legacy-billing-redirect-router.test.tsx passes with the bug present: its MemoryRouter does not go through the pending state the live router has.
 links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3314
-reviewer_seat: any eligible seat that did not write this; Matthew relays
-reviewer_sha: none yet
+reviewer_seat: Seat A and Seat C, neither of which wrote this; Matthew relays
+reviewer_sha: at 92f690d951bf226e44520dce07456a5d269eeb69, Seat A PASS (review 6524100928) and Seat C 0 P1 / 2 P2 (review 6524206208), both P2s about outdated wording in this file and the PR body. Those verdicts do not cover a later head; the PR holds the newest ones.
 session_state: no routines, no paused workflows
 claimed_by: Claude thread session (task u4aff534b25dd0a1776e88d3d4eaff813), 2026-12-27 20:39 UTC
 owner: Claude thread session (task u4aff534b25dd0a1776e88d3d4eaff813)
-last_updated: 2026-12-27 15:12 CT, by Claude thread session (task u4aff534b25dd0a1776e88d3d4eaff813)
+last_updated: 2026-12-27 16:46 CT, by Claude thread session (task u4aff534b25dd0a1776e88d3d4eaff813)
 ```

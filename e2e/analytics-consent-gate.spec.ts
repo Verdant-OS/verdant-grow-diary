@@ -1,6 +1,5 @@
 import { test, expect } from "@playwright/test";
 import { ANALYTICS_CONSENT_STORAGE_KEY } from "./utils/analyticsConsent";
-import { blockPostHogRequests } from "./utils/blockPostHogRequests";
 import { pointSpecAtGoogleAnalyticsCollectionHost } from "./utils/googleAnalyticsCollectionHost";
 
 /**
@@ -17,8 +16,7 @@ const ANALYTICS_REQUEST =
 pointSpecAtGoogleAnalyticsCollectionHost(5191);
 
 test.describe("analytics consent gate", () => {
-  test.beforeEach(async ({ page, context }) => {
-    await blockPostHogRequests(context);
+  test.beforeEach(async ({ page }) => {
     await page.route("https://www.googletagmanager.com/**", (route) => route.abort());
   });
 

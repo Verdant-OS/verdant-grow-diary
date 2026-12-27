@@ -1,17 +1,21 @@
-import type { BrowserContext, Request, Route } from "@playwright/test";
+import type { BrowserContext, Page, Request, Route } from "@playwright/test";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { waitForAnalyticsClientReady } from "../../e2e/utils/analyticsConsent";
 import { blockPostHogRequests } from "../../e2e/utils/blockPostHogRequests";
 
-// Collect the two specs' real setup hooks without starting a browser or proxy.
-const hooks = vi.hoisted(() => ({ beforeEach: vi.fn(), beforeAll: vi.fn() }));
+// Collect the real per-test hooks without starting a browser, proxy or dev server.
+const hooks = vi.hoisted(() => ({ beforeEach: vi.fn() }));
 vi.mock("@playwright/test", () => ({
   test: Object.assign(vi.fn(), {
     ...hooks,
-    describe: (_name: string, register: () => void) => register(),
+    use: vi.fn(),
+    beforeAll: vi.fn(),
+    afterAll: vi.fn(),
+    describe: Object.assign((_name: string, register: () => void) => register(), {
+      configure: vi.fn(),
+    }),
   }),
-}));
-vi.mock("../../e2e/utils/googleAnalyticsCollectionHost", () => ({
-  pointSpecAtGoogleAnalyticsCollectionHost: vi.fn(),
+  expect: () => ({ toBeVisible: vi.fn() }),
 }));
 
 afterEach(() => {
@@ -33,16 +37,35 @@ describe("PostHog isolation in the analytics browser tests", () => {
   it.each([
     ["consent", () => import("../../e2e/analytics-consent-gate.spec")],
     ["config", () => import("../../e2e/google-analytics-config-uniqueness.spec")],
-  ] as const)("installs the context guard before the %s tests navigate", async (_, loadSpec) => {
+    ["tag", () => import("../../e2e/google-analytics-tag-smoke.spec")],
+    ["runtime", () => import("../../e2e/google-analytics-gtag-config-runtime.spec")],
+    ["override", () => import("../../e2e/google-analytics-connector-measurement-id-override.spec")],
+    ["automation", () => import("../../e2e/google-analytics-automated-browser.spec")],
+  ] as const)("installs the context guard before the %s tests navigate", async (name, loadSpec) => {
     await loadSpec();
-    const context = { route: vi.fn() };
+    const context = { route: vi.fn(), addInitScript: vi.fn() };
     const page = { route: vi.fn(), addInitScript: vi.fn() };
     for (const [setup] of hooks.beforeEach.mock.calls) await setup({ context, page });
 
+    expect(context.addInitScript).toHaveBeenCalledTimes(name === "automation" ? 0 : 1);
     expect(context.route).toHaveBeenCalledOnce();
     const [matches] = context.route.mock.calls[0];
     expect(matches(new URL("https://us.i.posthog.com/e/"))).toBe(true);
     expect(matches(new URL("http://localhost/node_modules/.vite/deps/posthog-js.js"))).toBe(true);
+  });
+
+  it("protects the separate warm-up context before its first navigation", async () => {
+    const context = { route: vi.fn() };
+    const page = {
+      context: () => context,
+      route: vi.fn(),
+      goto: vi.fn(),
+      getByTestId: vi.fn(),
+    };
+    await waitForAnalyticsClientReady(page as unknown as Page, "/");
+    expect(context.route).toHaveBeenCalledBefore(page.goto);
+    const [matches] = context.route.mock.calls[0];
+    expect(matches(new URL("https://us.i.posthog.com/e/"))).toBe(true);
   });
 
   it.each([

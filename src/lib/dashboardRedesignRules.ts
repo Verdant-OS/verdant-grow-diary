@@ -1,0 +1,204 @@
+/**
+ * Pure rules for the redesigned Dashboard.
+ * No React, no Supabase, no clock. Callers inject readings and ids.
+ */
+
+import { isHumidityStuckExtreme } from "@/lib/sensorTruthRules";
+import { isStuckZeroOrHundredPct } from "@/lib/ecowittTentSnapshotV0Rules";
+import { vpdAllowed, type ReadingSlot } from "@/lib/fieldNotebookViewModel";
+import { DASHBOARD_REDESIGN_COPY } from "@/constants/dashboardRedesignCopy";
+
+export type DashboardReadingWord = "fresh" | "stale" | "missing" | "not trusted";
+
+export interface DashboardTentChoice {
+  id: string;
+  name: string;
+  growId: string | null;
+  growName: string | null;
+  stage: string | null;
+}
+
+export interface DashboardPlantChoice {
+  id: string;
+  name: string;
+  tentId: string;
+  lastNote: string;
+  stage: string | null;
+}
+
+export interface DashboardLogTarget {
+  tentId: string;
+  tentName: string;
+  growId: string;
+  plantId: string | null;
+  plantName: string | null;
+}
+
+export interface DashboardReadingTile {
+  label: "TEMP" | "RH" | "VPD";
+  value: string | null;
+  word: DashboardReadingWord;
+  source: string | null;
+  ageLabel: string | null;
+}
+
+/**
+ * Phone log bar sits on the existing MobileNav.
+ * MobileNav is `bottom-2` (0.5rem) plus `h-16` (4rem) plus the safe-area inset.
+ */
+export const DASHBOARD_REDESIGN_LOG_BAR_BOTTOM =
+  "calc(0.5rem + 4rem + env(safe-area-inset-bottom, 0px) + var(--analytics-consent-banner-offset, 0px))";
+
+/** Opaque seal under the log bar so page text cannot show through the nav gap. */
+export const DASHBOARD_REDESIGN_GAP_SEAL_CLASS = "dashboard-redesign-gap-seal";
+
+export function dashboardRedesignLogBarBottom(): string {
+  return DASHBOARD_REDESIGN_LOG_BAR_BOTTOM;
+}
+
+export function selectDashboardTent(
+  tents: readonly DashboardTentChoice[],
+  selectedTentId: string | null,
+): DashboardTentChoice | null {
+  if (tents.length === 0) return null;
+  if (selectedTentId) {
+    const match = tents.find((tent) => tent.id === selectedTentId);
+    if (match) return match;
+  }
+  return tents[0] ?? null;
+}
+
+export function plantsInTent(
+  plants: readonly DashboardPlantChoice[],
+  tentId: string,
+): DashboardPlantChoice[] {
+  return plants
+    .filter((plant) => plant.tentId === tentId)
+    .slice()
+    .sort((a, b) => {
+      const aUnchecked = a.lastNote.trim() === "" ? 0 : 1;
+      const bUnchecked = b.lastNote.trim() === "" ? 0 : 1;
+      if (aUnchecked !== bUnchecked) return aUnchecked - bUnchecked;
+      return a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+    });
+}
+
+export function visiblePlants(
+  plants: readonly DashboardPlantChoice[],
+  showAll: boolean,
+): DashboardPlantChoice[] {
+  if (showAll || plants.length <= 3) return plants.slice();
+  return plants.slice(0, 3);
+}
+
+/**
+ * The save target is the tent on screen, or the chosen plant in that tent.
+ * A missing grow id fails closed so a log cannot be filed under another grow.
+ */
+export function resolveDashboardLogTarget(input: {
+  tent: DashboardTentChoice | null;
+  plantId: string | null;
+  plants: readonly DashboardPlantChoice[];
+}): DashboardLogTarget | null {
+  const tent = input.tent;
+  if (!tent || !tent.growId) return null;
+  if (!input.plantId) {
+    return {
+      tentId: tent.id,
+      tentName: tent.name,
+      growId: tent.growId,
+      plantId: null,
+      plantName: null,
+    };
+  }
+  const plant = input.plants.find((row) => row.id === input.plantId && row.tentId === tent.id);
+  if (!plant) return null;
+  return {
+    tentId: tent.id,
+    tentName: tent.name,
+    growId: tent.growId,
+    plantId: plant.id,
+    plantName: plant.name,
+  };
+}
+
+export function dashboardLogDestinationLabel(target: DashboardLogTarget): string {
+  return target.plantName ?? target.tentName;
+}
+
+function numericFromDisplay(value: string | null): number | null {
+  if (value === null) return null;
+  const match = value.trim().match(/^-?\d+(?:\.\d+)?/);
+  if (!match) return null;
+  const n = Number(match[0]);
+  return Number.isFinite(n) ? n : null;
+}
+
+function slotWord(slot: ReadingSlot | undefined, stuck: boolean): DashboardReadingWord {
+  if (!slot || slot.value === null || slot.value.trim() === "") return "missing";
+  if (stuck) return "not trusted";
+  const source = (slot.source ?? "").toLowerCase();
+  if (source.includes("stale") || source.includes("historical")) return "stale";
+  return "fresh";
+}
+
+export function buildDashboardReadingTiles(
+  slots: readonly ReadingSlot[] | undefined,
+): DashboardReadingTile[] {
+  const byLabel = new Map((slots ?? []).map((slot) => [slot.label, slot]));
+  const temp = byLabel.get("TEMP");
+  const rh = byLabel.get("RH");
+  const vpd = byLabel.get("VPD");
+  const rhNumber = numericFromDisplay(rh?.value ?? null);
+  const rhStuck =
+    rhNumber !== null && (isHumidityStuckExtreme(rhNumber) || isStuckZeroOrHundredPct(rhNumber));
+  const tempStuck = false;
+  const vpdOk =
+    temp && rh && vpdAllowed(temp, rh) && !rhStuck && vpd?.value != null && vpd.value.trim() !== "";
+
+  const tiles: DashboardReadingTile[] = [
+    {
+      label: "TEMP",
+      value: tempStuck || !temp?.value ? null : temp.value,
+      word: slotWord(temp, tempStuck),
+      source: temp?.source ?? null,
+      ageLabel: temp?.ageLabel ?? null,
+    },
+    {
+      label: "RH",
+      value: rhStuck || !rh?.value ? null : rh.value,
+      word: slotWord(rh, rhStuck),
+      source: rh?.source ?? null,
+      ageLabel: rh?.ageLabel ?? null,
+    },
+    {
+      label: "VPD",
+      value: vpdOk ? (vpd?.value ?? null) : null,
+      word: vpdOk ? slotWord(vpd, false) : "missing",
+      source: vpdOk ? (vpd?.source ?? null) : null,
+      ageLabel: vpdOk ? (vpd?.ageLabel ?? null) : null,
+    },
+  ];
+  return tiles;
+}
+
+export function readingWordCopy(word: DashboardReadingWord): string {
+  switch (word) {
+    case "fresh":
+      return DASHBOARD_REDESIGN_COPY.fresh;
+    case "stale":
+      return DASHBOARD_REDESIGN_COPY.stale;
+    case "missing":
+      return DASHBOARD_REDESIGN_COPY.missing;
+    case "not trusted":
+      return DASHBOARD_REDESIGN_COPY.notTrusted;
+    default: {
+      const _exhaustive: never = word;
+      return _exhaustive;
+    }
+  }
+}
+
+export function newDashboardIdempotencyKey(nowMs: number, nonce: string): string {
+  return `dash-${nowMs}-${nonce}`.slice(0, 200);
+}

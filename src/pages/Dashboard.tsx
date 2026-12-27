@@ -24,6 +24,7 @@ import type { Stage, SensorReading } from "@/mock";
 import PageHeader from "@/components/PageHeader";
 import TimelineGrowVisitRecorder from "@/components/TimelineGrowVisitRecorder";
 import { FieldNotebookScope } from "@/components/FieldNotebookMount";
+import DashboardRedesignMount from "@/components/DashboardRedesignMount";
 import {
   buildFieldNotebookReadingsByTent,
   type FieldNotebookTentSnapshot,
@@ -730,6 +731,21 @@ export default function Dashboard() {
           backHref={backHref}
         />
       )}
+      <DashboardRedesignMount
+        growId={scopedGrowId ?? activeGrowId ?? null}
+        growName={
+          scopedGrowName ??
+          grows.find((grow) => grow.id === (scopedGrowId ?? activeGrowId))?.name ??
+          null
+        }
+        tents={tents}
+        plants={plants}
+        readingsByTent={fieldNotebookReadingsByTent}
+        recentItems={recent.status === "ok" ? recent.items : []}
+        pendingItems={pending.status === "ok" ? pending.items : []}
+        alerts={openAlertsView.kind === "known" ? persistedAlertsState.alerts : []}
+        reloadRecent={reload}
+      />
       <FieldNotebookScope
         growsLoading={growsLoading}
         growId={scopedGrowId ?? activeGrowId ?? null}

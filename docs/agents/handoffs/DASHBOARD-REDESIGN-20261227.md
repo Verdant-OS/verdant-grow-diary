@@ -7,10 +7,10 @@ why: Matthew, 2026-12-27 17:06 CT: "I love it lets push to build". The attached 
 branch: cursor/dashboard-redesign-0e04
 base: verdant-grow-diary at 805ca5d304adb49f6b318925393d563be164be82
 checkout: git fetch origin cursor/dashboard-redesign-0e04 verdant-grow-diary && git switch cursor/dashboard-redesign-0e04 && git merge --ff-only "$VERIFIED_SHA" && test "$(git rev-parse HEAD)" = "$VERIFIED_SHA" && git merge origin/verdant-grow-diary
-pr: recorded on the pull request after push
-head_sha: recorded on the pull request after push
-state: local only until the draft pull request is pushed
-current_step: finish validation, commit, push, open one draft pull request
+pr: #3323 (https://github.com/Verdant-OS/verdant-grow-diary/pull/3323)
+head_sha: e0a0467318eef7722f33524ae8b1040c2d9432dc at 2026-12-27 23:48 UTC; this handoff update moves the head
+state: pushed draft
+current_step: draft pull request is open; do not mark ready
 next_action: git fetch origin cursor/dashboard-redesign-0e04 && git rev-parse origin/cursor/dashboard-redesign-0e04
 post_merge_check: NOT_APPLICABLE until merge is granted. After a granted merge and publish, open the signed-in Dashboard on a phone-width viewport and confirm the log bar sits on the bottom nav with no gap, a saved note appears in Recent logs, and the confirmation does not cover that note.
 active_writer: Cursor cloud agent bc-069848b7-2389-591e-b2d7-ae4c6d100e04, 2026-12-27
@@ -33,7 +33,7 @@ gotchas:
 - Do not edit locked tests. Do not commit the uploaded prototype or screenshots.
 - bun run build fails stamp_dirty on a dirty tree. Commit first.
 - GitHub comments need Matthew's approval, so this handoff lives in the repo and the pull request body.
-links: draft pull request URL is recorded after create
+links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3323
 artifacts: local screenshots under /opt/cursor/artifacts are browser emulation, not committed
 reviewer_seat: unassigned
 reviewer_sha: none

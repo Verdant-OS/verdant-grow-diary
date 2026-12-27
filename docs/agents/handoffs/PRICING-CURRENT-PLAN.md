@@ -13,7 +13,8 @@ Settings "10,000 AI credits/month" is the staff note at `src/pages/Settings.tsx:
 
 ## Decisions
 - `PricingPlanRank` static methods. Public cards are free, pro, craft. Founder matches no card; the mark is the words "Current plan" without "Founder Lifetime" (source scan in `pricing.test.ts`).
-- Plan id is `displayPlanId` only after a signed-in, finished, non-failed entitlement read.
+- Plan id is `effectivePlanId` only after a signed-in, finished, non-failed entitlement read. `displayPlanId` can retain a lapsed Pro or Craft plan after `effectivePlanId` has returned to free, so the public cards, founder mark, and footer purchase buttons follow the effective plan. Signed-out, loading, and failed-lookup visitors still see the public page.
+- Staff lift (`applyStaffLift`) sets `effectivePlanId` to `pro_monthly` when the billing row is not an active paid plan. A staff viewer whose retained `displayPlanId` is Craft therefore sees Pro as current and the Craft purchase button, matching the lifted capabilities.
 - Checkout fixtures that still assert Pro purchase buttons keep paid capabilities and set display/effective plan to free. The Pro-subscriber retry assertion clicks Craft.
 
 ## Resume

@@ -7,13 +7,13 @@ why: On 2026-12-26 checkout did not open in production. Per the coordinating ses
 branch: claude/paddle-direct-api
 base: verdant-grow-diary at f653f17d223cd25a4b4ab1d4db682929396e5ba6
 checkout: git fetch origin claude/paddle-direct-api verdant-grow-diary && git switch claude/paddle-direct-api && git merge origin/verdant-grow-diary
-pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3314 (draft); its body names the head SHA and CI run
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3314 (ready for review, not a draft; marked ready by cheekhimself 2026-12-26 11:59 CT); its body names the head SHA and the CI runs
 head_sha: the PR body names the full SHA
-state: pushed draft
-current_step: draft open, required CI running at the head
-next_action: an independent reviewer seat (not this session) reviews the exact head
+state: open and ready for review; not queued or merged; the Paddle hold remains
+current_step: wording-only update of this file after the reviews at 1613528b9019f8ad6b27e00cd2f2691c72d00e69. Required CI finished at that head (38 passed, 1 skipped as expected). Results for a newer head are on the PR's checks.
+next_action: independent Seat A and Seat C (not a session that wrote this) review the exact new head
 post_merge_check: after the owner's steps in docs/paddle-paid-launch-runbook.md "Direct Paddle connection: order at the live switch", a signed-in Free account opens Pro Monthly and Pro Annual checkout and stops before paying. NOT_MEASURED until then.
-active_writer: Claude thread session (task u2cd8995ed663aebc972dcc644699cbd6)
+active_writer: none after this update, made by Claude thread session (task mv1bb43cad286c2e2a86a5559e21a27bb4) on Matthew's "Fix the wording", 2026-12-27 11:59 CT. The code was written by task u2cd8995ed663aebc972dcc644699cbd6.
 decisions:
 - Secret names stay PADDLE_LIVE_API_KEY and PADDLE_SANDBOX_API_KEY. The code, the docs, the catalog preflight workflow and locked tests already use them. Risk: Lovable once managed these names and could overwrite or delete them on a provider change. A deleted key closes checkout; a Lovable key there would be sent to Paddle and refused.
 - Paddle has no external_id filter on GET /prices (that was the gateway's), so the shared code lists active prices and matches import_meta.external_id. get-paddle-price/index.ts is unchanged, so its locked runtime test is unchanged.
@@ -43,9 +43,9 @@ gotchas:
 - Monthly turning into Annual after sign-in is a separate bug and not in this PR.
 links: https://developer.paddle.com/api-reference/prices/list-prices ; https://developer.paddle.com/api-reference/about/authentication ; https://developer.paddle.com/api-reference/about/permissions ; https://developer.paddle.com/api-reference/about/versioning
 reviewer_seat: any eligible seat that did not write this; Matthew relays
-reviewer_sha: none yet
+reviewer_sha: 1613528b9019f8ad6b27e00cd2f2691c72d00e69 (Reviewer C PASS-with-P2; Seat A FAIL on this file's draft wording, no code finding). No review yet at a newer head.
 session_state: no routines, no paused workflows
 claimed_by: Claude thread session (task u2cd8995ed663aebc972dcc644699cbd6), 2026-12-26 17:45 UTC
 owner: Claude thread session (task u2cd8995ed663aebc972dcc644699cbd6)
-last_updated: 2026-12-26 11:45 CT, by Claude thread session
+last_updated: 2026-12-27 12:02 CT, by Claude thread session (task mv1bb43cad286c2e2a86a5559e21a27bb4)
 ```

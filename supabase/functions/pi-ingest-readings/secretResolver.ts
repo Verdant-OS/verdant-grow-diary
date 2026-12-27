@@ -20,49 +20,20 @@ import type {
   ResolveBridgeSecretInput,
 } from "../_shared/lib/lib/piIngestServerSecretResolverTypes.ts";
 
-/**
- * Injectable provider that returns raw key material for a given key
- * version. The provider hides env-var access from the resolver so the
- * resolver can be unit-tested without env mutation.
- *
- * Allowed return shapes:
- * - 32 raw bytes (Uint8Array) — used directly
- * - base64-encoded 32 bytes (string)
- * - 64-char hex string (32 bytes)
- * Anything else (null/undefined/empty/wrong-length) is treated as a
- * missing env key and the resolver fails closed.
- */
-export type PiIngestSecretKeyProvider = (version: number) => string | Uint8Array | null | undefined;
+import {
+  defaultEnvKeyProvider,
+  normalizeKeyBytes,
+  PI_INGEST_KNOWN_KEY_VERSIONS,
+  type PiIngestSecretKeyProvider,
+} from "../_shared/piIngestSecretKeys.ts";
 
-/**
- * Key versions this resolver can decrypt. The credential issuer
- * (supabase/functions/issue-pi-ingest-bridge-credential) encrypts with the
- * highest of these whose key is set, so both sides read one list.
- */
-export const PI_INGEST_KNOWN_KEY_VERSIONS: readonly number[] = [1, 2];
+// Key material access lives in ../_shared/piIngestSecretKeys.ts, the one
+// place that reads the key env vars, so this resolver and the credential
+// issuer read the same keys. Re-exported for existing importers.
+export { defaultEnvKeyProvider, normalizeKeyBytes, PI_INGEST_KNOWN_KEY_VERSIONS };
+export type { PiIngestSecretKeyProvider };
 
 const KNOWN_KEY_VERSIONS: ReadonlySet<number> = new Set(PI_INGEST_KNOWN_KEY_VERSIONS);
-
-function envKeyNameForVersion(version: number): string | null {
-  if (!Number.isInteger(version) || version < 1) return null;
-  return `PI_INGEST_SECRET_KEY_V${version}`;
-}
-
-/**
- * Default key provider that reads PI_INGEST_SECRET_KEY_V{N} from the
- * Edge Function runtime environment. Returns null when the env var is
- * unset or empty. This is the ONLY place in the Edge Function path
- * that reads these env vars.
- */
-export const defaultEnvKeyProvider: PiIngestSecretKeyProvider = (version) => {
-  const name = envKeyNameForVersion(version);
-  if (!name) return null;
-  // @ts-ignore Deno global is provided by the Edge Function runtime.
-  const denoEnv = typeof Deno !== "undefined" ? Deno.env : undefined;
-  if (!denoEnv || typeof denoEnv.get !== "function") return null;
-  const value = denoEnv.get(name);
-  return value && value.length > 0 ? value : null;
-};
 
 function fail(
   reason: BridgeSecretResolverFailureReason,
@@ -102,26 +73,6 @@ function coerceInputBytes(value: Uint8Array | string | null | undefined): Uint8A
     if (value.startsWith("\\x")) return hexToBytes(value.slice(2));
     const bytes = base64ToBytes(value);
     return bytes && bytes.byteLength > 0 ? bytes : null;
-  }
-  return null;
-}
-
-export function normalizeKeyBytes(raw: string | Uint8Array | null | undefined): Uint8Array | null {
-  if (raw == null) return null;
-  if (raw instanceof Uint8Array) {
-    return raw.byteLength === 32 ? raw : null;
-  }
-  if (typeof raw !== "string" || raw.length === 0) return null;
-  // Try base64 first.
-  const b64 = base64ToBytes(raw);
-  if (b64 && b64.byteLength === 32) return b64;
-  // Then hex.
-  if (/^[0-9a-fA-F]{64}$/.test(raw)) {
-    const out = new Uint8Array(32);
-    for (let i = 0; i < 32; i++) {
-      out[i] = parseInt(raw.slice(i * 2, i * 2 + 2), 16);
-    }
-    return out;
   }
   return null;
 }

@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { verifyBridgeRequest } from "@/lib/piIngestAuthRules";
@@ -14,8 +16,7 @@ import {
 import {
   normalizeKeyBytes,
   PI_INGEST_KNOWN_KEY_VERSIONS,
-  resolveBridgeSecret,
-} from "../../supabase/functions/pi-ingest-readings/secretResolver";
+} from "../../supabase/functions/_shared/piIngestSecretKeys";
 
 const OWNER = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
@@ -65,21 +66,18 @@ function fakeClient(
       if (table === ISSUE_BRIDGE_CREDENTIAL_TABLE) {
         return {
           insert: (row: Row) => {
-            inserts.push(row);
+            // Awaiting insert() stores the row. Adding .select() asks for it
+            // back (RETURNING), which RLS rejects whole: no SELECT policy.
+            const stored = async () => {
+              if (opts.insertError) return { error: { message: "duplicate" } };
+              inserts.push(row);
+              return { error: null };
+            };
+            const denied = { data: null, error: { code: "42501", message: "row-level security" } };
             return {
-              select: () => ({
-                single: async () =>
-                  opts.insertError
-                    ? { data: null, error: { message: "duplicate" } }
-                    : {
-                        data: {
-                          bridge_id: row.bridge_id,
-                          allowed_tent_ids: row.allowed_tent_ids,
-                          created_at: "2026-12-15T05:30:00.000Z",
-                        },
-                        error: null,
-                      },
-              }),
+              then: (...args: Parameters<Promise<{ error: unknown }>["then"]>) =>
+                stored().then(...args),
+              select: () => ({ single: async () => denied }),
             };
           },
         };
@@ -142,26 +140,20 @@ describe("issue-pi-ingest-bridge-credential: issued credential works at the inta
     expect(JSON.stringify(row)).not.toContain(body.secret);
   });
 
-  it("the intake decrypts the stored row and a bridge-signed request verifies", async () => {
+  it("a request signed with the returned secret verifies for the issued tent only", async () => {
+    // Decrypting the stored row is the intake's job; that round trip is
+    // tested in supabase/functions/pi-ingest-readings/secretResolver.test.ts,
+    // because src/ may not hold decrypt code or import the resolver.
     const { client, deps: d } = deps();
     const res = await handleIssueBridgeCredentialRequest(post({ tent_id: TENT }), d);
     const body = await res.json();
     const row = client.inserts[0];
 
-    // PostgREST returns bytea exactly in the "\x…" hex form the issuer wrote.
-    const resolved = await resolveBridgeSecret(
-      {
-        bridgeId: String(row.bridge_id),
-        secretCiphertext: String(row.secret_ciphertext),
-        secretNonce: String(row.secret_nonce),
-        secretKeyVersion: Number(row.secret_key_version),
-        secretStatus: "active_encrypted",
-      },
-      (v) => (v === 1 ? KEY_V1 : null),
+    const digest = new Uint8Array(
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body.secret)),
     );
-    expect(resolved.ok).toBe(true);
-    if (!resolved.ok) return;
-    expect(resolved.secret).toBe(body.secret);
+    const hashHex = Array.from(digest, (x) => x.toString(16).padStart(2, "0")).join("");
+    expect(row.secret_hash).toBe(hashHex);
 
     const now = new Date("2026-12-15T05:31:00.000Z");
     const signed = await signSensorPushEnvelope({
@@ -173,7 +165,7 @@ describe("issue-pi-ingest-bridge-credential: issued credential works at the inta
     });
     const credential = {
       bridgeId: String(row.bridge_id),
-      secret: resolved.secret,
+      secret: body.secret,
       ownerUserId: OWNER,
       allowedTentIds: row.allowed_tent_ids as string[],
       isActive: true,
@@ -199,17 +191,6 @@ describe("issue-pi-ingest-bridge-credential: issued credential works at the inta
     const { client, deps: d } = deps({ keyProvider: (v) => (v === 1 ? KEY_V1 : KEY_V2) });
     await handleIssueBridgeCredentialRequest(post({ tent_id: TENT }), d);
     expect(client.inserts[0].secret_key_version).toBe(2);
-    const resolvedWithV1Only = await resolveBridgeSecret(
-      {
-        bridgeId: String(client.inserts[0].bridge_id),
-        secretCiphertext: String(client.inserts[0].secret_ciphertext),
-        secretNonce: String(client.inserts[0].secret_nonce),
-        secretKeyVersion: 2,
-        secretStatus: "active_encrypted",
-      },
-      (v) => (v === 1 ? KEY_V1 : null),
-    );
-    expect(resolvedWithV1Only).toMatchObject({ ok: false, reason: "missing_env_key" });
   });
 
   it("makes a different id and secret on every call", async () => {
@@ -320,6 +301,51 @@ describe("issue-pi-ingest-bridge-credential: refuses and stores nothing", () => 
   });
 });
 
+/** Policies left on the credential table after every migration, in order. */
+function finalCredentialPolicies(): Map<string, string> {
+  const dir = resolve(__dirname, "../../supabase/migrations");
+  const policies = new Map<string, string>();
+  const statement =
+    /\b(CREATE|DROP)\s+POLICY\s+(?:IF\s+EXISTS\s+)?"([^"]+)"\s+ON\s+(?:public\.)?pi_ingest_bridge_credentials\b([^;]*);/gi;
+  for (const file of readdirSync(dir)
+    .filter((name) => name.endsWith(".sql"))
+    .sort()) {
+    const sql = readFileSync(resolve(dir, file), "utf8").replace(/--.*$/gm, "");
+    for (const [, verb, name, rest] of sql.matchAll(statement)) {
+      if (verb.toUpperCase() === "DROP") policies.delete(name);
+      else policies.set(name, rest.replace(/\s+/g, " ").trim());
+    }
+  }
+  return policies;
+}
+
+describe("issue-pi-ingest-bridge-credential: matches the committed table policies", () => {
+  // The fake above rejects insert().select() because of this policy state.
+  it("signed-in users can insert a row for their own tent but never read one", () => {
+    const policies = [...finalCredentialPolicies().values()];
+    const insert = policies.filter((policy) => /^FOR INSERT TO authenticated\b/i.test(policy));
+    expect(insert).toHaveLength(1);
+    expect(insert[0]).toMatch(/auth\.uid\(\) = user_id/);
+    expect(insert[0]).toMatch(/t\.id = tid AND t\.user_id = auth\.uid\(\)/);
+    // A policy with no FOR clause covers ALL commands, SELECT included.
+    expect(policies.filter((policy) => !/^FOR (INSERT|UPDATE|DELETE)\b/i.test(policy))).toEqual([]);
+  });
+
+  it("issues without asking the database to return the stored row", async () => {
+    const { client, deps: d } = deps();
+    const res = await handleIssueBridgeCredentialRequest(post({ tent_id: TENT }), d);
+    expect(res.status).toBe(200);
+    expect(client.inserts).toHaveLength(1);
+    expect(Object.keys(await res.json()).sort()).toEqual([
+      "bridge_id",
+      "ok",
+      "secret",
+      "shown_once",
+      "tent_id",
+    ]);
+  });
+});
+
 describe("pickKeyVersion", () => {
   it("prefers the highest usable version and skips a malformed one", () => {
     const provider = (v: number) => (v === 2 ? "bad" : KEY_V1);
@@ -335,57 +361,5 @@ describe("pickKeyVersion", () => {
         normalizeKeyBytes,
       ),
     ).toBeNull();
-  });
-});
-
-describe("pi-ingest-readings resolver reads PostgREST bytea hex", () => {
-  async function seal(secret: string, keyHex: string) {
-    const key = await crypto.subtle.importKey(
-      "raw",
-      normalizeKeyBytes(keyHex) as unknown as BufferSource,
-      { name: "AES-GCM" },
-      false,
-      ["encrypt"],
-    );
-    const nonce = new Uint8Array(12).fill(7);
-    const ct = new Uint8Array(
-      await crypto.subtle.encrypt(
-        { name: "AES-GCM", iv: nonce },
-        key,
-        new TextEncoder().encode(secret),
-      ),
-    );
-    const hex = (b: Uint8Array) =>
-      "\\x" + Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
-    return { ct: hex(ct), nonce: hex(nonce) };
-  }
-
-  it("decrypts ciphertext and nonce given as \\x hex text", async () => {
-    const { ct, nonce } = await seal("pis_example", KEY_V1);
-    const out = await resolveBridgeSecret(
-      {
-        bridgeId: "b",
-        secretCiphertext: ct,
-        secretNonce: nonce,
-        secretKeyVersion: 1,
-        secretStatus: "active_encrypted",
-      },
-      () => KEY_V1,
-    );
-    expect(out).toEqual({ ok: true, bridgeId: "b", secret: "pis_example" });
-  });
-
-  it.each(["\\x", "\\xabc", "\\xzz"])("rejects malformed hex %s", async (bad) => {
-    const out = await resolveBridgeSecret(
-      {
-        bridgeId: "b",
-        secretCiphertext: bad,
-        secretNonce: "\\x07",
-        secretKeyVersion: 1,
-        secretStatus: "active_encrypted",
-      },
-      () => KEY_V1,
-    );
-    expect(out.ok).toBe(false);
   });
 });

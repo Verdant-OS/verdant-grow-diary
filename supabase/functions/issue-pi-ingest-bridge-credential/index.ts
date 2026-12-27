@@ -10,7 +10,7 @@ import {
   defaultEnvKeyProvider,
   normalizeKeyBytes,
   PI_INGEST_KNOWN_KEY_VERSIONS,
-} from "../pi-ingest-readings/secretResolver.ts";
+} from "../_shared/piIngestSecretKeys.ts";
 import { handleIssueBridgeCredentialRequest, type IssueBridgeCredentialClient } from "./handler.ts";
 
 function callerClient(req: Request): IssueBridgeCredentialClient | null {

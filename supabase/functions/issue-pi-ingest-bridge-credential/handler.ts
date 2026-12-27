@@ -214,29 +214,25 @@ export async function handleIssueBridgeCredentialRequest(
     return json({ error: "encrypt_failed" }, 503);
   }
 
-  let inserted: { bridge_id?: unknown; allowed_tent_ids?: unknown; created_at?: unknown } | null;
+  // Insert only: no .select() here. Signed-in users have no SELECT policy on
+  // this table (it holds encrypted secrets), so asking for the row back makes
+  // Postgres reject the whole insert. No error means the row was stored.
   try {
-    const { data, error } = await supabase
-      .from(ISSUE_BRIDGE_CREDENTIAL_TABLE)
-      .insert({
-        user_id: userId,
-        bridge_id: bridgeId,
-        secret_hash: await sha256Hex(secret),
-        allowed_tent_ids: [tentId],
-        is_active: true,
-        secret_status: "active_encrypted",
-        secret_ciphertext: toByteaHex(ciphertext),
-        secret_nonce: toByteaHex(nonce),
-        secret_key_version: picked.version,
-      })
-      .select("bridge_id, allowed_tent_ids, created_at")
-      .single();
-    if (error || !data) return json({ error: "insert_failed" }, 503);
-    inserted = data;
+    const { error } = await supabase.from(ISSUE_BRIDGE_CREDENTIAL_TABLE).insert({
+      user_id: userId,
+      bridge_id: bridgeId,
+      secret_hash: await sha256Hex(secret),
+      allowed_tent_ids: [tentId],
+      is_active: true,
+      secret_status: "active_encrypted",
+      secret_ciphertext: toByteaHex(ciphertext),
+      secret_nonce: toByteaHex(nonce),
+      secret_key_version: picked.version,
+    });
+    if (error) return json({ error: "insert_failed" }, 503);
   } catch {
     return json({ error: "insert_failed" }, 503);
   }
-  if (!inserted || inserted.bridge_id !== bridgeId) return json({ error: "insert_failed" }, 503);
 
   return json(
     {
@@ -244,7 +240,6 @@ export async function handleIssueBridgeCredentialRequest(
       bridge_id: bridgeId,
       secret,
       tent_id: tentId,
-      created_at: typeof inserted.created_at === "string" ? inserted.created_at : null,
       shown_once: true,
     },
     200,

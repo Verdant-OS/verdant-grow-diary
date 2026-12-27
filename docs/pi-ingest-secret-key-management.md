@@ -94,8 +94,15 @@ The following are explicitly forbidden anywhere outside the future
 Edge Function path:
 
 - `process.env.PI_INGEST_SECRET_KEY*` references in `src/`.
-- `Deno.env.get("PI_INGEST_SECRET_KEY...")` outside future Edge
-  Function paths under `supabase/functions/pi-ingest-readings/`.
+- `Deno.env.get("PI_INGEST_SECRET_KEY...")` anywhere except
+  `supabase/functions/_shared/piIngestSecretKeys.ts`. That module is the
+  one place that reads these keys. Two Edge Functions import it: the
+  `pi-ingest-readings` resolver, to decrypt, and
+  `issue-pi-ingest-bridge-credential`, to encrypt a new secret. It never
+  decrypts and never returns a key. (Before the issuer existed, the read
+  lived in `supabase/functions/pi-ingest-readings/secretResolver.ts`; it
+  moved to `_shared/` because an Edge Function may import only its own
+  folder and `_shared/`.)
 - `crypto.subtle.decrypt` outside future Edge Function paths.
 - `createDecipheriv` outside future Edge Function paths.
 - Plaintext bridge secret storage in any database column, log line,
@@ -139,9 +146,9 @@ server-side operation.
   the verified JWT, requires the tent to be theirs and the live-sensor
   entitlement, encrypts with the highest `PI_INGEST_SECRET_KEY_V{N}` the
   intake knows, and stores `secret_ciphertext` and `secret_nonce` as
-  Postgres `bytea`. It reads the key through the resolver's own
-  `defaultEnvKeyProvider`, so the env read stays in
-  `supabase/functions/pi-ingest-readings/secretResolver.ts`. With no
+  Postgres `bytea`. It reads the key through `defaultEnvKeyProvider` in
+  `supabase/functions/_shared/piIngestSecretKeys.ts`, the same reader the
+  intake's resolver uses, so both agree on key versions and format. With no
   usable key it refuses (HTTP 503 `server_key_missing`) before it makes a
   secret. The resolver accepts `bytea` as PostgREST returns it
   (`\x`-prefixed hex) as well as base64 and raw bytes.

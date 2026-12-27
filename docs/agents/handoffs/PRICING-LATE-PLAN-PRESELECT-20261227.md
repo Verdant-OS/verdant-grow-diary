@@ -1,0 +1,39 @@
+# PRICING-LATE-PLAN-PRESELECT-20261227
+
+```text
+TASK PRICING-LATE-PLAN-PRESELECT-20261227  priority: P2  status: OPEN
+goal: A Pro Monthly link must open /pricing on Monthly, also when the page is reached by an in-app redirect.
+why: On the live site on 2026-12-27 14:27 CT (build 2cf6855d411c48ee160d580a6c380b430ec151c8, signed out), /billing/pro_monthly ended at /pricing?plan=pro_monthly with Annual on and $99 showing. A direct load of the same address shows Monthly, $12. A buyer who asked for Monthly is offered Annual. Matthew, 2026-12-27 14:32 CT: "Draft the fixes". That is a draft only: no ready mark, merge, deploy, secret, setting or price change.
+branch: claude/project-thread-z9n2sj
+base: verdant-grow-diary at 2cf6855d411c48ee160d580a6c380b430ec151c8
+checkout: git fetch origin claude/project-thread-z9n2sj verdant-grow-diary && git switch claude/project-thread-z9n2sj && git merge origin/verdant-grow-diary
+pr: the open draft PR from this branch; its body names the head SHA and the CI runs
+head_sha: the PR body names the full SHA
+state: draft
+current_step: the regression test was pushed alone first, so CI can show it failing on the old code; the fix is the next commit
+next_action: one independent reviewer at the exact head (OWNERSHIP.md 4.3), then Matthew's yes naming the PR and SHA
+post_merge_check: on the live build that contains the merge, signed out, open /billing/pro_monthly: Monthly is on and $12 shows. Then /billing/pro_annual: Annual, $99. NOT_MEASURED until then.
+active_writer: Claude thread session (task u4aff534b25dd0a1776e88d3d4eaff813)
+decisions:
+- Cause: src/lib/routerCommittedLocation.ts reports the page being left until a navigation resolves, which the still-mounted page needs. So Pricing can render once with no plan, and its toggle state was initialised only in that render.
+- The fix is in Pricing, not in the router layer: many pages rely on the committed-location rule, and react-router-compat-pending-location.test.tsx pins it.
+- A new plan in the address is applied once, during render. A toggle click after that wins, and dropping the plan from the address changes nothing.
+tried_and_rejected:
+- Remounting Pricing with a key: it would drop open checkout-recovery and FAQ state.
+- An effect that sets the toggle: it adds a paint with the old period after the plan is known.
+commands: bunx vitest run src/test/pricing-late-plan-preselect.test.tsx src/test/legacy-billing-redirect-router.test.tsx src/test/pricing-plan-preselect.test.ts src/test/pricing-ui.test.tsx --reporter=dot ; node scripts/scorer-lock.mjs --report --strict --base origin/verdant-grow-diary
+files_touched: src/pages/Pricing.tsx; src/test/pricing-late-plan-preselect.test.tsx (new); this file
+files_remaining: none for this fix
+blockers: none for review. Local vitest, typecheck, lint and build were not run (dependencies are not installed there); CI is that evidence.
+open_questions:
+- A credit-pack link (?plan=credit_pack_50) that arrives the same way does not seed lastCheckoutSkuRef, which picks what "Try again" retries. Read in code, not reproduced, not changed here.
+gotchas:
+- src/test/legacy-billing-redirect-router.test.tsx passes with the bug present: its MemoryRouter does not go through the pending state the live router has.
+links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3314
+reviewer_seat: any eligible seat that did not write this; Matthew relays
+reviewer_sha: none yet
+session_state: no routines, no paused workflows
+claimed_by: Claude thread session (task u4aff534b25dd0a1776e88d3d4eaff813), 2026-12-27 20:39 UTC
+owner: Claude thread session (task u4aff534b25dd0a1776e88d3d4eaff813)
+last_updated: 2026-12-27 14:39 CT, by Claude thread session (task u4aff534b25dd0a1776e88d3d4eaff813)
+```

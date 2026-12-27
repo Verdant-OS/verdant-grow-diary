@@ -177,11 +177,12 @@ export default function Pricing() {
     signedIn: user != null,
   });
   // Signed-out and unverified lookups keep the public page. A resolved
-  // display plan is read from the existing entitlement hook; this page
-  // does not grant or change that plan.
+  // effective plan is read from the existing entitlement hook; this page
+  // does not grant or change that plan. displayPlanId can retain a lapsed
+  // plan after effectivePlanId has already returned to free.
   const signedInPlanId =
     user != null && !authLoading && !entitlementLoading && !entitlementLookupFailed
-      ? entitlement.displayPlanId
+      ? entitlement.effectivePlanId
       : null;
 
   function planPurchaseCta(card: PricingCardId, purchase: ReactNode) {

@@ -105,6 +105,22 @@ describe("buildOgCardSvg", () => {
     }
   });
 
+  it.each([
+    ["/guides/isolate-male-cannabis-plant", "pollen…"],
+    ["/tools/blueprint-targets", "dry…"],
+    ["/vpd-chart", "your…"],
+    ["/guides/grow-diary-app", "with…"],
+    ["/guides/oreoz-vs-gelonade-comparison", "sources…"],
+  ])("preserves the last whole word before the ellipsis on %s", (path, ending) => {
+    const { metadata } = STATIC_PUBLIC_SEO_DOCUMENTS.find((doc) => doc.path === path)!;
+    const { descriptionLines } = resolveOgCardTextLayout(metadata);
+    const visible = descriptionLines.join(" ");
+
+    expect(visible.endsWith(` ${ending}`)).toBe(true);
+    expect(metadata.description.startsWith(visible.slice(0, -1))).toBe(true);
+    expect(buildOgCardSvg({ path, ...metadata })).toContain(` ${ending}</tspan>`);
+  });
+
   it("keeps the full description above the footer on every public card", () => {
     for (const { metadata, path } of STATIC_PUBLIC_SEO_DOCUMENTS) {
       const layout = resolveOgCardTextLayout(metadata);

@@ -10,16 +10,17 @@ checkout: git fetch origin claude/project-thread-z9n2sj verdant-grow-diary && gi
 pr: the open draft PR from this branch; its body names the head SHA and the CI runs
 head_sha: the PR body names the full SHA
 state: draft
-current_step: the regression test was pushed alone first, so CI can show it failing on the old code; the fix is the next commit
+current_step: RED measured in CI at 5d605099e50bc906a79d97e34800a6632426184a (test only, run 52168275736, shard 10/32): 6 cases of the new file failed on the old page. The fix is 023e9ba5994e2f563fb381653e57dbc375ff92e1. The PR body holds the result at the current head.
 next_action: one independent reviewer at the exact head (OWNERSHIP.md 4.3), then Matthew's yes naming the PR and SHA
 post_merge_check: on the live build that contains the merge, signed out, open /billing/pro_monthly: Monthly is on and $12 shows. Then /billing/pro_annual: Annual, $99. NOT_MEASURED until then.
 active_writer: Claude thread session (task u4aff534b25dd0a1776e88d3d4eaff813)
 decisions:
-- Cause: src/lib/routerCommittedLocation.ts reports the page being left until a navigation resolves, which the still-mounted page needs. So Pricing can render once with no plan, and its toggle state was initialised only in that render.
+- Cause (the toggle is measured, the router part is read from code): src/lib/routerCommittedLocation.ts reports the page being left until a navigation resolves, which the still-mounted page needs. So Pricing can render once with no plan, and its toggle state was initialised only in that render.
 - The fix is in Pricing, not in the router layer: many pages rely on the committed-location rule, and react-router-compat-pending-location.test.tsx pins it.
 - A new plan in the address is applied once, during render. A toggle click after that wins, and dropping the plan from the address changes nothing.
 tried_and_rejected:
 - Remounting Pricing with a key: it would drop open checkout-recovery and FAQ state.
+- A test that mounts the real /billing/$plan redirect in a TanStack RouterProvider: it passed on the old page in run 52168275736, so it did not reproduce the live bug and was removed. The live check after merge is the evidence for the full path.
 - An effect that sets the toggle: it adds a paint with the old period after the plan is known.
 commands: bunx vitest run src/test/pricing-late-plan-preselect.test.tsx src/test/legacy-billing-redirect-router.test.tsx src/test/pricing-plan-preselect.test.ts src/test/pricing-ui.test.tsx --reporter=dot ; node scripts/scorer-lock.mjs --report --strict --base origin/verdant-grow-diary
 files_touched: src/pages/Pricing.tsx; src/test/pricing-late-plan-preselect.test.tsx (new); this file

@@ -9,14 +9,7 @@
  */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  createMemoryHistory,
-  createRootRoute,
-  createRoute,
-  createRouter,
-  RouterProvider,
-} from "@tanstack/react-router";
-import { MemoryRouter, Outlet, useLocation, useNavigate } from "@/lib/react-router-compat";
+import { MemoryRouter, useLocation, useNavigate } from "@/lib/react-router-compat";
 
 const { openCheckout, trackPricingEvent } = vi.hoisted(() => ({
   openCheckout: vi.fn(),
@@ -39,7 +32,6 @@ vi.mock("@/hooks/usePageSeo", () => ({ usePageSeo: () => {} }));
 vi.mock("@/lib/pricingAnalytics", () => ({ trackPricingEvent }));
 vi.mock("@/lib/funnelAnalytics", () => ({ trackFunnelEvent: vi.fn() }));
 
-import LegacyBillingRedirect from "@/pages/LegacyBillingRedirect";
 import Pricing from "@/pages/Pricing";
 
 /** One link per search string, plus the search string the page can read now. */
@@ -95,31 +87,6 @@ describe("Pricing with a plan that arrives after mount", () => {
     trackPricingEvent.mockClear();
   });
   afterEach(cleanup);
-
-  it("shows Monthly after the real /billing/pro_monthly redirect", async () => {
-    const rootRoute = createRootRoute({ component: Outlet });
-    const router = createRouter({
-      routeTree: rootRoute.addChildren([
-        createRoute({
-          getParentRoute: () => rootRoute,
-          path: "/billing/$plan",
-          component: LegacyBillingRedirect,
-        }),
-        createRoute({ getParentRoute: () => rootRoute, path: "/pricing", component: Pricing }),
-      ]),
-      history: createMemoryHistory({ initialEntries: ["/billing/pro_monthly"] }),
-    });
-    render(<RouterProvider router={router as never} />);
-
-    await waitFor(() =>
-      expect(document.querySelector("main")).toHaveAttribute(
-        "data-preselected-plan",
-        "pro_monthly",
-      ),
-    );
-    expectBilling("monthly");
-    expect(openCheckout).not.toHaveBeenCalled();
-  });
 
   it.each(["?plan=pro_monthly", "?plan=craft_monthly"])(
     "switches to Monthly when %s arrives",

@@ -690,11 +690,9 @@ export default function Pricing() {
         <Link to="/" className="flex items-center gap-2">
           <BrandLogo size="md" showText />
         </Link>
-        <Link to="/">
-          <Button variant="outline" size="sm">
-            Back to home
-          </Button>
-        </Link>
+        <Button asChild variant="outline" size="sm" className="text-center">
+          <Link to="/">Back to home</Link>
+        </Button>
       </header>
 
       {/* Hero */}
@@ -820,16 +818,20 @@ export default function Pricing() {
           features={PRICING.free.features}
           cta={planPurchaseCta(
             "free",
-            <Link to={freeSignupPath} className="block">
-              <Button
-                size="lg"
-                variant="outline"
-                className="w-full h-auto min-h-11 whitespace-normal"
+            <Button
+              asChild
+              size="lg"
+              variant="outline"
+              className="w-full h-auto min-h-11 whitespace-normal"
+            >
+              <Link
+                to={freeSignupPath}
+                className="text-center"
                 onClick={() => trackPricingEvent("pricing_cta_free_clicked")}
               >
                 Start Free
-              </Button>
-            </Link>,
+              </Link>
+            </Button>,
           )}
         />
 
@@ -1412,15 +1414,14 @@ export default function Pricing() {
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           {PricingPlanRank.showsPurchaseCta(signedInPlanId, "free") ? (
-            <Link to={freeSignupPath}>
-              <Button
-                size="lg"
-                variant="outline"
+            <Button asChild size="lg" variant="outline">
+              <Link
+                to={freeSignupPath}
                 onClick={() => trackPricingEvent("pricing_cta_free_clicked", { source: "footer" })}
               >
                 Start Free
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           ) : null}
           {PricingPlanRank.showsPurchaseCta(signedInPlanId, "pro") ? (
             <Button

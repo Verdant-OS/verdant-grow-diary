@@ -70,7 +70,13 @@ export function categoryForPath(path: string): string {
  * Greedy word-wrap by approximate character width. Deterministic and dependency-free.
  * Falls back to hard-breaking a single word that exceeds the line budget.
  */
-export function wrapText(text: string, maxWidth: number, fontSize: number, maxLines: number): string[] {
+export function wrapText(
+  text: string,
+  maxWidth: number,
+  fontSize: number,
+  maxLines: number,
+  ellipsis: "within-budget" | "after-word" = "within-budget",
+): string[] {
   const budget = Math.max(1, Math.floor(maxWidth / (fontSize * CHAR_WIDTH_FACTOR)));
   const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
@@ -113,7 +119,9 @@ export function wrapText(text: string, maxWidth: number, fontSize: number, maxLi
     const joinedLen = lines.join(" ").length;
     if (joinedLen < text.length) {
       const last = lines[maxLines - 1];
-      const trimmed = last.length > budget - 1 ? last.slice(0, budget - 1) : last;
+      // Descriptions have room for the ellipsis beyond the estimated text width.
+      // Taking a character back from a full line can turn "your" into "you".
+      const trimmed = ellipsis === "after-word" ? last : last.slice(0, budget - 1);
       lines[maxLines - 1] = `${trimmed.replace(/[\s,;:.!?-]+$/u, "")}…`;
     }
   }
@@ -151,7 +159,13 @@ export function resolveOgCardTextLayout(input: Pick<OgCardInput, "title" | "desc
   const titleLineHeight = Math.round(titleFontSize * 1.15);
   const descriptionLineHeight = 42;
   const descriptionMaxLines = titleLines.length >= 3 ? 2 : 3;
-  const descriptionLines = wrapText(input.description, 1040, 30, descriptionMaxLines);
+  const descriptionLines = wrapText(
+    input.description,
+    1040,
+    30,
+    descriptionMaxLines,
+    "after-word",
+  );
   const lastTitleBaselineY = titleStartY + (titleLines.length - 1) * titleLineHeight;
   // Move the description up only if the wrapped lines would crowd the footer.
   const descriptionSpan = Math.max(0, descriptionLines.length - 1) * descriptionLineHeight;

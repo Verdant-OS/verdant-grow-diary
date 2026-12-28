@@ -54,7 +54,8 @@ branch: cursor/dashboard-redesign-0e04
 base: verdant-grow-diary at 805ca5d304adb49f6b318925393d563be164be82
 pr: #3323 (https://github.com/Verdant-OS/verdant-grow-diary/pull/3323)
 implementation_sha: 2dff41f877091afca55c03046a5c4c03fc4bd16f
-head_sha: 9447fff896be9f9e6669c7fa639a68cbfeace188 observed on origin/cursor/dashboard-redesign-0e04 at 2026-12-28 02:05 UTC. The follow-up commit that records this SHA is the head named in the pull request body.
+head_sha: 0a8254377f5290ca8b23c93cdd1742669371d65d observed on origin/cursor/dashboard-redesign-0e04 at 2026-12-28 02:05 UTC. The follow-up commit that records this SHA is the head named in the pull request body.
+prior_pushed_sha: 9447fff896be9f9e6669c7fa639a68cbfeace188 observed on origin at 2026-12-28 02:05 UTC
 prior_remote_sha_verified: 128bfa0461616ca44256ffdeb44a453ea84d8790 before the push that produced 9447fff896be9f9e6669c7fa639a68cbfeace188
 state: draft; do not mark ready, queue, merge, deploy, or publish
 unlock: Matthew, 2026-12-27 5:52 PM CT, unlocked 31 named test files for PR #3323 at 128bfa0461616ca44256ffdeb44a453ea84d8790 only to match the prototype while preserving existing feature coverage. No merge or deploy.

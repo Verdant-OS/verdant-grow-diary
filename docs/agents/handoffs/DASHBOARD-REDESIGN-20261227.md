@@ -42,3 +42,51 @@ claimed_by: Cursor cloud agent, 2026-12-27 23:47 UTC
 owner: Cursor cloud agent for this slice
 last_updated: 2026-12-27 17:47 CT, by Cursor cloud agent
 ```
+
+## Dated correction — 2026-12-27 20:04 CT
+
+The block above is the original handoff. It is stale. This correction records the later unlock and the replacement layout. Do not treat the original `head_sha`, MobileNav decision, or "sections stay below the redesign" line as current.
+
+```text
+TASK DASHBOARD-REDESIGN-20261227  priority: other  status: OPEN
+correction_of: the 2026-12-27 17:47 CT block above
+branch: cursor/dashboard-redesign-0e04
+base: verdant-grow-diary at 805ca5d304adb49f6b318925393d563be164be82
+pr: #3323 (https://github.com/Verdant-OS/verdant-grow-diary/pull/3323)
+implementation_sha: 2dff41f877091afca55c03046a5c4c03fc4bd16f
+head_sha: this handoff commit follows 2dff41f877091afca55c03046a5c4c03fc4bd16f; the pull request body records the pushed head
+prior_remote_sha_verified: 128bfa0461616ca44256ffdeb44a453ea84d8790 before this push
+state: draft; do not mark ready, queue, merge, deploy, or publish
+unlock: Matthew, 2026-12-27 5:52 PM CT, unlocked 31 named test files for PR #3323 at 128bfa0461616ca44256ffdeb44a453ea84d8790 only to match the prototype while preserving existing feature coverage. No merge or deploy.
+decisions:
+- The signed-in Dashboard first screen is the redesign: tent tabs, tent name, Needs attention, Tent readings, Plants, then closed deeper rows. The old dashboard header is not repeated above it.
+- Phone bottom navigation is Grow / Timeline / Library. Desktop shows those three at the top of the redesign. Library keeps Log and the other previous destinations reachable.
+- Logs save to the tent or plant on screen through buildQuickLogV2SavePayload and useQuickLogV2Save. Undo stays omitted.
+- The phone log bar sits on the bottom navigation with the gap seal. The save confirmation sits at the top of the redesign so it does not cover Recent logs.
+- Locked tests outside the 31 still require the previous Dashboard sections and several mounted behaviors. Those sections stay inside the closed row "Setup, checks, and other tools" (data-testid dashboard-existing-features). They are not deleted. Files that still force that mounted body include src/test/dashboard-tent-future-skew-rendered.test.tsx, src/test/dashboard-alert-persistence-plant-read.test.tsx, and src/test/dashboard-grow-only-rendered.test.tsx. Those files were not edited.
+- Recent logs stay open because the locked redesign surface test requires them visible. The save button stays "Save to <destination>" for the same locked test.
+edited_unlocked_tests: e2e/core-link-form-census.spec.ts, e2e/dashboard-mobile-label-fab-2740.spec.ts, e2e/dashboard-mobile-overflow.spec.ts, e2e/mobile-horizontal-overflow-2203.spec.ts, e2e/ui-overhaul-responsive.spec.ts, src/test/daily-grow-check.test.ts, src/test/dashboard-grow-data-boundary.test.tsx, src/test/dashboard-strip-manual-history-read-state.test.tsx, src/test/labs-breeding-growid-render.test.tsx, src/test/labs-pheno-growid-render.test.tsx, src/test/mobile-nav.test.tsx, src/test/mobile-shell-consent-banner-clearance.test.tsx, src/test/mobile-tent-nav-rules.test.tsx, src/test/tonight-tent-mobile-primary-nav.test.tsx
+unlocked_and_left_unchanged: src/test/dashboard-mobile-density-section-headings.test.ts, src/test/dashboard-single-log-entry.test.tsx, src/test/dashboard-grow-scoped-cta-render.test.tsx, src/test/dashboard-diary-evidence-state.test.tsx, src/test/dashboard-source-badge-clock-wiring.test.tsx, src/test/dashboard-strip-stage-and-manual-save-gate.test.tsx, src/test/dashboard-tent-latest-reading-rendered.test.tsx, src/test/plant-health-unknown-rendering.test.tsx, src/test/action-queue-reason-local-timestamps-dashboard.test.tsx, src/test/qa-2155-2156-2160-review-followups.test.tsx, src/test/qa-2155-2156-2160-temperature-units-and-csv-export.test.tsx, src/test/qa-2195-graft-review-fixes.test.tsx, src/test/dashboard-live-consolidation.test.ts, src/test/dashboard-zero-tent-empty-state.test.tsx, src/test/first-plant-memory-cta.test.tsx, src/test/grow-data-error-honesty.test.tsx, src/test/dashboard-field-notebook-live-readings.test.tsx
+review_fixes:
+- Uncertain saves keep the idempotency key and say the log may not have saved. "Nothing was written" is only for a definitive rejection.
+- Existing-log handoffs map watering and feeding, and legacy Quick Log keeps defoliation, environment check, issue observation, and manual sensor snapshot.
+- Needs attention shows the unknown copy until alerts and pending reads are known.
+- Choosing a tent in another grow navigates the parent grow scope and restores the selected tent.
+- Degraded and Needs verification readings are labeled not trusted.
+- Recent logs follow parent recent items and verdant:entry-created.
+- Draft controls stay disabled while a save is pending.
+commands_and_results:
+- bunx vitest run on the 26 unlocked unit files, the three redesign tests, src/test/v0-operating-loop-contract.test.ts, the three locked dashboard render tests named above, src/test/app-shell-legacy-activity-handoff-3136.test.tsx, and src/test/nav-language-pass.test.ts — 35 files, 386 passed
+- bunx vitest run on src/test/dashboard-tent-future-skew-rendered.test.tsx src/test/dashboard-alert-persistence-plant-read.test.tsx src/test/dashboard-grow-only-rendered.test.tsx — 3 files, 16 passed
+- bunx vitest run on src/test/*dashboard* and src/test/*field-notebook* — 98 files, 957 passed
+- bun run typecheck — exit 0
+- bun run lint — exit 0, 0 errors, 4006 warnings
+- bun run build — exit 0
+- E2E_BASE_URL=http://127.0.0.1:8080 bunx playwright test --project=chromium-mocked e2e/dashboard-mobile-overflow.spec.ts e2e/ui-overhaul-responsive.spec.ts e2e/mobile-horizontal-overflow-2203.spec.ts e2e/dashboard-mobile-label-fab-2740.spec.ts — 19 passed
+- First full e2e/core-link-form-census.spec.ts run — 11 passed, 1 failed: public batch 1/5 /contact field "Name *" could not be restored. Isolated rerun of batch 1/5 passed. Full rerun — 12 passed.
+not_measured: real phone keyboard, real devices, production, authenticated production e2e (BLOCKED, no owner credentials), Aikido scan (BLOCKED, sign-in required), full bunx vitest run
+gate: locked tests changed, so Seat A + Seat C + Matthew's own yes at the exact SHA. This pull request stays draft.
+claimed_by: Cursor cloud agent, 2026-12-27 23:47 UTC
+owner: Cursor cloud agent for this slice
+last_updated: 2026-12-27 20:04 CT, by Cursor cloud agent
+```

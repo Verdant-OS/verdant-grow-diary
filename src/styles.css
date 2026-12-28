@@ -585,7 +585,8 @@
   right: 0;
   bottom: var(--analytics-consent-banner-offset, 0px);
   z-index: 20;
-  height: calc(0.5rem + 4rem + env(safe-area-inset-bottom, 0px));
+  height: calc(1.5rem + 4rem + env(safe-area-inset-bottom, 0px));
+  margin: 0;
   background: hsl(var(--background));
   pointer-events: none;
 }
@@ -609,7 +610,7 @@
 
   body[data-dashboard-redesign="1"] #main-content {
     padding-bottom: calc(
-      16rem + env(safe-area-inset-bottom, 0px) + var(--analytics-consent-banner-offset, 0px)
+      19rem + env(safe-area-inset-bottom, 0px) + var(--analytics-consent-banner-offset, 0px)
     );
   }
 }

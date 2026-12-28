@@ -17,7 +17,7 @@ import {
 } from "@/lib/dashboardStabilityRollupRules";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "@/lib/react-router-compat";
+import { Link, useLocation, useNavigate } from "@/lib/react-router-compat";
 
 import { AlertTriangle, Box, Sprout, Sparkles, ArrowRight } from "lucide-react";
 import type { Stage, SensorReading } from "@/mock";
@@ -196,6 +196,8 @@ import { localizeReadingAtTimestamps } from "@/lib/alertReasonDisplayRules";
  */
 export default function Dashboard() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const location = useLocation();
   const latestEnvironmentRef = useRef<HTMLElement>(null);
   usePageSeo({
     title: "Grow Room Dashboard | Verdant Grow Diary",
@@ -700,37 +702,11 @@ export default function Dashboard() {
       {isValidScopedGrow ? (
         <TimelineGrowVisitRecorder growId={urlGrowId} reason="route" />
       ) : null}
-      <GrowBreadcrumbs
-        growId={urlGrowId}
-        growName={scopedGrowName}
-        current="Dashboard"
-        section="dashboard"
-      />
-      <PageHeader
-        title="Dashboard"
-        description="Track your tents, plants, sensors, and grow activity in one place."
-        icon={<Sparkles className="h-5 w-5" />}
-        actions={
-          // data-testid="dashboard-ready" is the e2e readiness marker (census, responsive,
-          // signed-in performance). Loaded branch only; keep it unconditional.
-          <div className="flex items-center gap-2 flex-wrap" data-testid="dashboard-ready">
-            <OnboardingProgressPill vm={onboardingVm} />
-            <Button asChild className="gradient-leaf text-primary-foreground">
-              <Link to={tentsPath()}>Open tents</Link>
-            </Button>
-          </div>
-        }
-      />
-
-      {urlGrowId && (
-        <ScopedGrowBanner
-          growId={urlGrowId}
-          growName={scopedGrowName}
-          label="dashboard"
-          clearHref={dashboardPath()}
-          backHref={backHref}
-        />
-      )}
+      {/* data-testid="dashboard-ready" is the e2e readiness marker (census, responsive,
+          signed-in performance). Loaded branch only; keep it unconditional. */}
+      <div className="flex items-center gap-2 flex-wrap" data-testid="dashboard-ready">
+        <OnboardingProgressPill vm={onboardingVm} />
+      </div>
       <DashboardRedesignMount
         growId={scopedGrowId ?? activeGrowId ?? null}
         growName={
@@ -744,8 +720,35 @@ export default function Dashboard() {
         recentItems={recent.status === "ok" ? recent.items : []}
         pendingItems={pending.status === "ok" ? pending.items : []}
         alerts={openAlertsView.kind === "known" ? persistedAlertsState.alerts : []}
+        attentionKnown={openAlertsView.kind === "known" && pending.status === "ok"}
         reloadRecent={reload}
+        onChangeGrow={(nextGrowId) => {
+          navigate(withGrowId(location.pathname, nextGrowId));
+        }}
       />
+      <details
+        className="rounded-2xl border border-border bg-card p-4"
+        data-testid="dashboard-existing-features"
+        open={tents.length === 0}
+      >
+        <summary className="min-h-11 cursor-pointer font-semibold">
+          Setup, checks, and other tools
+        </summary>
+      <GrowBreadcrumbs
+        growId={urlGrowId}
+        growName={scopedGrowName}
+        current="Dashboard"
+        section="dashboard"
+      />
+      {urlGrowId && (
+        <ScopedGrowBanner
+          growId={urlGrowId}
+          growName={scopedGrowName}
+          label="dashboard"
+          clearHref={dashboardPath()}
+          backHref={backHref}
+        />
+      )}
       <FieldNotebookScope
         growsLoading={growsLoading}
         growId={scopedGrowId ?? activeGrowId ?? null}
@@ -2287,6 +2290,7 @@ export default function Dashboard() {
       ) : (
         <p className="text-sm text-muted-foreground mt-4">Select a grow to see scoped activity.</p>
       )}
+      </details>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import DashboardRedesignSurface, {
   type DashboardRedesignSaveRequest,
@@ -15,6 +15,7 @@ import {
   QUICK_LOG_V2_FEED_OPEN_EVENT,
 } from "@/lib/quickLogV2FeedOpenIntent";
 import { PLANT_QUICKLOG_PREFILL_EVENT } from "@/lib/plantQuickLogPrefillRules";
+import { QUICK_LOG_V2_ENTRY_CREATED_EVENT } from "@/lib/quickLogV2EntryCreatedEvent";
 import { buildFieldNotebookTentAgeLabels } from "@/lib/fieldNotebookTentAgeRules";
 import {
   newDashboardIdempotencyKey,
@@ -24,6 +25,7 @@ import {
 import type { ReadingSlot } from "@/lib/fieldNotebookViewModel";
 import type { Plant, Tent } from "@/mock";
 import type { RecentItem } from "@/lib/growStatus";
+import * as dashboardScopedData from "@/hooks/useDashboardScopedData";
 import type { PendingAction } from "@/hooks/useDashboardScopedData";
 import type { AlertRow } from "@/lib/alerts";
 import { actionsPath, alertsPath, sensorsPath, timelinePath, withGrowId } from "@/lib/routes";
@@ -38,6 +40,34 @@ export interface DashboardRedesignMountProps {
   pendingItems: PendingAction[];
   alerts: AlertRow[];
   reloadRecent?: () => Promise<void>;
+  attentionKnown?: boolean;
+  onChangeGrow?: (growId: string) => void;
+}
+
+const SELECTED_TENT_KEY = "dashboard-redesign-selected-tent";
+
+function readSelectedTentId(): string | null {
+  try {
+    return sessionStorage.getItem(SELECTED_TENT_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function eventTypeForActivity(activityId: string): "watering" | "feeding" | "observation" {
+  if (activityId === "watering") return "watering";
+  if (activityId === "feeding") return "feeding";
+  return "observation";
+}
+
+function saveFingerprint(request: DashboardRedesignSaveRequest): string {
+  return [
+    request.action,
+    request.tentId,
+    request.plantId ?? "",
+    request.note,
+    request.volumeMl,
+  ].join("\u0001");
 }
 
 function tentChoice(tent: Tent, growNameById: Map<string, string>): DashboardTentChoice {
@@ -60,6 +90,8 @@ export default function DashboardRedesignMount({
   pendingItems,
   alerts,
   reloadRecent,
+  attentionKnown = true,
+  onChangeGrow,
 }: DashboardRedesignMountProps) {
   const queryClient = useQueryClient();
   const { save } = useQuickLogV2Save();
@@ -69,6 +101,9 @@ export default function DashboardRedesignMount({
   const [confirmation, setConfirmation] = useState<string | null>(null);
   const [loadedRecent, setLoadedRecent] = useState<RecentItem[] | null>(null);
   const [activeGrowId, setActiveGrowId] = useState<string | null>(growId);
+  const [preferredTentId, setPreferredTentId] = useState<string | null>(readSelectedTentId);
+  const pendingSaveRef = useRef<{ fingerprint: string; key: string } | null>(null);
+  const recentKey = recentItems.map((item) => item.id).join("\n");
 
   async function refreshLoadedRecent(nextGrowId: string | null) {
     if (!nextGrowId) {
@@ -78,12 +113,14 @@ export default function DashboardRedesignMount({
     try {
       // Locked dashboard tests mock this module without readDashboardRecent.
       // A missing export must fall back to the recent items the page already passed.
-      const scoped = await import("@/hooks/useDashboardScopedData");
-      if (typeof scoped.readDashboardRecent !== "function") {
+      // A static namespace import stays on the test mock; a dynamic import can
+      // resolve to the real reader and wait on the network.
+      const reader = dashboardScopedData.readDashboardRecent;
+      if (typeof reader !== "function") {
         setLoadedRecent(null);
         return;
       }
-      const state = await scoped.readDashboardRecent(nextGrowId);
+      const state = await reader(nextGrowId);
       if (state.status === "ok") setLoadedRecent(state.items);
     } catch {
       setLoadedRecent(null);
@@ -96,6 +133,18 @@ export default function DashboardRedesignMount({
 
   useEffect(() => {
     void refreshLoadedRecent(activeGrowId);
+  }, [activeGrowId]);
+
+  useEffect(() => {
+    if (activeGrowId === growId) setLoadedRecent(null);
+  }, [recentKey, activeGrowId, growId]);
+
+  useEffect(() => {
+    function onEntryCreated() {
+      if (activeGrowId) void refreshLoadedRecent(activeGrowId);
+    }
+    window.addEventListener(QUICK_LOG_V2_ENTRY_CREATED_EVENT, onEntryCreated);
+    return () => window.removeEventListener(QUICK_LOG_V2_ENTRY_CREATED_EVENT, onEntryCreated);
   }, [activeGrowId]);
   const grows = useMemo(
     () => (Array.isArray(growsState?.grows) ? growsState.grows : []),
@@ -140,6 +189,13 @@ export default function DashboardRedesignMount({
       setConfirmation(DASHBOARD_REDESIGN_COPY.missingGrow);
       return false;
     }
+    const fingerprint = saveFingerprint(request);
+    const pending = pendingSaveRef.current;
+    const idempotencyKey =
+      pending && pending.fingerprint === fingerprint
+        ? pending.key
+        : newDashboardIdempotencyKey(Date.now(), Math.random().toString(36).slice(2, 10));
+    pendingSaveRef.current = { fingerprint, key: idempotencyKey };
     const built = buildQuickLogV2SavePayload({
       resolved: {
         ok: true,
@@ -155,12 +211,10 @@ export default function DashboardRedesignMount({
       temperatureC: "",
       humidityPct: "",
       vpdKpa: "",
-      idempotencyKey: newDashboardIdempotencyKey(
-        Date.now(),
-        Math.random().toString(36).slice(2, 10),
-      ),
+      idempotencyKey,
     });
     if (!built.ok) {
+      pendingSaveRef.current = null;
       setConfirmation(DASHBOARD_REDESIGN_COPY.saveFailed);
       return false;
     }
@@ -168,9 +222,15 @@ export default function DashboardRedesignMount({
       verifyPersistedNote: request.action === "note",
     });
     if (!result.ok) {
-      setConfirmation(DASHBOARD_REDESIGN_COPY.saveFailed);
+      if (result.definitiveRejected) {
+        pendingSaveRef.current = null;
+        setConfirmation(DASHBOARD_REDESIGN_COPY.saveFailed);
+      } else {
+        setConfirmation(DASHBOARD_REDESIGN_COPY.saveUncertain);
+      }
       return false;
     }
+    pendingSaveRef.current = null;
     dispatchQuickLogV2EntryCreated({
       createdAt: new Date().toISOString(),
       growEventId: result.growEventId ?? null,
@@ -227,9 +287,19 @@ export default function DashboardRedesignMount({
       alertsHref={alertsPath()}
       actionsHref={actionsPath()}
       doctorHref="/doctor"
+      dailyCheckHref="/daily-check"
+      attentionKnown={attentionKnown}
+      preferredTentId={preferredTentId}
       confirmation={confirmation}
       onSelectTent={(tent) => {
         setActiveGrowId(tent.growId);
+        setPreferredTentId(tent.id);
+        try {
+          sessionStorage.setItem(SELECTED_TENT_KEY, tent.id);
+        } catch {
+          // Selection still applies for this render when storage is unavailable.
+        }
+        if (tent.growId && tent.growId !== growId) onChangeGrow?.(tent.growId);
       }}
       onSave={onSave}
       onOpenFeed={(target) => {
@@ -248,7 +318,7 @@ export default function DashboardRedesignMount({
               tentId: target.tentId,
               growId: target.growId,
               activityId: target.activityId,
-              eventType: "observation",
+              eventType: eventTypeForActivity(target.activityId),
             },
           }),
         );

@@ -63,6 +63,9 @@ export interface DashboardRedesignSurfaceProps {
   alertsHref: string;
   actionsHref: string;
   doctorHref: string;
+  dailyCheckHref?: string;
+  attentionKnown?: boolean;
+  preferredTentId?: string | null;
   confirmation: string | null;
   onSave: (request: DashboardRedesignSaveRequest) => Promise<boolean>;
   onOpenFeed: (target: { tentId: string; plantId: string | null }) => void;
@@ -94,13 +97,18 @@ export default function DashboardRedesignSurface({
   alertsHref,
   actionsHref,
   doctorHref,
+  dailyCheckHref = "/daily-check",
+  attentionKnown = true,
+  preferredTentId = null,
   confirmation,
   onSave,
   onOpenFeed,
   onOpenExistingLog,
   onSelectTent,
 }: DashboardRedesignSurfaceProps) {
-  const [selectedTentId, setSelectedTentId] = useState<string | null>(tents[0]?.id ?? null);
+  const [selectedTentId, setSelectedTentId] = useState<string | null>(
+    preferredTentId ?? tents[0]?.id ?? null,
+  );
   const [plantTargetId, setPlantTargetId] = useState<string | null>(null);
   const [showAllPlants, setShowAllPlants] = useState(false);
   const [logKind, setLogKind] = useState<LogKind>(null);
@@ -128,6 +136,14 @@ export default function DashboardRedesignSurface({
   const tentAlerts = alerts.filter((alert) => !tent || !alert.tentId || alert.tentId === tent.id);
   const tentPending = pending.filter((item) => !tent || !item.tentId || item.tentId === tent.id);
   const attentionCount = tentAlerts.length + tentPending.length;
+  const attentionCountForTent = (tentId: string) =>
+    alerts.filter((alert) => !alert.tentId || alert.tentId === tentId).length +
+    pending.filter((item) => !item.tentId || item.tentId === tentId).length;
+
+  useEffect(() => {
+    if (!preferredTentId) return;
+    setSelectedTentId(preferredTentId);
+  }, [preferredTentId]);
 
   useEffect(() => {
     document.body.dataset.dashboardRedesign = "1";
@@ -162,6 +178,7 @@ export default function DashboardRedesignSurface({
   }, []);
 
   function chooseTent(next: DashboardTentChoice) {
+    if (saving) return;
     setSelectedTentId(next.id);
     setPlantTargetId(null);
     setShowAllPlants(false);
@@ -197,7 +214,7 @@ export default function DashboardRedesignSurface({
     <div data-testid="dashboard-redesign" className="dashboard-redesign space-y-4">
       <nav
         aria-label={DASHBOARD_REDESIGN_COPY.navLabel}
-        className="flex gap-2"
+        className="sr-only md:not-sr-only md:flex md:gap-2"
         data-testid="dashboard-redesign-nav"
       >
         <Link
@@ -265,6 +282,8 @@ export default function DashboardRedesignSurface({
             type="button"
             role="tab"
             aria-selected={row.id === tent.id}
+            aria-label={row.name}
+            disabled={saving}
             className={`min-h-11 shrink-0 rounded-t-xl border px-3 text-sm ${
               row.id === tent.id
                 ? "border-primary font-semibold"
@@ -273,6 +292,14 @@ export default function DashboardRedesignSurface({
             onClick={() => chooseTent(row)}
           >
             {row.name}
+            {attentionCountForTent(row.id) > 0 ? (
+              <span
+                aria-hidden="true"
+                className="ml-2 rounded-full bg-amber-500 px-1.5 text-xs text-black"
+              >
+                {attentionCountForTent(row.id)}
+              </span>
+            ) : null}
           </button>
         ))}
       </div>
@@ -293,10 +320,17 @@ export default function DashboardRedesignSurface({
         </h2>
         {attentionCount === 0 ? (
           <p className="text-sm text-muted-foreground">
-            {DASHBOARD_REDESIGN_COPY.needsAttentionEmpty}
+            {attentionKnown
+              ? DASHBOARD_REDESIGN_COPY.needsAttentionEmpty
+              : DASHBOARD_REDESIGN_COPY.needsAttentionUnknown}
           </p>
         ) : (
           <ul className="mt-2 space-y-2">
+            {attentionKnown ? null : (
+              <li className="text-sm text-muted-foreground">
+                {DASHBOARD_REDESIGN_COPY.needsAttentionUnknown}
+              </li>
+            )}
             {tentAlerts.map((alert) => (
               <li key={alert.id} className="rounded-xl border border-border/50 p-3">
                 <p className="text-sm font-medium">{alert.title}</p>
@@ -337,8 +371,10 @@ export default function DashboardRedesignSurface({
           ))}
         </dl>
 
+        <WhatTheseMean />
+
         <h2 className="mt-4 font-display text-lg font-semibold">
-          {DASHBOARD_REDESIGN_COPY.plantsHeading}
+          {DASHBOARD_REDESIGN_COPY.plantsIn(tent.name)}
         </h2>
         {tentPlants.length === 0 ? (
           <p className="text-sm text-muted-foreground">{DASHBOARD_REDESIGN_COPY.plantsEmpty}</p>
@@ -349,7 +385,14 @@ export default function DashboardRedesignSurface({
                 key={plant.id}
                 className="flex items-center justify-between gap-2 border-t border-border/40 py-2"
               >
-                <span className="min-w-0 truncate text-sm">{plant.name}</span>
+                <span className="min-w-0">
+                  <span className="block truncate text-sm">{plant.name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {plant.lastNote.trim()
+                      ? DASHBOARD_REDESIGN_COPY.lastLog(plant.lastNote.trim())
+                      : DASHBOARD_REDESIGN_COPY.noLogYet}
+                  </span>
+                </span>
                 <button
                   type="button"
                   aria-label={`${DASHBOARD_REDESIGN_COPY.notePlant} ${plant.name}`}
@@ -374,6 +417,9 @@ export default function DashboardRedesignSurface({
             {DASHBOARD_REDESIGN_COPY.showAllPlants(tentPlants.length)}
           </button>
         ) : null}
+        <Link to={dailyCheckHref} className="mt-2 inline-block text-sm underline">
+          {DASHBOARD_REDESIGN_COPY.guidedCheck(tent.name)}
+        </Link>
       </section>
 
       <section
@@ -480,7 +526,7 @@ export default function DashboardRedesignSurface({
 
       <div
         data-testid="dashboard-redesign-log-bar"
-        className="dashboard-redesign-log-bar fixed inset-x-0 z-40 border-t border-border bg-card px-3 py-2 md:static md:rounded-2xl md:border"
+        className="dashboard-redesign-log-bar fixed inset-x-0 z-40 border-t border-border bg-card px-3 pt-2 pb-0 md:static md:rounded-2xl md:border md:py-2"
         data-bottom={dashboardRedesignLogBarBottom()}
         style={{ bottom: dashboardRedesignLogBarBottom() }}
       >
@@ -492,11 +538,21 @@ export default function DashboardRedesignSurface({
             </span>
           </p>
           <div className="flex gap-2">
-            <button type="button" className="text-sm underline" onClick={() => setChangeOpen(true)}>
+            <button
+              type="button"
+              className="text-sm underline"
+              disabled={saving}
+              onClick={() => setChangeOpen(true)}
+            >
               {DASHBOARD_REDESIGN_COPY.change}
             </button>
             {logKind ? (
-              <button type="button" className="text-sm underline" onClick={() => setLogKind(null)}>
+              <button
+                type="button"
+                className="text-sm underline"
+                disabled={saving}
+                onClick={() => setLogKind(null)}
+              >
                 {DASHBOARD_REDESIGN_COPY.close}
               </button>
             ) : null}
@@ -517,6 +573,7 @@ export default function DashboardRedesignSurface({
               type="button"
               aria-pressed={logKind === kind}
               className="min-h-12 rounded-xl border border-border text-sm font-semibold"
+              disabled={saving}
               onClick={() => {
                 if (kind === "feed" && target) {
                   onOpenFeed({ tentId: target.tentId, plantId: target.plantId });
@@ -553,6 +610,7 @@ export default function DashboardRedesignSurface({
               id="dashboard-redesign-note"
               ref={noteRef}
               value={note}
+              readOnly={saving}
               onChange={(event) => setNote(event.target.value)}
               className="min-h-24 rounded-xl border border-border bg-background p-3"
             />
@@ -577,6 +635,7 @@ export default function DashboardRedesignSurface({
               ref={waterRef}
               inputMode="decimal"
               value={volumeMl}
+              readOnly={saving}
               onChange={(event) => setVolumeMl(event.target.value)}
               className="min-h-12 rounded-xl border border-border bg-background px-3"
             />
@@ -592,6 +651,7 @@ export default function DashboardRedesignSurface({
               <button
                 type="button"
                 className="mt-2 text-sm underline"
+                disabled={saving}
                 onClick={() => {
                   if (!target) return;
                   onOpenExistingLog({
@@ -633,6 +693,7 @@ export default function DashboardRedesignSurface({
                 <button
                   type="button"
                   className="min-h-11 w-full rounded-xl border border-border px-3 text-left text-sm"
+                  disabled={saving}
                   onClick={() => {
                     setMoreOpen(false);
                     onOpenExistingLog({
@@ -685,6 +746,38 @@ export default function DashboardRedesignSurface({
             </button>
           </div>
         </div>
+      ) : null}
+    </div>
+  );
+}
+
+function WhatTheseMean() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mt-3">
+      <button
+        type="button"
+        className="text-sm underline"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
+        {open ? DASHBOARD_REDESIGN_COPY.hideWhatTheseMean : DASHBOARD_REDESIGN_COPY.whatTheseMean}
+      </button>
+      {open ? (
+        <dl className="mt-2 space-y-2 text-sm text-muted-foreground">
+          <div>
+            <dt className="font-medium text-foreground">VPD</dt>
+            <dd>{DASHBOARD_REDESIGN_COPY.vpdMeaning}</dd>
+          </div>
+          <div>
+            <dt className="font-medium text-foreground">Light</dt>
+            <dd>{DASHBOARD_REDESIGN_COPY.lightMeaning}</dd>
+          </div>
+          <div>
+            <dt className="font-medium text-foreground">Fresh and stale</dt>
+            <dd>{DASHBOARD_REDESIGN_COPY.freshMeaning}</dd>
+          </div>
+        </dl>
       ) : null}
     </div>
   );

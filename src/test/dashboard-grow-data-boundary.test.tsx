@@ -250,7 +250,18 @@ function renderDashboard() {
     </QueryClientProvider>
   );
   const view = render(tree());
-  return { ...view, rerenderDashboard: () => view.rerender(tree()) };
+  const openExisting = () => {
+    const row = view.container.querySelector('[data-testid="dashboard-existing-features"]');
+    if (row instanceof HTMLDetailsElement) row.open = true;
+  };
+  openExisting();
+  return {
+    ...view,
+    rerenderDashboard: () => {
+      view.rerender(tree());
+      openExisting();
+    },
+  };
 }
 
 function pendingFirstRead(fetchStatus: "paused" | "idle") {

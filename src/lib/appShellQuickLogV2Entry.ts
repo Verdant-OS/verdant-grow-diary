@@ -39,18 +39,29 @@ export class AppShellQuickLogV2Entry {
   }
 
   /**
-   * Harvest, Photo, and training have no V2 action. Those handoffs stay on
-   * the legacy Quick Log so the activity id is kept. Water, note, and feed
-   * stay on V2.
+   * Activities with no V2 action stay on the legacy Quick Log so the
+   * activity id is kept. Water, note, and feed stay on V2.
    */
   static legacyHandoffActivity(args: {
     activityId?: unknown;
     eventType?: unknown;
-  }): "harvest" | "photo" | "training" | null {
+  }):
+    | "harvest"
+    | "photo"
+    | "training"
+    | "defoliation"
+    | "environment_check"
+    | "issue_observation"
+    | "manual_sensor_snapshot"
+    | null {
     if (
       args.activityId === "harvest" ||
       args.activityId === "photo" ||
-      args.activityId === "training"
+      args.activityId === "training" ||
+      args.activityId === "defoliation" ||
+      args.activityId === "environment_check" ||
+      args.activityId === "issue_observation" ||
+      args.activityId === "manual_sensor_snapshot"
     ) {
       return args.activityId;
     }

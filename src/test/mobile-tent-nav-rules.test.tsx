@@ -71,7 +71,7 @@ function renderAt(path: string, children: ReactNode = <MobileNav />) {
 
 function tentLink() {
   const nav = screen.getByRole("navigation", { name: "Primary navigation" });
-  return within(nav).getByText("Tent").closest("a");
+  return within(nav).getByText("Grow").closest("a");
 }
 
 beforeEach(() => {

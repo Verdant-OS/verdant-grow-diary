@@ -35,7 +35,7 @@ export interface DashboardLogTarget {
 }
 
 export interface DashboardReadingTile {
-  label: "TEMP" | "RH" | "VPD";
+  label: "TEMP" | "RH" | "VPD" | "LIGHT";
   value: string | null;
   word: DashboardReadingWord;
   source: string | null;
@@ -139,6 +139,14 @@ function slotWord(slot: ReadingSlot | undefined, stuck: boolean): DashboardReadi
   if (stuck) return "not trusted";
   const source = (slot.source ?? "").toLowerCase();
   if (source.includes("stale") || source.includes("historical")) return "stale";
+  if (
+    source.includes("degraded") ||
+    source.includes("needs verification") ||
+    source.includes("invalid") ||
+    source.includes("unknown")
+  ) {
+    return "not trusted";
+  }
   return "fresh";
 }
 
@@ -149,6 +157,7 @@ export function buildDashboardReadingTiles(
   const temp = byLabel.get("TEMP");
   const rh = byLabel.get("RH");
   const vpd = byLabel.get("VPD");
+  const light = byLabel.get("PPFD");
   const rhNumber = numericFromDisplay(rh?.value ?? null);
   const rhStuck =
     rhNumber !== null && (isHumidityStuckExtreme(rhNumber) || isStuckZeroOrHundredPct(rhNumber));
@@ -177,6 +186,13 @@ export function buildDashboardReadingTiles(
       word: vpdOk ? slotWord(vpd, false) : "missing",
       source: vpdOk ? (vpd?.source ?? null) : null,
       ageLabel: vpdOk ? (vpd?.ageLabel ?? null) : null,
+    },
+    {
+      label: "LIGHT",
+      value: light?.value && light.value.trim() !== "" ? light.value : null,
+      word: slotWord(light, false),
+      source: light?.source ?? null,
+      ageLabel: light?.ageLabel ?? null,
     },
   ];
   return tiles;

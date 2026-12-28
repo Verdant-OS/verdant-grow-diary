@@ -84,6 +84,7 @@ commands_and_results:
 - bun run build — exit 0
 - E2E_BASE_URL=http://127.0.0.1:8080 bunx playwright test --project=chromium-mocked e2e/dashboard-mobile-overflow.spec.ts e2e/ui-overhaul-responsive.spec.ts e2e/mobile-horizontal-overflow-2203.spec.ts e2e/dashboard-mobile-label-fab-2740.spec.ts — 19 passed
 - First full e2e/core-link-form-census.spec.ts run — 11 passed, 1 failed: public batch 1/5 /contact field "Name *" could not be restored. Isolated rerun of batch 1/5 passed. Full rerun — 12 passed.
+- node scripts/scorer-lock.mjs --report --strict --base 805ca5d304adb49f6b318925393d563be164be82 — 14 changed scorers, 0 still locked. The 14 are the edited unlocked tests listed above. No other locked test was changed.
 not_measured: real phone keyboard, real devices, production, authenticated production e2e (BLOCKED, no owner credentials), Aikido scan (BLOCKED, sign-in required), full bunx vitest run
 gate: locked tests changed, so Seat A + Seat C + Matthew's own yes at the exact SHA. This pull request stays draft.
 claimed_by: Cursor cloud agent, 2026-12-27 23:47 UTC

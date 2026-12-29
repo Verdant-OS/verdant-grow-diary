@@ -52,8 +52,13 @@ import { retirePreviousPlantProfilePhoto } from "@/lib/plantProfilePhotoReplacem
 import { usePlantProfilePhotoPreview } from "@/hooks/usePlantProfilePhotoPreview";
 import PlantProfilePhotoPreview from "@/components/PlantProfilePhotoPreview";
 import {
+  PLANT_EDIT_TENTS_LOADING_MESSAGE,
+  PLANT_EDIT_TENTS_UNAVAILABLE_MESSAGE,
+  PLANT_EDIT_TENT_UNKNOWN_PLACEHOLDER,
   buildPlantEditGrowIdFromTent,
+  buildPlantEditTentUpdate,
   formatPlantEditSaveError,
+  nextPlantEditTentSelectValue,
   normalizePlantEditTentSelectValue,
   resolvePlantEditTentOptions,
 } from "@/lib/plantEditSaveRules";
@@ -122,7 +127,10 @@ interface SelectedPhoto {
 export default function EditPlantDialog({ plant, trigger }: Props) {
   const { user } = useAuth();
   const qc = useQueryClient();
-  const { data: allTents = [] } = useTents();
+  const { data: loadedTents, isError: tentsFailed } = useTents();
+  // Undefined means "not known yet", which is different from "no tents".
+  const tentsLoaded = loadedTents !== undefined;
+  const allTents = useMemo(() => loadedTents ?? [], [loadedTents]);
   const { grows: knownGrows, refresh: refreshGrows } = useGrows();
   const tentOptions = useMemo(
     () =>
@@ -141,6 +149,7 @@ export default function EditPlantDialog({ plant, trigger }: Props) {
   const [selected, setSelected] = useState<SelectedPhoto | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const libraryInputRef = useRef<HTMLInputElement | null>(null);
+  const tentChangedByGrower = useRef(false);
 
   const [form, setForm] = useState({
     name: plant.name ?? "",
@@ -173,13 +182,30 @@ export default function EditPlantDialog({ plant, trigger }: Props) {
         last_note: plant.lastNote ?? "",
         plant_type: plant.plantType ?? "unknown",
       });
+      tentChangedByGrower.current = false;
       resetLocalPhotoState();
     } else {
       resetLocalPhotoState();
     }
     // Also reset when the target plant id changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, plant.id, availableTentIds.join("|")]);
+  }, [open, plant.id]);
+
+  // Tents can arrive after the dialog opens. Only the picker follows them:
+  // resetting the whole form here would discard what the grower typed.
+  const availableTentKey = availableTentIds.join("|");
+  useEffect(() => {
+    setForm((prev) => ({
+      ...prev,
+      tent_id: nextPlantEditTentSelectValue({
+        current: prev.tent_id,
+        changedByGrower: tentChangedByGrower.current,
+        storedTentId: plant.tentId,
+        availableTentIds,
+      }),
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [availableTentKey]);
 
   // Object-URL lifecycle (create + decode-probe + revoke) is owned by
   // the preview hook so unsupported HEIC/HEIF browsers see the
@@ -262,7 +288,7 @@ export default function EditPlantDialog({ plant, trigger }: Props) {
       strain: form.strain.trim(),
       stage: form.stage,
       ...buildPlantHealthEditUpdate(plant.health, form.health),
-      tent_id: resolvedTentId,
+      ...buildPlantEditTentUpdate({ tentsLoaded, selectedTentId: resolvedTentId }),
       last_note: form.last_note.trim() || null,
       ...buildPlantTypeUpdate(plant.plantType, form.plant_type),
       ...(growPatch ?? {}),
@@ -575,9 +601,25 @@ export default function EditPlantDialog({ plant, trigger }: Props) {
           </div>
           <div>
             <Label>Tent</Label>
-            <Select value={form.tent_id} onValueChange={(v) => setForm({ ...form, tent_id: v })}>
+            <Select
+              value={tentsLoaded ? form.tent_id : ""}
+              disabled={!tentsLoaded}
+              onValueChange={(v) => {
+                // The picker can report "" while its options change. That is
+                // never a choice the grower made.
+                if (!v) return;
+                tentChangedByGrower.current = true;
+                setForm({ ...form, tent_id: v });
+              }}
+            >
               <SelectTrigger data-testid="edit-plant-tent">
-                <SelectValue />
+                <SelectValue
+                  placeholder={
+                    tentsFailed
+                      ? PLANT_EDIT_TENT_UNKNOWN_PLACEHOLDER
+                      : PLANT_EDIT_TENTS_LOADING_MESSAGE
+                  }
+                />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">No tent</SelectItem>
@@ -588,6 +630,15 @@ export default function EditPlantDialog({ plant, trigger }: Props) {
                 ))}
               </SelectContent>
             </Select>
+            {!tentsLoaded && tentsFailed && (
+              <p
+                role="status"
+                className="text-[11px] text-muted-foreground mt-1"
+                data-testid="edit-plant-tents-unavailable"
+              >
+                {PLANT_EDIT_TENTS_UNAVAILABLE_MESSAGE}
+              </p>
+            )}
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>

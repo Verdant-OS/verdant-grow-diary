@@ -167,3 +167,38 @@ owner: Cursor cloud agent for this slice
 last_updated: 2026-12-29 20:05 UTC, by Cursor cloud agent
 ```
 
+## Dated correction — 2026-12-29 20:50 UTC
+
+The 20:05 UTC correction said a tent from another grow is not selected and is not saved to. That was true on a fresh mount only. Seat A FAIL and Seat C PASS-with-P2 at `8cf9a94c8f78096d89158a90968c7d7c8cb4dd48` found that a mounted dashboard could keep the previous grow's tent after `?growId=` changed, and that plant diary reads ran once per plant in the account. This correction records the fix. Do not treat earlier `head_sha` lines as current.
+
+```text
+TASK DASHBOARD-REDESIGN-20261227  priority: other  status: OPEN
+correction_of: the 2026-12-29 20:05 UTC block above
+branch: cursor/dashboard-redesign-0e04
+base: verdant-grow-diary at 805ca5d304adb49f6b318925393d563be164be82
+pr: #3323 (https://github.com/Verdant-OS/verdant-grow-diary/pull/3323)
+prior_remote_sha_verified: 8cf9a94c8f78096d89158a90968c7d7c8cb4dd48 before this push
+head_sha: the commit that records this correction moves the head; the pull request body names the pushed SHA
+state: ready for review; not a draft. Do not queue, merge, deploy, or publish.
+unlock: no locked test was edited in this pass. New files only: src/test/dashboard-redesign-grow-switch.test.tsx and src/test/dashboard-redesign-plant-activity-scope.test.tsx.
+telemetry: DashboardRedesignMount telemetryIntent stays null. src/test/funnel-events-wiring.test.ts was not edited.
+decisions:
+- The selected tent is chosen only from the current grow's tents prop. When that list changes and the selected tent is not in it, the page selects a preferred tent only if that tent is in the current list, otherwise the first current tent.
+- The Change sheet can still list tents from other grows. Choosing one calls onSelectTent, which switches the grow. Until that grow's tents arrive, the page keeps showing a tent from the current list, so a save cannot target the other grow's tent.
+- Plant diary activity is read only for plants whose tent belongs to the active grow. Other plants in the account are not queried on that dashboard load.
+commands_and_results:
+- On the 8cf9a94c source, bunx vitest run src/test/dashboard-redesign-grow-switch.test.tsx src/test/dashboard-redesign-plant-activity-scope.test.tsx — 2 files, 3 failed.
+- After the fix, bunx vitest run on the grow-switch, plant-activity-scope, grow-scope, surface, persistence, PPFD, targets-editor, and tonight-tent files — 8 files, 36 passed. The persistence test printed an act(...) warning.
+- bun run typecheck — exit 0
+- bun run lint — exit 0, 0 errors, 3999 warnings
+- node scripts/scorer-lock.mjs --report --strict — 16 changed scorers, 16 still locked. The command exits 2 when changed scorers are listed.
+- bunx playwright test --project=chromium-mocked e2e/dashboard-mobile-overflow.spec.ts e2e/ui-overhaul-responsive.spec.ts e2e/mobile-horizontal-overflow-2203.spec.ts e2e/dashboard-mobile-label-fab-2740.spec.ts — 19 passed.
+- Mocked browser at 393x852: Change from Grow A to Tent B moved the URL to grow B. A client-side return to grow A showed Tent A, and the per-plant diary read on grow A was only Maple.
+not_measured: native local suite (BLOCKED, Docker unavailable), real phone keyboard, real devices, production, authenticated production e2e (BLOCKED, no owner credentials), Aikido scan (BLOCKED, sign-in required), full bunx vitest run, bun run build (runs after this commit)
+gate: locked tests changed on this pull request, so Seat A + Seat C + Matthew's own yes at the exact SHA. This pull request is ready for review and is not a draft.
+claimed_by: Cursor cloud agent, 2026-12-29 20:50 UTC
+owner: Cursor cloud agent for this slice
+last_updated: 2026-12-29 20:50 UTC, by Cursor cloud agent
+```
+
+

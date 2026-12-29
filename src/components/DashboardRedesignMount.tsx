@@ -170,7 +170,14 @@ export default function DashboardRedesignMount({
     Array.isArray(allPlantsQuery.data) && allPlantsQuery.data.length > 0
       ? allPlantsQuery.data
       : plants;
-  const plantActivity = useTentPlantRosterActivity(plantSource);
+  const activityTentIds = new Set(
+    (activeGrowId
+      ? changeSource.filter((tent) => !tent.growId || tent.growId === activeGrowId)
+      : tents
+    ).map((tent) => tent.id),
+  );
+  const activityPlants = plantSource.filter((plant) => activityTentIds.has(plant.tentId));
+  const plantActivity = useTentPlantRosterActivity(activityPlants);
   const plantChoices: DashboardPlantChoice[] = plantSource.map((plant) => {
     const readState = plantActivity.readStateByPlantId[plant.id];
     const lastLogKnown = readState === "ready";

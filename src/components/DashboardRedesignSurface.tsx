@@ -128,9 +128,8 @@ export default function DashboardRedesignSurface({
   const noteRef = useRef<HTMLTextAreaElement | null>(null);
   const waterRef = useRef<HTMLInputElement | null>(null);
 
-  const tentPool = changeTents.length > 0 ? changeTents : tents;
-  const tent = selectDashboardTent(tentPool, selectedTentId);
-  const tabTents = tent && !tents.some((row) => row.id === tent.id) ? [...tents, tent] : tents;
+  const tent = selectDashboardTent(tents, selectedTentId);
+  const tabTents = tents;
   const tentPlants = tent ? plantsInTent(plants, tent.id) : [];
   const shownPlants = visiblePlants(tentPlants, showAllPlants);
   const target = resolveDashboardLogTarget({
@@ -148,10 +147,16 @@ export default function DashboardRedesignSurface({
     pending.filter((item) => !item.tentId || item.tentId === tentId).length;
 
   useEffect(() => {
-    if (!preferredTentId) return;
-    if (!tents.some((row) => row.id === preferredTentId)) return;
-    setSelectedTentId(preferredTentId);
-  }, [preferredTentId, tents]);
+    if (selectedTentId && tents.some((row) => row.id === selectedTentId)) {
+      if (preferredTentId && tents.some((row) => row.id === preferredTentId)) {
+        setSelectedTentId(preferredTentId);
+      }
+      return;
+    }
+    const restored =
+      preferredTentId && tents.some((row) => row.id === preferredTentId) ? preferredTentId : null;
+    setSelectedTentId(restored ?? tents[0]?.id ?? null);
+  }, [preferredTentId, selectedTentId, tents]);
 
   useEffect(() => {
     document.body.dataset.dashboardRedesign = "1";

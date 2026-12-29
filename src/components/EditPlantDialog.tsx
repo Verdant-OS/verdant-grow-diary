@@ -122,7 +122,14 @@ interface SelectedPhoto {
 export default function EditPlantDialog({ plant, trigger }: Props) {
   const { user } = useAuth();
   const qc = useQueryClient();
-  const { data: allTents = [] } = useTents();
+  const tentsQuery = useTents();
+  const allTents = tentsQuery.data ?? [];
+  // Existing tests mock `{ data }` only; treat a provided list as loaded.
+  const tentsLoaded =
+    tentsQuery.isSuccess === true ||
+    (Array.isArray(tentsQuery.data) &&
+      tentsQuery.isLoading !== true &&
+      tentsQuery.isError !== true);
   const { grows: knownGrows, refresh: refreshGrows } = useGrows();
   const tentOptions = useMemo(
     () =>
@@ -247,8 +254,15 @@ export default function EditPlantDialog({ plant, trigger }: Props) {
     // Never re-submit a stale tent_id that is not in the selectable list —
     // plants UPDATE RLS WITH CHECK rejects missing tents and previously
     // blocked every field change (including stage → Flowering).
-    const resolvedTentId =
-      form.tent_id === "none" || !availableTentIds.includes(form.tent_id) ? null : form.tent_id;
+    // If the tent list has not loaded, keep the plant's stored tent rather
+    // than sending null and detaching it.
+    const resolvedTentId = !tentsLoaded
+      ? plant.tentId && plant.tentId.length > 0
+        ? plant.tentId
+        : null
+      : form.tent_id === "none" || !availableTentIds.includes(form.tent_id)
+        ? null
+        : form.tent_id;
     const selectedTent = resolvedTentId ? tents.find((t) => t.id === resolvedTentId) : undefined;
     const growPatch = buildPlantEditGrowIdFromTent({
       selectedTentId: resolvedTentId,

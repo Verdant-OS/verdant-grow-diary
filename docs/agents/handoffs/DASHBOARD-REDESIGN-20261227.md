@@ -92,3 +92,40 @@ claimed_by: Cursor cloud agent, 2026-12-27 23:47 UTC
 owner: Cursor cloud agent for this slice
 last_updated: 2026-12-27 20:04 CT, by Cursor cloud agent
 ```
+
+## Dated correction — 2026-12-29 17:53 UTC
+
+The blocks above are earlier handoffs. They are stale. This correction records the follow-up approved at `e832e83aa1d5855a6edd66c4102098df8eb97f02`. Do not treat the earlier `head_sha` lines as current.
+
+```text
+TASK DASHBOARD-REDESIGN-20261227  priority: other  status: OPEN
+correction_of: the 2026-12-27 20:04 CT block above
+branch: cursor/dashboard-redesign-0e04
+base: verdant-grow-diary at 805ca5d304adb49f6b318925393d563be164be82
+pr: #3323 (https://github.com/Verdant-OS/verdant-grow-diary/pull/3323)
+prior_remote_sha_verified: e832e83aa1d5855a6edd66c4102098df8eb97f02 before this follow-up push
+implementation_sha: 9472e0b576535fc7b6a8b4829e78d3f61814734c
+head_sha: the follow-up commit that records this correction is the head named in the pull request body
+state: draft; do not mark ready, queue, merge, deploy, or publish
+unlock: Matthew approved unlocking src/test/funnel-events-wiring.test.ts and e2e-local/native-manual-reading-save-retrieve.spec.ts for PR #3323 at e832e83aa1d5855a6edd66c4102098df8eb97f02, only on cursor/dashboard-redesign-0e04, preserving existing coverage. No merge or deploy.
+decisions:
+- src/test/funnel-events-wiring.test.ts now lists src/components/DashboardRedesignMount.tsx with telemetryIntent null. That caller uses useQuickLogV2Save and save(built.payload, { verifyPersistedNote }) with no telemetryIntent and no trackQuickLogSuccess. Every earlier caller and check stayed.
+- e2e-local/native-manual-reading-save-retrieve.spec.ts opens dashboard-existing-features when that row is closed, then keeps the same Latest environment assertions: Humidity 55.0%, Temperature 77.0°F, Manual, and not "No sensor data yet."
+- The phone log bar bottom adds the MobileNav 1px top and 1px bottom border. Measured gap from the lowest log button and from the bar to the nav top is 0 at 393x852 and 375x812, with the consent banner, after Decline, and with a 34px safe-area inset.
+- e2e-local/native-revision-recovery.spec.ts was not edited. Save correction stays disabled while no reason chip is selected. The CI video at job 161441473560 shows the corrected note filled and no reason chip selected. QuickLogEntryIntegrityControls.tsx, Timeline.tsx, dialog.tsx, and QuickLogHistoryPanels.tsx are unchanged versus origin/verdant-grow-diary and versus the passing native head 128bfa0461616ca44256ffdeb44a453ea84d8790. That passing run completed this test in 19.2s. A mocked desktop Timeline run on this head selected Typo and enabled Save correction in 12 of 12 trials. No product change was made for that failure. Native rerun is BLOCKED here because Docker is unavailable.
+commands_and_results:
+- node scripts/scorer-lock.mjs --report --strict before relock — 16 changed scorers, 14 still locked. The two unlocked files were then relocked.
+- node scripts/scorer-lock.mjs --report --strict after relock — 16 changed scorers, 16 still locked. The 16 are the 14 previously renegotiated locked tests plus the two files unlocked for this follow-up. No other locked test was edited.
+- bunx vitest run src/test/funnel-events-wiring.test.ts src/test/dashboard-redesign-rules.test.ts src/test/dashboard-redesign-surface.test.tsx src/test/dashboard-redesign-persistence.test.tsx — 4 files, 57 passed. The persistence test printed an act(...) warning.
+- bun run typecheck — exit 0
+- bun run lint — exit 0, 0 errors, 4006 warnings
+- bun run build — exit 0, including publish provenance and postbuild SEO checks
+- E2E_BASE_URL=http://127.0.0.1:8080 bunx playwright test --project=chromium-mocked e2e/dashboard-mobile-overflow.spec.ts e2e/ui-overhaul-responsive.spec.ts e2e/mobile-horizontal-overflow-2203.spec.ts e2e/dashboard-mobile-label-fab-2740.spec.ts — 19 passed
+- Mocked desktop Timeline correction trials — 12 trials, 0 misses
+not_measured: native local suite (BLOCKED, Docker unavailable), real phone keyboard, real devices, production, authenticated production e2e (BLOCKED, no owner credentials), Aikido scan (BLOCKED, sign-in required), full bunx vitest run
+gate: locked tests changed, so Seat A + Seat C + Matthew's own yes at the exact SHA. This pull request stays draft.
+claimed_by: Cursor cloud agent, 2026-12-29 17:53 UTC
+owner: Cursor cloud agent for this slice
+last_updated: 2026-12-29 17:53 UTC, by Cursor cloud agent
+```
+

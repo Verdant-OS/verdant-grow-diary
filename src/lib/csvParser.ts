@@ -866,9 +866,12 @@ function unitFromValues(sample: number[]): { unit: RawTempUnit; ambiguous: boole
   const plausible = sample.filter(
     (n) => Number.isFinite(n) && n >= TEMP_UNIT_PLAUSIBLE_MIN && n <= TEMP_UNIT_PLAUSIBLE_MAX,
   );
-  if (plausible.length === 0) return { unit: "unknown", ambiguous: true };
-  const max = Math.max(...plausible);
-  const min = Math.min(...plausible);
+  // When every sampled value is outside the band, fall back to the raw
+  // min/max so an all-high Fahrenheit column (141–176) is not read as °C.
+  const decided = plausible.length > 0 ? plausible : sample.filter((n) => Number.isFinite(n));
+  if (decided.length === 0) return { unit: "unknown", ambiguous: true };
+  const max = Math.max(...decided);
+  const min = Math.min(...decided);
   if (max > 45) return { unit: "F", ambiguous: false };
   // 0–45: ambiguous overlap range (could be °C or low °F)
   if (min >= 0 && max <= 45) return { unit: "C", ambiguous: true };

@@ -23,6 +23,7 @@ export const DASHBOARD_REDESIGN_COPY = {
   guidedCheck: (tentName: string) => `Guided check for ${tentName}`,
   lastLog: (note: string) => `Last log ${note}`,
   noLogYet: "No log yet",
+  logHistoryUnavailable: "Log history is not available yet",
   plantsEmpty: "No plants in this tent yet.",
   showAllPlants: (count: number) => `Show all ${count} plants`,
   notePlant: "Note",

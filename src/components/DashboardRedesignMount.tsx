@@ -6,6 +6,8 @@ import DashboardRedesignSurface, {
 import { DASHBOARD_REDESIGN_COPY } from "@/constants/dashboardRedesignCopy";
 import { useQuickLogV2Save } from "@/hooks/useQuickLogV2Save";
 import { useGrowPlants, useGrowTents } from "@/hooks/useGrowData";
+import { useTentPlantRosterActivity } from "@/hooks/useTentPlantRosterActivity";
+import { buildPlantRecentActivity } from "@/lib/plantRecentActivityRules";
 import { useGrows } from "@/store/grows";
 import { buildQuickLogV2SavePayload } from "@/lib/quickLogV2SavePayload";
 import { dispatchQuickLogV2EntryCreated } from "@/lib/quickLogV2EntryCreatedEvent";
@@ -42,6 +44,7 @@ export interface DashboardRedesignMountProps {
   reloadRecent?: () => Promise<void>;
   attentionKnown?: boolean;
   onChangeGrow?: (growId: string) => void;
+  onEditTargets?: () => void;
 }
 
 const SELECTED_TENT_KEY = "dashboard-redesign-selected-tent";
@@ -92,6 +95,7 @@ export default function DashboardRedesignMount({
   reloadRecent,
   attentionKnown = true,
   onChangeGrow,
+  onEditTargets,
 }: DashboardRedesignMountProps) {
   const queryClient = useQueryClient();
   const { save } = useQuickLogV2Save();
@@ -166,13 +170,23 @@ export default function DashboardRedesignMount({
     Array.isArray(allPlantsQuery.data) && allPlantsQuery.data.length > 0
       ? allPlantsQuery.data
       : plants;
-  const plantChoices: DashboardPlantChoice[] = plantSource.map((plant) => ({
-    id: plant.id,
-    name: plant.name,
-    tentId: plant.tentId,
-    lastNote: plant.lastNote ?? "",
-    stage: plant.stage,
-  }));
+  const plantActivity = useTentPlantRosterActivity(plantSource);
+  const plantChoices: DashboardPlantChoice[] = plantSource.map((plant) => {
+    const readState = plantActivity.readStateByPlantId[plant.id];
+    const lastLogKnown = readState === "ready";
+    const latest = lastLogKnown
+      ? buildPlantRecentActivity(plantActivity.rows, { plantId: plant.id, limit: 10 })[0]
+      : undefined;
+    const latestText = (latest?.notePreview || latest?.displayLabel || "").trim();
+    return {
+      id: plant.id,
+      name: plant.name,
+      tentId: plant.tentId,
+      lastNote: latestText,
+      lastLogKnown,
+      stage: plant.stage,
+    };
+  });
 
   const startedAt =
     activeGrowId && grows.length > 0
@@ -287,10 +301,12 @@ export default function DashboardRedesignMount({
       alertsHref={alertsPath()}
       actionsHref={actionsPath()}
       doctorHref="/doctor"
-      dailyCheckHref="/daily-check"
+      dailyCheckHref={withGrowId("/daily-check", activeGrowId ?? undefined)}
+      growId={activeGrowId}
       attentionKnown={attentionKnown}
       preferredTentId={preferredTentId}
       confirmation={confirmation}
+      onEditTargets={onEditTargets}
       onSelectTent={(tent) => {
         setActiveGrowId(tent.growId);
         setPreferredTentId(tent.id);

@@ -7,6 +7,14 @@ import { isHumidityStuckExtreme } from "@/lib/sensorTruthRules";
 import { isStuckZeroOrHundredPct } from "@/lib/ecowittTentSnapshotV0Rules";
 import { vpdAllowed, type ReadingSlot } from "@/lib/fieldNotebookViewModel";
 import { DASHBOARD_REDESIGN_COPY } from "@/constants/dashboardRedesignCopy";
+import {
+  selectDashboardSensorEvidenceRows,
+  type DashboardSensorEvidenceRow,
+} from "@/lib/dashboardSensorEvidenceRules";
+import { classifyPpfd } from "@/lib/ppfdRules";
+import { resolveSensorObservationTime } from "@/lib/sensorObservationTimeRules";
+import { formatAgeLabel } from "@/lib/sensorSnapshotFreshnessRules";
+import { isCurrentStateStale } from "@/lib/sensorTruthCanon";
 
 export type DashboardReadingWord = "fresh" | "stale" | "missing" | "not trusted";
 
@@ -23,6 +31,8 @@ export interface DashboardPlantChoice {
   name: string;
   tentId: string;
   lastNote: string;
+  /** False until this plant's diary read has finished. Omitted means known. */
+  lastLogKnown?: boolean;
   stage: string | null;
 }
 
@@ -149,6 +159,65 @@ function slotWord(slot: ReadingSlot | undefined, stuck: boolean): DashboardReadi
     return "not trusted";
   }
   return "fresh";
+}
+
+function ppfdObservedMs(row: DashboardSensorEvidenceRow): number {
+  const at = resolveSensorObservationTime(row);
+  const ms = at === null ? Number.NaN : Date.parse(at);
+  return Number.isFinite(ms) ? ms : Number.NEGATIVE_INFINITY;
+}
+
+/**
+ * Newest trusted PPFD row for one tent. Field-notebook slots omit PPFD, so
+ * the Light tile reads the same evidence rows the Dashboard already loaded.
+ * A missing row stays absent. An implausible value is labeled not trusted.
+ */
+export function dashboardPpfdSlotFromRows(
+  rows: readonly DashboardSensorEvidenceRow[] | undefined,
+  nowMs: number,
+): ReadingSlot | null {
+  const candidates = selectDashboardSensorEvidenceRows(rows ?? []).filter(
+    (row) => row.metric === "ppfd" || row.metric === "ppfd_umol_m2_s",
+  );
+  if (candidates.length === 0) return null;
+  const newest = candidates.slice().sort((a, b) => ppfdObservedMs(b) - ppfdObservedMs(a))[0];
+  if (!newest) return null;
+  const classified = classifyPpfd(newest.value);
+  if (classified.kind === "unknown") return null;
+  const capturedAt = resolveSensorObservationTime(newest);
+  const capturedAtMs = capturedAt === null ? null : Date.parse(capturedAt);
+  const ageLabel =
+    capturedAtMs !== null && Number.isFinite(capturedAtMs)
+      ? formatAgeLabel(Math.max(0, nowMs - capturedAtMs))
+      : null;
+  if (classified.kind === "invalid") {
+    return {
+      label: "PPFD",
+      value: `${classified.value} µmol`,
+      source: "invalid",
+      ageLabel,
+      capturedAtMs: capturedAtMs !== null && Number.isFinite(capturedAtMs) ? capturedAtMs : null,
+    };
+  }
+  const source = (newest.source ?? "").trim().toLowerCase();
+  const stale =
+    capturedAt !== null &&
+    isCurrentStateStale(capturedAt, { now: nowMs, source: newest.source ?? null });
+  return {
+    label: "PPFD",
+    value: `${Math.round(classified.value)} µmol`,
+    source: stale ? "stale" : source || "unknown",
+    ageLabel,
+    capturedAtMs: capturedAtMs !== null && Number.isFinite(capturedAtMs) ? capturedAtMs : null,
+  };
+}
+
+export function withDashboardPpfdSlot(
+  slots: readonly ReadingSlot[] | undefined,
+  ppfd: ReadingSlot | null,
+): ReadingSlot[] {
+  const withoutLight = (slots ?? []).filter((slot) => slot.label !== "PPFD");
+  return ppfd ? [...withoutLight, ppfd] : withoutLight;
 }
 
 export function buildDashboardReadingTiles(

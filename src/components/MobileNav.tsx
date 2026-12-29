@@ -226,7 +226,7 @@ export default function MobileNav() {
                     {(group.heading === "Labs" ? labsNavItems : group.items).map((m) => (
                       <NavLink
                         key={m.to}
-                        to={m.to}
+                        to={resolveMobilePrimaryHref(m.to, navigationGrowId)}
                         end={m.end}
                         onClick={() => setOpen(false)}
                         className={({ isActive }) =>

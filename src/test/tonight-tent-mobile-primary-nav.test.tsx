@@ -85,20 +85,28 @@ describe("active state", () => {
 });
 
 describe("Log keeps an explicit grow scope and never invents one", () => {
-  it("carries the grow from a /grows/:growId path", () => {
+  async function renderedLogHref() {
+    await act(async () => {
+      screen.getByText("Library").click();
+    });
+    const region = await screen.findByRole("region", { name: "More navigation destinations" });
+    return within(region).getByText("Log").closest("a")?.getAttribute("href");
+  }
+
+  it("carries the grow from a /grows/:growId path", async () => {
     renderAt("/grows/grow-1");
     expect(more.find((item) => item.label === "Log")?.to).toBe("/daily-check");
-    expect(resolveMobilePrimaryHref("/daily-check", "grow-1")).toBe("/daily-check?growId=grow-1");
+    expect(await renderedLogHref()).toBe("/daily-check?growId=grow-1");
   });
 
-  it("carries the grow from a ?growId= query", () => {
+  it("carries the grow from a ?growId= query", async () => {
     renderAt("/timeline?growId=grow-2");
-    expect(resolveMobilePrimaryHref("/daily-check", "grow-2")).toBe("/daily-check?growId=grow-2");
+    expect(await renderedLogHref()).toBe("/daily-check?growId=grow-2");
   });
 
-  it("stays unscoped when the URL names no grow", () => {
+  it("stays unscoped when the URL names no grow", async () => {
     renderAt("/tents");
-    expect(resolveMobilePrimaryHref("/daily-check", null)).toBe("/daily-check");
+    expect(await renderedLogHref()).toBe("/daily-check");
   });
 
   it("leaves Tent and Timeline hrefs unchanged under a grow scope", () => {

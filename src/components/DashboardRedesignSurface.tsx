@@ -16,6 +16,7 @@ import {
 } from "@/lib/dashboardRedesignRules";
 import type { ReadingSlot } from "@/lib/fieldNotebookViewModel";
 import { more, primary } from "@/components/MobileNav";
+import { resolveMobilePrimaryHref } from "@/lib/growerNavigationRules";
 
 export interface DashboardRedesignRecentItem {
   id: string;
@@ -64,9 +65,11 @@ export interface DashboardRedesignSurfaceProps {
   actionsHref: string;
   doctorHref: string;
   dailyCheckHref?: string;
+  growId?: string | null;
   attentionKnown?: boolean;
   preferredTentId?: string | null;
   confirmation: string | null;
+  onEditTargets?: () => void;
   onSave: (request: DashboardRedesignSaveRequest) => Promise<boolean>;
   onOpenFeed: (target: { tentId: string; plantId: string | null }) => void;
   onOpenExistingLog: (target: {
@@ -98,6 +101,7 @@ export default function DashboardRedesignSurface({
   actionsHref,
   doctorHref,
   dailyCheckHref = "/daily-check",
+  growId = null,
   attentionKnown = true,
   preferredTentId = null,
   confirmation,
@@ -105,9 +109,12 @@ export default function DashboardRedesignSurface({
   onOpenFeed,
   onOpenExistingLog,
   onSelectTent,
+  onEditTargets,
 }: DashboardRedesignSurfaceProps) {
+  const restoredTentId =
+    preferredTentId && tents.some((row) => row.id === preferredTentId) ? preferredTentId : null;
   const [selectedTentId, setSelectedTentId] = useState<string | null>(
-    preferredTentId ?? tents[0]?.id ?? null,
+    restoredTentId ?? tents[0]?.id ?? null,
   );
   const [plantTargetId, setPlantTargetId] = useState<string | null>(null);
   const [showAllPlants, setShowAllPlants] = useState(false);
@@ -142,8 +149,9 @@ export default function DashboardRedesignSurface({
 
   useEffect(() => {
     if (!preferredTentId) return;
+    if (!tents.some((row) => row.id === preferredTentId)) return;
     setSelectedTentId(preferredTentId);
-  }, [preferredTentId]);
+  }, [preferredTentId, tents]);
 
   useEffect(() => {
     document.body.dataset.dashboardRedesign = "1";
@@ -252,7 +260,10 @@ export default function DashboardRedesignSurface({
           <ul className="mt-3 grid gap-1 sm:grid-cols-2">
             {libraryLinks.map((item) => (
               <li key={`${item.to}-${item.label}`}>
-                <Link to={item.to} className="inline-flex min-h-11 items-center text-sm underline">
+                <Link
+                  to={resolveMobilePrimaryHref(item.to, growId)}
+                  className="inline-flex min-h-11 items-center text-sm underline"
+                >
                   {item.label}
                 </Link>
               </li>
@@ -388,9 +399,11 @@ export default function DashboardRedesignSurface({
                 <span className="min-w-0">
                   <span className="block truncate text-sm">{plant.name}</span>
                   <span className="block truncate text-xs text-muted-foreground">
-                    {plant.lastNote.trim()
-                      ? DASHBOARD_REDESIGN_COPY.lastLog(plant.lastNote.trim())
-                      : DASHBOARD_REDESIGN_COPY.noLogYet}
+                    {plant.lastLogKnown === false
+                      ? DASHBOARD_REDESIGN_COPY.logHistoryUnavailable
+                      : plant.lastNote.trim()
+                        ? DASHBOARD_REDESIGN_COPY.lastLog(plant.lastNote.trim())
+                        : DASHBOARD_REDESIGN_COPY.noLogYet}
                   </span>
                 </span>
                 <button
@@ -472,9 +485,9 @@ export default function DashboardRedesignSurface({
         <summary className="min-h-11 cursor-pointer font-semibold">
           {DASHBOARD_REDESIGN_COPY.targets}
         </summary>
-        <Link to={sensorsHref} className="text-sm underline">
+        <button type="button" className="text-sm underline" onClick={() => onEditTargets?.()}>
           {DASHBOARD_REDESIGN_COPY.editTargets}
-        </Link>
+        </button>
       </details>
       <details className="rounded-2xl border border-border bg-card p-4">
         <summary className="min-h-11 cursor-pointer font-semibold">
@@ -718,11 +731,11 @@ export default function DashboardRedesignSurface({
           aria-label={DASHBOARD_REDESIGN_COPY.changeTitle}
           className="fixed inset-0 z-50 flex items-end bg-black/50 p-4 md:items-center md:justify-center"
         >
-          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-4">
-            <h2 className="font-display text-lg font-semibold">
+          <div className="flex max-h-[min(32rem,calc(100dvh-2rem))] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-border bg-card p-4">
+            <h2 className="shrink-0 font-display text-lg font-semibold">
               {DASHBOARD_REDESIGN_COPY.changeTitle}
             </h2>
-            <ul className="mt-3 space-y-2">
+            <ul className="mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto">
               {changeTents.map((row) => (
                 <li key={row.id}>
                   <button

@@ -25,6 +25,7 @@ import PageHeader from "@/components/PageHeader";
 import TimelineGrowVisitRecorder from "@/components/TimelineGrowVisitRecorder";
 import { FieldNotebookScope } from "@/components/FieldNotebookMount";
 import DashboardRedesignMount from "@/components/DashboardRedesignMount";
+import { dashboardPpfdSlotFromRows, withDashboardPpfdSlot } from "@/lib/dashboardRedesignRules";
 import {
   buildFieldNotebookReadingsByTent,
   type FieldNotebookTentSnapshot,
@@ -619,6 +620,16 @@ export default function Dashboard() {
     fieldNotebookTentSnapshots,
     nowTick,
   );
+  const redesignReadingsByTent = useMemo(() => {
+    const next: typeof fieldNotebookReadingsByTent = {};
+    for (const tent of tents) {
+      next[tent.id] = withDashboardPpfdSlot(
+        fieldNotebookReadingsByTent[tent.id],
+        dashboardPpfdSlotFromRows(readingsByTent[tent.id], nowTick),
+      );
+    }
+    return next;
+  }, [fieldNotebookReadingsByTent, nowTick, readingsByTent, tents]);
 
   // Another scope's rows are not this grow's alerts.
   const recentAlerts =
@@ -716,7 +727,7 @@ export default function Dashboard() {
         }
         tents={tents}
         plants={plants}
-        readingsByTent={fieldNotebookReadingsByTent}
+        readingsByTent={redesignReadingsByTent}
         recentItems={recent.status === "ok" ? recent.items : []}
         pendingItems={pending.status === "ok" ? pending.items : []}
         alerts={openAlertsView.kind === "known" ? persistedAlertsState.alerts : []}
@@ -725,6 +736,7 @@ export default function Dashboard() {
         onChangeGrow={(nextGrowId) => {
           navigate(withGrowId(location.pathname, nextGrowId));
         }}
+        onEditTargets={() => setTargetsEditorOpen(true)}
       />
       <details
         className="rounded-2xl border border-border bg-card p-4"
@@ -2061,11 +2073,11 @@ export default function Dashboard() {
               );
             })()}
           </section>
-          {scopedGrowId && (
+          {(scopedGrowId ?? activeGrowId) && (
             <GrowTargetsEditor
               open={targetsEditorOpen}
               onOpenChange={setTargetsEditorOpen}
-              growId={scopedGrowId}
+              growId={scopedGrowId ?? activeGrowId ?? ""}
               growName={scopedGrowName ?? undefined}
               onSaved={() => {
                 targetsState.reload();

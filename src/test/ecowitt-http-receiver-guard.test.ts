@@ -340,6 +340,45 @@ describe("replay", () => {
     expect(at(131)).toBe("replayed");
   });
 
+  describe("a small clock correction while running", () => {
+    /** Claims a gateway time of `captured` s when the PC clock reads `now` s after the start. */
+    const claimer = (replay: ReplayGuard) => (captured: number, now: number) =>
+      replay.claim(FAKE_PASSKEY, START_MS + captured * 1_000, START_MS + now * 1_000);
+
+    it.each([2, 30, 119])("keeps new readings when the clock goes back %i s", (back) => {
+      const claim = claimer(new ReplayGuard(START_MS));
+      expect(claim(600, 600)).toBe("ok");
+      expect(claim(601, 600 - back)).toBe("ok");
+      expect(claim(661, 660 - back)).toBe("ok");
+    });
+
+    it("still refuses copies after it", () => {
+      const claim = claimer(new ReplayGuard(START_MS));
+      expect(claim(600, 600)).toBe("ok");
+      expect(claim(600, 598)).toBe("replayed");
+    });
+
+    it("does not reopen a time it had already forgotten", () => {
+      const replay = new ReplayGuard(START_MS);
+      const claim = claimer(replay);
+      expect(claim(200, 200)).toBe("ok");
+      expect(claim(801, 801)).toBe("ok");
+      expect(replay.size).toBe(1);
+      // At 790 s the copy is young enough for the age check again.
+      expect(claim(200, 790)).toBe("before_start");
+      expect(claim(802, 791)).toBe("ok");
+    });
+
+    it("does not reopen times from before a restart", () => {
+      const claim = claimer(new ReplayGuard(START_MS));
+      expect(claim(10, 10)).toBe("before_start");
+      expect(claim(90, -20)).toBe("before_start");
+      // An earlier process could have accepted 110 s, from a gateway clock that runs ahead.
+      expect(claim(110, 30)).toBe("before_start");
+      expect(claim(121, 60)).toBe("ok");
+    });
+  });
+
   it("does not take two gateways' uploads in the same second for copies", async () => {
     const { pub, sent } = fakePublisher();
     const replay = new ReplayGuard(START_MS);

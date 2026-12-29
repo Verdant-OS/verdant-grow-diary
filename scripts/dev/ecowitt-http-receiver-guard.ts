@@ -251,9 +251,6 @@ export function checkUpload(body: string, config: GuardConfig, nowMs: number): U
   return { ok: true, passkey, capturedMs, payload, soilKeys, soilGaps, channelKeysSeen };
 }
 
-/** A clock change larger than this is a correction, not normal drift. */
-const CLOCK_STEP_MS = 1_000;
-
 /**
  * Refuses exact copies, also after a restart.
  *
@@ -262,22 +259,31 @@ const CLOCK_STEP_MS = 1_000;
  * have accepted: anything up to its own start plus the allowed clock skew. The
  * cost is a gap of about two minutes after each start. A missing reading is
  * better than the same reading twice.
+ *
+ * While it runs, a small clock correction (up to two minutes back) costs no
+ * reading and lets no copy through. A much larger one can reopen times it no
+ * longer remembers, because nothing is kept on disk.
  */
 export class ReplayGuard {
   private readonly seen = new Map<string, number>();
+  /** Every gateway time up to here is refused: it may have been accepted and forgotten. */
   private notAfterMs: number;
-  private lastNowMs: number;
   constructor(startedAtMs: number) {
-    this.lastNowMs = startedAtMs;
     this.notAfterMs = startedAtMs + MAX_FUTURE_SKEW_MS;
   }
   /** Claims the upload before publishing, so two copies in flight cannot both pass. */
   claim(passkey: string, capturedMs: number, nowMs: number): "ok" | "replayed" | "before_start" {
+    for (const [key, t] of this.seen) {
+      if (nowMs - t <= MAX_UPLOAD_AGE_MS) continue;
+      this.seen.delete(key);
+      this.notAfterMs = Math.max(this.notAfterMs, t);
+    }
     // A clock that started fast and was then corrected must not block real
-    // uploads until the wrong start time comes round again.
-    if (nowMs < this.lastNowMs - CLOCK_STEP_MS) this.notAfterMs = nowMs + MAX_FUTURE_SKEW_MS;
-    this.lastNowMs = nowMs;
-    for (const [key, t] of this.seen) if (nowMs - t > MAX_UPLOAD_AGE_MS) this.seen.delete(key);
+    // uploads until the wrong start time comes round again. Only lower the
+    // cutoff, and only when it is too far ahead for a small correction.
+    if (this.notAfterMs > nowMs + 2 * MAX_FUTURE_SKEW_MS) {
+      this.notAfterMs = nowMs + MAX_FUTURE_SKEW_MS;
+    }
     if (capturedMs <= this.notAfterMs) return "before_start";
     const key = this.key(passkey, capturedMs);
     if (this.seen.has(key)) return "replayed";

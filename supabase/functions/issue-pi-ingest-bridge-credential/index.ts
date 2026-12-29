@@ -1,8 +1,8 @@
 // Production wiring for issue-pi-ingest-bridge-credential. See handler.ts.
 //
-// The key provider is the intake's own (pi-ingest-readings/secretResolver.ts),
-// so the PI_INGEST_SECRET_KEY_V{N} env read stays in that one file and the
-// issuer and the intake always agree on key versions and key format.
+// The issuer and intake share the key provider in ../_shared/piIngestSecretKeys.ts.
+// It reads PI_INGEST_SECRET_KEY_V{N} from the environment so both functions
+// use the same key versions and format.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { requireLiveSensorEntitlement } from "../_shared/liveSensorEntitlementGate.ts";
 import { resolveServerBillingEnvironment } from "../_shared/unionEntitlementLookup.ts";

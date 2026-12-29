@@ -738,6 +738,20 @@ export default function Dashboard() {
         }}
         onEditTargets={() => setTargetsEditorOpen(true)}
       />
+      {(scopedGrowId ?? activeGrowId) && (
+        <GrowTargetsEditor
+          open={targetsEditorOpen}
+          onOpenChange={setTargetsEditorOpen}
+          growId={scopedGrowId ?? activeGrowId ?? ""}
+          growName={
+            scopedGrowName ??
+            grows.find((grow) => grow.id === (scopedGrowId ?? activeGrowId))?.name
+          }
+          onSaved={() => {
+            targetsState.reload();
+          }}
+        />
+      )}
       <details
         className="rounded-2xl border border-border bg-card p-4"
         data-testid="dashboard-existing-features"
@@ -2073,17 +2087,6 @@ export default function Dashboard() {
               );
             })()}
           </section>
-          {(scopedGrowId ?? activeGrowId) && (
-            <GrowTargetsEditor
-              open={targetsEditorOpen}
-              onOpenChange={setTargetsEditorOpen}
-              growId={scopedGrowId ?? activeGrowId ?? ""}
-              growName={scopedGrowName ?? undefined}
-              onSaved={() => {
-                targetsState.reload();
-              }}
-            />
-          )}
           <h2
             data-testid="dashboard-section-heading-recent-activity"
             className="font-display text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mt-6 mb-1"

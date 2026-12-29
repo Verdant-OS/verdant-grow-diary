@@ -9,8 +9,8 @@ base: verdant-grow-diary at 805ca5d304adb49f6b318925393d563be164be82
 checkout: git fetch origin cursor/dashboard-redesign-0e04 verdant-grow-diary && git switch cursor/dashboard-redesign-0e04 && git merge --ff-only "$VERIFIED_SHA" && test "$(git rev-parse HEAD)" = "$VERIFIED_SHA" && git merge origin/verdant-grow-diary
 pr: #3323 (https://github.com/Verdant-OS/verdant-grow-diary/pull/3323)
 head_sha: e0a0467318eef7722f33524ae8b1040c2d9432dc at 2026-12-27 23:48 UTC; this handoff update moves the head
-state: pushed draft
-current_step: draft pull request is open; do not mark ready
+state: ready for review; not a draft
+current_step: pull request is ready for review; do not convert it back to draft
 next_action: git fetch origin cursor/dashboard-redesign-0e04 && git rev-parse origin/cursor/dashboard-redesign-0e04
 post_merge_check: NOT_APPLICABLE until merge is granted. After a granted merge and publish, open the signed-in Dashboard on a phone-width viewport and confirm the log bar sits on the bottom nav with no gap, a saved note appears in Recent logs, and the confirmation does not cover that note.
 active_writer: Cursor cloud agent bc-069848b7-2389-591e-b2d7-ae4c6d100e04, 2026-12-27
@@ -106,7 +106,7 @@ pr: #3323 (https://github.com/Verdant-OS/verdant-grow-diary/pull/3323)
 prior_remote_sha_verified: e832e83aa1d5855a6edd66c4102098df8eb97f02 before this follow-up push
 implementation_sha: 9472e0b576535fc7b6a8b4829e78d3f61814734c
 head_sha: a8e59fd1a93e9c771d26465cd4b4b83edf10196f observed on origin/cursor/dashboard-redesign-0e04 at 2026-12-29 17:54 UTC. The commit that records this observed SHA is the head named in the pull request body.
-state: draft; do not mark ready, queue, merge, deploy, or publish
+state: ready for review; not a draft. Do not queue, merge, deploy, or publish.
 unlock: Matthew approved unlocking src/test/funnel-events-wiring.test.ts and e2e-local/native-manual-reading-save-retrieve.spec.ts for PR #3323 at e832e83aa1d5855a6edd66c4102098df8eb97f02, only on cursor/dashboard-redesign-0e04, preserving existing coverage. No merge or deploy.
 decisions:
 - src/test/funnel-events-wiring.test.ts now lists src/components/DashboardRedesignMount.tsx with telemetryIntent null. That caller uses useQuickLogV2Save and save(built.payload, { verifyPersistedNote }) with no telemetryIntent and no trackQuickLogSuccess. Every earlier caller and check stayed.
@@ -123,9 +123,47 @@ commands_and_results:
 - E2E_BASE_URL=http://127.0.0.1:8080 bunx playwright test --project=chromium-mocked e2e/dashboard-mobile-overflow.spec.ts e2e/ui-overhaul-responsive.spec.ts e2e/mobile-horizontal-overflow-2203.spec.ts e2e/dashboard-mobile-label-fab-2740.spec.ts — 19 passed
 - Mocked desktop Timeline correction trials — 12 trials, 0 misses
 not_measured: native local suite (BLOCKED, Docker unavailable), real phone keyboard, real devices, production, authenticated production e2e (BLOCKED, no owner credentials), Aikido scan (BLOCKED, sign-in required), full bunx vitest run
-gate: locked tests changed, so Seat A + Seat C + Matthew's own yes at the exact SHA. This pull request stays draft.
+gate: locked tests changed, so Seat A + Seat C + Matthew's own yes at the exact SHA. This pull request is ready for review and is not a draft.
 claimed_by: Cursor cloud agent, 2026-12-29 17:53 UTC
 owner: Cursor cloud agent for this slice
 last_updated: 2026-12-29 17:53 UTC, by Cursor cloud agent
+```
+
+## Dated correction — 2026-12-29 20:05 UTC
+
+The blocks above are earlier handoffs. They are stale where they still say the pull request is a draft. Matthew marked #3323 ready for review. This correction records the Seat A and Seat C FAIL fixes pinned to `a9a72292d355700088e524c99bbbd6937afbf62f`. Do not treat the earlier `head_sha` lines as current.
+
+```text
+TASK DASHBOARD-REDESIGN-20261227  priority: other  status: OPEN
+correction_of: the 2026-12-29 17:53 UTC block above
+branch: cursor/dashboard-redesign-0e04
+base: verdant-grow-diary at 805ca5d304adb49f6b318925393d563be164be82
+pr: #3323 (https://github.com/Verdant-OS/verdant-grow-diary/pull/3323)
+prior_remote_sha_verified: a9a72292d355700088e524c99bbbd6937afbf62f before this push
+implementation_sha: 1ad61928730f75e30744152d4db735b382a292cc
+head_sha: the commit that records this correction moves the head; the pull request body names the pushed SHA
+state: ready for review; not a draft. Do not queue, merge, deploy, or publish.
+unlock: src/test/tonight-tent-mobile-primary-nav.test.tsx is inside Cheeko's 2026-12-27 unlock for this branch only. It was unlocked, the rendered MobileNav Log href assertions were restored, the strict report was run, and the file was relocked. No other locked test was edited. src/test/funnel-events-wiring.test.ts was not edited. DashboardRedesignMount telemetryIntent stays null.
+decisions:
+- Library Log links, including the MobileNav sheet, go through resolveMobilePrimaryHref so an explicit growId stays on /daily-check.
+- Desktop Library links and dailyCheckHref use the current grow.
+- A restored preferredTentId is applied only when that tent is in the current grow's tent list. A tent from another grow is not selected and is not saved to.
+- The LIGHT tile shows a trusted saved PPFD row when one exists. Field-notebook slots stay TEMP, RH, and VPD.
+- Plant last-log text comes from the plant diary read, not plants.last_note.
+- Edit targets opens GrowTargetsEditor for scopedGrowId ?? activeGrowId, including the unscoped dashboard.
+- The Change sheet has a max height and the tent list scrolls.
+commands_and_results:
+- node scripts/scorer-lock.mjs --report --strict after relock — 16 changed scorers, 16 still locked. The command exits 2 when changed scorers are listed.
+- bunx vitest run src/test/dashboard-redesign-targets-editor.test.tsx src/test/dashboard-redesign-grow-scope.test.tsx src/test/dashboard-redesign-ppfd.test.ts src/test/tonight-tent-mobile-primary-nav.test.tsx src/test/dashboard-redesign-rules.test.ts src/test/dashboard-redesign-surface.test.tsx src/test/dashboard-redesign-persistence.test.tsx src/test/mobile-nav.test.tsx src/test/mobile-tent-nav-rules.test.tsx src/test/dashboard-grow-data-boundary.test.tsx — 10 files, 93 passed. The persistence test printed an act(...) warning.
+- bunx vitest run src/test/dashboard-tent-future-skew-rendered.test.tsx src/test/dashboard-alert-persistence-plant-read.test.tsx src/test/dashboard-grow-only-rendered.test.tsx src/test/v0-operating-loop-contract.test.ts — 4 files, 42 passed.
+- bun run typecheck — exit 0
+- bun run lint — exit 0, 0 errors, 3998 warnings
+- bun run build — exit 0, including publish provenance and postbuild SEO checks
+- bunx playwright test --project=chromium-mocked e2e/dashboard-mobile-overflow.spec.ts e2e/ui-overhaul-responsive.spec.ts e2e/mobile-horizontal-overflow-2203.spec.ts e2e/dashboard-mobile-label-fab-2740.spec.ts — first run 18 passed, 1 failed: AppShell clearance on Alerts and Settings at 393px, footerBottom 693 vs fabTop 607, consent banner visible. Isolated rerun of that test passed. Full rerun — 19 passed.
+not_measured: native local suite (BLOCKED, Docker unavailable), real phone keyboard, real devices, production, authenticated production e2e (BLOCKED, no owner credentials), Aikido scan (BLOCKED, sign-in required), full bunx vitest run
+gate: locked tests changed, so Seat A + Seat C + Matthew's own yes at the exact SHA. This pull request is ready for review and is not a draft.
+claimed_by: Cursor cloud agent, 2026-12-29 20:05 UTC
+owner: Cursor cloud agent for this slice
+last_updated: 2026-12-29 20:05 UTC, by Cursor cloud agent
 ```
 

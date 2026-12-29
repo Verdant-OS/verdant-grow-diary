@@ -188,13 +188,14 @@ decisions:
 - Plant diary activity is read only for plants whose tent belongs to the active grow. Other plants in the account are not queried on that dashboard load.
 commands_and_results:
 - On the 8cf9a94c source, bunx vitest run src/test/dashboard-redesign-grow-switch.test.tsx src/test/dashboard-redesign-plant-activity-scope.test.tsx — 2 files, 3 failed.
-- After the fix, bunx vitest run on the grow-switch, plant-activity-scope, grow-scope, surface, persistence, PPFD, targets-editor, and tonight-tent files — 8 files, 36 passed. The persistence test printed an act(...) warning.
+- After the fix, bunx vitest run src/test/dashboard-redesign-grow-switch.test.tsx src/test/dashboard-redesign-plant-activity-scope.test.tsx src/test/dashboard-redesign-grow-scope.test.tsx src/test/dashboard-redesign-surface.test.tsx src/test/dashboard-redesign-persistence.test.tsx src/test/dashboard-redesign-ppfd.test.ts src/test/dashboard-redesign-targets-editor.test.tsx src/test/tonight-tent-mobile-primary-nav.test.tsx — 8 files, 36 passed. The persistence test printed an act(...) warning.
 - bun run typecheck — exit 0
 - bun run lint — exit 0, 0 errors, 3999 warnings
 - node scripts/scorer-lock.mjs --report --strict — 16 changed scorers, 16 still locked. The command exits 2 when changed scorers are listed.
 - bunx playwright test --project=chromium-mocked e2e/dashboard-mobile-overflow.spec.ts e2e/ui-overhaul-responsive.spec.ts e2e/mobile-horizontal-overflow-2203.spec.ts e2e/dashboard-mobile-label-fab-2740.spec.ts — 19 passed.
+- bun run build — exit 0, including publish provenance and postbuild SEO checks. Stamp files rewritten by the build were restored and not committed.
 - Mocked browser at 393x852: Change from Grow A to Tent B moved the URL to grow B. A client-side return to grow A showed Tent A, and the per-plant diary read on grow A was only Maple.
-not_measured: native local suite (BLOCKED, Docker unavailable), real phone keyboard, real devices, production, authenticated production e2e (BLOCKED, no owner credentials), Aikido scan (BLOCKED, sign-in required), full bunx vitest run, bun run build (runs after this commit)
+not_measured: native local suite (BLOCKED, Docker unavailable), real phone keyboard, real devices, production, authenticated production e2e (BLOCKED, no owner credentials), Aikido scan (BLOCKED, sign-in required), full bunx vitest run
 gate: locked tests changed on this pull request, so Seat A + Seat C + Matthew's own yes at the exact SHA. This pull request is ready for review and is not a draft.
 claimed_by: Cursor cloud agent, 2026-12-29 20:50 UTC
 owner: Cursor cloud agent for this slice

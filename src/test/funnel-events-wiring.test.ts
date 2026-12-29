@@ -73,6 +73,7 @@ const QUICK_LOG_V2_SAVE_CALLERS = [
     telemetryIntent:
       /save\(built\.payload,\s*\{\s*telemetryIntent:\s*"plant_quick_log",\s*canContinueNote:\s*canContinue,?\s*\}\)/,
   },
+  { file: "src/components/DashboardRedesignMount.tsx", telemetryIntent: null },
 ] as const;
 
 const SEAMS: Array<{ event: string; file: string; extra?: RegExp[] }> = [

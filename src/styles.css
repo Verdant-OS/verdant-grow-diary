@@ -558,7 +558,7 @@
    show through while scrolling or with the safe-area inset. */
 .dashboard-redesign-log-bar {
   bottom: calc(
-    0.5rem + 4rem + env(safe-area-inset-bottom, 0px) + var(--analytics-consent-banner-offset, 0px)
+    0.5rem + 4rem + 2px + env(safe-area-inset-bottom, 0px) + var(--analytics-consent-banner-offset, 0px)
   );
 }
 

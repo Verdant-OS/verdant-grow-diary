@@ -44,10 +44,11 @@ export interface DashboardReadingTile {
 
 /**
  * Phone log bar sits on the existing MobileNav.
- * MobileNav is `bottom-2` (0.5rem) plus `h-16` (4rem) plus the safe-area inset.
+ * MobileNav is `bottom-2` (0.5rem) plus `h-16` (4rem) plus the 1px top and
+ * bottom border plus the safe-area inset.
  */
 export const DASHBOARD_REDESIGN_LOG_BAR_BOTTOM =
-  "calc(0.5rem + 4rem + env(safe-area-inset-bottom, 0px) + var(--analytics-consent-banner-offset, 0px))";
+  "calc(0.5rem + 4rem + 2px + env(safe-area-inset-bottom, 0px) + var(--analytics-consent-banner-offset, 0px))";
 
 /** Opaque seal under the log bar so page text cannot show through the nav gap. */
 export const DASHBOARD_REDESIGN_GAP_SEAL_CLASS = "dashboard-redesign-gap-seal";

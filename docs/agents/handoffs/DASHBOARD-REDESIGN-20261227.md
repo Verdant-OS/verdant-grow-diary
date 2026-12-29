@@ -105,7 +105,7 @@ base: verdant-grow-diary at 805ca5d304adb49f6b318925393d563be164be82
 pr: #3323 (https://github.com/Verdant-OS/verdant-grow-diary/pull/3323)
 prior_remote_sha_verified: e832e83aa1d5855a6edd66c4102098df8eb97f02 before this follow-up push
 implementation_sha: 9472e0b576535fc7b6a8b4829e78d3f61814734c
-head_sha: the follow-up commit that records this correction is the head named in the pull request body
+head_sha: a8e59fd1a93e9c771d26465cd4b4b83edf10196f observed on origin/cursor/dashboard-redesign-0e04 at 2026-12-29 17:54 UTC. The commit that records this observed SHA is the head named in the pull request body.
 state: draft; do not mark ready, queue, merge, deploy, or publish
 unlock: Matthew approved unlocking src/test/funnel-events-wiring.test.ts and e2e-local/native-manual-reading-save-retrieve.spec.ts for PR #3323 at e832e83aa1d5855a6edd66c4102098df8eb97f02, only on cursor/dashboard-redesign-0e04, preserving existing coverage. No merge or deploy.
 decisions:

@@ -28,6 +28,7 @@ import {
   getPaddleClient,
   type PaddleEnv,
 } from "../_shared/paddle.ts";
+import { paddleFailureCode } from "../_shared/paddleDirectApi.ts";
 import { handleVerifiedEvent, type Deps, type EventLikeWithId } from "./orchestrator.ts";
 import { insertPaddleEventLog } from "./eventLogInsert.ts";
 import { maybeSendPurchaseConfirmation } from "./sendPurchaseConfirmation.ts";
@@ -253,7 +254,7 @@ function buildDeps(): Deps {
             ?.externalId ?? null;
         return { ok: true, externalId };
       } catch (e) {
-        return { ok: false, error: String(e instanceof Error ? e.message : e) };
+        return { ok: false, error: paddleFailureCode(e) };
       }
     },
     async allocateFounderLifetime({
@@ -334,9 +335,7 @@ function buildDeps(): Deps {
           });
           canceled += 1;
         } catch (e) {
-          failures.push(
-            `${row.paddle_subscription_id}:${e instanceof Error ? e.message : String(e)}`,
-          );
+          failures.push(`${row.paddle_subscription_id}:${paddleFailureCode(e)}`);
         }
       }
       if (failures.length > 0) return { ok: false, error: failures.join("; ") };

@@ -55,6 +55,9 @@ export function classifyFailure(detail) {
   if (/none are active/i.test(detail)) {
     return { kind: "inactive" };
   }
+  if (/^retired price .* is still active/i.test(detail)) {
+    return { kind: "still_active" };
+  }
   // Kept in step with the JSON path's causes. Without these the fallback
   // classifies a coverage gap as `missing` and tells an operator to create a
   // price that already exists and is active — the exact inversion the JSON
@@ -128,6 +131,7 @@ export function parseVerifierReport(report) {
     "api_error",
     "inactive",
     "missing",
+    "still_active",
     "coverage_gap",
     "enumeration_error",
   ]);
@@ -235,6 +239,9 @@ function remedyForFailRow(row) {
   if (cause.kind === "inactive") {
     return "Price exists but is not active — un-archive or re-create as active.";
   }
+  if (cause.kind === "still_active") {
+    return "Retired but still for sale — archive this price in Paddle.";
+  }
   if (cause.kind === "coverage_gap") {
     // The inverse of "missing": the price EXISTS and is active, but the app
     // does not know it is sellable. Telling an operator to create a price they
@@ -311,7 +318,7 @@ export function renderComment({ verdict, parsed, runUrl, artifactHint }) {
   lines.push("");
 
   if (verdict.level === "pass") {
-    lines.push("✅ **Verified** — all required Craft price ids are active in sandbox and live.");
+    lines.push("✅ **Verified** — every paid plan id is as expected in sandbox and live.");
   } else if (verdict.level === "warn") {
     lines.push(
       "⚠️ **Not verified — API keys unset.** Configure `PADDLE_SANDBOX_API_KEY` and `PADDLE_LIVE_API_KEY` (read scope) to enable this gate. Not blocking this PR.",

@@ -83,6 +83,14 @@ const QUICK_LOG_SENSOR_PROVENANCE_ROW_LIMIT = 200;
 const QUICK_LOG_SENSOR_PROVENANCE_COLUMNS =
   "id,metric,value,quality,source,captured_at,ts,created_at,raw_payload";
 const PROVIDER_TIMEOUT_MS = 25_000;
+// Ceiling on one Gemini reply, sent as max_tokens. Google counts thinking
+// tokens toward the output limit (ai.google.dev/gemini-api/docs/thinking), and
+// gemini-2.5-flash thinks by default. The cap leaves room for 24,576 thinking
+// tokens (the "high" budget ai.google.dev/gemini-api/docs/openai gives for 2.5
+// models) plus 8,192 for the answer, and halves the model's own 65,536-token
+// output limit. A reply that hits it is refunded through the existing "parse"
+// path below.
+export const AI_COACH_MAX_OUTPUT_TOKENS = 32_768;
 const RESULT_PERSISTENCE_TIMEOUT_MS = 3_000;
 const MAX_QUESTION_LENGTH = 2_000;
 const MAX_PHOTO_URL_LENGTH = 8_192;
@@ -178,6 +186,18 @@ function validateAiCoachResult(value: unknown): ValidatedCoachResult {
       empty: root.empty === true,
     },
   };
+}
+
+// OpenAI's finish_reason for a reply cut at max_tokens is "length". Gemini's
+// native name is MAX_TOKENS; both spellings are accepted because the
+// compatibility page does not list its finish_reason values.
+function stoppedAtLengthLimit(value: unknown): boolean {
+  const choices = asObject(value)?.choices;
+  if (!Array.isArray(choices) || choices.length === 0) return false;
+  const reason = asObject(choices[0])?.finish_reason;
+  if (typeof reason !== "string") return false;
+  const normalized = reason.trim().toLowerCase();
+  return normalized === "length" || normalized === "max_tokens";
 }
 
 function readCoachMessageContent(value: unknown): string | null {
@@ -736,6 +756,7 @@ Rules for diagnosis (structured view, approval-first):
         body: {
           response_format: { type: "json_object" },
           messages: aiInput,
+          max_tokens: AI_COACH_MAX_OUTPUT_TOKENS,
         },
       });
       const r = await fetch(GATEWAY_URL, providerRequest);
@@ -778,6 +799,11 @@ Rules for diagnosis (structured view, approval-first):
 
     captureGeneration({ response: data, httpStatus: 200 });
 
+    if (stoppedAtLengthLimit(data)) {
+      // A reply cut at max_tokens is incomplete even when its JSON parses.
+      console.log("ai-coach status=upstream_truncated");
+      return failureAfterRefund(spendId, "upstream_truncated", "parse");
+    }
     const raw = readCoachMessageContent(data);
     if (!raw) return failureAfterRefund(spendId, "upstream_empty", "empty");
 

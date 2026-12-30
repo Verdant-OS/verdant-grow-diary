@@ -4,10 +4,10 @@
     "which targets refs/heads/verdant-grow-diary. It replaced ruleset 20421416, which no longer exists.",
     "",
     "A second active ruleset, 26731444 (\"copilot-advisory-review\"), requires 4 more contexts on the same",
-    "branch: Claude locked paths, EcoWitt custom-upload claims pgTAP (disposable local Postgres),",
-    "Analyze (actions) and Analyze (python). They are deliberately NOT in required: the audit reads one",
-    "ruleset, and Claude locked paths runs only on claude-slice/ pull requests, so it is skipped on",
-    "ordinary merges and a skipped required context fails the audit. 35 + 4 = 39 (read 2026-12-04).",
+    "branch. They are pinned in supplementalRequired, not in required: required stays the 35 contexts of",
+    "ruleset 24445196. Claude locked paths runs only on claude-slice/ pull requests (claude-slices.yml),",
+    "so a skip there is conditional and must be reported as not measured. The other three have no path",
+    "filter. 35 + 4 = 39 (read 2026-12-04).",
     "",
     "WHY PINNED AND NOT READ LIVE: GET /repos/{owner}/{repo}/rulesets needs Administration:read.",
     "The Actions permissions: block has no administration scope, so GITHUB_TOKEN can never read it.",
@@ -67,6 +67,29 @@
     "Lint, typecheck, test, build",
     "Preflight — edge shared-lib mirror in sync",
     "test:legal-seo"
+  ],
+  "supplementalRulesetId": 26731444,
+  "supplementalRequired": [
+    {
+      "context": "Claude locked paths",
+      "alwaysRuns": false,
+      "why": "Required by ruleset 26731444. claude-slices.yml runs the job only when github.event_name is pull_request and the head ref starts with claude-slice/. On every other merge the context is skipped or absent, so alwaysRuns is false: that skip is NOT_MEASURED, not a pass and not a false red. A present failure still fails the audit."
+    },
+    {
+      "context": "EcoWitt custom-upload claims pgTAP (disposable local Postgres)",
+      "alwaysRuns": true,
+      "why": "Required by ruleset 26731444. ecowitt-custom-upload-claims-pgtap.yml runs on pull_request, push to the deploy branch, and merge_group, with no path filter. Absent, skipped, or red fails the audit."
+    },
+    {
+      "context": "Analyze (actions)",
+      "alwaysRuns": true,
+      "why": "Required by ruleset 26731444. codeql.yml matrix job Analyze (${{ matrix.language }}) with language actions. No path filter on pull_request, push, or merge_group. Absent, skipped, or red fails the audit."
+    },
+    {
+      "context": "Analyze (python)",
+      "alwaysRuns": true,
+      "why": "Required by ruleset 26731444. codeql.yml matrix job Analyze (${{ matrix.language }}) with language python. No path filter on pull_request, push, or merge_group. Absent, skipped, or red fails the audit."
+    }
   ],
   "mustBeGreen": [
     {

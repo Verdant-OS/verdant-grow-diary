@@ -293,6 +293,11 @@ vi.mock("@/hooks/useSensorsQuickLogManualReadings", () => ({
 
 import Dashboard from "@/pages/Dashboard";
 
+function openExistingFeatures() {
+  const row = document.querySelector('[data-testid="dashboard-existing-features"]');
+  if (row instanceof HTMLDetailsElement) row.open = true;
+}
+
 function renderDashboard() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -302,6 +307,7 @@ function renderDashboard() {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  openExistingFeatures();
 }
 
 beforeEach(() => {

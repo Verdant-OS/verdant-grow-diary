@@ -56,7 +56,7 @@ async function openSidebarLabsMenu(): Promise<void> {
 
 async function openMobileMoreSheet(): Promise<void> {
   await act(async () => {
-    screen.getByRole("button", { name: "More" }).click();
+    screen.getByRole("button", { name: "Library" }).click();
   });
   await screen.findByRole("region", { name: "More navigation destinations" });
 }

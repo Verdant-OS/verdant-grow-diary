@@ -472,6 +472,8 @@ test.describe("Issue #2203 — mobile (375px) horizontal overflow closure", () =
 
       const root = page.getByTestId("dashboard-root");
       await expect(root).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Tent readings" })).toBeVisible();
+      await page.getByTestId("dashboard-existing-features").locator("summary").click();
       await expect(page.getByTestId("dashboard-environment-snapshot")).toBeVisible();
       await expect(page.getByTestId("sensor-chart-range-selector")).toBeVisible();
 

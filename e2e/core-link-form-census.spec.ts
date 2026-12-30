@@ -1517,6 +1517,27 @@ async function auditAndExerciseFields(page: Page, route: CoreCensusRoute): Promi
   return audits;
 }
 
+async function revealDashboardClosedRows(page: Page, sourcePath: string): Promise<void> {
+  // Closed dashboard rows keep their links in the document. Chromium still
+  // reports client rects for those anchors, so the census records them, but
+  // Playwright's :visible check does not. Open the rows before a dashboard
+  // link audit so every recorded destination stays reachable.
+  const pathname = new URL(sourcePath, APP_ORIGIN).pathname;
+  if (pathname !== "/" && pathname !== "/dashboard") return;
+  const redesign = page.getByTestId("dashboard-redesign");
+  if ((await redesign.count()) === 0) return;
+  const existing = page.getByTestId("dashboard-existing-features");
+  if ((await existing.count()) > 0) {
+    const alreadyOpen = await existing.evaluate((element) => (element as HTMLDetailsElement).open);
+    if (!alreadyOpen) await existing.locator(":scope > summary").click();
+  }
+  for (let guard = 0; guard < 20; guard += 1) {
+    const closed = redesign.locator("details:not([open]) > summary").first();
+    if ((await closed.count()) === 0) break;
+    await closed.click();
+  }
+}
+
 async function visibleLinkAudits(page: Page, sourcePath: string): Promise<LinkAudit[]> {
   const rawLinks = await page.locator("a[href]").evaluateAll((elements) =>
     elements
@@ -1702,6 +1723,7 @@ async function clickEverySafeInternalHref(
       await page.goto(link.sourcePath, { waitUntil: "domcontentloaded" });
       await assertMeaningfulPage(page, link.sourcePath);
       await settleRouteReadsBeforeLinkAudit(page, link.sourcePath);
+      await revealDashboardClosedRows(page, link.sourcePath);
       const anchor = page.locator(visibleLinkByHrefSelector(link.href)).first();
       // A data-dependent link can render on one visit and miss on the next
       // while its page's queries settle (observed: the dashboard's grow link
@@ -1716,6 +1738,7 @@ async function clickEverySafeInternalHref(
         await page.goto(link.sourcePath, { waitUntil: "domcontentloaded" });
         await assertMeaningfulPage(page, link.sourcePath);
         await settleRouteReadsBeforeLinkAudit(page, link.sourcePath);
+        await revealDashboardClosedRows(page, link.sourcePath);
       }
       await expect(anchor, `${link.href} must remain visible on ${link.sourcePath}`).toBeVisible({
         timeout: 10_000,
@@ -1838,6 +1861,7 @@ async function runLaneCensus(
       // because its query is part of the revisit.
       const redirected = finalPath !== new URL(route.path, APP_ORIGIN).pathname;
       await settleRouteReadsBeforeLinkAudit(page, redirected ? finalPath : route.path);
+      if (!redirected) await revealDashboardClosedRows(page, route.path);
       const links = redirected ? [] : await visibleLinkAudits(page, route.path);
       report.fieldAudits.push(...fields);
       report.linkAudits.push(...links);
@@ -1998,6 +2022,8 @@ test.describe("core link and form census", () => {
     await expect(page.getByTestId("onboarding-step-first_log")).toHaveCount(0);
     await expect(page.getByTestId("dashboard-ready")).toBeVisible();
     await expect(page.getByTestId("dashboard-daily-grow-check-entry")).toHaveCount(0);
+    await page.getByTestId("dashboard-existing-features").locator("summary").click();
+    await revealDashboardClosedRows(page, dashboardRoute.path);
     await expect(page.getByTestId("tonight-tent-home-log")).toHaveAttribute(
       "href",
       `/daily-check?growId=${GROW_ID}`,
@@ -2008,6 +2034,7 @@ test.describe("core link and form census", () => {
       "tonight-tent-home-log",
     ]);
 
+    await revealDashboardClosedRows(page, dashboardRoute.path);
     const pendingHrefs = (await visibleLinkAudits(page, dashboardRoute.path)).map(
       (link) => link.href,
     );
@@ -2034,6 +2061,7 @@ test.describe("core link and form census", () => {
     await expect(page.getByTestId("onboarding-checklist-card")).toHaveCount(0);
     await expect(page.getByTestId("onboarding-step-first_log")).toHaveCount(0);
 
+    await revealDashboardClosedRows(page, dashboardRoute.path);
     const settledHrefs = (await visibleLinkAudits(page, dashboardRoute.path)).map(
       (link) => link.href,
     );

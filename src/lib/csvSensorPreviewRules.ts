@@ -749,6 +749,8 @@ export interface CsvTimelinePreviewRow {
   capturedAt: string;
   values: Partial<Record<CanonicalField, string>>;
   sourceLabel: DelimitedSourceLabel;
+  /** 0-based index in the parsed file rows, matching saturated-run rowIndexes. */
+  fileRowIndex?: number;
 }
 
 export function buildCsvTimelinePreviewRows(
@@ -770,7 +772,8 @@ export function buildCsvTimelinePreviewRows(
   const slice = limit > 0 ? source.slice(0, limit) : source;
 
   const out: CsvTimelinePreviewRow[] = [];
-  for (const row of slice) {
+  for (let fileRowIndex = 0; fileRowIndex < slice.length; fileRowIndex += 1) {
+    const row = slice[fileRowIndex];
     const capturedAt = row[tsIdx] ?? "";
     if (!capturedAt) continue;
     const values: Partial<Record<CanonicalField, string>> = {};
@@ -782,6 +785,7 @@ export function buildCsvTimelinePreviewRows(
       capturedAt,
       values,
       sourceLabel: result.sourceLabel,
+      fileRowIndex,
     });
   }
   return out;

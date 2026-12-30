@@ -93,6 +93,8 @@ import {
   type CsvImportFailureReason,
   formatCsvPreviewRow,
 } from "@/lib/environmentCsvPreviewCopyRules";
+import { CsvPreviewRowQualityLabel } from "@/components/CsvPreviewRowQualityLabel";
+import { csvPreviewImportRowQuality } from "@/lib/csvPreviewRowQualityRules";
 
 export interface EnvironmentCsvImportModalProps {
   open: boolean;
@@ -390,6 +392,10 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
   );
   const saturatedRunWarnings = useMemo(
     () => EnvironmentCsvSaturatedRunRules.warnings(state.parsed?.validRows ?? []),
+    [state.parsed],
+  );
+  const saturatedSuspectRowNumbers = useMemo(
+    () => EnvironmentCsvSaturatedRunRules.suspectRowNumbers(state.parsed?.validRows ?? []),
     [state.parsed],
   );
   const windowPreview = buildCsvHistoryWindowPreview(
@@ -703,10 +709,16 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
             ) : null}
             <ul
               data-testid="csv-import-row-preview"
-              className="max-h-32 space-y-1 overflow-auto text-xs text-muted-foreground"
+              className="max-h-64 space-y-1 overflow-auto text-xs text-muted-foreground"
             >
-              {(state.parsed?.validRows ?? []).slice(0, 5).map((r) => (
-                <li key={r.rowNumber}>{formatCsvPreviewRow(r)}</li>
+              {(state.parsed?.validRows ?? []).map((r) => (
+                <li key={r.rowNumber} className="flex flex-wrap items-center gap-2">
+                  <span>{formatCsvPreviewRow(r)}</span>
+                  <CsvPreviewRowQualityLabel
+                    quality={csvPreviewImportRowQuality(saturatedSuspectRowNumbers, r.rowNumber)}
+                    testId={`csv-import-row-quality-${r.rowNumber}`}
+                  />
+                </li>
               ))}
             </ul>
             <DialogFooter>

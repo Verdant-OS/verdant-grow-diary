@@ -25,6 +25,8 @@ import {
   type FlagCode,
 } from "@/lib/csvSensorPreviewWarningCopy";
 import { Badge } from "@/components/ui/badge";
+import { CsvPreviewRowQualityLabel } from "@/components/CsvPreviewRowQualityLabel";
+import { csvPreviewFileRowQuality } from "@/lib/csvPreviewRowQualityRules";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -527,7 +529,10 @@ export default function CsvSensorPreviewPanel({
             ) : (
               <ul className="space-y-1 text-sm">
                 {previewTimeline.map((t, i) => (
-                  <li key={i} className="flex flex-wrap gap-2">
+                  <li
+                    key={t.fileRowIndex ?? `${t.capturedAt}-${i}`}
+                    className="flex flex-wrap items-center gap-2"
+                  >
                     <Badge variant="outline">{t.sourceLabel}</Badge>
                     <span className="font-mono text-xs">{t.capturedAt}</span>
                     <span className="text-muted-foreground text-xs">
@@ -535,6 +540,12 @@ export default function CsvSensorPreviewPanel({
                         .map(([k, v]) => `${k}=${v}`)
                         .join(" · ")}
                     </span>
+                    {typeof t.fileRowIndex === "number" ? (
+                      <CsvPreviewRowQualityLabel
+                        quality={csvPreviewFileRowQuality(effective.flags, t.fileRowIndex)}
+                        testId={`csv-preview-row-quality-${t.fileRowIndex + 1}`}
+                      />
+                    ) : null}
                   </li>
                 ))}
               </ul>

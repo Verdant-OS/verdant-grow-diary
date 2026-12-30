@@ -46,4 +46,21 @@ export class EnvironmentCsvSaturatedRunRules {
       ).map((run) => `${title} · ${SaturatedReadingRunRules.describe(run)}`),
     );
   }
+
+  /**
+   * 1-based file row numbers inside a saturated run. Uses the same detector
+   * as the warning. Does not drop rows or change confirm.
+   */
+  static suspectRowNumbers(rows: readonly EnvironmentCsvSaturatedRunRow[]): Set<number> {
+    const indexes = new Set<number>();
+    for (const metric of METRICS) {
+      for (const run of SaturatedReadingRunRules.findRuns(
+        metric,
+        EnvironmentCsvSaturatedRunRules.samples(metric, rows),
+      )) {
+        for (const index of run.rowIndexes) indexes.add(index);
+      }
+    }
+    return indexes;
+  }
 }

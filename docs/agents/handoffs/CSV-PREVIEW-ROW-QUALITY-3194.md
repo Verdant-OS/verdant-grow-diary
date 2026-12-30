@@ -8,8 +8,8 @@ branch: cursor/csv-preview-row-quality-labels-7daa
 base: verdant-grow-diary
 checkout: git fetch origin cursor/csv-preview-row-quality-labels-7daa verdant-grow-diary && git switch cursor/csv-preview-row-quality-labels-7daa && git merge --ff-only origin/cursor/csv-preview-row-quality-labels-7daa
 pr: NOT_MEASURED until the draft PR is opened
-head_sha: NOT_MEASURED until the first push; replace with the full remote SHA after push
-state: local only
+head_sha: be97c11a11e93b6f069494d05ad818f0a8c53d1b is the implementation commit. The handoff update commit on top of it is the branch head after this edit; re-verify with git rev-parse before resuming.
+state: local only, ready to push
 current_step: Per-row labels are wired into CsvSensorPreviewPanel and EnvironmentCsvImportModal. New tests failed 4/4 before the wiring and passed 4/4 after. Typecheck passed. Full lint exited 0 with 0 errors and 4002 warnings.
 next_action: push the branch, open the draft PR against verdant-grow-diary, and wait for required CI on that head. Do not queue, merge, approve, deploy, or mark the draft ready.
 post_merge_check: after merge and publish, /sensors/csv-preview and signed-in /sensors#csv-import show suspect on the run rows and ok outside them, the saturated_reading_run warning remains, and import is not blocked. Live measurement is NOT_MEASURED until that publish.
@@ -29,5 +29,5 @@ reviewer_sha: none
 session_state: Cursor cloud agent. Draft PR pending. Not queued, merged, or deployed.
 claimed_by: Grok, 2026-12-30 01:31 CT
 owner: Grok
-last_updated: 2026-12-30 01:31 CT, by Grok
+last_updated: 2026-12-30 01:32 CT, by Grok
 ```

@@ -51,7 +51,7 @@ describe("MobileNav with the consent banner showing", () => {
     render(wrap(<MobileNav />));
     const nav = screen.getByRole("navigation", { name: "Primary navigation" });
     expect(nav).toHaveClass("fixed", "bottom-2", "md:hidden", ANALYTICS_CONSENT_BANNER_LIFT_CLASS);
-    for (const label of ["Log", "Timeline", "More"]) {
+    for (const label of ["Grow", "Timeline", "Library"]) {
       expect(within(nav).getByText(label)).toBeInTheDocument();
     }
   });
@@ -59,7 +59,7 @@ describe("MobileNav with the consent banner showing", () => {
   it("ends the More sheet with a banner-height strip so the last row scrolls above it", async () => {
     render(wrap(<MobileNav />));
     await act(async () => {
-      screen.getByText("More").click();
+      screen.getByText("Library").click();
     });
     const region = await screen.findByRole("region", { name: "More navigation destinations" });
     const spacer = within(region).getByTestId("mobile-more-consent-banner-spacer");

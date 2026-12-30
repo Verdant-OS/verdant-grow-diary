@@ -249,7 +249,7 @@ const BROWSER_ROUTES: readonly BrowserRoute[] = [
     sourcePage: CORE_CHANGED_PAGES.dashboard,
     routePattern: "/dashboard",
     path: dashboardPath(),
-    heading: "Dashboard",
+    heading: "Responsive Proof Tent",
     readySelector: '[data-testid="dashboard-ready"]',
     criticalOperatingLoop: true,
   },

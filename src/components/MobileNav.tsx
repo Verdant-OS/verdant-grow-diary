@@ -52,13 +52,12 @@ import { useGrows } from "@/store/grows";
 type PrimaryItem = MoreItem & NavigationActiveRule;
 
 /**
- * One-Tent Home first row: Tent / Log / Timeline / More. Tent is the
- * session-aware home; Log is the existing `/daily-check` route. Tents,
- * Plants and Alerts stay reachable under More.
+ * Phone first row: Grow / Timeline / Library. Grow is the session-aware
+ * home. Log stays reachable in the Library sheet. Tents, Plants and Alerts
+ * stay reachable there too.
  */
 export const primary: PrimaryItem[] = [
-  { to: "/", label: "Tent", icon: LayoutDashboard, end: true, aliases: ["/dashboard"] },
-  { to: "/daily-check", label: "Log", icon: ClipboardCheck },
+  { to: "/", label: "Grow", icon: LayoutDashboard, end: true, aliases: ["/dashboard"] },
   { to: "/timeline", label: "Timeline", icon: NotebookText },
 ];
 
@@ -114,7 +113,10 @@ export const moreGroups: MoreGroup[] = [
   },
   {
     heading: "Daily",
-    items: [{ to: "/actions", label: "Action Queue", icon: ListChecks }],
+    items: [
+      { to: "/daily-check", label: "Log", icon: ClipboardCheck },
+      { to: "/actions", label: "Action Queue", icon: ListChecks },
+    ],
   },
   {
     heading: "Insight",
@@ -167,12 +169,12 @@ export default function MobileNav() {
         ANALYTICS_CONSENT_BANNER_LIFT_CLASS,
       )}
     >
-      <div className="grid grid-cols-4 h-16">
+      <div className="grid grid-cols-3 h-16">
         {primary.map((n) => {
-          const isTent = n.label === "Tent";
-          const href = isTent ? tentHref : resolveMobilePrimaryHref(n.to, navigationGrowId);
+          const isGrow = n.label === "Grow";
+          const href = isGrow ? tentHref : resolveMobilePrimaryHref(n.to, navigationGrowId);
           const active =
-            isNavigationItemActive(pathname, n) || (isTent && href !== "/" && pathname === href);
+            isNavigationItemActive(pathname, n) || (isGrow && href !== "/" && pathname === href);
           return (
             <Link
               key={n.to}
@@ -193,7 +195,7 @@ export default function MobileNav() {
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger className="flex flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] text-muted-foreground hover:bg-muted/50 hover:text-foreground">
             <MoreHorizontal className="h-5 w-5" />
-            More
+            Library
           </SheetTrigger>
           <SheetContent
             side="bottom"
@@ -224,7 +226,7 @@ export default function MobileNav() {
                     {(group.heading === "Labs" ? labsNavItems : group.items).map((m) => (
                       <NavLink
                         key={m.to}
-                        to={m.to}
+                        to={resolveMobilePrimaryHref(m.to, navigationGrowId)}
                         end={m.end}
                         onClick={() => setOpen(false)}
                         className={({ isActive }) =>

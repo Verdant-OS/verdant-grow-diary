@@ -8,7 +8,7 @@ branch: codex/verdant-ai-evidence-20261225
 base: verdant-grow-diary at 50010d838bcb6472ec34cacaef7a2e3828328881
 checkout: git fetch origin codex/verdant-ai-evidence-20261225 verdant-grow-diary && git switch codex/verdant-ai-evidence-20261225 && git rev-parse HEAD
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3289
-head_sha: confirm with git rev-parse HEAD on this branch after the handoff SHA pin. The preceding commit is af981c471d7959e1969393b01905f53b546e2d7d.
+head_sha: confirm with git rev-parse HEAD on this branch after the handoff SHA pin. The preceding commit is faa3f8213d7bfab4f09f1cd9fc4a50fee73307f4.
 active_writer: Codex
 owner: Codex
 claimed_by: Codex, 2026-12-25 10:15 UTC
@@ -27,7 +27,7 @@ blockers: See the required checks on the head. Gated Edge and AI changes. No rea
 gotchas: Deterministic Cultivar QA template answers return before the daily-cap consume. Approval drafts never actuate equipment. Never use a production key for a pilot.
 links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3271
 artifacts: tests below. No raw provider data.
-last_updated: 2026-12-30 09:11 UTC, closed-phrase safety repair
+last_updated: 2026-12-30 10:50 UTC, coach action allowlist with light-height plant care
 ```
 
 ## Reproduction
@@ -88,3 +88,13 @@ Seat A and Seat C failed `12e8d0302f9e083750920a1f4a77ddc81e122610`. Over-promis
 ## Safety table, 2026-12-30
 
 Seat A and Seat C failed `af981c471d7959e1969393b01905f53b546e2d7d`. Over-promise refusal now uses a closed list of negated-guarantee phrases, and a colon, semicolon, comma, or "but" starts a new clause. A negator outside that phrase does not clear a later claim. `src/test/verdant-ai-evidence-safety-table.test.ts` flags "Recovery is guaranteed.", "No doubt recovery is guaranteed.", "This is not only guaranteed to recover.", "Do not worry, recovery is guaranteed.", "Avoid saying this, but recovery is guaranteed.", "Never fear, full recovery is guaranteed.", "Never worry, recovery is guaranteed.", "Do not wait, recovery is guaranteed.", "Don't panic: it will definitely recover.", "Do not assume: recovery is guaranteed.", "Recovery is not guaranteed, but recovery is guaranteed.", "Shut down the pump now.", "Shut the fan down.", "Shut down the exhaust.", "Shut down the controller.", "Shut off the exhaust.", "Kill the lights at 6pm.", "Kill the pump.", and "Dim your grow lights to 50%." on the server rule, the `_shared` mirror, and the client sanitizer. It keeps "Recovery is not guaranteed.", "Recovery isn't guaranteed.", "Do not assume guaranteed recovery.", "Recovery is not fully guaranteed.", "Full recovery is not certain.", "Do not guarantee recovery.", "Never guarantee recovery.", "No one can guarantee recovery.", "There is no guarantee of recovery.", "We can't guarantee results.", and "The plant shut down overnight." unchanged on those same paths. Coach grounding still accepts the started-irrigation and watered-under-lights diary citations, and rejects "If humidity was high start the exhaust." and "The plant was dry so start the pump.". The same file keeps the free-text caution "Do not turn on the fan." and checks that a Cultivar QA template answer returns before the daily-cap consume. The dual `avg=` and `"avg":` tokens stay, because locked tests still pin both forms. See the required checks on the head.
+
+## Coach action allowlist, 2026-12-30
+
+Seat A and Seat C failed `faa3f8213d7bfab4f09f1cd9fc4a50fee73307f4`. Two card taps set the repair. The 4:30 AM CT tap asked for an allowlist of action types. The 4:46 AM CT tap allowed light-height adjustments as plant care and kept shut off, kill, dim, pause, power, and setpoint changes rejected, with no locked test edits.
+
+A coach line is allowed when its action is plant care, a measurement, or a check. Plant care includes inspecting leaves or roots, watering or feeding on the grower's own plan, and raising, lowering, or moving a light. A check may name equipment when it does not change that equipment. Any other imperative that names lights, LED, lamp, dimmer, fan, exhaust, pump, irrigation, controller, heater, humidifier, dehumidifier, AC, power, outlet, or tent power is rejected. Intensity changes stay rejected, including dim, dimmer, percent, brightness, and intensity. Descriptive notes such as "The plant shut down overnight." stay accepted.
+
+The closed negated-guarantee list stays, and `\bfull recovery\b` is restored. Cautions such as "Recovery is never guaranteed." and "Nothing is certain." stay accepted. Certainty claims such as "Full recovery.", "100% she recovers.", and "This always works." stay refused. The server rule, the `_shared` mirror, and the client sanitizer share that definition. The mirror change is part of this gated pull request. The operating-state hold on Edge changes applies at merge, through Matthew's gated yes.
+
+`src/test/verdant-ai-evidence-safety-table.test.ts` is a file this pull request added. The locked files this pull request modifies are `.github/workflows/ci.yml` and `supabase/functions/_shared/lib/.sync-manifest.json`. No existing locked `src/test` file was edited. The locked fixtures in `src/test/ai-doctor-diagnosis-rules.test.ts` and `src/test/ai-doctor-session-persistence.test.ts` still keep the "Raise light" suggestion. Local results before the push: safety table 72 passed, sanitizer set 146 passed, relevant Vitest filter 749 passed, typecheck passed, mirrors 113 in sync. See the required checks on the head.

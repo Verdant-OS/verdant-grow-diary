@@ -339,10 +339,10 @@ keeps both credentials out of reach:
     (`NOT_MEASURED` until a real run).
   - **Known file-reading command forms are denied, as defence in depth only.**
     A denylist is not a guarantee: git accepts abbreviated long options, so
-    these denials cannot block every spelling, and Claude can still post through
-    the action's tracking comment. They are not what protects the job token (see
-    above). The builder must not post comments. It returns blockers in its
-    final response. The job denies `gh issue comment`.
+    these denials cannot block every spelling. They are not what protects the
+    job token (see above). The builder must not post comments, including through
+    the action's tracking comment. It returns blockers in its final response.
+    The job denies `gh issue comment`.
     `git diff` is allowed only without arguments (plain, `--stat`, `--cached`),
     so it can't use `--no-index` or a path outside the repository. `git commit`
     is allowed only with `-m`, and `-F`/`--file`/`--template`/`-C`/`-c` are denied.

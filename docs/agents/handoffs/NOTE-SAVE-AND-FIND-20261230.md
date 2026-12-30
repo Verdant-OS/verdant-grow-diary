@@ -20,9 +20,9 @@ commands: bun test src/test/note-save-and-find-rules.test.ts; bunx vitest run sr
 not_measured: any vitest test, project typecheck, lint or build on the author's machine, because project packages were not installed (CI runs them; see the PR for results by head); a real browser; whether the router's scroll reset can still land after the note is brought into view; whether the Timeline's sticky stage line covers the top of the card; the live site.
 gotchas: the reveal waits one animation frame and runs once per linked plant. It does not run for an editor the grower opens from the chooser.
 post_merge_check: on a phone, Plants, a plant's Add note, type, Save, View on Timeline. The note opens with the plant's name beside it, and the Timeline opens at that note.
-state: PR open, waiting for green required checks and an independent review of the exact head
+state: PR open; the PR holds the checks, the reviews and the head they apply to
 next_action: an independent reviewer who did not write this reviews the exact head; then Cheek approves and says yes to the merge, naming the PR and head.
-reviewer_seat: pending
+reviewer_seat: Reviewer A
 claimed_by: Claude thread for task mvb57cefe5032a5a4f6071df13af3205b2, 2026-12-30
 owner: Claude thread for task mvb57cefe5032a5a4f6071df13af3205b2
 last_updated: 2026-12-30

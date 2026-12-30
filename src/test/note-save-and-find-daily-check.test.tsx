@@ -7,7 +7,11 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, useNavigate } from "@/lib/react-router-compat";
-import { clearLocalStorageForTest } from "./helpers/localStorageTestHelper";
+import { buildRecentTargetStorageKey } from "@/lib/quickLogRecentTargetSuggestion";
+import {
+  clearLocalStorageForTest,
+  getLocalStorageItemForTest,
+} from "./helpers/localStorageTestHelper";
 
 const EVENT_ID = "11111111-1111-4111-8111-111111111111";
 const OTHER_EVENT_ID = "22222222-2222-4222-8222-222222222222";
@@ -44,6 +48,15 @@ const plants = [
     strain: null,
     grow_id: "grow-one",
     tent_id: "tent-beta",
+    stage: "veg",
+    is_archived: false,
+  },
+  {
+    id: "plant-gamma",
+    name: "Gamma",
+    strain: null,
+    grow_id: "grow-one",
+    tent_id: "tent-alpha",
     stage: "veg",
     is_archived: false,
   },
@@ -240,6 +253,40 @@ describe("View on Timeline opens at the saved entry", () => {
     );
     const link = screen.queryByTestId("daily-grow-check-post-submit-timeline");
     expect(link?.getAttribute("href") ?? "").not.toContain("#");
+  });
+
+  // Same tent on purpose: only the plant tells the two apart.
+  it("does not link to a save that finishes after moving to another plant in the tent", async () => {
+    let finishSave: (value: unknown) => void = () => {};
+    rpcMock.mockReturnValue(
+      new Promise((resolve) => {
+        finishSave = resolve;
+      }),
+    );
+    renderRoute(NOTE_LINK);
+    fireEvent.change(await screen.findByTestId(`${SECTION}-note`), {
+      target: { value: "Saved to Alpha" },
+    });
+    fireEvent.click(screen.getByTestId(`${SECTION}-save`));
+    await waitFor(() => expect(rpcMock).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      navigateInTest?.("/daily-check?plantId=plant-gamma&from=plants&method=note");
+    });
+    await act(async () => {
+      finishSave({ data: { ok: true, grow_event_id: EVENT_ID }, error: null });
+    });
+
+    // The confirmed save has reached the page, and it named Alpha.
+    await waitFor(() =>
+      expect(getLocalStorageItemForTest(buildRecentTargetStorageKey("user-one") ?? "")).toContain(
+        '"plantId":"plant-alpha"',
+      ),
+    );
+    await act(async () => {}); // let that save's last state update render
+    const href = await timelineHref();
+    expect(href).toContain("plantId=plant-gamma");
+    expect(href).not.toContain("#");
   });
 
   it("drops the earlier entry when a sensor reading is saved after it", async () => {

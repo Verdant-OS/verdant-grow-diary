@@ -31,7 +31,12 @@ vi.mock("sonner", () => ({
   },
 }));
 
-const activityMock = vi.fn((..._a: unknown[]) => ({ status: "ok", entries: [] as unknown[] }));
+const activityMock = vi.fn(
+  (..._a: unknown[]): { status: string; entries: unknown[]; reload?: () => void } => ({
+    status: "ok",
+    entries: [],
+  }),
+);
 vi.mock("@/hooks/usePhenoHuntActivity", () => ({
   usePhenoHuntActivity: (...a: unknown[]) => activityMock(...a),
 }));
@@ -221,5 +226,28 @@ describe("PhenoHuntTimelineSection", () => {
     renderSection();
     await screen.findByTestId("pheno-hunt-candidate-link-p1");
     expect(screen.queryByTestId("pheno-hunt-activity-h1")).toBeNull();
+    expect(screen.queryByTestId("pheno-hunt-activity-unavailable-h1")).toBeNull();
+  });
+
+  it("shows activity as unavailable, not absent, when the activity read fails", async () => {
+    const reload = vi.fn();
+    activityMock.mockReturnValue({ status: "error", entries: [], reload });
+    setup();
+    renderSection();
+    const block = await screen.findByTestId("pheno-hunt-activity-unavailable-h1");
+    expect(block).toHaveTextContent(
+      "Pheno activity couldn't load right now. Your hunt history is not lost.",
+    );
+    expect(screen.queryByTestId("pheno-hunt-activity-h1")).toBeNull();
+    fireEvent.click(screen.getByTestId("pheno-hunt-activity-retry-h1"));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not show the unavailable message while activity is still loading", async () => {
+    activityMock.mockReturnValue({ status: "loading", entries: [], reload: vi.fn() });
+    setup();
+    renderSection();
+    await screen.findByTestId("pheno-hunt-timeline-hunt-h1");
+    expect(screen.queryByTestId("pheno-hunt-activity-unavailable-h1")).toBeNull();
   });
 });

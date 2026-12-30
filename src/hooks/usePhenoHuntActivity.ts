@@ -7,7 +7,7 @@
  * writes, infers, or acts on a plant or device. Safe to mount on the grow-diary
  * timeline for the currently-selected hunt.
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { loadPhenoHuntCandidates } from "@/lib/phenoHuntCandidatesService";
 import { phenoCandidateDisplayLabel } from "@/lib/phenoCandidateIdentity";
 import { listKeepersForHunt, listCrossesForHunt } from "@/lib/phenoKeepersService";
@@ -25,6 +25,8 @@ export type PhenoHuntActivityStatus = "idle" | "loading" | "ok" | "error";
 export interface UsePhenoHuntActivityState {
   status: PhenoHuntActivityStatus;
   entries: PhenoTimelineEntry[];
+  /** Re-run every read for the current hunt (used by the unavailable state's Retry). */
+  reload: () => void;
 }
 
 export function usePhenoHuntActivity(huntId: string | null | undefined): UsePhenoHuntActivityState {
@@ -32,6 +34,7 @@ export function usePhenoHuntActivity(huntId: string | null | undefined): UsePhen
 
   const [status, setStatus] = useState<PhenoHuntActivityStatus>("idle");
   const [entries, setEntries] = useState<PhenoTimelineEntry[]>([]);
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     if (!id) {
@@ -95,7 +98,9 @@ export function usePhenoHuntActivity(huntId: string | null | undefined): UsePhen
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, reloadTick]);
 
-  return { status, entries };
+  const reload = useCallback(() => setReloadTick((t) => t + 1), []);
+
+  return { status, entries, reload };
 }

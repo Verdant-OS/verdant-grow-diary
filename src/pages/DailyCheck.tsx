@@ -180,10 +180,11 @@ export default function DailyCheck() {
   const [lastSubmittedSource, setLastSubmittedSource] = useState<DailyCheckSavedSource | null>(
     null,
   );
-  // Saved Timeline entry id, kept with the target it was saved for.
+  // Saved Timeline entry id, kept with the target its confirmed save named.
   const [lastSubmittedEntry, setLastSubmittedEntry] = useState<{
     growEventId: string;
-    targetIdentity: string;
+    plantId: string;
+    tentId: string | null;
   } | null>(null);
   const [emptyManualWarning, setEmptyManualWarning] = useState(false);
 
@@ -397,18 +398,15 @@ export default function DailyCheck() {
         e as CustomEvent<{
           createdAt?: string | number | Date;
           activityId?: string | null;
-          growEventId?: string | null;
         }>
       ).detail;
       const raw = detail?.createdAt;
       const parsed = raw != null ? new Date(raw).getTime() : NaN;
       setLastSubmittedAt(Number.isFinite(parsed) ? parsed : Date.now());
       setLastSubmittedSource(resolveDailyCheckEntrySavedSource(detail));
-      setLastSubmittedEntry(
-        detail?.growEventId
-          ? { growEventId: detail.growEventId, targetIdentity: quickLogTargetIdentity }
-          : null,
-      );
+      // This event does not say which plant or tent was saved, and the global
+      // Quick Log can save to another one. Only onSaveSuccess below does.
+      setLastSubmittedEntry(null);
       setState((s) => {
         const next = { ...s };
         if (renderedStep === "quicklog" && s.quicklog === "pending") next.quicklog = "added";
@@ -437,7 +435,7 @@ export default function DailyCheck() {
       window.removeEventListener("verdant:entry-created", onEntry);
       window.removeEventListener("verdant:sensor-reading-created", onSensor);
     };
-  }, [quickLogTargetIdentity, renderedStep]);
+  }, [renderedStep]);
 
   // Sole-plant preselect fills the form when the URL names no plant. Post-submit
   // follows an explicit selector choice, including a cleared picker. An
@@ -493,7 +491,9 @@ export default function DailyCheck() {
   // just saved. An entry saved for another target is not named here. Pure
   // derivation; never invents IDs.
   const savedGrowEventId =
-    lastSubmittedEntry?.targetIdentity === quickLogTargetIdentity
+    lastSubmittedEntry &&
+    lastSubmittedEntry.plantId === selectedPlant?.id &&
+    lastSubmittedEntry.tentId === (effectiveTentId || null)
       ? lastSubmittedEntry.growEventId
       : null;
   const timelineHref = useMemo(
@@ -739,6 +739,12 @@ export default function DailyCheck() {
               },
               user?.id ?? null,
             );
+            if (!result.growEventId) return;
+            setLastSubmittedEntry({
+              growEventId: result.growEventId,
+              plantId: result.target.plantId,
+              tentId: result.target.tentId || null,
+            });
           }}
         />
       </div>

@@ -10,6 +10,7 @@ import { MemoryRouter, useNavigate } from "@/lib/react-router-compat";
 import { clearLocalStorageForTest } from "./helpers/localStorageTestHelper";
 
 const EVENT_ID = "11111111-1111-4111-8111-111111111111";
+const OTHER_EVENT_ID = "22222222-2222-4222-8222-222222222222";
 const SECTION = "daily-check-all-activities";
 const NOTE_LINK = "/daily-check?plantId=plant-alpha&from=plants&method=note";
 
@@ -188,18 +189,22 @@ describe("Add note opens the note for that plant", () => {
   });
 });
 
-describe("View on Timeline opens at the saved entry", () => {
-  it("links to the note that was just saved, for the plant it was saved to", async () => {
-    rpcMock.mockResolvedValue({ data: { ok: true, grow_event_id: EVENT_ID }, error: null });
-    renderRoute(NOTE_LINK);
-    fireEvent.change(await screen.findByTestId(`${SECTION}-note`), {
-      target: { value: "New growth looks fine" },
-    });
-    fireEvent.click(screen.getByTestId(`${SECTION}-save`));
-
+async function saveNoteInline(note: string) {
+  rpcMock.mockResolvedValue({ data: { ok: true, grow_event_id: EVENT_ID }, error: null });
+  fireEvent.change(await screen.findByTestId(`${SECTION}-note`), { target: { value: note } });
+  fireEvent.click(screen.getByTestId(`${SECTION}-save`));
+  await waitFor(async () =>
     expect(await timelineHref()).toMatch(
       new RegExp(`plantId=plant-alpha.*#timeline-entry-${EVENT_ID}$`),
-    );
+    ),
+  );
+}
+
+describe("View on Timeline opens at the saved entry", () => {
+  it("links to the note that was just saved, for the plant it was saved to", async () => {
+    renderRoute(NOTE_LINK);
+    await saveNoteInline("New growth looks fine");
+
     expect(rpcMock).toHaveBeenCalledTimes(1);
     expect(rpcMock).toHaveBeenCalledWith(
       "quicklog_save_manual",
@@ -211,18 +216,35 @@ describe("View on Timeline opens at the saved entry", () => {
     );
   });
 
-  it("keeps the plain link when the save returned no entry id", async () => {
+  // The global Quick Log can save to another plant while Daily Check still
+  // shows this one, and its event does not say which.
+  it("does not link to an entry whose plant is unknown, even after a known one", async () => {
     renderRoute(NOTE_LINK);
-    await screen.findByTestId(`${SECTION}-form`);
-    dispatchSaved({ growEventId: null });
-    expect(await timelineHref()).not.toContain("#");
+    await saveNoteInline("Saved to Alpha");
+
+    dispatchSaved({ growEventId: OTHER_EVENT_ID });
+    const href = await timelineHref();
+    expect(href).toContain("plantId=plant-alpha");
+    expect(href).not.toContain("#");
+  });
+
+  it("drops the entry when the page moves to another plant", async () => {
+    renderRoute(NOTE_LINK);
+    await saveNoteInline("Saved to Alpha");
+
+    await act(async () => {
+      navigateInTest?.("/daily-check?plantId=plant-beta&from=plants&method=note");
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId(`${SECTION}-note-target`)).toHaveTextContent("for Beta"),
+    );
+    const link = screen.queryByTestId("daily-grow-check-post-submit-timeline");
+    expect(link?.getAttribute("href") ?? "").not.toContain("#");
   });
 
   it("drops the earlier entry when a sensor reading is saved after it", async () => {
     renderRoute(NOTE_LINK);
-    await screen.findByTestId(`${SECTION}-form`);
-    dispatchSaved({ growEventId: EVENT_ID });
-    expect(await timelineHref()).toContain(`#timeline-entry-${EVENT_ID}`);
+    await saveNoteInline("Saved to Alpha");
 
     act(() => {
       window.dispatchEvent(

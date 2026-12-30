@@ -13,15 +13,15 @@ overlap: see the PR for the open-PR file check and its time.
 branch: claude/note-save-and-find
 base: verdant-grow-diary at 06c66de7fb2600afca29096acfd54052aa2d9a23
 checkout: git fetch origin claude/note-save-and-find && git switch claude/note-save-and-find
-pr: NOT_MEASURED (not opened)
+pr: #3340
 head_sha: the commit that last edits this file, unless the PR says a later one
-tests: src/test/note-save-and-find-rules.test.ts (19, new), src/test/note-save-and-find-daily-check.test.tsx (new, real page and real section, NOT RUN locally)
+tests: src/test/note-save-and-find-rules.test.ts (19, new), src/test/note-save-and-find-daily-check.test.tsx (new, real page and real section; not run locally, runs in the CI shards)
 commands: bun test src/test/note-save-and-find-rules.test.ts; bunx vitest run src/test/note-save-and-find-rules.test.ts src/test/note-save-and-find-daily-check.test.tsx src/test/daily-check-target-order.test.tsx src/test/daily-check-method-quick-actions.test.tsx src/test/daily-check-post-submit.test.tsx src/test/daily-check-real-quicklog-target-remount.test.tsx src/test/quick-log-all-activities-integration.test.tsx src/test/quick-log-activity-retry-recovery.test.tsx; bun run typecheck; bun run lint
-not_measured: every mounted (vitest) test, project typecheck, lint and build, because project packages were not installed; a real browser; whether the router's scroll reset can still land after the note is brought into view; whether the Timeline's sticky stage line covers the top of the card; the live site.
+not_measured: any vitest test, project typecheck, lint or build on the author's machine, because project packages were not installed (CI runs them; see the PR for results by head); a real browser; whether the router's scroll reset can still land after the note is brought into view; whether the Timeline's sticky stage line covers the top of the card; the live site.
 gotchas: the reveal waits one animation frame and runs once per linked plant. It does not run for an editor the grower opens from the chooser.
 post_merge_check: on a phone, Plants, a plant's Add note, type, Save, View on Timeline. The note opens with the plant's name beside it, and the Timeline opens at that note.
-state: local only
-next_action: with Cheek's yes, push the branch and open a draft PR so the required checks run.
+state: PR open, waiting for green required checks and an independent review of the exact head
+next_action: an independent reviewer who did not write this reviews the exact head; then Cheek approves and says yes to the merge, naming the PR and head.
 reviewer_seat: pending
 claimed_by: Claude thread for task mvb57cefe5032a5a4f6071df13af3205b2, 2026-12-30
 owner: Claude thread for task mvb57cefe5032a5a4f6071df13af3205b2

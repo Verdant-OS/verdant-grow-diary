@@ -7,6 +7,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, useNavigate } from "@/lib/react-router-compat";
+import { clearLocalStorageForTest } from "./helpers/localStorageTestHelper";
 
 const EVENT_ID = "11111111-1111-4111-8111-111111111111";
 const SECTION = "daily-check-all-activities";
@@ -134,7 +135,7 @@ const scrollMock = vi.fn();
 
 beforeEach(() => {
   window.sessionStorage.clear();
-  window.localStorage.clear();
+  clearLocalStorageForTest();
   rpcMock.mockReset();
   scrollMock.mockReset();
   Element.prototype.scrollIntoView = scrollMock;

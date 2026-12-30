@@ -82,11 +82,13 @@ export default function RootEntry() {
     hydrated && typeof window !== "undefined"
       ? RootEntrySignedInSessionMarkerRules.hasPersistedSignedInSession(window.sessionStorage)
       : false;
+  const [pendingAuthWaitElapsed, setPendingAuthWaitElapsed] = useState(false);
   const surface = RootEntrySignedInSessionMarkerRules.resolveHydratedSurface({
     hydrated,
     authLoading: loading,
     hasAuthenticatedUser: Boolean(user),
     hasPersistedSignedInSession,
+    pendingAuthWaitElapsed,
   });
   // A stale marker can keep the pre-paint flag after auth resolves signed out.
   // Clear it here so the hero is not left hidden behind Loading.
@@ -97,6 +99,30 @@ export default function RootEntry() {
       hasAuthenticatedUser: Boolean(user),
     });
   }, [hydrated, loading, user]);
+  // A marker whose session check never finishes must not hold Loading forever.
+  // After the bound, show the public hero. A later signed-in resolve still
+  // routes to the app. The timer clears on unmount and when auth resolves.
+  useEffect(() => {
+    if (
+      !RootEntrySignedInSessionMarkerRules.shouldWaitForPendingAuth({
+        hydrated,
+        authLoading: loading,
+        hasAuthenticatedUser: Boolean(user),
+        hasPersistedSignedInSession,
+      })
+    ) {
+      setPendingAuthWaitElapsed(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      RootEntrySignedInSessionMarkerRules.releasePendingHomeSessionAfterAuthWait({
+        hydrated: true,
+        hasAuthenticatedUser: Boolean(user),
+      });
+      setPendingAuthWaitElapsed(true);
+    }, RootEntrySignedInSessionMarkerRules.PENDING_AUTH_FALLBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [hydrated, loading, user, hasPersistedSignedInSession]);
   const trackLandingPageView = shouldTrackRootLandingPageView(rootEntryState);
 
   // An emailed sign-in link returns to `/` by default. When it came back with

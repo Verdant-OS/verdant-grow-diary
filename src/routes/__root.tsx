@@ -253,7 +253,12 @@ export function RootDocument({ children }: { children: React.ReactNode }) {
         />
       </head>
       <body>
-        <div id={RootEntrySignedInSessionMarkerRules.PENDING_ELEMENT_ID} suppressHydrationWarning />
+        <div
+          id={RootEntrySignedInSessionMarkerRules.PENDING_ELEMENT_ID}
+          role={RootEntrySignedInSessionMarkerRules.PENDING_STATUS_ROLE}
+          aria-live={RootEntrySignedInSessionMarkerRules.PENDING_STATUS_LIVE}
+          suppressHydrationWarning
+        />
         <script
           // Runs before the homepage markup. Leaves the placeholder empty so
           // hydration stays matched. CSS shows the loading label while the

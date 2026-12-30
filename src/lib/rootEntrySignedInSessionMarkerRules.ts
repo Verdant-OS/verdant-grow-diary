@@ -17,6 +17,9 @@ export class RootEntrySignedInSessionMarkerRules {
   static readonly LANDING_SURFACE_VALUE = "landing";
   static readonly PENDING_ELEMENT_ID = "verdant-signed-in-home-pending";
   static readonly PENDING_LABEL = "Loading…";
+  static readonly PENDING_STATUS_ROLE = "status";
+  static readonly PENDING_STATUS_LIVE = "polite";
+  static readonly PENDING_AUTH_FALLBACK_MS = 3000;
 
   static hasPersistedSignedInSession(
     storage: Pick<Storage, "getItem" | "key" | "length"> | null | undefined,
@@ -54,14 +57,51 @@ export class RootEntrySignedInSessionMarkerRules {
     return true;
   }
 
+  /**
+   * Auth is still unresolved. Drop the pre-paint flag so the public hero can
+   * show. A user who is already present keeps the flag until the app replaces
+   * the landing surface.
+   */
+  static releasePendingHomeSessionAfterAuthWait(input: {
+    hydrated: boolean;
+    hasAuthenticatedUser: boolean;
+  }): boolean {
+    if (!input.hydrated || input.hasAuthenticatedUser) return false;
+    if (typeof document === "undefined") return false;
+    const root = document.documentElement;
+    if (root.getAttribute(this.DOCUMENT_FLAG_ATTRIBUTE) !== this.DOCUMENT_FLAG_VALUE) return false;
+    root.removeAttribute(this.DOCUMENT_FLAG_ATTRIBUTE);
+    return true;
+  }
+
+  static shouldWaitForPendingAuth(input: {
+    hydrated: boolean;
+    authLoading: boolean;
+    hasAuthenticatedUser: boolean;
+    hasPersistedSignedInSession: boolean;
+  }): boolean {
+    return (
+      input.hydrated &&
+      input.authLoading &&
+      !input.hasAuthenticatedUser &&
+      input.hasPersistedSignedInSession
+    );
+  }
+
   static resolveHydratedSurface(input: {
     hydrated: boolean;
     authLoading: boolean;
     hasAuthenticatedUser: boolean;
     hasPersistedSignedInSession: boolean;
+    pendingAuthWaitElapsed?: boolean;
   }): RootEntrySurface {
     if (!input.hydrated) return ROOT_ENTRY_PRE_HYDRATION_SURFACE;
-    if (input.hasPersistedSignedInSession && input.authLoading && !input.hasAuthenticatedUser) {
+    if (
+      input.hasPersistedSignedInSession &&
+      input.authLoading &&
+      !input.hasAuthenticatedUser &&
+      !input.pendingAuthWaitElapsed
+    ) {
       return "loading";
     }
     return resolveRootEntrySurface({

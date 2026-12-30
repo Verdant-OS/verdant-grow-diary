@@ -16,7 +16,7 @@
     "src/lib/aiDoctorCurrentSensorSnapshotRules.ts": "976048ddf1c908f14e92ac10d1e70bd206ddfae52c898637339ccca6e31a94af",
     "src/lib/aiDoctorDiagnosisRules.ts": "18bdbe54574cf4b7de30427c5e296cc6ead238375ac7ed77f65f8900f9f18eab",
     "src/lib/aiDoctorEnvironmentCheckRules.ts": "2a53ccec5b83ffa941d343cb83b63eff33baf9519acc92140e4251486b156b46",
-    "src/lib/aiDoctorImportedHistoryPromptRules.ts": "45823d57bca67d2dd842726659ccf3cdea90c2a739806592dc7d511531b1b0fb",
+    "src/lib/aiDoctorImportedHistoryPromptRules.ts": "de990f11e1bdf3c84aaaeb8cc3e579eb1728073c926e9e2cd15e7ffaca270658",
     "src/lib/aiDoctorManualTentSensorSnapshotAdapter.ts": "3ac30a0f787bbef12720a30d368371064fa92343ccb50c44748b914d61e51327",
     "src/lib/aiDoctorPacketServerFreshnessRules.ts": "0b145616484c00675ae063ad961ba3de5744e141280c0882642705d7024e69fb",
     "src/lib/aiDoctorPacketStageTargetRules.ts": "1c82a913e556468446aa809a0e024096bbf998f09c22772a608c81d97118180b",

@@ -139,7 +139,7 @@ function formatMetrics(metrics: unknown): string {
       continue;
     }
     formatted.push(
-      `${sanitizeAiDoctorPromptText(metric.metric)}${unit ? ` (${sanitizeAiDoctorPromptText(unit)})` : ""}: min=${metric.min}, max=${metric.max}, avg=${metric.avg}, n=${count}`,
+      `${sanitizeAiDoctorPromptText(metric.metric)}${unit ? ` (${sanitizeAiDoctorPromptText(unit)})` : ""}: min=${metric.min}, max=${metric.max}, avg=${metric.avg}, "avg":${metric.avg}, n=${count}`,
     );
   }
   return formatted.length > 0 ? formatted.join("; ") : "no metric summaries";

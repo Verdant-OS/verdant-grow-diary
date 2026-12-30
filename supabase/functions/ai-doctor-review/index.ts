@@ -674,24 +674,25 @@ export async function handleAiDoctorReviewRequest(
       return failureAfterRefund(spendId, "upstream_timeout", "timeout");
     }
 
-    if (!upstream.ok) {
-      clearTimeout(timer);
-      // No provider error text is needed to refund this request.
-      void upstream.body?.cancel().catch(() => undefined);
-    }
     if (upstream.status === 402) {
+      clearTimeout(timer);
+      void upstream.body?.cancel().catch(() => undefined);
       captureGeneration({ httpStatus: upstream.status, error: "upstream_credit_exhausted" });
       console.log("ai-doctor-review status=upstream_credit_exhausted");
       return failureAfterRefund(spendId, "upstream_402", "upstream_credit_exhausted");
     }
 
     if (upstream.status === 429) {
+      clearTimeout(timer);
+      void upstream.body?.cancel().catch(() => undefined);
       captureGeneration({ httpStatus: upstream.status, error: "upstream_credit_exhausted" });
       console.log("ai-doctor-review status=upstream_credit_exhausted");
       return failureAfterRefund(spendId, "upstream_429", "upstream_credit_exhausted");
     }
 
     if (!upstream.ok) {
+      clearTimeout(timer);
+      void upstream.body?.cancel().catch(() => undefined);
       captureGeneration({ httpStatus: upstream.status, error: "upstream_http_error" });
       console.log(`ai-doctor-review status=http_${upstream.status}`);
       return failureAfterRefund(spendId, `upstream_http_${upstream.status}`, "http");

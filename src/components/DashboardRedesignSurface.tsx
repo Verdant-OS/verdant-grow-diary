@@ -159,6 +159,13 @@ export default function DashboardRedesignSurface({
   }, [preferredTentId, selectedTentId, tents]);
 
   useEffect(() => {
+    if (!plantTargetId) return;
+    const tentId = tent?.id ?? null;
+    const stillHere = plants.some((row) => row.id === plantTargetId && row.tentId === tentId);
+    if (!stillHere) setPlantTargetId(null);
+  }, [plantTargetId, plants, tent?.id]);
+
+  useEffect(() => {
     document.body.dataset.dashboardRedesign = "1";
     return () => {
       delete document.body.dataset.dashboardRedesign;

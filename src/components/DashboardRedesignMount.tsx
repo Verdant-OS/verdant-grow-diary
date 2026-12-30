@@ -240,6 +240,7 @@ export default function DashboardRedesignMount({
       return false;
     }
     const result = await save(built.payload, {
+      telemetryIntent: request.action,
       verifyPersistedNote: request.action === "note",
     });
     if (!result.ok) {

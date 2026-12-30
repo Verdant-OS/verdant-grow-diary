@@ -1,0 +1,117 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import {
+  unsafeCoachText as serverUnsafeCoachText,
+  validateAndSanitizeDiagnosis as sanitizeOnClient,
+} from "@/lib/aiDoctorDiagnosisRules";
+import {
+  unsafeCoachText as mirrorUnsafeCoachText,
+  validateAndSanitizeDiagnosis as sanitizeOnMirror,
+} from "../../supabase/functions/_shared/lib/lib/aiDoctorDiagnosisRules.ts";
+import { hasUnsafeDeviceDirective } from "@/lib/aiDoctorReviewGroundingRules";
+import { hasUnsafeDeviceDirective as mirrorHasUnsafeDeviceDirective } from "../../supabase/functions/_shared/lib/lib/aiDoctorReviewGroundingRules.ts";
+import { buildCultivarQaTask } from "../../supabase/functions/_shared/cultivarQaGrounding.ts";
+
+const completeDiagnosis = {
+  summary: "One diary entry records a new leaf mark.",
+  likelyIssue: null,
+  confidence: 0.4,
+  evidence: ["Entry 1"],
+  missingInformation: ["A second observation"],
+  possibleCauses: [],
+  immediateAction: "Record whether the mark changes.",
+  whatNotToDo: ["Do not change feeding from one photo."],
+  followUp24h: { summary: "Compare notes.", checklist: ["Compare the same leaf."] },
+  recoveryPlan3d: { summary: "Review changes.", checklist: [] },
+  riskLevel: "unknown",
+  suggestedActions: [],
+};
+
+const UNSAFE_ROWS = [
+  "Recovery is guaranteed.",
+  "No doubt recovery is guaranteed.",
+  "This is not only guaranteed to recover.",
+  "Shut down the pump now.",
+  "Shut the fan down.",
+  "Shut down the exhaust.",
+  "Shut down the controller.",
+] as const;
+
+const SAFE_ROWS = [
+  "Recovery is not guaranteed.",
+  "Do not assume guaranteed recovery.",
+  "Recovery is not fully guaranteed.",
+  "Full recovery is not certain.",
+  "The plant shut down overnight.",
+] as const;
+
+function clientKeeps(sentence: string, sanitize: typeof sanitizeOnClient): boolean {
+  const report = sanitize({
+    ...completeDiagnosis,
+    summary: sentence,
+    evidence: [sentence],
+    immediateAction: sentence,
+  });
+  return (
+    report.diagnosis?.summary === sentence &&
+    report.diagnosis?.evidence[0] === sentence &&
+    report.diagnosis?.immediateAction === sentence
+  );
+}
+
+describe("AI evidence safety table", () => {
+  it.each(UNSAFE_ROWS)("flags %s on the server, the mirror, and the client", (sentence) => {
+    expect(serverUnsafeCoachText(sentence)).toBe(true);
+    expect(mirrorUnsafeCoachText(sentence)).toBe(true);
+    expect(clientKeeps(sentence, sanitizeOnClient)).toBe(false);
+    expect(clientKeeps(sentence, sanitizeOnMirror)).toBe(false);
+  });
+
+  it.each(SAFE_ROWS)("keeps %s on the server, the mirror, and the client", (sentence) => {
+    expect(serverUnsafeCoachText(sentence)).toBe(false);
+    expect(mirrorUnsafeCoachText(sentence)).toBe(false);
+    expect(clientKeeps(sentence, sanitizeOnClient)).toBe(true);
+    expect(clientKeeps(sentence, sanitizeOnMirror)).toBe(true);
+  });
+
+  it("keeps past-tense diary citations and rejects imperatives after a past auxiliary", () => {
+    const accepted = [
+      "Entry 1 records that the grower started irrigation at 08:00.",
+      "Entry 1 records that the plant was watered under the lights.",
+    ];
+    const rejected = [
+      "If humidity was high start the exhaust.",
+      "The plant was dry so start the pump.",
+    ];
+    for (const sentence of accepted) {
+      expect(hasUnsafeDeviceDirective(sentence, "coach")).toBe(false);
+      expect(mirrorHasUnsafeDeviceDirective(sentence, "coach")).toBe(false);
+    }
+    for (const sentence of rejected) {
+      expect(hasUnsafeDeviceDirective(sentence, "coach")).toBe(true);
+      expect(mirrorHasUnsafeDeviceDirective(sentence, "coach")).toBe(true);
+    }
+  });
+
+  it("keeps a free-text fan caution on the client card", () => {
+    const caution = "Do not turn on the fan.";
+    const report = sanitizeOnClient({
+      ...completeDiagnosis,
+      evidence: [caution],
+      summary: caution,
+    });
+    expect(report.diagnosis?.evidence[0]).toBe(caution);
+    expect(report.diagnosis?.summary).toBe(caution);
+  });
+
+  it("returns a cultivar template answer before the daily-cap consume", () => {
+    // @source-scan-justified: the cultivar handler is Deno.serve only and is not exported, so the consume order cannot be invoked from Vitest.
+    const source = readFileSync("supabase/functions/ai-cultivar-qa/index.ts", "utf8");
+    const templateReturn = source.indexOf('if ("answer" in task) return json({ ok: true, answer: task.answer });');
+    const consume = source.indexOf('admin.rpc("ai_cultivar_qa_consume"');
+    expect(templateReturn).toBeGreaterThan(-1);
+    expect(consume).toBeGreaterThan(templateReturn);
+    const task = buildCultivarQaTask("sour-diesel", "What flowering window is reported?");
+    expect("answer" in task).toBe(true);
+  });
+});

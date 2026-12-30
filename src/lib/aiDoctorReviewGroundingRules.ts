@@ -44,7 +44,7 @@ const DEVICE_NOUN_RE =
   /\b(?:fan|fans|light|lights|pump|pumps|heater|heaters|humidifier|humidifiers|dehumidifier|dehumidifiers|valve|valves|relay|actuator|outlet|socket|controller|controllers|hvac|exhaust|intake|dosing|injector|irrigation|sprinkler|device|devices|equipment)\b/i;
 
 const CONTROL_ACTION_RE =
-  /\b(?:turn(?:ing)?|switch(?:ing)?|enable(?:d|ing)?|disable(?:d|ing)?|activate(?:d|ing)?|deactivate(?:d|ing)?|toggle(?:d|ing)?|trigger(?:ed|ing)?|power(?:ed|ing)?|adjust(?:ed|ing)?|control(?:led|ling)?|operate(?:d|ing)?|dose(?:d|ing)?|water(?:ed|ing)?|irrigat(?:e|ed|ing|ion)|execute(?:d|ing)?|dispatch(?:ed|ing)?|set|start(?:ed|ing)?|stop(?:ped|ping)?|run(?:ning)?|open(?:ed|ing)?|close(?:d|ing)?|increase(?:d|ing)?|decrease(?:d|ing)?|raise(?:d|ing)?|lower(?:ed|ing)?|dim(?:med|ming)?(?=\s+(?:the\s+)?lights?\b)|shut(?:ting)?\s+down(?=\s+(?:the\s+)?(?:fan|fans|light|lights|pump|pumps|heater|heaters|humidifier|humidifiers|dehumidifier|dehumidifiers|valve|valves)\b))\b/i;
+  /\b(?:turn(?:ing)?|switch(?:ing)?|enable(?:d|ing)?|disable(?:d|ing)?|activate(?:d|ing)?|deactivate(?:d|ing)?|toggle(?:d|ing)?|trigger(?:ed|ing)?|power(?:ed|ing)?|adjust(?:ed|ing)?|control(?:led|ling)?|operate(?:d|ing)?|dose(?:d|ing)?|water(?:ed|ing)?|irrigat(?:e|ed|ing|ion)|execute(?:d|ing)?|dispatch(?:ed|ing)?|set|start(?:ed|ing)?|stop(?:ped|ping)?|run(?:ning)?|open(?:ed|ing)?|close(?:d|ing)?|increase(?:d|ing)?|decrease(?:d|ing)?|raise(?:d|ing)?|lower(?:ed|ing)?|dim(?:med|ming)?(?=\s+(?:the\s+)?lights?\b)|shut(?:ting)?(?=\s+down\s+(?:the\s+|your\s+)?(?:grow\s+)?(?:fans?|lights?|pumps?|heaters?|humidifiers?|dehumidifiers?|valves?|exhausts?|intakes?|controllers?|acs?|a\/c|hvac|outlets?|relays?)\b|\s+(?:the\s+|your\s+)?(?:grow\s+)?(?:fans?|lights?|pumps?|heaters?|humidifiers?|dehumidifiers?|valves?|exhausts?|intakes?|controllers?|acs?|a\/c|hvac|outlets?|relays?)\s+down\b))\b/i;
 
 const PAST_CONTROL_ACTION_RE =
   /^(?:turned|switched|enabled|disabled|activated|deactivated|toggled|triggered|powered|adjusted|controlled|operated|dosed|watered|irrigated|executed|dispatched|started|stopped|opened|closed|increased|decreased|raised|lowered|dimmed)$/i;
@@ -563,9 +563,14 @@ function coachClauseHasPresentControlAction(actionText: string): boolean {
   for (const match of actionText.matchAll(matcher)) {
     const verb = match[0];
     const before = actionText.slice(0, match.index ?? 0);
-    const pastForm = PAST_CONTROL_ACTION_RE.test(verb);
-    const auxiliaryPast = /\b(?:was|were|been|had)\s+(?:\w+\s+){0,2}$/i.test(before);
-    if (!pastForm && !auxiliaryPast) return true;
+    // A diary record is a past-tense verb. "was high start" and "should be
+    // started" are instructions, even though a past auxiliary appears nearby.
+    const diaryRecord =
+      PAST_CONTROL_ACTION_RE.test(verb) &&
+      !/\b(?:should|must|shall|can|could|will|would|may|might|to|be)\s+(?:\w+\s+){0,1}$/i.test(
+        before,
+      );
+    if (!diaryRecord) return true;
   }
   return false;
 }

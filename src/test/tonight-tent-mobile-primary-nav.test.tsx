@@ -35,8 +35,7 @@ function firstRow() {
 describe("first row: Tent / Log / Timeline / More", () => {
   it("defines exactly three primary destinations in order", () => {
     expect(primary.map((p) => [p.label, p.to])).toEqual([
-      ["Tent", "/"],
-      ["Log", "/daily-check"],
+      ["Grow", "/"],
       ["Timeline", "/timeline"],
     ]);
   });
@@ -44,12 +43,11 @@ describe("first row: Tent / Log / Timeline / More", () => {
   it("renders the three tabs plus More, with no other first-row tab", () => {
     renderAt("/");
     expect(firstRow()).toEqual([
-      { label: "Tent", href: "/" },
-      { label: "Log", href: "/daily-check" },
+      { label: "Grow", href: "/" },
       { label: "Timeline", href: "/timeline" },
     ]);
     const nav = screen.getByRole("navigation", { name: "Primary navigation" });
-    expect(within(nav).getByText("More")).toBeInTheDocument();
+    expect(within(nav).getByText("Library")).toBeInTheDocument();
     for (const gone of ["Home", "Tents", "Plants", "Alerts"]) {
       expect(within(nav).queryByText(gone)).toBeNull();
     }
@@ -58,54 +56,63 @@ describe("first row: Tent / Log / Timeline / More", () => {
   it("lays the row out as four equal columns", () => {
     renderAt("/");
     const nav = screen.getByRole("navigation", { name: "Primary navigation" });
-    expect(nav.firstElementChild).toHaveClass("grid-cols-4");
+    expect(nav.firstElementChild).toHaveClass("grid-cols-3");
   });
 });
 
 describe("active state", () => {
-  const tent = primary.find((p) => p.label === "Tent")!;
-  const log = primary.find((p) => p.label === "Log")!;
+  const grow = primary.find((p) => p.label === "Grow")!;
+  const timeline = primary.find((p) => p.label === "Timeline")!;
 
-  it("Tent is active on the session-aware home and its /dashboard alias only", () => {
-    expect(isNavigationItemActive("/", tent)).toBe(true);
-    expect(isNavigationItemActive("/dashboard", tent)).toBe(true);
-    expect(isNavigationItemActive("/tents", tent)).toBe(false);
-    expect(isNavigationItemActive("/timeline", tent)).toBe(false);
+  it("Grow is active on the session-aware home and its /dashboard alias only", () => {
+    expect(isNavigationItemActive("/", grow)).toBe(true);
+    expect(isNavigationItemActive("/dashboard", grow)).toBe(true);
+    expect(isNavigationItemActive("/tents", grow)).toBe(false);
+    expect(isNavigationItemActive("/timeline", grow)).toBe(false);
   });
 
-  it("Log is active on /daily-check", () => {
-    expect(isNavigationItemActive("/daily-check", log)).toBe(true);
-    expect(isNavigationItemActive("/", log)).toBe(false);
+  it("Timeline is active on /timeline", () => {
+    expect(isNavigationItemActive("/timeline", timeline)).toBe(true);
+    expect(isNavigationItemActive("/", timeline)).toBe(false);
   });
 
   it("marks the current tab with aria-current", () => {
-    renderAt("/daily-check");
+    renderAt("/timeline");
     const nav = screen.getByRole("navigation", { name: "Primary navigation" });
-    expect(within(nav).getByText("Log").closest("a")).toHaveAttribute("aria-current", "page");
-    expect(within(nav).getByText("Tent").closest("a")).not.toHaveAttribute("aria-current");
+    expect(within(nav).getByText("Timeline").closest("a")).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByText("Grow").closest("a")).not.toHaveAttribute("aria-current");
   });
 });
 
 describe("Log keeps an explicit grow scope and never invents one", () => {
-  it("carries the grow from a /grows/:growId path", () => {
+  async function renderedLogHref() {
+    await act(async () => {
+      screen.getByText("Library").click();
+    });
+    const region = await screen.findByRole("region", { name: "More navigation destinations" });
+    return within(region).getByText("Log").closest("a")?.getAttribute("href");
+  }
+
+  it("carries the grow from a /grows/:growId path", async () => {
     renderAt("/grows/grow-1");
-    expect(firstRow().find((t) => t.label === "Log")?.href).toBe("/daily-check?growId=grow-1");
+    expect(more.find((item) => item.label === "Log")?.to).toBe("/daily-check");
+    expect(await renderedLogHref()).toBe("/daily-check?growId=grow-1");
   });
 
-  it("carries the grow from a ?growId= query", () => {
+  it("carries the grow from a ?growId= query", async () => {
     renderAt("/timeline?growId=grow-2");
-    expect(firstRow().find((t) => t.label === "Log")?.href).toBe("/daily-check?growId=grow-2");
+    expect(await renderedLogHref()).toBe("/daily-check?growId=grow-2");
   });
 
-  it("stays unscoped when the URL names no grow", () => {
+  it("stays unscoped when the URL names no grow", async () => {
     renderAt("/tents");
-    expect(firstRow().find((t) => t.label === "Log")?.href).toBe("/daily-check");
+    expect(await renderedLogHref()).toBe("/daily-check");
   });
 
   it("leaves Tent and Timeline hrefs unchanged under a grow scope", () => {
     renderAt("/grows/grow-1");
     const row = firstRow();
-    expect(row.find((t) => t.label === "Tent")?.href).toBe("/");
+    expect(row.find((t) => t.label === "Grow")?.href).toBe("/");
     expect(row.find((t) => t.label === "Timeline")?.href).toBe("/timeline");
   });
 });
@@ -160,7 +167,7 @@ describe("destinations that left the first row stay under More", () => {
   it("renders them in the More sheet", async () => {
     renderAt("/");
     await act(async () => {
-      screen.getByText("More").click();
+      screen.getByText("Library").click();
     });
     const region = await screen.findByRole("region", { name: "More navigation destinations" });
     expect(within(region).getByText("Tents").closest("a")).toHaveAttribute("href", "/tents");
@@ -168,7 +175,9 @@ describe("destinations that left the first row stay under More", () => {
     expect(within(region).getByText("Alerts").closest("a")).toHaveAttribute("href", "/alerts");
   });
 
-  it("does not duplicate the Log control as a second /daily-check entry in More", () => {
-    expect(more.filter((m) => m.to === "/daily-check")).toEqual([]);
+  it("keeps Log reachable from Library now that it left the first row", () => {
+    expect(more.filter((m) => m.to === "/daily-check")).toEqual([
+      expect.objectContaining({ to: "/daily-check", label: "Log" }),
+    ]);
   });
 });

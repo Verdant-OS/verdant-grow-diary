@@ -205,6 +205,7 @@ test.describe("Dashboard mobile label and FAB clearance #2740", () => {
     test(`fits labels and clears the FAB at ${width}px`, async ({ page }) => {
       await openShell(page, { width, height: 852 });
       await expect(page.getByTestId("dashboard-root")).toBeVisible();
+      await page.getByTestId("dashboard-existing-features").locator("summary").click();
       await assertNoHorizontalOverflow(page);
       await assertMethodLabelStacksAtPhoneWidth(page);
 

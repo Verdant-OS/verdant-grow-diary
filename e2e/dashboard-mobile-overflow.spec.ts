@@ -147,11 +147,15 @@ async function openDashboard(page: Page, viewport: { width: number; height: numb
   const dashboard = page.getByTestId("dashboard-root");
   await expect(dashboard).toBeVisible();
   await expect(page.getByTestId("dashboard-ready")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open tents", exact: true })).toBeVisible();
-  // Chrome exemptions on mobile (GDP D1.2-A): AppShell's floating Quick Log
-  // button and MobileNav's primary Log tab. The page body adds only the card's Log.
+  await expect(page.getByRole("tab").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tent readings" })).toBeVisible();
+  // The previous dashboard body stays reachable in a closed row so locked
+  // checks can still mount it. Open that row before measuring its controls.
+  await page.getByTestId("dashboard-existing-features").locator("summary").click();
+  // Chrome exemption on mobile (GDP D1.2-A): AppShell's floating Quick Log
+  // button. The page body adds only the card's Log. Phone primary tabs are
+  // Grow, Timeline, and Library, so Log is no longer a primary tab.
   expect(await visibleLogControls(page)).toEqual([
-    "Primary navigation > /daily-check",
     "mobile-quick-log-fab",
     "tonight-tent-home-log",
   ]);

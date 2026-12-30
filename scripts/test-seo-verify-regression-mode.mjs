@@ -33,7 +33,7 @@ function run(dir, args) {
   return spawnSync("node", [SCRIPT, ...args], {
     cwd: dir,
     encoding: "utf8",
-    env: { ...process.env, HOME: dir },
+    env: { ...process.env, HOME: dir, GITHUB_STEP_SUMMARY: join(dir, "test-step-summary.md") },
   });
 }
 
@@ -85,6 +85,8 @@ test("regression mode exits 4 when previously-resolved URL is now expired-covere
       "2026-07-02T00:00:00Z",
     ]);
     assert.equal(r.status, 4, r.stderr || r.stdout);
+    const md = readFileSync(join(dir, "artifacts/seo/gsc-last-finding-verification.md"), "utf8");
+    assert.equal(readFileSync(join(dir, "test-step-summary.md"), "utf8").trimEnd(), md.trimEnd());
     const out = JSON.parse(
       readFileSync(join(dir, "artifacts/seo/gsc-last-finding-verification.json"), "utf8"),
     );

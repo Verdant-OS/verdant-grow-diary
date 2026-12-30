@@ -172,7 +172,7 @@ test("verifier emits outcome_groups.unresolved_expired_allowlist and exits 4 on 
       {
         cwd: dir,
         encoding: "utf8",
-        env: { ...process.env, HOME: dir },
+        env: { ...process.env, HOME: dir, GITHUB_STEP_SUMMARY: join(dir, "test-step-summary.md") },
       },
     );
     assert.equal(r.status, 4, r.stderr || r.stdout);
@@ -189,6 +189,7 @@ test("verifier emits outcome_groups.unresolved_expired_allowlist and exits 4 on 
       "legacy-expired",
     ]);
     const md = readFileSync(join(dir, "artifacts/seo/gsc-last-finding-verification.md"), "utf8");
+    assert.equal(readFileSync(join(dir, "test-step-summary.md"), "utf8").trimEnd(), md.trimEnd());
     assert.match(md, /Regression outcome groups/);
     assert.match(md, /unresolved_expired_allowlist/);
   } finally {
@@ -205,7 +206,7 @@ test("verifier with no previous baseline groups as no_baseline and exits 0", () 
       {
         cwd: dir,
         encoding: "utf8",
-        env: { ...process.env, HOME: dir },
+        env: { ...process.env, HOME: dir, GITHUB_STEP_SUMMARY: join(dir, "test-step-summary.md") },
       },
     );
     assert.equal(r.status, 0, r.stderr || r.stdout);
@@ -219,6 +220,7 @@ test("verifier with no previous baseline groups as no_baseline and exits 0", () 
     assert.deepEqual(out.outcome_groups.no_baseline.example_urls, CONFIG.affected_urls);
     assert.equal(out.outcome_groups.unresolved_expired_allowlist.count, 0);
     const md = readFileSync(join(dir, "artifacts/seo/gsc-last-finding-verification.md"), "utf8");
+    assert.equal(readFileSync(join(dir, "test-step-summary.md"), "utf8").trimEnd(), md.trimEnd());
     assert.match(md, /Status: \*\*no_baseline\*\*/);
     assert.match(md, /`NO_BASELINE`/);
     assert.match(r.stdout, /Regression-only check: no_baseline/);

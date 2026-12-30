@@ -166,7 +166,7 @@ function runDry(dir, extraEnv = {}) {
       "--previous-dir",
       "artifacts/seo/previous",
     ],
-    { cwd: dir, encoding: "utf8", env: { ...process.env, HOME: dir, ...extraEnv } },
+    { cwd: dir, encoding: "utf8", env: fixtureEnv(dir, extraEnv) },
   );
 }
 
@@ -177,10 +177,11 @@ const GSC_CREDENTIAL_KEYS = [
   "GSC_SITE_URL",
 ];
 
-function withoutGscCredentials(extraEnv = {}) {
-  const env = { ...process.env, ...extraEnv };
+function fixtureEnv(dir, extraEnv = {}) {
+  const env = { ...process.env };
   for (const key of GSC_CREDENTIAL_KEYS) delete env[key];
-  return env;
+  // Write simulated results inside this fixture, never to the workflow summary.
+  return { ...env, HOME: dir, ...extraEnv, GITHUB_STEP_SUMMARY: join(dir, "test-step-summary.md") };
 }
 
 function runLiveWithoutOauth(dir) {
@@ -197,7 +198,7 @@ function runLiveWithoutOauth(dir) {
       "--previous-dir",
       "artifacts/seo/previous",
     ],
-    { cwd: dir, encoding: "utf8", env: withoutGscCredentials() },
+    { cwd: dir, encoding: "utf8", env: fixtureEnv(dir) },
   );
 }
 
@@ -213,7 +214,7 @@ function runInvalidSitemap(dir) {
       "--now",
       "2026-07-02T00:00:00Z",
     ],
-    { cwd: dir, encoding: "utf8", env: withoutGscCredentials() },
+    { cwd: dir, encoding: "utf8", env: fixtureEnv(dir) },
   );
 }
 
@@ -233,7 +234,7 @@ function runInvalidAllowlist(dir) {
       "--now",
       "2026-07-02T00:00:00Z",
     ],
-    { cwd: dir, encoding: "utf8", env: withoutGscCredentials() },
+    { cwd: dir, encoding: "utf8", env: fixtureEnv(dir) },
   );
 }
 
@@ -282,7 +283,7 @@ globalThis.fetch = async (input) => {
     mkdirSync(join(dir, "artifacts/seo/gsc-url-inspection.json"));
   }
 
-  const env = withoutGscCredentials();
+  const env = fixtureEnv(dir);
   Object.assign(env, {
     GSC_CLIENT_ID: "test-client-id",
     GSC_CLIENT_SECRET: "test-client-secret",
@@ -353,6 +354,11 @@ test("second dry-run with a baseline reports baseline available and stable diff"
 
 test("job-summary JSON mirrors metrics: artifact paths, run URL, and stable flag keys", () => {
   const dir = scaffoldRun();
+  const parentSummary = join(dir, "parent-step-summary.md");
+  const parentBefore = "real step\n";
+  const previousParent = process.env.GITHUB_STEP_SUMMARY;
+  writeFileSync(parentSummary, parentBefore);
+  process.env.GITHUB_STEP_SUMMARY = parentSummary;
   try {
     writeFileSync(
       join(dir, "artifacts/seo/gsc-last-finding-verification.json"),
@@ -367,6 +373,8 @@ test("job-summary JSON mirrors metrics: artifact paths, run URL, and stable flag
       GITHUB_REPOSITORY: "Verdant-OS/verdant-grow-diary",
       GITHUB_RUN_ID: "777",
     });
+    // Parent summary stays unread and unwritten. A writer that also appends here fails.
+    assert.equal(readFileSync(parentSummary, "utf8"), parentBefore);
     const js = JSON.parse(readFileSync(join(dir, "artifacts/seo/seo-job-summary.json"), "utf8"));
     // Stable top-level keys always present.
     for (const k of [
@@ -416,13 +424,17 @@ test("job-summary JSON mirrors metrics: artifact paths, run URL, and stable flag
     );
     // Markdown includes the run link + stable paths.
     const md = readFileSync(join(dir, "artifacts/seo/seo-job-summary.md"), "utf8");
+    assert.equal(readFileSync(join(dir, "test-step-summary.md"), "utf8"), md);
     assert.match(md, /actions\/runs\/777/);
     assert.match(md, /seo-allowlist-suppressions\.md/);
     assert.match(md, /Operation status:\*\* PASS/);
     assert.match(md, /GSC access status:\*\* NOT_APPLICABLE/);
     assert.match(md, /GSC execution status:\*\* SKIPPED/);
     assert.match(md, /Dry-run — no GSC API calls/);
+    assert.equal(readFileSync(parentSummary, "utf8"), parentBefore);
   } finally {
+    if (previousParent === undefined) delete process.env.GITHUB_STEP_SUMMARY;
+    else process.env.GITHUB_STEP_SUMMARY = previousParent;
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -643,6 +655,10 @@ test("token refresh failure records access failure and skipped inspection", () =
     assert.equal(summary.gsc_access_status, "FAIL");
     assert.equal(summary.gsc_execution_status, "SKIPPED");
     assert.equal(summary.gsc_token_refresh_status, "FAIL");
+    assert.equal(
+      readFileSync(join(dir, "test-step-summary.md"), "utf8"),
+      readFileSync(join(dir, "artifacts/seo/seo-job-summary.md"), "utf8"),
+    );
     assert.equal(summary.gsc_inspection_attempted, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });

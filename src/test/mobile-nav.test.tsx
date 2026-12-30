@@ -24,10 +24,9 @@ describe("MobileNav primary tabs", () => {
 
   it("renders the canonical primary tabs", () => {
     render(wrap(<MobileNav />));
-    expect(screen.getByText("Tent")).toBeInTheDocument();
-    expect(screen.getByText("Log")).toBeInTheDocument();
+    expect(screen.getByText("Grow")).toBeInTheDocument();
     expect(screen.getByText("Timeline")).toBeInTheDocument();
-    expect(screen.getByText("More")).toBeInTheDocument();
+    expect(screen.getByText("Library")).toBeInTheDocument();
     expect(screen.queryByText("Home")).toBeNull();
     expect(screen.queryByText("Logs")).toBeNull();
   });
@@ -38,7 +37,7 @@ describe("MobileNav More sheet — Slice 4 grouping", () => {
     render(wrap(<MobileNav />));
 
     await act(async () => {
-      screen.getByText("More").click();
+      screen.getByText("Library").click();
     });
 
     const sheet = await screen.findByTestId("mobile-more-sheet");
@@ -69,7 +68,7 @@ describe("MobileNav More sheet — Slice 4 grouping", () => {
     render(wrap(<MobileNav />));
 
     await act(async () => {
-      screen.getByText("More").click();
+      screen.getByText("Library").click();
     });
 
     await waitFor(() => {
@@ -82,7 +81,10 @@ describe("MobileNav More sheet — Slice 4 grouping", () => {
 
     // Each group contains the expected labels + route targets
     const expectations: Record<string, Array<[string, string]>> = {
-      Daily: [["Action Queue", "/actions"]],
+      Daily: [
+        ["Log", "/daily-check"],
+        ["Action Queue", "/actions"],
+      ],
       Insight: [
         ["Alerts", "/alerts"],
         ["Sensors", "/sensors"],
@@ -120,7 +122,7 @@ describe("MobileNav More sheet — Slice 4 grouping", () => {
   it("does not publicly link Customer publishing before its Phase 4 proof gate", async () => {
     render(wrap(<MobileNav />));
     await act(async () => {
-      screen.getByText("More").click();
+      screen.getByText("Library").click();
     });
 
     const region = await screen.findByRole("region", {
@@ -133,7 +135,7 @@ describe("MobileNav More sheet — Slice 4 grouping", () => {
   it("does not expose old labels in the More sheet", async () => {
     render(wrap(<MobileNav />));
     await act(async () => {
-      screen.getByText("More").click();
+      screen.getByText("Library").click();
     });
     await waitFor(() => expect(screen.getByText("Action Queue")).toBeInTheDocument());
 
@@ -195,7 +197,7 @@ describe("MobileNav More sheet — a way back to the Dashboard", () => {
 
   async function openMore() {
     await act(async () => {
-      screen.getByText("More").click();
+      screen.getByText("Library").click();
     });
     return screen.findByRole("region", { name: "More navigation destinations" });
   }

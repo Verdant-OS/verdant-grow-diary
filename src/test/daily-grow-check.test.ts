@@ -324,6 +324,7 @@ describe("Daily Grow Check entry access — multi-surface", () => {
     // One-Tent Home: the entry moved from the More sheet to the first-row
     // "Log" tab; the /daily-check route is the stable contract.
     expect(MOBILE_NAV).toMatch(/to:\s*"\/daily-check",\s*label:\s*"Log"/);
+    expect(MOBILE_NAV).toContain("Library");
   });
   it("does not duplicate DailyCheck flow logic outside the page/rules", () => {
     for (const surface of [GROW_ROOM, MOBILE_NAV, DASHBOARD, PLANT_DETAIL]) {

@@ -79,9 +79,7 @@ describe("EditPlantDialog tent list not loaded", () => {
   it("keeps the existing tent when Save runs before the tent list loads", async () => {
     renderEditor();
     await save();
-    expect(backend.updates[0].payload.tent_id).toBe("tent-a");
-    expect(backend.updates[0].payload.tent_id).not.toBeNull();
-    expect(backend.updates[0].payload.tent_id).not.toBe("");
+    expect(backend.updates[0].payload).not.toHaveProperty("tent_id");
   });
 
   it("keeps the existing tent when Save runs after the tent list fails to load", async () => {
@@ -91,8 +89,6 @@ describe("EditPlantDialog tent list not loaded", () => {
     tentsQuery.data = undefined;
     renderEditor();
     await save();
-    expect(backend.updates[0].payload.tent_id).toBe("tent-a");
-    expect(backend.updates[0].payload.tent_id).not.toBeNull();
-    expect(backend.updates[0].payload.tent_id).not.toBe("");
+    expect(backend.updates[0].payload).not.toHaveProperty("tent_id");
   });
 });

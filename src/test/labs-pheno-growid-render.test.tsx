@@ -50,7 +50,7 @@ function wrapMobile(initialEntry: string) {
 
 async function openMobileMoreSheet() {
   await act(async () => {
-    screen.getByText("More").click();
+    screen.getByText("Library").click();
   });
   return screen.getByTestId("mobile-more-group-labs");
 }

@@ -8,12 +8,12 @@ branch: codex/verdant-ai-evidence-20261225
 base: verdant-grow-diary at 50010d838bcb6472ec34cacaef7a2e3828328881
 checkout: git fetch origin codex/verdant-ai-evidence-20261225 verdant-grow-diary && git switch codex/verdant-ai-evidence-20261225 && git rev-parse HEAD
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3289
-head_sha: confirm with git rev-parse HEAD on this branch after the handoff SHA pin. The preceding commit is a5a26afb2155f2cc172b8be5ad499517a4740225.
+head_sha: confirm with git rev-parse HEAD on this branch after the handoff SHA pin. The preceding commit is 12e8d0302f9e083750920a1f4a77ddc81e122610.
 active_writer: Codex
 owner: Codex
 claimed_by: Codex, 2026-12-25 10:15 UTC
-state: Reviewer findings at a5a26afb2155f2cc172b8be5ad499517a4740225 are repaired in source. No deployed changes or provider calls.
-current_step: Push this repair, then measure required CI at the new head. The a5a26afb reviews are void once the head moves.
+state: Reviewer findings at 12e8d0302f9e083750920a1f4a77ddc81e122610 are repaired in source. No deployed changes or provider calls.
+current_step: Push this repair, then measure required CI at the new head. The 12e8d030 reviews are void once the head moves.
 next_action: Coordinator routes a full independent review of the pushed head. Do not queue, merge, approve, deploy, or set secrets from this branch.
 reviewer_seat: pending assignment by UK Cheese to an eligible non-contributor under OWNERSHIP section 4.3
 reviewer_sha: NOT_MEASURED
@@ -21,13 +21,13 @@ merge_owner: Merge Steward only after independent full-head approval, all requir
 post_merge_check: Re-run targeted cases on merged source, verify mirrored hashes. Separately authorized deployment must verify function versions, manual-source labeling, two-tent separation, Q&A citations, refund on failure and pending approval only.
 decisions: Preserve provider defaults and wire contracts for clients. Compare model settings separately with the AI-PROMPT-PILOT-20261225 harness. The stricter selection and safety gates can abstain more often.
 tried_and_rejected: A second model-generated diagnosis could disagree with the summary. Do not repeat the historical JSON or let the selector write its own public citations. No change to the signed request contract.
-files_touched: .github/workflows/ci.yml, src/lib/ai/postGrowReflectionPrompt.ts, postGrowReflectionAdapter.ts, aiDoctorReviewGroundingRules.ts, aiDoctorDiagnosisRules.ts, aiDoctorImportedHistoryPromptRules.ts, aiDoctorPromptAssembly.ts, cultivarQaFacts.ts, cultivarQaGrounding.ts, src/test/verdant-ai-evidence.test.ts, src/test/verdant-ai-evidence-review-fixes.test.ts, Edge handlers ai-coach, ai-cultivar-qa and ai-doctor-review, ai-coach/coachViews.test.ts, _shared/providerBody.ts, _shared/cultivarQaGrounding.ts, generated _shared/lib files and this handoff.
+files_touched: .github/workflows/ci.yml, src/lib/ai/postGrowReflectionPrompt.ts, postGrowReflectionAdapter.ts, aiDoctorReviewGroundingRules.ts, aiDoctorDiagnosisRules.ts, aiDoctorImportedHistoryPromptRules.ts, aiDoctorPromptAssembly.ts, cultivarQaFacts.ts, cultivarQaGrounding.ts, src/test/verdant-ai-evidence.test.ts, src/test/verdant-ai-evidence-review-fixes.test.ts, src/test/verdant-ai-evidence-review-followup.test.ts, Edge handlers ai-coach, ai-cultivar-qa and ai-doctor-review, ai-coach/coachViews.test.ts, _shared/providerBody.ts, _shared/cultivarQaGrounding.ts, generated _shared/lib files and this handoff.
 files_remaining: none pending review
-blockers: Dependency and Security CI run 52694019985 passed at a5a26afb2155f2cc172b8be5ad499517a4740225. Gated Edge and AI changes. No ready, merge or deployment authority. Live model quality, paid cost and latency NOT_MEASURED.
-gotchas: The original allowance and daily cap still apply to templated replies. Approval drafts never actuate equipment. Never use a production key for a pilot.
+blockers: Required CI at 12e8d0302f9e083750920a1f4a77ddc81e122610 was 38 success, 1 skipped (Claude locked paths), and 0 failed. Gated Edge and AI changes. No ready, merge or deployment authority. Live model quality, paid cost and latency NOT_MEASURED.
+gotchas: Deterministic Cultivar QA template answers return before the daily-cap consume. Approval drafts never actuate equipment. Never use a production key for a pilot.
 links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3271
 artifacts: tests below. No raw provider data.
-last_updated: 2026-12-30 07:00 UTC, review-finding repair
+last_updated: 2026-12-30 07:37 UTC, review follow-up repair
 ```
 
 ## Reproduction
@@ -42,7 +42,7 @@ node scripts/check-no-src-lib-imports.mjs
 git diff --check
 ```
 
-671 Vitest and 73 Deno tests passed locally. Six synthetic pilot checks also passed on the repaired source. Type checking and targeted lint passed. Regenerate the manifest only through `node scripts/sync-edge-shared.mjs`. The locked files modified by this PR are `.github/workflows/ci.yml` and `supabase/functions/_shared/lib/.sync-manifest.json`. `src/test/verdant-ai-evidence.test.ts` and `supabase/functions/ai-coach/coachViews.test.ts` are new files. No existing locked test was edited. The full build and production verification remain NOT_MEASURED.
+671 Vitest and 73 Deno tests passed locally. Six synthetic pilot checks also passed on the repaired source. Type checking and targeted lint passed. Regenerate the manifest only through `node scripts/sync-edge-shared.mjs`. The locked files modified by this PR are `.github/workflows/ci.yml` and `supabase/functions/_shared/lib/.sync-manifest.json`. `src/test/verdant-ai-evidence.test.ts`, `src/test/verdant-ai-evidence-review-fixes.test.ts`, `src/test/verdant-ai-evidence-review-followup.test.ts`, and `supabase/functions/ai-coach/coachViews.test.ts` are files this PR added. No existing locked test was edited. The full build and production verification remain NOT_MEASURED.
 
 A local application check of the two handler patches from #3271 at 6e23d55d14e3d4ccc8d2db045f2025e022c9616f passed. The patch was not applied. This does not prove that the combined behavior passes.
 
@@ -79,4 +79,8 @@ The pull-request Secret scan at `bee93c6a6` passed (`0693726d8..bee93c6a6`, 7 co
 
 ## Review repair, 2026-12-30
 
-Seat A and Seat C failed `a5a26afb2155f2cc172b8be5ad499517a4740225`. This repair keeps the legacy analysis-only path, but records server `sparse` and `empty: false` instead of the model object. Negated over-promise wording such as "Recovery is not guaranteed." is no longer treated as a promise. Coach accepts past-tense diary citations, including started irrigation and watered-under-lights notes, and still rejects "Start irrigation", "Dim the lights to 50%.", and "Shut down the pump now.". The client card keeps "Do not turn on the fan.". Deterministic Cultivar QA answers return before the daily-cap consume. The dual `avg=` and `"avg":` tokens stay, because locked tests still pin both forms. New coverage is in `src/test/verdant-ai-evidence-review-fixes.test.ts`. Locked `coachViews.test.ts` was not edited. Required CI at the repaired head is measured after push.
+Seat A and Seat C failed `a5a26afb2155f2cc172b8be5ad499517a4740225`. This repair keeps the legacy analysis-only path, but records server `sparse` and `empty: false` instead of the model object. Negated over-promise wording such as "Recovery is not guaranteed." is no longer treated as a promise. Coach accepts past-tense diary citations, including started irrigation and watered-under-lights notes, and still rejects "Start irrigation", "Dim the lights to 50%.", and "Shut down the pump now.". The client card keeps "Do not turn on the fan.". Deterministic Cultivar QA answers return before the daily-cap consume. The dual `avg=` and `"avg":` tokens stay, because locked tests still pin both forms. New coverage is in `src/test/verdant-ai-evidence-review-fixes.test.ts`. `coachViews.test.ts` is a file this PR added and was not edited in that repair. Required checks at `12e8d0302f9e083750920a1f4a77ddc81e122610` were 38 success, 1 skipped (`Claude locked paths`), and 0 failed.
+
+## Review follow-up, 2026-12-30
+
+Seat A and Seat C failed `12e8d0302f9e083750920a1f4a77ddc81e122610`. Over-promise negation now counts only when `not`, `never`, `without`, or `no` directly precedes the promise, so "This is not only guaranteed to recover." and "No doubt recovery is guaranteed." stay refused. A titled suggested action whose detail is "Do not turn on the fan." is kept. Plant-decline notes such as "the plant shut down overnight" are not treated as equipment commands, while "Shut down the pump now." still is. Follow-up coverage is in `src/test/verdant-ai-evidence-review-followup.test.ts`. Required CI at this head is measured after push.

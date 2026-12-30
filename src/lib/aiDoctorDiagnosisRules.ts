@@ -122,7 +122,7 @@ const DEVICE_CONTROL_PATTERNS: RegExp[] = [
   /\bsmart plug\b/i,
   /\bcontrol (the )?(fan|light|pump|heater|humidifier|dehumidifier|valve)\b/i,
   /\bdim(?:med|ming)?\s+(?:the\s+)?lights?\b/i,
-  /\bshut(?:ting)?\s+down\b/i,
+  /\bshut(?:ting)?\s+down\s+(?:the\s+)?(?:fan|fans|light|lights|pump|pumps|heater|heaters|humidifier|humidifiers|dehumidifier|dehumidifiers|valve|valves)\b/i,
 ];
 
 /** Phrases that over-promise recovery, yield, or certainty. */
@@ -150,7 +150,9 @@ function clientRejectsDeviceControl(text: string): boolean {
 
 function overPromiseMatchIsNegated(text: string, index: number): boolean {
   const prefix = text.slice(Math.max(0, index - 48), index);
-  return /\b(?:not|never|no|without)\b(?:\s+[\w'-]+){0,3}\s*$/i.test(prefix);
+  // Only a negation that directly scopes the promise counts. "not only" and
+  // "no doubt" leave the guarantee affirmative.
+  return /\b(?:not|never|without)\s*$/i.test(prefix) || /\bno\s+$/i.test(prefix);
 }
 
 function hasAffirmativeOverPromise(text: string): boolean {
@@ -342,8 +344,11 @@ export function validateAndSanitizeDiagnosis(input: unknown): SanitizeReport {
     const detail = asTrimmedString(raw.detail, 400);
     const reason = asTrimmedString(raw.reason, 400);
     if (!title || !detail) continue;
-    const blob = `${title} ${detail} ${reason ?? ""}`;
-    if (clientRejectsDeviceControl(blob)) {
+    if (
+      clientRejectsDeviceControl(title) ||
+      clientRejectsDeviceControl(detail) ||
+      (reason !== null && clientRejectsDeviceControl(reason))
+    ) {
       droppedForDeviceControl += 1;
       continue;
     }

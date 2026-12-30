@@ -122,7 +122,11 @@ interface SelectedPhoto {
 export default function EditPlantDialog({ plant, trigger }: Props) {
   const { user } = useAuth();
   const qc = useQueryClient();
-  const { data: allTents = [] } = useTents();
+  const tentsQuery = useTents();
+  const allTents = tentsQuery.data ?? [];
+  // Cached data still counts as loaded, including after a failed refetch.
+  // Existing tests mock `{ data }` only; a provided list is loaded.
+  const tentsLoaded = Array.isArray(tentsQuery.data);
   const { grows: knownGrows, refresh: refreshGrows } = useGrows();
   const tentOptions = useMemo(
     () =>
@@ -247,8 +251,16 @@ export default function EditPlantDialog({ plant, trigger }: Props) {
     // Never re-submit a stale tent_id that is not in the selectable list —
     // plants UPDATE RLS WITH CHECK rejects missing tents and previously
     // blocked every field change (including stage → Flowering).
-    const resolvedTentId =
-      form.tent_id === "none" || !availableTentIds.includes(form.tent_id) ? null : form.tent_id;
+    // If the tent list never loaded, keep the plant's stored tent rather
+    // than sending null and detaching it. Cached data is loaded, so an
+    // explicit Tent B or No tent choice is saved.
+    const resolvedTentId = !tentsLoaded
+      ? plant.tentId && plant.tentId.length > 0
+        ? plant.tentId
+        : null
+      : form.tent_id === "none" || !availableTentIds.includes(form.tent_id)
+        ? null
+        : form.tent_id;
     const selectedTent = resolvedTentId ? tents.find((t) => t.id === resolvedTentId) : undefined;
     const growPatch = buildPlantEditGrowIdFromTent({
       selectedTentId: resolvedTentId,
@@ -575,7 +587,11 @@ export default function EditPlantDialog({ plant, trigger }: Props) {
           </div>
           <div>
             <Label>Tent</Label>
-            <Select value={form.tent_id} onValueChange={(v) => setForm({ ...form, tent_id: v })}>
+            <Select
+              value={form.tent_id}
+              onValueChange={(v) => setForm({ ...form, tent_id: v })}
+              disabled={!tentsLoaded}
+            >
               <SelectTrigger data-testid="edit-plant-tent">
                 <SelectValue />
               </SelectTrigger>

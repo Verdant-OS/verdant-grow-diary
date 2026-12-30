@@ -204,6 +204,13 @@ export interface QuickLogAllActivitiesSectionProps {
   requestedActivityId?: QuickLogActivityId | null;
   /** Optional handoff note seeded only when a requested editor is applied. */
   requestedNote?: string | null;
+  /** Names the plant beside the Note editor when the page shows no picker. */
+  noteTargetName?: string | null;
+  /**
+   * Bring a requested Note editor into view and focus it, once per request.
+   * Never applies to an editor the grower opens from the chooser.
+   */
+  revealRequestedNote?: boolean;
   /** Exact reviewed starter identity to retain with a new uncertain save. */
   reviewedStarterHandoffKey?: string | null;
   /** Fires only after persistence confirms success. */
@@ -326,6 +333,8 @@ export default function QuickLogAllActivitiesSection({
   nonNoteArchivedGrowBlockReason = null,
   requestedActivityId = null,
   requestedNote = null,
+  noteTargetName = null,
+  revealRequestedNote = false,
   reviewedStarterHandoffKey = null,
   onSaveSuccess,
   onPendingPhotoChange,
@@ -594,6 +603,9 @@ export default function QuickLogAllActivitiesSection({
     ? `${currentTargetKey}:${requestedActivity}`
     : null;
   const appliedRequestedActivityKeyRef = useRef<string | null>(null);
+  const revealedNoteRequestKeyRef = useRef<string | null>(null);
+  const noteFormRef = useRef<HTMLDivElement | null>(null);
+  const noteFieldRef = useRef<HTMLTextAreaElement | null>(null);
   const requestedActivityAvailability = useMemo(
     () =>
       requestedActivity
@@ -779,6 +791,25 @@ export default function QuickLogAllActivitiesSection({
     requestedActivityRequestKey,
     requestedNote,
   ]);
+
+  // A note link lands on a long page. Runs after the draft above has rendered,
+  // in the next frame so the route's own scroll reset does not undo it.
+  useEffect(() => {
+    if (requestedActivity !== "note" || !requestedActivityRequestKey) {
+      revealedNoteRequestKeyRef.current = null;
+      return;
+    }
+    if (!revealRequestedNote || selected?.id !== "note") return;
+    if (revealedNoteRequestKeyRef.current === requestedActivityRequestKey) return;
+    const raf = window.requestAnimationFrame(() => {
+      const field = noteFieldRef.current;
+      if (!field) return;
+      revealedNoteRequestKeyRef.current = requestedActivityRequestKey;
+      noteFormRef.current?.scrollIntoView?.({ block: "center" });
+      field.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [requestedActivity, requestedActivityRequestKey, revealRequestedNote, selected?.id]);
 
   // Recover an exact unresolved RPC attempt for this owner and target. A
   // different target keeps its own editor; returning here restores the retry.
@@ -1847,12 +1878,18 @@ export default function QuickLogAllActivitiesSection({
 
       {selected && selected.enabled && (
         <div
+          ref={noteFormRef}
           className="space-y-2 rounded-lg border border-border/50 bg-muted/20 p-2.5"
           data-testid={`${testIdPrefix}-form`}
           data-activity-id={selected.id}
         >
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <p className="text-xs font-medium">{selected.label}</p>
+            <p className="min-w-0 break-words text-xs font-medium">
+              {selected.label}
+              {selected.id === "note" && noteTargetName ? (
+                <span data-testid={`${testIdPrefix}-note-target`}> for {noteTargetName}</span>
+              ) : null}
+            </p>
             <p className="text-[11px] text-muted-foreground">{selected.safetyNote}</p>
           </div>
 
@@ -2312,6 +2349,7 @@ export default function QuickLogAllActivitiesSection({
                     Note
                   </Label>
                   <Textarea
+                    ref={noteFieldRef}
                     id={`${testIdPrefix}-note`}
                     data-testid={`${testIdPrefix}-note`}
                     value={note}

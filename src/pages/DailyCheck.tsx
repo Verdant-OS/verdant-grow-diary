@@ -106,6 +106,7 @@ import {
   searchParamsFromCompatLocation,
   isQuickLogDailyCheckMethodHint,
   dailyCheckMethodToActivityId,
+  resolveDailyCheckInlineActivityId,
   resolveDailyCheckPostSubmitHref,
 } from "@/lib/dailyCheckPostSubmitRules";
 import { toast } from "sonner";
@@ -179,6 +180,11 @@ export default function DailyCheck() {
   const [lastSubmittedSource, setLastSubmittedSource] = useState<DailyCheckSavedSource | null>(
     null,
   );
+  // Saved Timeline entry id, kept with the target it was saved for.
+  const [lastSubmittedEntry, setLastSubmittedEntry] = useState<{
+    growEventId: string;
+    targetIdentity: string;
+  } | null>(null);
   const [emptyManualWarning, setEmptyManualWarning] = useState(false);
 
   const selectablePlants = useMemo(
@@ -245,6 +251,7 @@ export default function DailyCheck() {
       : methodHint === "sensor" && routePlant && routeTentId
         ? "manual"
         : "select";
+  // Quick Log dialog prefill only. The inline section uses inlineActivityId.
   const requestedActivityId = dailyCheckMethodToActivityId(methodHint);
   const routeIdentityPending = appliedRouteIdentity !== routeIdentity;
   const fallbackPlantId = defaultDailyCheckPlantId({
@@ -279,6 +286,11 @@ export default function DailyCheck() {
   // Field notebook AC1: a quicklog deep link never opens Quick Log by itself.
   const requestedQuickLogOpen = routeIdentityPending ? false : quickLogOpen;
   const renderedQuickLogOpen = requestedQuickLogOpen && !!selectedPlant;
+  const inlineActivityId = resolveDailyCheckInlineActivityId({
+    methodHint,
+    routePlantId,
+    selectedPlantId: selectedPlant?.id,
+  });
 
   // Reconcile every plant/grow/method route identity. Render-time route values
   // above prevent the previous target or dialog state from painting while this
@@ -293,6 +305,7 @@ export default function DailyCheck() {
     setState(INITIAL_DAILY_GROW_CHECK_STATE);
     setLastSubmittedAt(null);
     setLastSubmittedSource(null);
+    setLastSubmittedEntry(null);
     setEmptyManualWarning(false);
     setAppliedRouteIdentity(routeIdentity);
   }, [
@@ -381,12 +394,21 @@ export default function DailyCheck() {
   useEffect(() => {
     function onEntry(e: Event) {
       const detail = (
-        e as CustomEvent<{ createdAt?: string | number | Date; activityId?: string | null }>
+        e as CustomEvent<{
+          createdAt?: string | number | Date;
+          activityId?: string | null;
+          growEventId?: string | null;
+        }>
       ).detail;
       const raw = detail?.createdAt;
       const parsed = raw != null ? new Date(raw).getTime() : NaN;
       setLastSubmittedAt(Number.isFinite(parsed) ? parsed : Date.now());
       setLastSubmittedSource(resolveDailyCheckEntrySavedSource(detail));
+      setLastSubmittedEntry(
+        detail?.growEventId
+          ? { growEventId: detail.growEventId, targetIdentity: quickLogTargetIdentity }
+          : null,
+      );
       setState((s) => {
         const next = { ...s };
         if (renderedStep === "quicklog" && s.quicklog === "pending") next.quicklog = "added";
@@ -403,6 +425,7 @@ export default function DailyCheck() {
       const parsed = raw != null ? new Date(raw).getTime() : NaN;
       setLastSubmittedAt(Number.isFinite(parsed) ? parsed : Date.now());
       setLastSubmittedSource("sensor");
+      setLastSubmittedEntry(null);
       setEmptyManualWarning(false);
       setState((s) =>
         renderedStep === "manual" && s.manual === "pending" ? { ...s, manual: "added" } : s,
@@ -414,7 +437,7 @@ export default function DailyCheck() {
       window.removeEventListener("verdant:entry-created", onEntry);
       window.removeEventListener("verdant:sensor-reading-created", onSensor);
     };
-  }, [renderedStep]);
+  }, [quickLogTargetIdentity, renderedStep]);
 
   // Sole-plant preselect fills the form when the URL names no plant. Post-submit
   // follows an explicit selector choice, including a cleared picker. An
@@ -466,16 +489,22 @@ export default function DailyCheck() {
   );
 
   // Timeline continuity link — preserves grow/plant/tent context so the
-  // grower lands on the same scope they just logged into. Pure derivation;
-  // never invents IDs.
+  // grower lands on the same scope they just logged into, at the entry they
+  // just saved. An entry saved for another target is not named here. Pure
+  // derivation; never invents IDs.
+  const savedGrowEventId =
+    lastSubmittedEntry?.targetIdentity === quickLogTargetIdentity
+      ? lastSubmittedEntry.growEventId
+      : null;
   const timelineHref = useMemo(
     () =>
       buildDailyCheckTimelineHref({
         growId: growId ?? urlGrowId ?? null,
         plantId: selectedPlant?.id ?? null,
         tentId: effectiveTentId || null,
+        growEventId: savedGrowEventId,
       }),
-    [effectiveTentId, growId, urlGrowId, selectedPlant?.id],
+    [effectiveTentId, growId, savedGrowEventId, urlGrowId, selectedPlant?.id],
   );
 
   function handleSubmitSuccess(method: "note" | "sensor") {
@@ -689,7 +718,11 @@ export default function DailyCheck() {
           testIdPrefix="daily-check-all-activities"
           openStructuredFeeding
           onOpenManualSensorReading={() => setStep("manual")}
-          requestedActivityId={requestedActivityId}
+          requestedActivityId={inlineActivityId}
+          // The plant picker is not on screen on this step, so the note editor
+          // names its plant and is brought into view.
+          noteTargetName={renderedStep === "quicklog" ? (selectedPlant?.name ?? null) : null}
+          revealRequestedNote={renderedStep === "quicklog"}
           // D5: Daily Check is a real plant-scoped save surface. Without this
           // the remembered target goes stale here, so an unscoped Quick Log
           // would offer an OLDER plant than the one just logged. Only a save

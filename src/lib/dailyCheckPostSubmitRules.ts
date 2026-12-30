@@ -15,6 +15,7 @@
 import { QUICK_LOG_ISSUE_TILE_COPY } from "@/constants/quickLogActivityTypes";
 import { formatHarvestSavedBreakdownDetail } from "@/lib/harvestDetailsRules";
 import { withGrowId } from "@/lib/routes";
+import { buildTimelineEntryAnchorId } from "@/lib/timelineEntryAnchorRules";
 
 export const DAILY_CHECK_SUCCESS_TITLE = "Today's check was logged";
 export const DAILY_CHECK_SUCCESS_BODY =
@@ -109,6 +110,25 @@ export function dailyCheckMethodToActivityId(
 ): "watering" | "photo" | null {
   if (hint === "watering" || hint === "photo") return hint;
   return null;
+}
+
+/**
+ * Pick the editor the inline All-activity section should open for this route.
+ *
+ * `method=note` opens the inline Note editor, but only while the plant named by
+ * the link is still the selected plant. An unresolved plant, or a different one
+ * picked on the page, gets the normal chooser. This never affects the Quick Log
+ * dialog, which a note link still does not open by itself.
+ */
+export function resolveDailyCheckInlineActivityId(input: {
+  methodHint: DailyCheckMethodHint | null | undefined;
+  routePlantId: string | null | undefined;
+  selectedPlantId: string | null | undefined;
+}): "note" | "watering" | "photo" | null {
+  if (!isQuickLogDailyCheckMethodHint(input.methodHint)) {
+    return dailyCheckMethodToActivityId(input.methodHint);
+  }
+  return input.routePlantId && input.routePlantId === input.selectedPlantId ? "note" : null;
 }
 
 /**
@@ -281,12 +301,17 @@ export interface DailyCheckTimelineHrefInput {
   growId: string | null | undefined;
   plantId?: string | null | undefined;
   tentId?: string | null | undefined;
+  /** Saved grow_events id, only when the confirmed save returned one. */
+  growEventId?: string | null | undefined;
 }
 
 /**
  * Build a `/timeline` href that preserves the grow/plant/tent context the
  * grower was working in. Pure: no I/O, no time, no randomness. Only
  * non-empty trimmed identifiers are forwarded; nothing is invented.
+ *
+ * With a saved entry id the link also names that entry's Timeline anchor, so
+ * the Timeline opens at the entry. Without one it opens at the top, as before.
  */
 export function buildDailyCheckTimelineHref(input: DailyCheckTimelineHrefInput): string {
   const params = new URLSearchParams();
@@ -297,7 +322,9 @@ export function buildDailyCheckTimelineHref(input: DailyCheckTimelineHrefInput):
   if (plantId) params.set("plantId", plantId);
   if (tentId) params.set("tentId", tentId);
   const qs = params.toString();
-  return qs.length > 0 ? `/timeline?${qs}` : "/timeline";
+  const base = qs.length > 0 ? `/timeline?${qs}` : "/timeline";
+  const anchorId = buildTimelineEntryAnchorId(input.growEventId);
+  return anchorId ? `${base}#${anchorId}` : base;
 }
 
 // ---------------------------------------------------------------------------

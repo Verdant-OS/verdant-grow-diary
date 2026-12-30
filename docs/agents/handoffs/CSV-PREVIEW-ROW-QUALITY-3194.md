@@ -7,11 +7,11 @@ why: Issue #3194 asked for those labels. PR #3198 put the labels in CsvPreviewRe
 branch: cursor/csv-preview-row-quality-labels-7daa
 base: verdant-grow-diary
 checkout: git fetch origin cursor/csv-preview-row-quality-labels-7daa verdant-grow-diary && git switch cursor/csv-preview-row-quality-labels-7daa && git merge --ff-only origin/cursor/csv-preview-row-quality-labels-7daa
-pr: NOT_MEASURED until the draft PR is opened
-head_sha: be97c11a11e93b6f069494d05ad818f0a8c53d1b is the implementation commit. The handoff update commit on top of it is the branch head after this edit; re-verify with git rev-parse before resuming.
-state: local only, ready to push
-current_step: Per-row labels are wired into CsvSensorPreviewPanel and EnvironmentCsvImportModal. New tests failed 4/4 before the wiring and passed 4/4 after. Typecheck passed. Full lint exited 0 with 0 errors and 4002 warnings.
-next_action: push the branch, open the draft PR against verdant-grow-diary, and wait for required CI on that head. Do not queue, merge, approve, deploy, or mark the draft ready.
+pr: draft PR opening against verdant-grow-diary
+head_sha: ea38755337ca8c3abd64f0f98e7f443c7a265aef was the pushed head at 2026-12-30 01:32 CT. This handoff edit creates a newer commit; re-verify the remote head with git rev-parse origin/cursor/csv-preview-row-quality-labels-7daa before resuming.
+state: pushed draft pending
+current_step: Branch pushed. Per-row labels are wired into CsvSensorPreviewPanel and EnvironmentCsvImportModal. New tests failed 4/4 before the wiring and passed 4/4 after. Typecheck passed. Full lint exited 0 with 0 errors and 4002 warnings.
+next_action: open the draft PR against verdant-grow-diary if it is not open, then wait for required CI on the current head. Do not queue, merge, approve, deploy, or mark the draft ready.
 post_merge_check: after merge and publish, /sensors/csv-preview and signed-in /sensors#csv-import show suspect on the run rows and ok outside them, the saturated_reading_run warning remains, and import is not blocked. Live measurement is NOT_MEASURED until that publish.
 active_writer: Grok session on cursor/csv-preview-row-quality-labels-7daa
 decisions: Do not mount CsvPreviewReviewGate on the public preview; the locked polish test requires csv-preview-review-gate to stay absent there. Public labels read saturated_reading_run rowIndexes already produced by SaturatedReadingRunRules.findRuns. Signed-in labels read EnvironmentCsvSaturatedRunRules.suspectRowNumbers, which calls the same findRuns used for the modal warning. The signed-in row list now shows every valid row so a run that starts after row 5 is visible. Labels show the words ok and suspect, with aria-label Row quality: ok or Row quality: suspect. The run stays a warning and does not hard-block import. Preview still writes nothing. fileRowIndex is optional on timeline rows so existing locked tests that construct timeline fixtures still typecheck; the builder always sets it.
@@ -29,5 +29,5 @@ reviewer_sha: none
 session_state: Cursor cloud agent. Draft PR pending. Not queued, merged, or deployed.
 claimed_by: Grok, 2026-12-30 01:31 CT
 owner: Grok
-last_updated: 2026-12-30 01:32 CT, by Grok
+last_updated: 2026-12-30 01:32 CT, by Grok (push recorded)
 ```

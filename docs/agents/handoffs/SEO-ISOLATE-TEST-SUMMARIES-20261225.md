@@ -8,28 +8,28 @@ branch: codex/seo-isolate-test-summaries
 base: verdant-grow-diary
 checkout: Run git fetch origin codex/seo-isolate-test-summaries verdant-grow-diary. Verify the remote head against the PR, its latest resume note and the recorded ancestor. Stop for drift or a dirty checkout. With VERIFIED_SHA set to the matching full SHA, run git switch codex/seo-isolate-test-summaries && git merge --ff-only "$VERIFIED_SHA" && test "$(git rev-parse HEAD)" = "$VERIFIED_SHA". Only the active writer may sync the base.
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3304
-head_sha: 79a89438521469f333f3b764a960a8219bc2b40d (verified remote parent before the tests and handoff update, 2026-12-25 18:47 UTC. Read the latest PR note for the resulting head.)
-state: Implementation and local checks complete. Independent review is pending.
-current_step: All 32 tests in the three affected files passed. The parent summary remained byte-identical. With #3282 and #3301 all 72 tests passed.
-next_action: Compare the three test files and reproduce the parent summary check below. Verify hosted checks at the full PR head.
+head_sha: b6e70cfe6ac702b84b49b8e64d6d6f6c415afec5 (merge commit that brought origin/verdant-grow-diary 36f276ff1eff9ad3bd8066eefa33fbb6d8d10a1c into 7a0595369094347980a4b7f2b493d311d7b3cb38, 2026-12-30 UTC). This handoff update follows that merge; read the PR for the resulting head.
+state: Base merged with no conflicts. Local typecheck, lint, PR tests and SEO script tests passed. Hosted required CI at the resulting head is NOT_MEASURED until the push.
+current_step: Isolation survived the auto-merge of scripts/test-seo-v14-diagnostics.mjs. Three-file suite: 35 passed / 0 failed / 0 skipped. All ten SEO script suites: 72 passed / 0 failed / 0 skipped. Parent GITHUB_STEP_SUMMARY stayed byte-identical to "real step".
+next_action: Push this handoff update, then read required checks at the resulting full head. Stay off the merge queue. Do not mark ready.
 post_merge_check: After an approved merge, inspect the validation step of the next automatic monitor run. Reopen if simulated inspections or regression fixtures reach the job summary. Do not start a live run.
-active_writer: Codex on codex/seo-isolate-test-summaries only.
-decisions: Direct each child to a Markdown file in its own temporary directory. Preserve the runner, the real summary, credential configuration and all failure checks.
-tried_and_rejected: Silencing the reporter would remove coverage of the output. Editing the workflow would change live behavior. No changes to #3301 or #3282.
-commands: node --test scripts/test-seo-regression-groups.mjs scripts/test-seo-v14-diagnostics.mjs scripts/test-seo-verify-regression-mode.mjs && node node_modules/eslint/bin/eslint.js scripts/test-seo-regression-groups.mjs scripts/test-seo-v14-diagnostics.mjs scripts/test-seo-verify-regression-mode.mjs --max-warnings 0
+active_writer: Grok cloud agent assigned on 2026-12-30 to bring PR #3304 current; original owner remains Codex for SEO-ISOLATE-TEST-SUMMARIES-20261225.
+decisions: Direct each child to a Markdown file in its own temporary directory. Preserve the runner, the real summary, credential configuration and all failure checks. Prefer the incoming base for diagnostics cases that landed after this PR opened; keep this PR's fixtureEnv isolation on top of those cases. No conflict markers appeared, so no manual conflict edit was required.
+tried_and_rejected: Silencing the reporter would remove coverage of the output. Editing the workflow would change live behavior. No changes to #3301 or #3282. Force-push was not used.
+commands: bun run typecheck && bun run lint && node --test scripts/test-seo-regression-groups.mjs scripts/test-seo-v14-diagnostics.mjs scripts/test-seo-verify-regression-mode.mjs && node --test scripts/test-seo-*.mjs && bun run test:legal-seo && node node_modules/eslint/bin/eslint.js scripts/test-seo-regression-groups.mjs scripts/test-seo-v14-diagnostics.mjs scripts/test-seo-verify-regression-mode.mjs --max-warnings 0
 files_touched: docs/agents/handoffs/SEO-ISOLATE-TEST-SUMMARIES-20261225.md, scripts/test-seo-regression-groups.mjs, scripts/test-seo-v14-diagnostics.mjs, scripts/test-seo-verify-regression-mode.mjs
 files_remaining: None planned.
-blockers: Independent review and founder decisions for merge and release. The inherited retired /welcome rule is tracked in #3282.
+blockers: Independent review and founder decisions for merge and release. Hosted required CI at the new head remains NOT_MEASURED until the push completes.
 open_questions: None for the fixture isolation.
-gotchas: #3301 touches other lines in the diagnostics file. Recheck integration if its head changes. Existing live summary duplication is outside this test-only change.
+gotchas: #3282 merged 2026-12-27 as 420e25a10c6b5ebd232f5aeeafa450603afc9bdd. #3301 merged 2026-12-27 as 58f21e42668b9c1f67fffee063dd82ce8c32a2c9. The retired /welcome failure recorded on 2026-12-25 is gone on the current base. Existing live summary duplication is outside this test-only change. scripts/test-seo-*.mjs files match the scorer-lock test regex; this refresh did not edit them after the merge.
 links: https://github.com/Verdant-OS/verdant-grow-diary/actions/runs/51814631366 | https://github.com/Verdant-OS/verdant-grow-diary/pull/3282 | https://github.com/Verdant-OS/verdant-grow-diary/pull/3301 | https://github.com/Verdant-OS/verdant-grow-diary/pull/3304 | https://github.com/Verdant-OS/verdant-grow-diary/pull/3304/checks | https://github.com/Verdant-OS/verdant-grow-diary/pull/3304#issuecomment-8073797965
 artifacts: Only the handoff and three test files belong in this PR. No archives, generated reports or credentials.
 reviewer_seat: Pending independent assignment. Exclude contributors.
 reviewer_sha: NOT_MEASURED
-session_state: Offline fixtures only. No automation, workflow, service or release change. Founder decisions pending.
-claimed_by: Codex, 2026-12-25 18:46 UTC
+session_state: Offline fixtures only. No automation, workflow, service or release change. Founder decisions pending. No queue, merge, approve, ready, deploy or migration apply.
+claimed_by: Codex, 2026-12-25 18:46 UTC; Grok cloud agent assigned 2026-12-30 to merge the base and restore green checks
 owner: Codex for SEO-ISOLATE-TEST-SUMMARIES-20261225
-last_updated: 2026-12-25 18:47 UTC
+last_updated: 2026-12-30 05:17 UTC, by Grok cloud agent
 ```
 
 ## Reproduce the failure
@@ -54,3 +54,21 @@ The initial reproduction appended 17 monitor sections and six regression section
 All ten suites returned 68 passes and one failure on both the base and this branch. The only failure is the retired /welcome URL in the current configuration. The same tests with the relevant files from #3282 at `3589d5fa67441a4758455339a3e884c616397704` and #3301 at `579a894832239e4bdad80aec68e8b964bc174483` passed all 72 cases twice. The simulated parent file was unchanged in one run and absent throughout the other. A three-way file comparison produced the same bytes as the combined diagnostics test. These were private local comparisons. Neither branch changed.
 
 ESLint and Prettier passed for all three files with the repository settings. The local checks used Node 24.24.0 with no network calls to Google. The workflow specifies Node 20. The separate product contract passed 26/26 tests. All three documentation scanners passed in the local review copy. A full app build was outside this test-only check. Roll back by reverting the three test edits. This would restore noise in the job summary without changing the actual inspection.
+
+## Base refresh 2026-12-30
+
+Verified remote head `7a0595369094347980a4b7f2b493d311d7b3cb38` matched the assignment. Merged `origin/verdant-grow-diary` at `36f276ff1eff9ad3bd8066eefa33fbb6d8d10a1c` with a normal merge commit `b6e70cfe6ac702b84b49b8e64d6d6f6c415afec5`. Git auto-merged `scripts/test-seo-v14-diagnostics.mjs`. There were no conflict markers. The incoming diagnostics cases from the later base stayed in place, and this PR's `fixtureEnv` isolation plus the two `test-step-summary.md` assertions remained.
+
+The merge imported the base `package.json` and `bun.lock` changes already on `verdant-grow-diary`. This PR still does not change those files relative to the deploy branch. No new dependency was added here.
+
+Local results on 2026-12-30 after the merge:
+
+- `bun run typecheck`: PASS, exit 0
+- `bun run lint`: PASS, 0 errors, 2483 existing warnings
+- three PR test files: 35 passed, 0 failed, 0 skipped
+- parent summary check: PASS, file still contained only `real step`
+- `node --test scripts/test-seo-*.mjs`: 72 passed, 0 failed, 0 skipped
+- scoped ESLint on the three test files with `--max-warnings 0`: PASS
+- `bun run test:legal-seo`: 26 passed, 0 failed
+
+The 2026-12-25 `/welcome` failure is no longer present. #3282 and #3301 are merged. Hosted required checks at the resulting head remain `NOT_MEASURED` until they finish after the push.

@@ -5,6 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { classifyIssues, summarizeInspection } from "./seo/gscClient.mjs";
 import {
   mkdtempSync,
   mkdirSync,
@@ -256,7 +257,10 @@ globalThis.fetch = async (input) => {
     const verdict = scenario === "finding" ? "FAIL" : "PASS";
     return new Response(JSON.stringify({
       inspectionResult: {
-        indexStatusResult: {
+        indexStatusResult: scenario === "unknown-url" ? {
+          ...${JSON.stringify(unknownCrawl)},
+          coverageState: "URL is unknown to Google"
+        } : {
           verdict,
           coverageState: verdict === "PASS" ? "Submitted and indexed" : "Excluded",
           robotsTxtState: "ALLOWED",
@@ -514,6 +518,91 @@ test("invalid allowlist overwrites a pre-existing dry-run PASS with FAIL", () =>
     const md = readFileSync(join(dir, "artifacts/seo/seo-job-summary.md"), "utf8");
     assert.match(md, /Operation status:\*\* FAIL/);
     assert.doesNotMatch(md, /Operation status:\*\* PASS/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Google reports NEUTRAL for excluded URLs even when crawl data is unavailable.
+const unknownCrawl = {
+  verdict: "NEUTRAL",
+  robotsTxtState: "ROBOTS_TXT_STATE_UNSPECIFIED",
+  pageFetchState: "PAGE_FETCH_STATE_UNSPECIFIED",
+};
+
+function inspectionCodes(indexStatusResult, options) {
+  const result = summarizeInspection("https://example.test/page", {
+    inspectionResult: { indexStatusResult },
+  });
+  return classifyIssues(result, options).map((issue) => issue.code);
+}
+
+test("excluded pages have one indexing finding even without English coverage text", () => {
+  for (const coverageState of [
+    "Discovered - currently not indexed",
+    "Crawled - currently not indexed",
+    "URL is unknown to Google",
+    "Exclue",
+    undefined,
+  ]) {
+    assert.deepEqual(inspectionCodes({ ...unknownCrawl, coverageState }), ["not_indexed"]);
+  }
+  assert.deepEqual(inspectionCodes({ verdict: "NEUTRAL" }), ["not_indexed"]);
+  assert.deepEqual(
+    inspectionCodes({ coverageState: "URL is unknown to Google", verdict: "FAIL" }),
+    ["verdict_not_pass", "not_indexed"],
+  );
+  assert.deepEqual(
+    inspectionCodes({
+      ...unknownCrawl,
+      indexingState: "BLOCKED_BY_META_TAG",
+      googleCanonical: "https://example.test/other",
+      userCanonical: "https://example.test/page",
+    }),
+    ["not_indexed", "noindex_detected", "canonical_mismatch"],
+  );
+  assert.deepEqual(inspectionCodes(unknownCrawl, { expectedIndexable: false }), []);
+});
+
+test("unspecified fields do not obscure independent robots and fetch failures", () => {
+  assert.deepEqual(inspectionCodes({ ...unknownCrawl, robotsTxtState: "DISALLOWED" }), [
+    "not_indexed",
+    "blocked_by_robots",
+  ]);
+  for (const pageFetchState of ["SOFT_404", "SERVER_ERROR", "NOT_FOUND", "BLOCKED_ROBOTS_TXT"]) {
+    assert.deepEqual(inspectionCodes({ ...unknownCrawl, pageFetchState }), [
+      "not_indexed",
+      "fetch_failed",
+    ]);
+  }
+  assert.deepEqual(inspectionCodes({ ...unknownCrawl, verdict: undefined }), ["verdict_not_pass"]);
+  assert.deepEqual(
+    inspectionCodes({ verdict: "PASS", robotsTxtState: "ALLOWED", pageFetchState: "SUCCESSFUL" }),
+    [],
+  );
+});
+
+test("unknown URL stays a failing finding after a successful inspection", () => {
+  const dir = scaffoldRun();
+  try {
+    const result = runLiveWithMockedGsc(dir, "unknown-url");
+    assert.equal(result.status, 1, result.stderr || result.stdout);
+    const report = JSON.parse(
+      readFileSync(join(dir, "artifacts/seo/gsc-url-inspection.json"), "utf8"),
+    );
+    assert.equal(report.critical_issue_count, 1);
+    assert.equal(report.suppressed_issue_count, 0);
+    const [{ summary, issues }] = report.results;
+    assert.deepEqual(
+      issues.map((issue) => issue.code),
+      ["not_indexed"],
+    );
+    assert.equal(summary.robotsTxtState, unknownCrawl.robotsTxtState);
+    assert.equal(summary.pageFetchState, unknownCrawl.pageFetchState);
+    const job = JSON.parse(readFileSync(join(dir, "artifacts/seo/seo-job-summary.json"), "utf8"));
+    assert.equal(job.status, "FAIL");
+    assert.equal(job.gsc_access_status, "PASS");
+    assert.equal(job.gsc_execution_status, "PASS");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

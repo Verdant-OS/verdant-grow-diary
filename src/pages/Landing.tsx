@@ -123,318 +123,321 @@ export default function Landing({ canonicalPath = "/", trackPageView = true }: L
   }, [acquisitionSource, trackPageView]);
 
   return (
-    <main className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen bg-background text-foreground">
+      <a href="#main" className="skip-to-main">
+        Skip to main content
+      </a>
       <header className="px-6 py-5 flex items-center justify-between max-w-6xl mx-auto">
         <BrandLogo size="md" showText />
-        <div className="flex items-center gap-2">
-          <Link
-            to={pricingPath}
-            data-testid="landing-pricing-cta-header"
-            onClick={() =>
-              trackPricingEvent("landing_pricing_cta_clicked", {
-                source: "header",
-                item: acquisitionSource,
-              })
-            }
-          >
-            <Button variant="ghost" size="sm">
+        <nav aria-label="Primary" className="flex items-center gap-2">
+          <Button asChild variant="ghost" size="sm" className="min-h-11">
+            <Link
+              to={pricingPath}
+              data-testid="landing-pricing-cta-header"
+              onClick={() =>
+                trackPricingEvent("landing_pricing_cta_clicked", {
+                  source: "header",
+                  item: acquisitionSource,
+                })
+              }
+            >
               Pricing
-            </Button>
-          </Link>
+            </Link>
+          </Button>
           {user ? (
-            <Link to="/">
-              <Button variant="outline" size="sm">
-                Open dashboard
-              </Button>
-            </Link>
+            <Button asChild variant="outline" size="sm" className="min-h-11">
+              <Link to="/">Open dashboard</Link>
+            </Button>
           ) : (
-            <Link to={signInPath} data-testid="landing-signin-cta-header">
-              <Button variant="outline" size="sm">
+            <Button asChild variant="outline" size="sm" className="min-h-11">
+              <Link to={signInPath} data-testid="landing-signin-cta-header">
                 Sign in
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           )}
-        </div>
+        </nav>
       </header>
 
-      {/* Hero. Below sm the stack is shorter so the three CTAs clear the
+      <main id="main" tabIndex={-1}>
+        {/* Hero. Below sm the stack is shorter so the three CTAs clear the
           fixed consent banner on a 390×844 first paint. sm+ keeps the
           previous spacing. */}
-      <section className="mx-auto max-w-5xl px-6 pb-12 pt-4 text-center sm:pb-16 sm:pt-10">
-        <div className="mb-3 flex justify-center sm:mb-6 max-sm:[&_img]:!h-[5.5rem] max-sm:[&_img]:!w-[5.5rem]">
-          <BrandLogo size="hero" />
-        </div>
-        <p className="text-xs font-medium uppercase tracking-[0.14em] text-primary/80 sm:text-sm sm:tracking-[0.2em]">
-          {VERDANT_HERO.eyebrow}
-        </p>
-        <h1 className="mt-2 font-display text-3xl font-bold leading-tight tracking-tight sm:mt-4 sm:text-4xl md:text-6xl">
-          When a plant looks off,{" "}
-          <span className="block text-primary">see what changed.</span>
-        </h1>
-        <p className="mx-auto mt-3 max-w-2xl text-sm leading-tight text-muted-foreground sm:mt-6 sm:text-base sm:leading-relaxed md:text-lg">
-          {VERDANT_HERO.subheadline}
-        </p>
-        <p className="mt-2 text-sm font-medium leading-snug text-foreground/80 sm:mt-3 sm:leading-normal md:text-base">
-          {VERDANT_HERO.tagline}
-        </p>
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-2 sm:mt-8 sm:gap-3">
-          {user ? (
-            <Link to="/">
-              <Button size="lg" className="font-semibold">
-                Open dashboard
-              </Button>
-            </Link>
-          ) : (
-            <Link
-              to={signupPath}
-              data-testid="landing-signup-cta-hero"
-              onClick={() =>
-                trackPricingEvent("landing_signup_cta_clicked", {
-                  source: "hero",
-                  item: acquisitionSource,
-                })
-              }
-            >
-              <Button size="lg" className="font-semibold">
-                {VERDANT_HERO.primaryCtaLabel}
-              </Button>
-            </Link>
-          )}
-          <Link
-            to={pricingPath}
-            data-testid="landing-pricing-cta-hero"
-            onClick={() =>
-              trackPricingEvent("landing_pricing_cta_clicked", {
-                source: "hero",
-                item: acquisitionSource,
-              })
-            }
-          >
-            <Button size="lg" variant="outline" className="font-semibold">
-              {VERDANT_HERO.pricingCtaLabel}
-            </Button>
-          </Link>
-          <a
-            href="#loop"
-            data-testid="landing-loop-cta-hero"
-            onClick={() =>
-              trackPricingEvent("landing_loop_opened", {
-                source: "hero",
-                item: acquisitionSource,
-              })
-            }
-          >
-            <Button size="lg" variant="outline">
-              {VERDANT_HERO.secondaryCtaLabel}
-            </Button>
-          </a>
-        </div>
-        <p className="mt-3 text-xs text-muted-foreground sm:mt-6">{VERDANT_HERO.safetyLine}</p>
-        {/* A real run, after the CTAs so they stay first on a phone's first paint. */}
-        <LandingRealRunHero />
-        {user && <LandingAuthedOnboardingBridge />}
-      </section>
-
-      <PublicOneTentTour
-        hasAccount={Boolean(user)}
-        acquisitionSource={acquisitionSource}
-        redirectTo={returnTo}
-      />
-
-      {/* Value drivers */}
-      <section id="features" className="px-6 py-14 max-w-5xl mx-auto">
-        <h2 className="font-display text-2xl md:text-3xl font-semibold text-center mb-3">
-          Why growers use Verdant
-        </h2>
-        <p className="text-center text-muted-foreground max-w-2xl mx-auto mb-10">
-          A Grow OS for serious growers who already own hardware and do not want another controller.
-        </p>
-        <div className="grid gap-6 md:grid-cols-2">
-          {VERDANT_VALUE_DRIVERS.map((card) => (
-            <FeatureCard key={card.title} title={card.title} body={card.body} />
-          ))}
-        </div>
-      </section>
-
-      {/* SEO landing sections — grower-intent keyword clusters. */}
-      <section
-        id="seo-sections"
-        aria-label="What Verdant does for growers"
-        className="px-6 py-14 max-w-5xl mx-auto space-y-10"
-      >
-        {VERDANT_SEO_LANDING_SECTIONS.map((section) => (
-          <article
-            key={section.id}
-            id={section.id}
-            className="rounded-xl border border-border/50 bg-card/40 backdrop-blur p-6"
-          >
-            <h2 className="font-display text-2xl md:text-3xl font-semibold">{section.heading}</h2>
-            <p className="mt-3 text-sm md:text-base text-muted-foreground leading-relaxed">
-              {section.body}
-            </p>
-          </article>
-        ))}
-      </section>
-
-      {/* Visible FAQ — mirrored 1:1 into FAQPage JSON-LD above. */}
-      <section
-        id="faq"
-        aria-label="Frequently asked questions about Verdant"
-        className="px-6 py-14 max-w-3xl mx-auto"
-      >
-        <h2 className="font-display text-2xl md:text-3xl font-semibold text-center mb-6">
-          Grow diary & sensor FAQ
-        </h2>
-        <Accordion type="single" collapsible className="w-full">
-          {VERDANT_LANDING_FAQ.map((entry, i) => (
-            <AccordionItem key={entry.question} value={`landing-faq-${i}`}>
-              <AccordionTrigger>{entry.question}</AccordionTrigger>
-              <AccordionContent className="text-muted-foreground">{entry.answer}</AccordionContent>
-            </AccordionItem>
-          ))}
-        </Accordion>
-      </section>
-
-      {/* Legacy anchor tokens preserved for downstream tests/consumers.
-          These are the human-facing categories the loop delivers on. */}
-      <section className="sr-only" aria-hidden="true">
-        <ul>
-          <li>Grow logs</li>
-          <li>Plant and tent tracking</li>
-          <li>Sensor-aware dashboard — for safer insight, never blind automation</li>
-          <li>Environment alerts</li>
-          <li>AI Plant Check — cautious, evidence-based</li>
-          <li>Approval-required Action Queue</li>
-        </ul>
-      </section>
-
-      {/* Trust / safety */}
-      <section className="px-6 py-14 max-w-3xl mx-auto">
-        <div className="rounded-2xl border border-primary/30 bg-primary/5 p-6 md:p-8">
-          <h2 className="font-display text-2xl md:text-3xl font-semibold">
-            {VERDANT_TRUST.heading}
-          </h2>
-          <p className="mt-4 text-sm md:text-base text-muted-foreground leading-relaxed">
-            {VERDANT_TRUST.body}
+        <section className="mx-auto max-w-5xl px-6 pb-12 pt-4 text-center sm:pb-16 sm:pt-10">
+          <div className="mb-3 flex justify-center sm:mb-6 max-sm:[&_img]:!h-[5.5rem] max-sm:[&_img]:!w-[5.5rem]">
+            <BrandLogo size="hero" decorative />
+          </div>
+          <p className="text-xs font-medium uppercase tracking-[0.14em] text-primary/80 sm:text-sm sm:tracking-[0.2em]">
+            {VERDANT_HERO.eyebrow}
           </p>
-          <ul className="mt-5 space-y-2 text-sm md:text-base text-muted-foreground">
-            {VERDANT_TRUST.bullets.map((b) => (
-              <li key={b}>· {b}</li>
+          <h1 className="mt-2 font-display text-3xl font-bold leading-tight tracking-tight sm:mt-4 sm:text-4xl md:text-6xl">
+            When a plant looks off, <span className="block text-primary">see what changed.</span>
+          </h1>
+          <p className="mx-auto mt-3 max-w-2xl text-sm leading-tight text-muted-foreground sm:mt-6 sm:text-base sm:leading-relaxed md:text-lg">
+            {VERDANT_HERO.subheadline}
+          </p>
+          <p className="mt-2 text-sm font-medium leading-snug text-foreground/80 sm:mt-3 sm:leading-normal md:text-base">
+            {VERDANT_HERO.tagline}
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2 sm:mt-8 sm:gap-3">
+            {user ? (
+              <Button asChild size="lg" className="font-semibold">
+                <Link to="/">Open dashboard</Link>
+              </Button>
+            ) : (
+              <Button asChild size="lg" className="font-semibold">
+                <Link
+                  to={signupPath}
+                  data-testid="landing-signup-cta-hero"
+                  onClick={() =>
+                    trackPricingEvent("landing_signup_cta_clicked", {
+                      source: "hero",
+                      item: acquisitionSource,
+                    })
+                  }
+                >
+                  {VERDANT_HERO.primaryCtaLabel}
+                </Link>
+              </Button>
+            )}
+            <Button asChild size="lg" variant="outline" className="font-semibold">
+              <Link
+                to={pricingPath}
+                data-testid="landing-pricing-cta-hero"
+                onClick={() =>
+                  trackPricingEvent("landing_pricing_cta_clicked", {
+                    source: "hero",
+                    item: acquisitionSource,
+                  })
+                }
+              >
+                {VERDANT_HERO.pricingCtaLabel}
+              </Link>
+            </Button>
+            <Button asChild size="lg" variant="outline">
+              <a
+                href="#loop"
+                data-testid="landing-loop-cta-hero"
+                onClick={() =>
+                  trackPricingEvent("landing_loop_opened", {
+                    source: "hero",
+                    item: acquisitionSource,
+                  })
+                }
+              >
+                {VERDANT_HERO.secondaryCtaLabel}
+              </a>
+            </Button>
+          </div>
+          <p className="mt-3 text-xs text-muted-foreground sm:mt-6">{VERDANT_HERO.safetyLine}</p>
+          {/* A real run, after the CTAs so they stay first on a phone's first paint. */}
+          <LandingRealRunHero />
+          {user && <LandingAuthedOnboardingBridge />}
+        </section>
+
+        <PublicOneTentTour
+          hasAccount={Boolean(user)}
+          acquisitionSource={acquisitionSource}
+          redirectTo={returnTo}
+        />
+
+        {/* Value drivers */}
+        <section id="features" className="px-6 py-14 max-w-5xl mx-auto">
+          <h2 className="font-display text-2xl md:text-3xl font-semibold text-center mb-3">
+            Why growers use Verdant
+          </h2>
+          <p className="text-center text-muted-foreground max-w-2xl mx-auto mb-10">
+            A Grow OS for serious growers who already own hardware and do not want another
+            controller.
+          </p>
+          <div className="grid gap-6 md:grid-cols-2">
+            {VERDANT_VALUE_DRIVERS.map((card) => (
+              <FeatureCard key={card.title} title={card.title} body={card.body} />
             ))}
-          </ul>
-          <p className="mt-5 text-xs text-muted-foreground">
-            No blind automation. The grower stays in control. Verdant cannot touch your equipment.
-          </p>
-        </div>
-      </section>
+          </div>
+        </section>
 
-      {/* Public first-value utility */}
-      <section className="px-6 py-14 max-w-3xl mx-auto" data-testid="landing-context-check">
-        <div className="rounded-2xl border border-border/70 bg-card p-6 text-center md:p-8">
-          <p className="text-xs font-medium uppercase tracking-[0.16em] text-primary/80">
-            Free 60-second check
-          </p>
-          <h2 className="mt-3 font-display text-2xl font-semibold md:text-3xl">
-            Is your grow context ready for AI Plant Check?
-          </h2>
-          <p className="mx-auto mt-4 max-w-2xl text-sm leading-6 text-muted-foreground md:text-base">
-            Check plant stage, medium, pot size, recent care, photos, sensors, grow targets, and
-            plant history. Nothing is uploaded, and the result never pretends to diagnose a plant.
-          </p>
-          <Link to="/ai-doctor-readiness-check" data-testid="landing-context-check-cta">
-            <Button size="lg" variant="outline" className="mt-6">
-              Check my context
-            </Button>
-          </Link>
-        </div>
-      </section>
-
-      {/* Final CTA */}
-      <section className="px-6 py-16 max-w-3xl mx-auto text-center">
-        <h2 className="font-display text-2xl md:text-3xl font-semibold">
-          Start with your real grow
-        </h2>
-        <p className="mt-3 text-muted-foreground">
-          Create a free account to begin logging your tents, plants, and sensor readings. Your
-          signed-in diary starts with your own saved grow data; Verdant does not fill it with sample
-          rows.
-        </p>
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-          {user ? (
-            <Link to="/">
-              <Button size="lg">Open dashboard</Button>
-            </Link>
-          ) : (
-            <Link
-              to={signupPath}
-              data-testid="landing-signup-cta-final"
-              onClick={() =>
-                trackPricingEvent("landing_signup_cta_clicked", {
-                  source: "final_cta",
-                  item: acquisitionSource,
-                })
-              }
+        {/* SEO landing sections — grower-intent keyword clusters. */}
+        <section
+          id="seo-sections"
+          aria-label="What Verdant does for growers"
+          className="px-6 py-14 max-w-5xl mx-auto space-y-10"
+        >
+          {VERDANT_SEO_LANDING_SECTIONS.map((section) => (
+            <article
+              key={section.id}
+              id={section.id}
+              className="rounded-xl border border-border/50 bg-card/40 backdrop-blur p-6"
             >
-              <Button size="lg">{VERDANT_HERO.primaryCtaLabel}</Button>
-            </Link>
-          )}
-          <Link
-            to={pricingPath}
-            data-testid="landing-pricing-cta-final"
-            onClick={() =>
-              trackPricingEvent("landing_pricing_cta_clicked", {
-                source: "final_cta",
-                item: acquisitionSource,
-              })
-            }
-          >
-            <Button size="lg" variant="outline">
-              {VERDANT_HERO.pricingCtaLabel}
-            </Button>
-          </Link>
-          <Link to={signInPath} data-testid="landing-signin-cta-final">
-            <Button size="lg" variant="outline">
-              Sign in
-            </Button>
-          </Link>
-        </div>
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <Link to="/hardware-integrations">
-            <Button size="sm" variant="ghost">
-              Hardware integrations
-            </Button>
-          </Link>
-          <a href="#features">
-            <Button size="sm" variant="ghost">
-              Explore Verdant features
-            </Button>
-          </a>
-        </div>
-      </section>
+              <h2 className="font-display text-2xl md:text-3xl font-semibold">{section.heading}</h2>
+              <p className="mt-3 text-sm md:text-base text-muted-foreground leading-relaxed">
+                {section.body}
+              </p>
+            </article>
+          ))}
+        </section>
 
-      {/* Beta */}
-      <section id="beta" className="px-6 py-16 max-w-3xl mx-auto">
-        <div className="text-center mb-8">
-          <h2 className="font-display text-2xl md:text-3xl font-semibold">Join the Verdant beta</h2>
+        {/* Visible FAQ — mirrored 1:1 into FAQPage JSON-LD above. */}
+        <section
+          id="faq"
+          aria-label="Frequently asked questions about Verdant"
+          className="px-6 py-14 max-w-3xl mx-auto"
+        >
+          <h2 className="font-display text-2xl md:text-3xl font-semibold text-center mb-6">
+            Grow diary & sensor FAQ
+          </h2>
+          <Accordion type="single" collapsible className="w-full">
+            {VERDANT_LANDING_FAQ.map((entry, i) => (
+              <AccordionItem key={entry.question} value={`landing-faq-${i}`}>
+                <AccordionTrigger>{entry.question}</AccordionTrigger>
+                <AccordionContent className="text-muted-foreground">
+                  {entry.answer}
+                </AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
+        </section>
+
+        {/* Legacy anchor tokens preserved for downstream tests/consumers.
+          These are the human-facing categories the loop delivers on. */}
+        <section className="sr-only" aria-hidden="true">
+          <ul>
+            <li>Grow logs</li>
+            <li>Plant and tent tracking</li>
+            <li>Sensor-aware dashboard — for safer insight, never blind automation</li>
+            <li>Environment alerts</li>
+            <li>AI Plant Check — cautious, evidence-based</li>
+            <li>Approval-required Action Queue</li>
+          </ul>
+        </section>
+
+        {/* Trust / safety */}
+        <section className="px-6 py-14 max-w-3xl mx-auto">
+          <div className="rounded-2xl border border-primary/30 bg-primary/5 p-6 md:p-8">
+            <h2 className="font-display text-2xl md:text-3xl font-semibold">
+              {VERDANT_TRUST.heading}
+            </h2>
+            <p className="mt-4 text-sm md:text-base text-muted-foreground leading-relaxed">
+              {VERDANT_TRUST.body}
+            </p>
+            <ul className="mt-5 space-y-2 text-sm md:text-base text-muted-foreground">
+              {VERDANT_TRUST.bullets.map((b) => (
+                <li key={b}>· {b}</li>
+              ))}
+            </ul>
+            <p className="mt-5 text-xs text-muted-foreground">
+              No blind automation. The grower stays in control. Verdant cannot touch your equipment.
+            </p>
+          </div>
+        </section>
+
+        {/* Public first-value utility */}
+        <section className="px-6 py-14 max-w-3xl mx-auto" data-testid="landing-context-check">
+          <div className="rounded-2xl border border-border/70 bg-card p-6 text-center md:p-8">
+            <p className="text-xs font-medium uppercase tracking-[0.16em] text-primary/80">
+              Free 60-second check
+            </p>
+            <h2 className="mt-3 font-display text-2xl font-semibold md:text-3xl">
+              Is your grow context ready for AI Plant Check?
+            </h2>
+            <p className="mx-auto mt-4 max-w-2xl text-sm leading-6 text-muted-foreground md:text-base">
+              Check plant stage, medium, pot size, recent care, photos, sensors, grow targets, and
+              plant history. Nothing is uploaded, and the result never pretends to diagnose a plant.
+            </p>
+            <Button asChild size="lg" variant="outline" className="mt-6">
+              <Link to="/ai-doctor-readiness-check" data-testid="landing-context-check-cta">
+                Check my context
+              </Link>
+            </Button>
+          </div>
+        </section>
+
+        {/* Final CTA */}
+        <section className="px-6 py-16 max-w-3xl mx-auto text-center">
+          <h2 className="font-display text-2xl md:text-3xl font-semibold">
+            Start with your real grow
+          </h2>
           <p className="mt-3 text-muted-foreground">
-            Hardware partner? Contact Verdant about read-only integrations.
+            Create a free account to begin logging your tents, plants, and sensor readings. Your
+            signed-in diary starts with your own saved grow data; Verdant does not fill it with
+            sample rows.
           </p>
-          <p className="mt-4 text-sm text-muted-foreground">
-            Verdant Grow Diary is currently in early build. Join the beta list or reach out about
-            read-only hardware integrations. Grower stays in control. No blind automation.
-          </p>
-          <p className="mt-3 text-sm text-muted-foreground">
-            Serious grower, breeder, or grower-educator? The{" "}
-            {/* A full page load: a client navigation would carry this page's Cloudflare
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            {user ? (
+              <Button asChild size="lg">
+                <Link to="/">Open dashboard</Link>
+              </Button>
+            ) : (
+              <Button asChild size="lg">
+                <Link
+                  to={signupPath}
+                  data-testid="landing-signup-cta-final"
+                  onClick={() =>
+                    trackPricingEvent("landing_signup_cta_clicked", {
+                      source: "final_cta",
+                      item: acquisitionSource,
+                    })
+                  }
+                >
+                  {VERDANT_HERO.primaryCtaLabel}
+                </Link>
+              </Button>
+            )}
+            <Button asChild size="lg" variant="outline">
+              <Link
+                to={pricingPath}
+                data-testid="landing-pricing-cta-final"
+                onClick={() =>
+                  trackPricingEvent("landing_pricing_cta_clicked", {
+                    source: "final_cta",
+                    item: acquisitionSource,
+                  })
+                }
+              >
+                {VERDANT_HERO.pricingCtaLabel}
+              </Link>
+            </Button>
+            <Button asChild size="lg" variant="outline">
+              <Link to={signInPath} data-testid="landing-signin-cta-final">
+                Sign in
+              </Link>
+            </Button>
+          </div>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Button asChild size="sm" variant="ghost" className="min-h-11">
+              <Link to="/hardware-integrations">Hardware integrations</Link>
+            </Button>
+            <Button asChild size="sm" variant="ghost" className="min-h-11">
+              <a href="#features">Explore Verdant features</a>
+            </Button>
+          </div>
+        </section>
+
+        {/* Beta */}
+        <section id="beta" className="px-6 py-16 max-w-3xl mx-auto">
+          <div className="text-center mb-8">
+            <h2 className="font-display text-2xl md:text-3xl font-semibold">
+              Join the Verdant beta
+            </h2>
+            <p className="mt-3 text-muted-foreground">
+              Hardware partner? Contact Verdant about read-only integrations.
+            </p>
+            <p className="mt-4 text-sm text-muted-foreground">
+              Verdant Grow Diary is currently in early build. Join the beta list or reach out about
+              read-only hardware integrations. Grower stays in control. No blind automation.
+            </p>
+            <p className="mt-3 text-sm text-muted-foreground">
+              Serious grower, breeder, or grower-educator? The{" "}
+              {/* A full page load: a client navigation would carry this page's Cloudflare
                 beacon onto a page that promises "No analytics." (#3157). */}
-            <a href="/creator-beta" className="font-medium text-primary hover:underline">
-              Creator and breeder beta
-            </a>{" "}
-            is a controlled beta with a written demo walkthrough.
-          </p>
-        </div>
-        <LeadCaptureForm />
-      </section>
+              <a href="/creator-beta" className="font-medium text-primary hover:underline">
+                Creator and breeder beta
+              </a>{" "}
+              is a controlled beta with a written demo walkthrough.
+            </p>
+          </div>
+          <LeadCaptureForm />
+        </section>
+      </main>
 
       <footer className="px-6 py-10 border-t border-border/40 text-sm text-muted-foreground text-center space-y-2">
         <p>
@@ -451,20 +454,26 @@ export default function Landing({ canonicalPath = "/", trackPageView = true }: L
             <Link
               key={to}
               to={to}
-              className="inline-flex min-h-11 items-center rounded-sm underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              className={`inline-flex min-h-11 items-center rounded-sm underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2${label === "Help" ? " min-w-[44px] justify-center px-3" : ""}`}
             >
               {label}
             </Link>
           ))}
         </nav>
         <nav aria-label="Legal" className="flex flex-wrap justify-center gap-x-4 gap-y-1">
-          <Link to="/terms" className="hover:text-foreground">
+          <Link to="/terms" className="inline-flex min-h-[44px] items-center hover:text-foreground">
             Terms of Service
           </Link>
-          <Link to="/privacy" className="hover:text-foreground">
+          <Link
+            to="/privacy"
+            className="inline-flex min-h-[44px] items-center hover:text-foreground"
+          >
             Privacy Policy
           </Link>
-          <Link to="/refund" className="hover:text-foreground">
+          <Link
+            to="/refund"
+            className="inline-flex min-h-[44px] items-center hover:text-foreground"
+          >
             Refund Policy
           </Link>
         </nav>
@@ -473,7 +482,7 @@ export default function Landing({ canonicalPath = "/", trackPageView = true }: L
         </p>
         <p className="text-xs">{HOMEPAGE_SOFTWARE_ONLY_FOOTER}</p>
       </footer>
-    </main>
+    </div>
   );
 }
 

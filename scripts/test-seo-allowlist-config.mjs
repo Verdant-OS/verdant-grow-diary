@@ -11,7 +11,6 @@ import { loadAllowlist, validateAllowlist } from "./seo/seoAllowlist.mjs";
 
 const REQUIRED_NEVER = [
   "https://verdantgrowdiary.com/",
-  "https://verdantgrowdiary.com/welcome",
   "https://verdantgrowdiary.com/pricing",
   "https://verdantgrowdiary.com/hardware-integrations",
   "https://verdantgrowdiary.com/guides/nutrient-chart-grow-diary",

@@ -25,6 +25,7 @@
  */
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import {
   ALLOWED_OG_COLOR_TYPES,
@@ -309,7 +310,7 @@ export function validateHeadSnapshots(distDir) {
 }
 
 const invokedDirectly =
-  process.argv[1] !== undefined && import.meta.url.endsWith(process.argv[1].replaceAll("\\", "/"));
+  process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (invokedDirectly) {
   const distDir = resolve(process.argv[2] ?? "dist");

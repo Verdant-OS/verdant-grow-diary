@@ -23,6 +23,7 @@
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** Must stay in sync with OG_IMAGE_WIDTH / OG_IMAGE_HEIGHT in src/lib/build/ogImageCard.ts. */
 export const EXPECTED_OG_WIDTH = 1200;
@@ -246,7 +247,7 @@ export function validateOgCardDimensions(distDir) {
 
 
 const invokedDirectly =
-  process.argv[1] !== undefined && import.meta.url.endsWith(process.argv[1].replaceAll("\\", "/"));
+  process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (invokedDirectly) {
   const distDir = resolve(process.argv[2] ?? "dist");

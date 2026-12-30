@@ -154,6 +154,7 @@ const STRUCTURED_DETAIL_KEYS: readonly string[] = [
   "feeding",
   "volume_ml",
   "kind",
+  "maturity_evidence",
 ];
 
 /** The event type a diary row was saved as, or "note" when it names none. */

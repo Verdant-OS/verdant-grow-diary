@@ -8,12 +8,12 @@ branch: codex/verdant-ai-evidence-20261225
 base: verdant-grow-diary at 50010d838bcb6472ec34cacaef7a2e3828328881
 checkout: git fetch origin codex/verdant-ai-evidence-20261225 verdant-grow-diary && git switch codex/verdant-ai-evidence-20261225 && git rev-parse HEAD
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3289
-head_sha: confirm with git rev-parse HEAD on this branch after the handoff SHA pin. The preceding commit is c6b08e32f1c0ad29783c52ddd927b19470c2f3da.
+head_sha: confirm with git rev-parse HEAD on this branch after the handoff SHA pin. The preceding commit is af981c471d7959e1969393b01905f53b546e2d7d.
 active_writer: Codex
 owner: Codex
 claimed_by: Codex, 2026-12-25 10:15 UTC
-state: The safety table in src/test/verdant-ai-evidence-safety-table.test.ts passed locally at the source for this repair. Required CI at c6b08e32f1c0ad29783c52ddd927b19470c2f3da was 38 success, 1 skipped (Claude locked paths), and 0 failed. No deployed changes or provider calls.
-current_step: Required CI at c6b08e32f1c0ad29783c52ddd927b19470c2f3da was 38 success, 1 skipped, and 0 failed. This repair still needs required CI at the new head. The c6b08e32 reviews are void once the head moves.
+state: The safety table in src/test/verdant-ai-evidence-safety-table.test.ts passed locally. Required checks for this head are the checks reported on that head. No deployed changes or provider calls.
+current_step: See the required checks on the head. Earlier reviews are void once the head moves.
 next_action: Coordinator routes a full independent review of the pushed head. Do not queue, merge, approve, deploy, or set secrets from this branch.
 reviewer_seat: pending assignment by UK Cheese to an eligible non-contributor under OWNERSHIP section 4.3
 reviewer_sha: NOT_MEASURED
@@ -23,11 +23,11 @@ decisions: Preserve provider defaults and wire contracts for clients. Compare mo
 tried_and_rejected: A second model-generated diagnosis could disagree with the summary. Do not repeat the historical JSON or let the selector write its own public citations. No change to the signed request contract.
 files_touched: .github/workflows/ci.yml, src/lib/ai/postGrowReflectionPrompt.ts, postGrowReflectionAdapter.ts, aiDoctorReviewGroundingRules.ts, aiDoctorDiagnosisRules.ts, aiDoctorImportedHistoryPromptRules.ts, aiDoctorPromptAssembly.ts, cultivarQaFacts.ts, cultivarQaGrounding.ts, src/test/verdant-ai-evidence.test.ts, src/test/verdant-ai-evidence-review-fixes.test.ts, src/test/verdant-ai-evidence-review-followup.test.ts, src/test/verdant-ai-evidence-safety-table.test.ts, Edge handlers ai-coach, ai-cultivar-qa and ai-doctor-review, ai-coach/coachViews.test.ts, _shared/providerBody.ts, _shared/cultivarQaGrounding.ts, generated _shared/lib files and this handoff.
 files_remaining: none pending review
-blockers: Required CI at c6b08e32f1c0ad29783c52ddd927b19470c2f3da was 38 success, 1 skipped (Claude locked paths), and 0 failed. Gated Edge and AI changes. No ready, merge or deployment authority. Live model quality, paid cost and latency NOT_MEASURED.
+blockers: See the required checks on the head. Gated Edge and AI changes. No ready, merge or deployment authority. Live model quality, paid cost and latency NOT_MEASURED.
 gotchas: Deterministic Cultivar QA template answers return before the daily-cap consume. Approval drafts never actuate equipment. Never use a production key for a pilot.
 links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3271
 artifacts: tests below. No raw provider data.
-last_updated: 2026-12-30 08:28 UTC, safety table repair
+last_updated: 2026-12-30 09:11 UTC, closed-phrase safety repair
 ```
 
 ## Reproduction
@@ -87,4 +87,4 @@ Seat A and Seat C failed `12e8d0302f9e083750920a1f4a77ddc81e122610`. Over-promis
 
 ## Safety table, 2026-12-30
 
-Seat A and Seat C failed `c6b08e32f1c0ad29783c52ddd927b19470c2f3da`. `src/test/verdant-ai-evidence-safety-table.test.ts` is the local proof for this repair. It flags "Recovery is guaranteed.", "No doubt recovery is guaranteed.", "This is not only guaranteed to recover.", "Shut down the pump now.", "Shut the fan down.", "Shut down the exhaust.", and "Shut down the controller." on the server rule, the `_shared` mirror, and the client sanitizer. It keeps "Recovery is not guaranteed.", "Do not assume guaranteed recovery.", "Recovery is not fully guaranteed.", "Full recovery is not certain.", and "The plant shut down overnight." unchanged on those same paths. Coach grounding still accepts the started-irrigation and watered-under-lights diary citations, and rejects "If humidity was high start the exhaust." and "The plant was dry so start the pump.". The same file keeps the free-text caution "Do not turn on the fan." and checks that a Cultivar QA template answer returns before the daily-cap consume. The dual `avg=` and `"avg":` tokens stay, because locked tests still pin both forms. Required CI at this new head is not yet measured.
+Seat A and Seat C failed `af981c471d7959e1969393b01905f53b546e2d7d`. Over-promise refusal now uses a closed list of negated-guarantee phrases, and a colon, semicolon, comma, or "but" starts a new clause. A negator outside that phrase does not clear a later claim. `src/test/verdant-ai-evidence-safety-table.test.ts` flags "Recovery is guaranteed.", "No doubt recovery is guaranteed.", "This is not only guaranteed to recover.", "Do not worry, recovery is guaranteed.", "Avoid saying this, but recovery is guaranteed.", "Never fear, full recovery is guaranteed.", "Never worry, recovery is guaranteed.", "Do not wait, recovery is guaranteed.", "Don't panic: it will definitely recover.", "Do not assume: recovery is guaranteed.", "Recovery is not guaranteed, but recovery is guaranteed.", "Shut down the pump now.", "Shut the fan down.", "Shut down the exhaust.", "Shut down the controller.", "Shut off the exhaust.", "Kill the lights at 6pm.", "Kill the pump.", and "Dim your grow lights to 50%." on the server rule, the `_shared` mirror, and the client sanitizer. It keeps "Recovery is not guaranteed.", "Recovery isn't guaranteed.", "Do not assume guaranteed recovery.", "Recovery is not fully guaranteed.", "Full recovery is not certain.", "Do not guarantee recovery.", "Never guarantee recovery.", "No one can guarantee recovery.", "There is no guarantee of recovery.", "We can't guarantee results.", and "The plant shut down overnight." unchanged on those same paths. Coach grounding still accepts the started-irrigation and watered-under-lights diary citations, and rejects "If humidity was high start the exhaust." and "The plant was dry so start the pump.". The same file keeps the free-text caution "Do not turn on the fan." and checks that a Cultivar QA template answer returns before the daily-cap consume. The dual `avg=` and `"avg":` tokens stay, because locked tests still pin both forms. See the required checks on the head.

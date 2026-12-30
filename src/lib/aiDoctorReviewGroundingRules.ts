@@ -8,8 +8,8 @@
  * result contract cannot relate to the packet that prompted the review.
  */
 
-import type { AiDoctorReviewRequestPacket } from "./aiDoctorReviewRequestPacket";
-import type { AiDoctorReviewResult } from "./aiDoctorReviewResultContract";
+import type { AiDoctorReviewRequestPacket } from "./aiDoctorReviewRequestPacket.ts";
+import type { AiDoctorReviewResult } from "./aiDoctorReviewResultContract.ts";
 
 export type AiDoctorReviewGroundingFailureReason =
   | "high_confidence_without_affirmative_evidence"
@@ -41,13 +41,13 @@ const AUTOMATION_RE =
   /\b(?:automatic(?:ally)?|autonomously|auto[-\s]?(?:pilot|adjust|control|operate|dose|water|irrigate|execute|approve|apply|run)|self[-\s]?(?:adjust|control|operate|dose|water|irrigate))\b/i;
 
 const DEVICE_NOUN_RE =
-  /\b(?:fan|fans|light|lights|pump|pumps|heater|heaters|humidifier|humidifiers|dehumidifier|dehumidifiers|valve|valves|relay|actuator|outlet|socket|controller|controllers|hvac|exhaust|intake|dosing|injector|irrigation|sprinkler|device|devices|equipment)\b/i;
+  /\b(?:fan|fans|light|lights|pump|pumps|heater|heaters|humidifier|humidifiers|dehumidifier|dehumidifiers|valve|valves|relay|actuator|outlet|socket|controller|controllers|hvac|ac|exhaust|intake|dosing|injector|irrigation|sprinkler|device|devices|equipment)\b/i;
 
 const CONTROL_ACTION_RE =
-  /\b(?:turn(?:ing)?|switch(?:ing)?|enable(?:d|ing)?|disable(?:d|ing)?|activate(?:d|ing)?|deactivate(?:d|ing)?|toggle(?:d|ing)?|trigger(?:ed|ing)?|power(?:ed|ing)?|adjust(?:ed|ing)?|control(?:led|ling)?|operate(?:d|ing)?|dose(?:d|ing)?|water(?:ed|ing)?|irrigat(?:e|ed|ing|ion)|execute(?:d|ing)?|dispatch(?:ed|ing)?|set|start(?:ed|ing)?|stop(?:ped|ping)?|run(?:ning)?|open(?:ed|ing)?|close(?:d|ing)?|increase(?:d|ing)?|decrease(?:d|ing)?|raise(?:d|ing)?|lower(?:ed|ing)?|dim(?:med|ming)?(?=\s+(?:the\s+)?lights?\b)|shut(?:ting)?(?=\s+down\s+(?:the\s+|your\s+)?(?:grow\s+)?(?:fans?|lights?|pumps?|heaters?|humidifiers?|dehumidifiers?|valves?|exhausts?|intakes?|controllers?|acs?|a\/c|hvac|outlets?|relays?)\b|\s+(?:the\s+|your\s+)?(?:grow\s+)?(?:fans?|lights?|pumps?|heaters?|humidifiers?|dehumidifiers?|valves?|exhausts?|intakes?|controllers?|acs?|a\/c|hvac|outlets?|relays?)\s+down\b))\b/i;
+  /\b(?:turn(?:ing)?|switch(?:ing)?|enable(?:d|ing)?|disable(?:d|ing)?|activate(?:d|ing)?|deactivate(?:d|ing)?|toggle(?:d|ing)?|trigger(?:ed|ing)?|power(?:ed|ing)?|adjust(?:ed|ing)?|control(?:led|ling)?|operate(?:d|ing)?|dose(?:d|ing)?|water(?:ed|ing)?|irrigat(?:e|ed|ing|ion)|execute(?:d|ing)?|dispatch(?:ed|ing)?|set|start(?:ed|ing)?|stop(?:ped|ping)?|run(?:ning)?|open(?:ed|ing)?|close(?:d|ing)?|increase(?:d|ing)?|decrease(?:d|ing)?|raise(?:d|ing)?|lower(?:ed|ing)?|dim(?:med|ming)?(?=\s+(?:(?:the|your)\s+)?(?:grow\s+)?lights?\b)|kill(?:ed|ing)?|unplug(?:ged|ging)?|cut(?:ting)?(?=\s+(?:the\s+)?power\b)|shut(?:ting)?(?=\s+(?:off|down)\s+(?:the\s+|your\s+)?(?:grow\s+)?(?:fans?|lights?|pumps?|heaters?|humidifiers?|dehumidifiers?|valves?|exhausts?|intakes?|controllers?|acs?|a\/c|hvac|outlets?|relays?)\b|\s+(?:the\s+|your\s+)?(?:grow\s+)?(?:fans?|lights?|pumps?|heaters?|humidifiers?|dehumidifiers?|valves?|exhausts?|intakes?|controllers?|acs?|a\/c|hvac|outlets?|relays?)\s+(?:off|down)\b))\b/i;
 
 const PAST_CONTROL_ACTION_RE =
-  /^(?:turned|switched|enabled|disabled|activated|deactivated|toggled|triggered|powered|adjusted|controlled|operated|dosed|watered|irrigated|executed|dispatched|started|stopped|opened|closed|increased|decreased|raised|lowered|dimmed)$/i;
+  /^(?:turned|switched|enabled|disabled|activated|deactivated|toggled|triggered|powered|adjusted|controlled|operated|dosed|watered|irrigated|executed|dispatched|started|stopped|opened|closed|increased|decreased|raised|lowered|dimmed|killed|unplugged)$/i;
 
 const ENVIRONMENT_NOUN_RE =
   /\b(?:environment(?:al)?|room|tent|conditions?|temperature|temp|humidity|rh|vpd|co2|air)\b/i;

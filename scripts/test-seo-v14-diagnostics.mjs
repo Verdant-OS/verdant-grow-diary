@@ -354,6 +354,11 @@ test("second dry-run with a baseline reports baseline available and stable diff"
 
 test("job-summary JSON mirrors metrics: artifact paths, run URL, and stable flag keys", () => {
   const dir = scaffoldRun();
+  const parentSummary = join(dir, "parent-step-summary.md");
+  const parentBefore = "real step\n";
+  const previousParent = process.env.GITHUB_STEP_SUMMARY;
+  writeFileSync(parentSummary, parentBefore);
+  process.env.GITHUB_STEP_SUMMARY = parentSummary;
   try {
     writeFileSync(
       join(dir, "artifacts/seo/gsc-last-finding-verification.json"),
@@ -368,6 +373,8 @@ test("job-summary JSON mirrors metrics: artifact paths, run URL, and stable flag
       GITHUB_REPOSITORY: "Verdant-OS/verdant-grow-diary",
       GITHUB_RUN_ID: "777",
     });
+    // Parent summary stays unread and unwritten. A writer that also appends here fails.
+    assert.equal(readFileSync(parentSummary, "utf8"), parentBefore);
     const js = JSON.parse(readFileSync(join(dir, "artifacts/seo/seo-job-summary.json"), "utf8"));
     // Stable top-level keys always present.
     for (const k of [
@@ -424,7 +431,10 @@ test("job-summary JSON mirrors metrics: artifact paths, run URL, and stable flag
     assert.match(md, /GSC access status:\*\* NOT_APPLICABLE/);
     assert.match(md, /GSC execution status:\*\* SKIPPED/);
     assert.match(md, /Dry-run — no GSC API calls/);
+    assert.equal(readFileSync(parentSummary, "utf8"), parentBefore);
   } finally {
+    if (previousParent === undefined) delete process.env.GITHUB_STEP_SUMMARY;
+    else process.env.GITHUB_STEP_SUMMARY = previousParent;
     rmSync(dir, { recursive: true, force: true });
   }
 });

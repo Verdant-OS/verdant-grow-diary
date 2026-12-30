@@ -128,9 +128,7 @@ describe("tool explorer when the signed-in person changes", () => {
     act(() => clearMcpBrowserAuth());
     release();
     await settle();
-    expect(screen.getByTestId("tool-explorer-list_grows")).not.toHaveTextContent(
-      FIRST_PERSON_GROW,
-    );
+    expect(screen.getByTestId("tool-explorer-list_grows")).not.toHaveTextContent(FIRST_PERSON_GROW);
     expect(loadLastValidInputs("list_grows")).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

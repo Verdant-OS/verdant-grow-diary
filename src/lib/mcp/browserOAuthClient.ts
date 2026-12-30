@@ -11,13 +11,15 @@
  * - Errors are collapsed to a coarse message; raw error bodies (which
  *   can echo tokens) are never returned to the caller.
  * - The pass belongs to the signed-in person. A connect step that outlives
- *   their sign-in stores nothing (see browserOAuthSession).
+ *   their sign-in stores nothing, and an MCP call that outlives it returns no
+ *   data and sends nothing more (see browserOAuthSession).
  */
 
 import {
   beginMcpBrowserAuthStep,
   clearMcpBrowserAuth,
   MCP_BROWSER_AUTH_KEYS as SS_KEYS,
+  McpBrowserAuthSupersededError,
 } from "@/lib/mcp/browserOAuthSession";
 
 const SCOPE = "openid email profile";
@@ -346,6 +348,7 @@ async function mcpCall<T>(
 
 export async function probeTools(endpoint: string): Promise<ProbeResult> {
   const checkedAt = new Date().toISOString();
+  const assertSameSignIn = beginMcpBrowserAuthStep();
   const token = readToken();
   if (!token) {
     return {
@@ -367,6 +370,7 @@ export async function probeTools(endpoint: string): Promise<ProbeResult> {
       },
       1,
     );
+    assertSameSignIn();
     // 2) tools/list
     const list = await mcpCall<{ tools: Array<{ name: string }> }>(
       endpoint,
@@ -375,6 +379,7 @@ export async function probeTools(endpoint: string): Promise<ProbeResult> {
       {},
       2,
     );
+    assertSameSignIn();
     if (list.error) throw new Error(list.error.message);
     const toolNames = (list.result?.tools ?? []).map((t) => t.name);
     // 3) tools/call list_grows
@@ -392,6 +397,7 @@ export async function probeTools(endpoint: string): Promise<ProbeResult> {
       },
       3,
     );
+    assertSameSignIn();
     if (call.error) throw new Error(call.error.message);
     let growCount: number | undefined;
     const sc = call.result?.structuredContent;
@@ -423,6 +429,9 @@ export async function probeTools(endpoint: string): Promise<ProbeResult> {
       checkedAt,
     };
   } catch (e) {
+    if (e instanceof McpBrowserAuthSupersededError) {
+      return { status: "not_connected", message: e.message, checkedAt };
+    }
     const unauth = (e as { unauthorized?: boolean }).unauthorized === true;
     return {
       status: unauth ? "unauthorized" : "failed",
@@ -457,6 +466,7 @@ export async function callMcpTool(
   name: string,
   args: Record<string, unknown>,
 ): Promise<ToolCallOutcome> {
+  const assertSameSignIn = beginMcpBrowserAuthStep();
   const token = readToken();
   if (!token) {
     return {
@@ -477,16 +487,21 @@ export async function callMcpTool(
       },
       1,
     );
+    assertSameSignIn();
     const resp = await mcpCall<{
       content?: Array<{ type: string; text?: string }>;
       structuredContent?: unknown;
       isError?: boolean;
     }>(endpoint, token, "tools/call", { name, arguments: args }, 2);
+    assertSameSignIn();
     if (resp.error) {
       return { status: "error", message: resp.error.message, code: resp.error.code };
     }
     return { status: "ok", result: resp.result ?? {} };
   } catch (e) {
+    if (e instanceof McpBrowserAuthSupersededError) {
+      return { status: "not_connected", message: e.message };
+    }
     const unauth = (e as { unauthorized?: boolean }).unauthorized === true;
     if (unauth) {
       return {

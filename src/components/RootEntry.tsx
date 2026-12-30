@@ -88,6 +88,15 @@ export default function RootEntry() {
     hasAuthenticatedUser: Boolean(user),
     hasPersistedSignedInSession,
   });
+  // A stale marker can keep the pre-paint flag after auth resolves signed out.
+  // Clear it here so the hero is not left hidden behind Loading.
+  useEffect(() => {
+    RootEntrySignedInSessionMarkerRules.releasePendingHomeSession({
+      hydrated,
+      authLoading: loading,
+      hasAuthenticatedUser: Boolean(user),
+    });
+  }, [hydrated, loading, user]);
   const trackLandingPageView = shouldTrackRootLandingPageView(rootEntryState);
 
   // An emailed sign-in link returns to `/` by default. When it came back with

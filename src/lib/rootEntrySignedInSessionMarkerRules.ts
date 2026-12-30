@@ -37,6 +37,23 @@ export class RootEntrySignedInSessionMarkerRules {
     }
   }
 
+  /**
+   * Auth has resolved and this tab is signed out, or the stored marker is no
+   * longer a live session. Drop the pre-paint flag so the public hero can show.
+   */
+  static releasePendingHomeSession(input: {
+    hydrated: boolean;
+    authLoading: boolean;
+    hasAuthenticatedUser: boolean;
+  }): boolean {
+    if (!input.hydrated || input.authLoading || input.hasAuthenticatedUser) return false;
+    if (typeof document === "undefined") return false;
+    const root = document.documentElement;
+    if (root.getAttribute(this.DOCUMENT_FLAG_ATTRIBUTE) !== this.DOCUMENT_FLAG_VALUE) return false;
+    root.removeAttribute(this.DOCUMENT_FLAG_ATTRIBUTE);
+    return true;
+  }
+
   static resolveHydratedSurface(input: {
     hydrated: boolean;
     authLoading: boolean;
@@ -82,8 +99,6 @@ export class RootEntrySignedInSessionMarkerRules {
   static bodyPendingScript(): string {
     const flag = JSON.stringify(this.DOCUMENT_FLAG_ATTRIBUTE);
     const value = JSON.stringify(this.DOCUMENT_FLAG_VALUE);
-    const id = JSON.stringify(this.PENDING_ELEMENT_ID);
-    const label = JSON.stringify(this.PENDING_LABEL);
     const landing = JSON.stringify(
       `[${this.LANDING_SURFACE_ATTRIBUTE}="${this.LANDING_SURFACE_VALUE}"]`,
     );
@@ -95,31 +110,29 @@ export class RootEntrySignedInSessionMarkerRules {
       ")!==" +
       value +
       ")return;" +
-      "var id=" +
-      id +
-      ";" +
       "var seen=false;" +
-      "function node(){return document.getElementById(id);}" +
-      "function show(){var n=node();if(!n)return;if(n.textContent!==" +
-      label +
-      ")n.textContent=" +
-      label +
-      ";if(n.getAttribute('role')!=='status')n.setAttribute('role','status');" +
-      "if(n.getAttribute('aria-live')!=='polite')n.setAttribute('aria-live','polite');}" +
-      "function clear(){var n=node();if(n){if(n.textContent!=='')n.textContent='';" +
-      "if(n.hasAttribute('role'))n.removeAttribute('role');" +
-      "if(n.hasAttribute('aria-live'))n.removeAttribute('aria-live');}" +
-      "if(root.hasAttribute(" +
+      "var obs=null;" +
+      "function stop(){if(obs){obs.disconnect();obs=null;}}" +
+      "function clear(){if(root.hasAttribute(" +
       flag +
       "))root.removeAttribute(" +
       flag +
-      ");}" +
-      "function sync(){if(document.querySelector(" +
+      ");stop();}" +
+      "function sync(){" +
+      "if(root.getAttribute(" +
+      flag +
+      ")!==" +
+      value +
+      "){stop();return;}" +
+      "if(document.querySelector(" +
       landing +
-      ")){seen=true;show();return;}if(seen)clear();}" +
-      "show();" +
+      ")){seen=true;return;}" +
+      "if(seen)clear();}" +
       "sync();" +
-      "new MutationObserver(sync).observe(root,{childList:true,subtree:true});" +
+      "obs=new MutationObserver(sync);" +
+      "obs.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:[" +
+      flag +
+      "]});" +
       "}catch(e){}})();"
     );
   }
@@ -128,9 +141,11 @@ export class RootEntrySignedInSessionMarkerRules {
     const pending = `#${this.PENDING_ELEMENT_ID}`;
     const flag = `html[${this.DOCUMENT_FLAG_ATTRIBUTE}="${this.DOCUMENT_FLAG_VALUE}"]`;
     const landing = `[${this.LANDING_SURFACE_ATTRIBUTE}="${this.LANDING_SURFACE_VALUE}"]`;
+    const label = JSON.stringify(this.PENDING_LABEL);
     return (
       `${pending}{display:none;min-height:60vh;align-items:center;justify-content:center;color:inherit}` +
       `${flag}:has(${landing}) ${pending}{display:flex}` +
+      `${flag}:has(${landing}) ${pending}::before{content:${label}}` +
       `${flag} ${landing}{display:none}`
     );
   }

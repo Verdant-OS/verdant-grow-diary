@@ -157,13 +157,22 @@ describe("signed-in homepage session marker", () => {
         RootEntrySignedInSessionMarkerRules.DOCUMENT_FLAG_ATTRIBUTE,
       ),
     ).toBe(RootEntrySignedInSessionMarkerRules.DOCUMENT_FLAG_VALUE);
-    expect(pendingHost.textContent).toBe("Loading…");
+    expect(pendingHost.childNodes.length).toBe(0);
+    expect(pendingHost.textContent).toBe("");
+    expect(doc.querySelector("style")?.textContent ?? "").toContain(
+      RootEntrySignedInSessionMarkerRules.PENDING_LABEL,
+    );
     expect(doc.querySelector("style")?.textContent ?? "").toContain(
       RootEntrySignedInSessionMarkerRules.PENDING_ELEMENT_ID,
     );
     landing.remove();
     await Promise.resolve();
-    expect(pendingHost.textContent).toBe("");
+    expect(pendingHost.childNodes.length).toBe(0);
+    expect(
+      document.documentElement.getAttribute(
+        RootEntrySignedInSessionMarkerRules.DOCUMENT_FLAG_ATTRIBUTE,
+      ),
+    ).toBeNull();
     pendingHost.remove();
   });
 

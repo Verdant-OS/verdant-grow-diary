@@ -255,9 +255,9 @@ export function RootDocument({ children }: { children: React.ReactNode }) {
       <body>
         <div id={RootEntrySignedInSessionMarkerRules.PENDING_ELEMENT_ID} suppressHydrationWarning />
         <script
-          // Runs before the homepage markup. Fills the empty placeholder only
-          // when the head guard flagged a signed-in `/` visit, then clears that
-          // text once the landing surface leaves the document.
+          // Runs before the homepage markup. Leaves the placeholder empty so
+          // hydration stays matched. CSS shows the loading label while the
+          // head guard flag and the landing surface are both present.
           dangerouslySetInnerHTML={{
             __html: RootEntrySignedInSessionMarkerRules.bodyPendingScript(),
           }}

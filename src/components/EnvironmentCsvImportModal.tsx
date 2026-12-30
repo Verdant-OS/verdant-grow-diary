@@ -416,9 +416,20 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
     rowPreviewStart,
     rowPreviewStart + CSV_IMPORT_ROW_PREVIEW_PAGE_SIZE,
   );
+  const rowPreviewPrevRef = useRef<HTMLButtonElement>(null);
+  const rowPreviewNextRef = useRef<HTMLButtonElement>(null);
+  const rowPreviewFocusTarget = useRef<"prev" | "next" | null>(null);
+  const rowPreviewParsedRef = useRef(state.parsed);
+  if (rowPreviewParsedRef.current !== state.parsed) {
+    rowPreviewParsedRef.current = state.parsed;
+    if (rowPreviewPage !== 0) setRowPreviewPage(0);
+  }
   useEffect(() => {
-    setRowPreviewPage(0);
-  }, [state.parsed]);
+    const target = rowPreviewFocusTarget.current;
+    if (target === "prev") rowPreviewPrevRef.current?.focus();
+    if (target === "next") rowPreviewNextRef.current?.focus();
+    rowPreviewFocusTarget.current = null;
+  }, [rowPreviewPageIndex]);
   const windowPreview = buildCsvHistoryWindowPreview(
     state.parsed?.validRows ?? [],
     historyWindow,
@@ -748,31 +759,39 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
                 data-testid="csv-import-row-preview-pager"
               >
                 <Button
+                  ref={rowPreviewPrevRef}
                   type="button"
                   variant="outline"
                   size="sm"
                   data-testid="csv-import-row-preview-prev"
                   disabled={rowPreviewPageIndex === 0}
-                  onClick={() => setRowPreviewPage((page) => Math.max(0, page - 1))}
+                  onClick={() => {
+                    const previousPage = Math.max(0, rowPreviewPageIndex - 1);
+                    if (previousPage === 0) rowPreviewFocusTarget.current = "next";
+                    setRowPreviewPage(previousPage);
+                  }}
                 >
                   {CSV_IMPORT_ROW_PREVIEW_PREV_LABEL}
                 </Button>
-                <span data-testid="csv-import-row-preview-range">
+                <span data-testid="csv-import-row-preview-range" aria-live="polite">
                   {csvImportRowPreviewRangeLabel(
-                    rowPreviewSlice[0]?.rowNumber ?? 0,
-                    rowPreviewSlice[rowPreviewSlice.length - 1]?.rowNumber ?? 0,
+                    previewRows.length === 0 ? 0 : rowPreviewStart + 1,
+                    rowPreviewStart + rowPreviewSlice.length,
                     previewRows.length,
                   )}
                 </span>
                 <Button
+                  ref={rowPreviewNextRef}
                   type="button"
                   variant="outline"
                   size="sm"
                   data-testid="csv-import-row-preview-next"
                   disabled={rowPreviewPageIndex >= rowPreviewPageCount - 1}
-                  onClick={() =>
-                    setRowPreviewPage((page) => Math.min(rowPreviewPageCount - 1, page + 1))
-                  }
+                  onClick={() => {
+                    const nextPage = Math.min(rowPreviewPageCount - 1, rowPreviewPageIndex + 1);
+                    if (nextPage >= rowPreviewPageCount - 1) rowPreviewFocusTarget.current = "prev";
+                    setRowPreviewPage(nextPage);
+                  }}
                 >
                   {CSV_IMPORT_ROW_PREVIEW_NEXT_LABEL}
                 </Button>

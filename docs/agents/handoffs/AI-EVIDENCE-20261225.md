@@ -5,16 +5,16 @@ TASK AI-EVIDENCE-20261225  priority: P1  status: OPEN
 goal: Keep historical evidence separate, prevent ambiguous tent claims, and return validated views with human approval.
 why: Duplicated history, mismatched output shapes and unguided source selection can waste credits or make the app show contradictory claims.
 branch: codex/verdant-ai-evidence-20261225
-base: verdant-grow-diary at c981bbcb4156ca15e73e664894a001db76910333
+base: verdant-grow-diary at 0693726d8e1b7e83392f07832f9c31a11a3a01ff
 checkout: git fetch origin codex/verdant-ai-evidence-20261225 verdant-grow-diary && git switch codex/verdant-ai-evidence-20261225 && git rev-parse HEAD
-pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3289 (draft)
-head_sha: 8994d746d9babc83feb9077d77ddaa2cbb289e35 before the final replay repair. Use the full updated PR head for review.
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3289
+head_sha: 0be53fb370d9597030de8156b059c0bf211e6f06 before this handoff update. Use the full updated PR head for review.
 active_writer: Codex
 owner: Codex
 claimed_by: Codex, 2026-12-25 10:15 UTC
-state: Local synthetic verification complete. No deployed changes or provider calls.
-current_step: Advisory findings repaired. Rerun full independent review at the new head. Hold for #3271 reconciliation.
-next_action: Coordinator checks for duplicate requests and routes a full independent review. Re-run after any change to either overlapping handler, especially #3271.
+state: Brought current with verdant-grow-diary on 2026-12-30. Local synthetic verification complete. No deployed changes or provider calls.
+current_step: Base merges and pin repairs landed. Required CI must be remeasured at the pushed head. Independent review of that head is still pending.
+next_action: Coordinator routes a full independent review of the pushed head. Do not queue, merge, approve, deploy, or set secrets from this branch.
 reviewer_seat: pending assignment by UK Cheese to an eligible non-contributor under OWNERSHIP section 4.3
 reviewer_sha: NOT_MEASURED
 merge_owner: Merge Steward only after independent full-head approval, all required checks and applicable founder gates
@@ -27,7 +27,7 @@ blockers: Dependency security gate fails at the original draft and the clean dep
 gotchas: The original allowance and daily cap still apply to templated replies. Approval drafts never actuate equipment. Never use a production key for a pilot.
 links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3271
 artifacts: tests below. No raw provider data.
-last_updated: 2026-12-25 10:24 UTC, Codex
+last_updated: 2026-12-30 05:36 UTC, Grok bring-current pass
 ```
 
 ## Reproduction
@@ -51,3 +51,18 @@ A local application check of the two handler patches from #3271 at 6e23d55d14e3d
 The advisory review identified missing finite-reading validation, old credited drafts without a reason and additional equipment instructions. The repaired path requires real numeric evidence, preserves safe historic drafts, drops unsafe optional drafts, and shares the clause-level safety guard. A negative caution and a command are tested separately. The second review flagged a factual irrigation log being treated as a command. The injected replay test now verifies that factual notes remain visible, commands are withheld, and a display-only guard never reverses a completed spend. The local reflection prompt follows the adapter's evidence minimum and directs the model to abstain when publication would fail the existing validator.
 
 At the initial head, https://github.com/Verdant-OS/verdant-grow-diary/actions/runs/51769124709 failed the dependency scan. On an unmodified detached checkout of the pinned base, node scripts/check-dependency-security.mjs returned the same findings for axios, domutils, hono and parse5. No dependency, exception or gate changes in this PR.
+
+## Bring-current, 2026-12-29 to 2026-12-30
+
+The expected pre-merge head `79f2af9018f8d1a81a54f922e075790fec6e5aa7` matched. The branch was not superseded: `verdant-grow-diary` still lacked this PR's evidence, Coach-view, and Cultivar QA grounding work. `#3271` had only added Gemini reply-length caps on the overlapping Coach and Doctor handlers.
+
+Two normal merge commits brought the branch current. The first merged `36f276ff1eff9ad3bd8066eefa33fbb6d8d10a1c`. The second merged `0693726d8e1b7e83392f07832f9c31a11a3a01ff` after the deploy branch moved. Neither merge produced conflict markers. Git auto-merged `supabase/functions/ai-coach/index.ts` and `supabase/functions/ai-doctor-review/index.ts`, keeping both the `#3271` `max_tokens` caps and this PR's validation, timeout, and `readJsonUntilAbort` behavior.
+
+Post-merge repairs, without editing any locked `src/test/` file other than leaving `src/test/verdant-ai-evidence.test.ts` unchanged:
+
+- Doctor now checks `upstream.status === 402` and `429` before the first `if (!upstream.ok)`, and still clears the provider timer and cancels the error body on those paths. The success path still keeps the timeout until JSON is read.
+- The bounded history block still sends each average once as `avg=…`, and now also includes the JSON token `"avg":…` so the existing CSV full-chain pin can see the same averages without restoring the duplicated historical JSON packet.
+- `supabase/functions/ai-coach/coachViews.test.ts` is named by the existing CI Deno step in `.github/workflows/ci.yml`. That workflow path was declared with `node scripts/scorer-lock.mjs --unlock` because the execution-manifest scorer requires every committed Deno test to be executed.
+- `node scripts/sync-edge-shared.mjs` regenerated `supabase/functions/_shared/lib/lib/aiDoctorImportedHistoryPromptRules.ts` and `.sync-manifest.json`. `node scripts/verify-edge-shared-in-sync.mjs` reported 113 mirrored files in sync.
+
+Local results after the second merge: `bun run typecheck` passed; `bun run lint` reported 0 errors; the PR Vitest filter passed 82 files and 723 tests; the previously failing files `test-execution-manifest`, `csv-history-ai-doctor-full-chain`, `ai-credit-transport-unification`, and `verdant-ai-evidence` passed 56 tests; AI Coach Deno tests `photoDownloadRefund.test.ts` and `coachViews.test.ts` passed 15 tests; gate shards 1, 19, and 22 of 32 passed. Required GitHub checks at the pushed head remain to be measured after push. Live model quality, paid cost, and production verification stay `NOT_MEASURED`.

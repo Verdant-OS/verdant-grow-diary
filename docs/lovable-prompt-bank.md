@@ -11,6 +11,12 @@ Each prompt must include these sections:
 - **Validation required**
 - **Safety verdict required**
 
+For every scaffold, complete the file plan before editing. Stop if the task needs
+an unlisted or locked file and report the path and reason. In the final response,
+list the changed files and compare the expected result with the observed result.
+Include each command and its pass and fail totals. Mark unrun checks
+`NOT_MEASURED` and explain why.
+
 ---
 
 ## 1. Docs-only task
@@ -22,6 +28,7 @@ MISSION
 SCOPE
 - Documentation only.
 - No app/source/schema/UI changes.
+- Example acceptance check: the new glossary link resolves and only the named document changed.
 
 OUT OF SCOPE
 - App components.
@@ -56,6 +63,7 @@ MISSION
 
 SCOPE
 - Presentation / view-model only.
+- Example acceptance check: an outdated reading still shows the stale badge after the layout change.
 
 OUT OF SCOPE
 - Schema, RLS, writes.
@@ -89,6 +97,7 @@ MISSION
 
 SCOPE
 - Pure helper in src/lib. No I/O.
+- Example acceptance check: the same input and injected time give the same result on two runs.
 
 OUT OF SCOPE
 - React components, hooks, fetchers.
@@ -123,6 +132,7 @@ Add a guardrail test that prevents <regression>.
 
 SCOPE
 - New / updated test file only.
+- Example acceptance check: the test fails if an approval-required draft is shown as completed.
 
 OUT OF SCOPE
 - Behavior changes.
@@ -155,6 +165,7 @@ Update / add fixture <name>.
 
 SCOPE
 - Files under /fixtures only.
+- Example acceptance check: the new demo fixture validates and no reading is labeled as live.
 
 OUT OF SCOPE
 - Schema, RLS, writes.

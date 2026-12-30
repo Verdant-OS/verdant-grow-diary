@@ -11,6 +11,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import type { Session, User } from "@supabase/supabase-js";
 import { SIGN_OUT_LOADING_LABEL } from "@/lib/authSessionExitRules";
+import { clearMcpBrowserAuth } from "@/lib/mcp/browserOAuthSession";
 import { getAuthSignOutOperation } from "@/lib/authSignOutOperationService";
 import { runAuthOAuthBootstrap } from "@/lib/authOAuthBootstrapService";
 import { trackFunnelEvent } from "@/lib/funnelAnalytics";
@@ -313,6 +314,10 @@ export function AuthProvider({ children, onBeforeAuthIdentityChange }: AuthProvi
         beginSignOutNavigation,
         isSignOutNavigationPending,
         signOut: async () => {
+          // Every sign-out control calls this. Drop the MCP pass up front: a
+          // failed SDK sign-out keeps the session, so the identity fence never
+          // runs, yet the person asked for this browser to stop acting as them.
+          clearMcpBrowserAuth();
           // supabase.auth.signOut() resolves with `{ error }` and does not throw
           // on the common failure path. Propagate so performSafeSignOut can
           // return ok:false + SIGN_OUT_FAILURE_MESSAGE (auth hardening #588).

@@ -10,13 +10,15 @@
  * - Same-origin redirect_uri only; validated before use.
  * - Errors are collapsed to a coarse message; raw error bodies (which
  *   can echo tokens) are never returned to the caller.
+ * - The pass belongs to the signed-in person. A connect step that outlives
+ *   their sign-in stores nothing (see browserOAuthSession).
  */
 
-const SS_KEYS = {
-  client: "verdant.mcp.oauth.clientRegistration.v1",
-  pkce: "verdant.mcp.oauth.pkce.v1",
-  token: "verdant.mcp.oauth.token.v1",
-} as const;
+import {
+  beginMcpBrowserAuthStep,
+  clearMcpBrowserAuth,
+  MCP_BROWSER_AUTH_KEYS as SS_KEYS,
+} from "@/lib/mcp/browserOAuthSession";
 
 const SCOPE = "openid email profile";
 
@@ -86,6 +88,7 @@ type RegisteredClient = { client_id: string; redirect_uri: string };
 async function getOrRegisterClient(
   discovery: OAuthDiscovery,
   redirectUri: string,
+  assertSameSignIn: () => void,
 ): Promise<RegisteredClient> {
   const raw = sessionStorage.getItem(SS_KEYS.client);
   if (raw) {
@@ -115,6 +118,7 @@ async function getOrRegisterClient(
   const body = (await res.json()) as { client_id?: string };
   if (!body.client_id) throw new Error("Client registration did not return a client_id");
   const rec: RegisteredClient = { client_id: body.client_id, redirect_uri: redirectUri };
+  assertSameSignIn();
   sessionStorage.setItem(SS_KEYS.client, JSON.stringify(rec));
   return rec;
 }
@@ -128,12 +132,15 @@ export function sameOriginRedirect(path: string): string {
 }
 
 export async function startAuthorization(issuer: string, redirectPath: string): Promise<void> {
+  const assertSameSignIn = beginMcpBrowserAuthStep();
   const discovery = await fetchDiscovery(issuer);
+  assertSameSignIn();
   const redirectUri = sameOriginRedirect(redirectPath);
-  const client = await getOrRegisterClient(discovery, redirectUri);
+  const client = await getOrRegisterClient(discovery, redirectUri, assertSameSignIn);
   const verifier = randomString(32);
   const challenge = base64url(await sha256(verifier));
   const state = randomString(16);
+  assertSameSignIn();
   sessionStorage.setItem(
     SS_KEYS.pkce,
     JSON.stringify({ verifier, state, redirect_uri: redirectUri, client_id: client.client_id }),
@@ -178,6 +185,7 @@ export function readCallbackErrorParams(search: string): CallbackErrorParams | n
 }
 
 export async function completeAuthorization(issuer: string, params: CallbackParams): Promise<void> {
+  const assertSameSignIn = beginMcpBrowserAuthStep();
   const raw = sessionStorage.getItem(SS_KEYS.pkce);
   if (!raw) throw new Error("No pending authorization in this browser");
   const pending = JSON.parse(raw) as {
@@ -188,6 +196,7 @@ export async function completeAuthorization(issuer: string, params: CallbackPara
   };
   if (pending.state !== params.state) throw new Error("OAuth state mismatch");
   const discovery = await fetchDiscovery(issuer);
+  assertSameSignIn();
   const body = new URLSearchParams({
     grant_type: "authorization_code",
     code: params.code,
@@ -203,6 +212,8 @@ export async function completeAuthorization(issuer: string, params: CallbackPara
     },
     body: body.toString(),
   });
+  // Before touching storage: the pending record may already be someone else's.
+  assertSameSignIn();
   if (!res.ok) {
     sessionStorage.removeItem(SS_KEYS.pkce);
     throw new Error(`Token exchange failed (${res.status})`);
@@ -212,6 +223,7 @@ export async function completeAuthorization(issuer: string, params: CallbackPara
     token_type?: string;
     expires_in?: number;
   };
+  assertSameSignIn();
   if (!tok.access_token) throw new Error("Token endpoint returned no access_token");
   sessionStorage.removeItem(SS_KEYS.pkce);
   sessionStorage.setItem(
@@ -277,9 +289,7 @@ export function hasStoredToken(): boolean {
 }
 
 export function disconnect(): void {
-  sessionStorage.removeItem(SS_KEYS.token);
-  sessionStorage.removeItem(SS_KEYS.pkce);
-  sessionStorage.removeItem(SS_KEYS.client);
+  clearMcpBrowserAuth();
 }
 
 function readToken(): string | null {

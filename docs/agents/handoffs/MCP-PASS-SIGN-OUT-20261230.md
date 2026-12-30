@@ -7,7 +7,7 @@ why: The 2026-12-25 code audit reported it (row flow-10-identity-local) and it i
 branch: claude/project-thread-7vlztw
 base: verdant-grow-diary at 06c66de7fb2600afca29096acfd54052aa2d9a23 (#3337)
 checkout: git fetch origin claude/project-thread-7vlztw && git switch claude/project-thread-7vlztw
-pr: see the open pull request for this branch
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3341
 head_sha: read the remote branch head; this file is part of the branch
 state: draft
 current_step: tests first, then the fix; required checks run by dispatching ci.yml on the branch while the PR is a draft
@@ -31,7 +31,7 @@ links: audit row flow-10-identity-local
 reviewer_seat: none yet
 reviewer_sha: none yet
 session_state: one PR for this one finding. The other confirmed audit findings are not started.
-claimed_by: Claude thread session for task u72cef916f994c722d219b1aa59f5f79c, 2026-12-30 09:00 UTC
+claimed_by: Claude thread session for task u72cef916f994c722d219b1aa59f5f79c, 2026-12-30 08:42 UTC
 owner: Claude thread session for task u72cef916f994c722d219b1aa59f5f79c
 last_updated: 2026-12-30, by Claude thread session
 ```

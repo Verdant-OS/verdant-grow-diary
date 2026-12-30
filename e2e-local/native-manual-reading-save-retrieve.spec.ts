@@ -78,6 +78,10 @@ test("Dashboard skips a newer JSON-null diary envelope and retrieves an older ma
 
     await signIn(page, f);
     await page.goto(f.env.ui + "/dashboard?growId=" + f.primary.growId);
+    const existingFeatures = page.getByTestId("dashboard-existing-features");
+    if (!(await existingFeatures.evaluate((node) => (node as HTMLDetailsElement).open))) {
+      await existingFeatures.locator("summary").click();
+    }
     const latest = page.locator('section[aria-label="Latest environment"]');
     await expect(latest).toBeVisible();
     await expect(

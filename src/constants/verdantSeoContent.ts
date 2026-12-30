@@ -629,7 +629,11 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       },
       {
         heading: "Keep identity, calibration, confidence, and response together",
-        body: "A usable record carries sensor identity, source label, captured time, units, placement, reference method, calibration date, and any applied offset. An older or unverified sensor remains lower confidence even when its transport is live. Read the result beside stage, light, airflow, root-zone history, and plant response; recheck over a stable window before reacting. Verdant never changes equipment from this number, and the grower decides.",
+        body: "A usable record carries sensor identity, source label, captured time, units, placement, reference method, calibration date, and any applied offset. An older or unverified sensor remains lower confidence even when its transport is live. Read the result beside stage, light, airflow, root-zone history, and plant response; recheck over a stable window before reacting. Verdant never changes equipment from this number, and the grower decides. After the VPD inputs are trustworthy, compare the rest of the room with the stage-by-stage grow target bands for temp, RH, EC, pH and PPFD.",
+        bodyLink: {
+          label: "stage-by-stage grow target bands for temp, RH, EC, pH and PPFD",
+          href: "/tools/blueprint-targets",
+        },
         links: [
           {
             label: "What to record with an environment change",
@@ -1401,7 +1405,11 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       },
       {
         heading: "Environment and observation beat guessing",
-        body: "A stable grow room, a careful eye, and a simple log turn symptoms into a traceable investigation. Vapor-pressure deficit (VPD), light intensity, airflow, and root-zone health provide more useful context than a single product. If context is missing, the safest answer is to gather more evidence before treating.",
+        body: "A stable grow room, a careful eye, and a simple log turn symptoms into a traceable investigation. Vapor-pressure deficit (VPD), light intensity, airflow, and root-zone health provide more useful context than a single product. If context is missing, the safest answer is to gather more evidence before treating. Compare those readings with the stage-by-stage target bands for temp, RH, EC, pH and PPFD.",
+        bodyLink: {
+          label: "stage-by-stage target bands for temp, RH, EC, pH and PPFD",
+          href: "/tools/blueprint-targets",
+        },
         links: [
           { label: "Start with the cannabis symptom hub", to: "/guides/cannabis-leaf-symptoms" },
           { label: "Track VPD with source-labeled readings", to: "/guides/grow-room-vpd-tracker" },

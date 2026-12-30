@@ -135,7 +135,12 @@ export default function GrowStageCareGuide() {
         <p className="mt-5 text-lg text-muted-foreground">
           A searchable checklist for seedling, vegetative, and flower stages. Filter by stage and
           category, search for any task, and check items off as you work. The guidance is
-          stage-based, not calendar-based, because cultivars move at different speeds.
+          stage-based, not calendar-based, because cultivars move at different speeds. When you want
+          the numbers that sit beside those tasks, use the{" "}
+          <Link to="/tools/blueprint-targets" className="underline hover:text-foreground">
+            stage-by-stage target bands for temp, RH, EC, pH, and PPFD
+          </Link>
+          .
         </p>
 
         {/* Search + filters */}

@@ -1,4 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { lazyRouteComponent } from "@tanstack/react-router";
+import { createIsomorphicFn } from "@tanstack/react-start";
 import { Link } from "@/lib/react-router-compat";
 import { AuthLinkErrorNotice } from "@/components/AuthLinkErrorNotice";
 import { AUTH_LINK_ERROR_LANDING_ACTION } from "@/constants/authLinkErrorCopy";
@@ -9,6 +11,7 @@ import {
 } from "@/lib/authLinkErrorNoticeService";
 import { useHydrated } from "@/hooks/useHydrated";
 import { useAuth } from "@/store/auth";
+import ServerLanding from "@/pages/Landing";
 import {
   resolveRootEntrySurface,
   ROOT_ENTRY_PRE_HYDRATION_SURFACE,
@@ -19,7 +22,28 @@ import {
 // only requested after AuthProvider resolves an authenticated user.
 const AppShell = lazy(() => import("@/components/AppShell"));
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
-const Landing = lazy(() => import("@/pages/Landing"));
+
+// SSR must finish the public markup without suspending. On a direct
+// homepage load, let the router fetch Landing before React can replace
+// that markup with a fallback during session restoration.
+const BrowserLanding = lazyRouteComponent(() => import("@/pages/Landing"));
+const resolveLanding = createIsomorphicFn()
+  .server(() => ServerLanding)
+  .client(() => BrowserLanding);
+const Landing = resolveLanding();
+
+RootEntry.preload = () => {
+  if (typeof window === "undefined") return;
+  // Navigation timing identifies the original document even after a
+  // client-side redirect. A signed-in visit from onboarding skips Landing.
+  try {
+    const entry = window.performance?.getEntriesByType?.("navigation")[0];
+    if (entry?.name && new URL(entry.name).pathname !== "/") return;
+  } catch {
+    // Restricted or malformed timing data should never break a public visit.
+  }
+  return BrowserLanding.preload?.();
+};
 
 function RootEntryLoader() {
   return (

@@ -121,6 +121,8 @@ const DEVICE_CONTROL_PATTERNS: RegExp[] = [
   /\bpi[-\s]?bridge\b/i,
   /\bsmart plug\b/i,
   /\bcontrol (the )?(fan|light|pump|heater|humidifier|dehumidifier|valve)\b/i,
+  /\bdim(?:med|ming)?\s+(?:the\s+)?lights?\b/i,
+  /\bshut(?:ting)?\s+down\b/i,
 ];
 
 /** Phrases that over-promise recovery, yield, or certainty. */
@@ -138,23 +140,55 @@ function containsDeviceControl(text: string): boolean {
   return DEVICE_CONTROL_PATTERNS.some((re) => re.test(text));
 }
 
+/** Client drop/redact path. Cautious prohibitions stay; bare equipment verbs still drop. */
+function clientRejectsDeviceControl(text: string): boolean {
+  return (
+    containsDeviceControl(text) &&
+    hasUnsafeDeviceDirective(text, "coach", containsDeviceControl)
+  );
+}
+
+function overPromiseMatchIsNegated(text: string, index: number): boolean {
+  const prefix = text.slice(Math.max(0, index - 48), index);
+  return /\b(?:not|never|no|without)\b(?:\s+[\w'-]+){0,3}\s*$/i.test(prefix);
+}
+
+function hasAffirmativeOverPromise(text: string): boolean {
+  return OVER_PROMISE_PATTERNS.some((re) => {
+    const matcher = new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`);
+    return [...text.matchAll(matcher)].some(
+      (match) => !overPromiseMatchIsNegated(text, match.index ?? 0),
+    );
+  });
+}
+
 /** Shared refusal rules for Coach views before credit attachment. */
 export function unsafeCoachText(text: string): boolean {
   return (
-    hasUnsafeDeviceDirective(text, "coach", containsDeviceControl) ||
-    OVER_PROMISE_PATTERNS.some((re) => re.test(text))
+    hasUnsafeDeviceDirective(text, "coach", containsDeviceControl) || hasAffirmativeOverPromise(text)
   );
 }
 
 function stripOverPromises(text: string): string {
   let out = text;
   for (const re of OVER_PROMISE_PATTERNS) {
-    out = out.replace(re, "[removed: over-promising language]");
+    const matcher = new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`);
+    out = out.replace(matcher, (matched, offset: number) =>
+      overPromiseMatchIsNegated(out, offset) ? matched : "[removed: over-promising language]",
+    );
   }
   return out;
 }
 
 function redactDeviceControl(text: string): string {
+  // A direct prohibition is already safe. Leave it intact so the client card
+  // keeps the same caution the server accepted.
+  if (
+    !hasUnsafeDeviceDirective(text, "coach", containsDeviceControl) &&
+    /^\s*(?:(?:caution|note)\s*:\s*)?(?:do\s+not|do\s*n['’]t|don['’]t|never|avoid)\b/i.test(text)
+  ) {
+    return text;
+  }
   let out = text;
   for (const re of DEVICE_CONTROL_PATTERNS) {
     out = out.replace(re, "[removed: device-control language]");
@@ -282,7 +316,7 @@ export function validateAndSanitizeDiagnosis(input: unknown): SanitizeReport {
   );
 
   let immediateAction = asTrimmedString(input.immediateAction, 400);
-  if (immediateAction && containsDeviceControl(immediateAction)) {
+  if (immediateAction && clientRejectsDeviceControl(immediateAction)) {
     notes.push("Immediate action contained device-control language; replaced with null.");
     immediateAction = null;
   }
@@ -309,7 +343,7 @@ export function validateAndSanitizeDiagnosis(input: unknown): SanitizeReport {
     const reason = asTrimmedString(raw.reason, 400);
     if (!title || !detail) continue;
     const blob = `${title} ${detail} ${reason ?? ""}`;
-    if (containsDeviceControl(blob)) {
+    if (clientRejectsDeviceControl(blob)) {
       droppedForDeviceControl += 1;
       continue;
     }

@@ -44,7 +44,10 @@ const DEVICE_NOUN_RE =
   /\b(?:fan|fans|light|lights|pump|pumps|heater|heaters|humidifier|humidifiers|dehumidifier|dehumidifiers|valve|valves|relay|actuator|outlet|socket|controller|controllers|hvac|exhaust|intake|dosing|injector|irrigation|sprinkler|device|devices|equipment)\b/i;
 
 const CONTROL_ACTION_RE =
-  /\b(?:turn(?:ing)?|switch(?:ing)?|enable(?:d|ing)?|disable(?:d|ing)?|activate(?:d|ing)?|deactivate(?:d|ing)?|toggle(?:d|ing)?|trigger(?:ed|ing)?|power(?:ed|ing)?|adjust(?:ed|ing)?|control(?:led|ling)?|operate(?:d|ing)?|dose(?:d|ing)?|water(?:ed|ing)?|irrigat(?:e|ed|ing|ion)|execute(?:d|ing)?|dispatch(?:ed|ing)?|set|start(?:ed|ing)?|stop(?:ped|ping)?|run(?:ning)?|open(?:ed|ing)?|close(?:d|ing)?|increase(?:d|ing)?|decrease(?:d|ing)?|raise(?:d|ing)?|lower(?:ed|ing)?)\b/i;
+  /\b(?:turn(?:ing)?|switch(?:ing)?|enable(?:d|ing)?|disable(?:d|ing)?|activate(?:d|ing)?|deactivate(?:d|ing)?|toggle(?:d|ing)?|trigger(?:ed|ing)?|power(?:ed|ing)?|adjust(?:ed|ing)?|control(?:led|ling)?|operate(?:d|ing)?|dose(?:d|ing)?|water(?:ed|ing)?|irrigat(?:e|ed|ing|ion)|execute(?:d|ing)?|dispatch(?:ed|ing)?|set|start(?:ed|ing)?|stop(?:ped|ping)?|run(?:ning)?|open(?:ed|ing)?|close(?:d|ing)?|increase(?:d|ing)?|decrease(?:d|ing)?|raise(?:d|ing)?|lower(?:ed|ing)?|dim(?:med|ming)?(?=\s+(?:the\s+)?lights?\b)|shut(?:ting)?\s+down)\b/i;
+
+const PAST_CONTROL_ACTION_RE =
+  /^(?:turned|switched|enabled|disabled|activated|deactivated|toggled|triggered|powered|adjusted|controlled|operated|dosed|watered|irrigated|executed|dispatched|started|stopped|opened|closed|increased|decreased|raised|lowered|dimmed)$/i;
 
 const ENVIRONMENT_NOUN_RE =
   /\b(?:environment(?:al)?|room|tent|conditions?|temperature|temp|humidity|rh|vpd|co2|air)\b/i;
@@ -541,14 +544,28 @@ export function hasUnsafeDeviceDirective(
       if (!clause || isCautiousDirective(clause)) continue;
       // Doctor keeps its existing conservative match. In Coach history the
       // noun "irrigation" can be a log label. Require a separate action.
+      // Past-tense diary citations ("started irrigation", "was watered") are
+      // records, not instructions to actuate equipment.
       const actionText = surface === "coach" ? clause.replace(/\birrigation\b/gi, " ") : clause;
-      if (
-        AUTOMATION_RE.test(clause) ||
-        (DEVICE_NOUN_RE.test(clause) && CONTROL_ACTION_RE.test(actionText)) ||
-        extraCheck?.(clause)
-      )
-        return true;
+      const deviceAction =
+        DEVICE_NOUN_RE.test(clause) &&
+        (surface === "coach"
+          ? coachClauseHasPresentControlAction(actionText)
+          : CONTROL_ACTION_RE.test(actionText));
+      if (AUTOMATION_RE.test(clause) || deviceAction || extraCheck?.(clause)) return true;
     }
+  }
+  return false;
+}
+
+function coachClauseHasPresentControlAction(actionText: string): boolean {
+  const matcher = new RegExp(CONTROL_ACTION_RE.source, "gi");
+  for (const match of actionText.matchAll(matcher)) {
+    const verb = match[0];
+    const before = actionText.slice(0, match.index ?? 0);
+    const pastForm = PAST_CONTROL_ACTION_RE.test(verb);
+    const auxiliaryPast = /\b(?:was|were|been|had)\s+(?:\w+\s+){0,2}$/i.test(before);
+    if (!pastForm && !auxiliaryPast) return true;
   }
   return false;
 }

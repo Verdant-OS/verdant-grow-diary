@@ -922,7 +922,7 @@ ${body.mode === "next_steps" ? "Bias toward forward-looking next steps in recomm
       !views &&
       asObject(parsed.analysis) &&
       (parsed.diagnosis === null || parsed.diagnosis === undefined)
-        ? parsed
+        ? { analysis: parsed.analysis, diagnosis: null, sparse, empty: false }
         : null;
     const validated = validateAiCoachResult(views ?? legacyAnalysisOnly, "fresh");
     if (validated.ok === false) {

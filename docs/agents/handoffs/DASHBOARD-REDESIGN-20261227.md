@@ -202,4 +202,36 @@ owner: Cursor cloud agent for this slice
 last_updated: 2026-12-29 20:50 UTC, by Cursor cloud agent
 ```
 
+## Dated correction — 2026-12-30 00:40 UTC
+
+The 20:50 UTC correction said telemetry stayed unchanged and `DashboardRedesignMount` passed no `telemetryIntent`. Matthew's Round 5 instruction on 2026-12-29 at 6:25 PM CT asked for `telemetryIntent: request.action` on the dashboard save, and for a fix if a plant note left open across a grow change made Save do nothing. Both reproduced. This correction records that pass. Do not treat earlier `head_sha` lines as current.
+
+```text
+TASK DASHBOARD-REDESIGN-20261227  priority: other  status: OPEN
+correction_of: the 2026-12-29 20:50 UTC block above
+branch: cursor/dashboard-redesign-0e04
+base: verdant-grow-diary at 805ca5d304adb49f6b318925393d563be164be82
+pr: #3323 (https://github.com/Verdant-OS/verdant-grow-diary/pull/3323)
+prior_remote_sha_verified: 5836b54f8402c5647f44c296674041f7c88cfb6f before this push
+head_sha: the commit that records this correction moves the head; the pull request body names the pushed SHA
+state: ready for review; not a draft. Do not queue, merge, deploy, or publish.
+unlock: Matthew unlocked src/test/funnel-events-wiring.test.ts on this branch for one change. The DashboardRedesignMount telemetryIntent: null entry was replaced with a pattern that requires telemetryIntent: request.action on the save call. Every other check in that file stayed. The strict report listed that file as the only unlocked changed scorer. The file was relocked.
+decisions:
+- A confirmed dashboard Note save passes telemetryIntent "note". A confirmed Water save passes "water". The shared save path emits quick_log_saved only after a confirmed success.
+- When the tent on screen no longer holds the selected plant, plantTargetId is cleared. A note left open across a grow change then saves to the tent on screen.
+commands_and_results:
+- On the 5836b54f source, bunx vitest run src/test/dashboard-redesign-telemetry.test.tsx src/test/dashboard-redesign-plant-target-grow-switch.test.tsx — 2 files, 2 failed.
+- After the fix, bunx vitest run of those two files plus src/test/funnel-events-wiring.test.ts, src/test/dashboard-redesign-grow-switch.test.tsx, src/test/dashboard-redesign-plant-activity-scope.test.tsx, src/test/dashboard-redesign-grow-scope.test.tsx, src/test/dashboard-redesign-surface.test.tsx, src/test/dashboard-redesign-persistence.test.tsx, src/test/dashboard-redesign-ppfd.test.ts, src/test/dashboard-redesign-targets-editor.test.tsx, and src/test/tonight-tent-mobile-primary-nav.test.tsx — 11 files, 83 passed. The persistence test printed an act(...) warning.
+- bun run typecheck — exit 0
+- bun run lint — exit 0, 0 errors, 3999 warnings
+- node scripts/scorer-lock.mjs --report --strict — 16 changed scorers, 15 still locked, src/test/funnel-events-wiring.test.ts unlocked. The command exits 2 when changed scorers are listed. Then node scripts/scorer-lock.mjs --lock.
+- bunx playwright test --project=chromium-mocked e2e/dashboard-mobile-overflow.spec.ts e2e/ui-overhaul-responsive.spec.ts e2e/mobile-horizontal-overflow-2203.spec.ts e2e/dashboard-mobile-label-fab-2740.spec.ts — 19 passed.
+- bun run build — exit 0, including publish provenance and postbuild SEO checks. Stamp files rewritten by the build were restored and not committed.
+not_measured: native local suite (BLOCKED, Docker unavailable), real phone keyboard, real devices, production, authenticated production e2e (BLOCKED, no owner credentials), Aikido scan (BLOCKED, sign-in required), full bunx vitest run
+gate: locked tests changed on this pull request, so Seat A + Seat C + Matthew's own yes at the exact SHA. This pull request is ready for review and is not a draft.
+claimed_by: Cursor cloud agent, 2026-12-30 00:40 UTC
+owner: Cursor cloud agent for this slice
+last_updated: 2026-12-30 00:40 UTC, by Cursor cloud agent
+```
+
 

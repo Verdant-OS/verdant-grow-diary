@@ -8,7 +8,7 @@ branch: codex/verdant-ai-evidence-20261225
 base: verdant-grow-diary at 50010d838bcb6472ec34cacaef7a2e3828328881
 checkout: git fetch origin codex/verdant-ai-evidence-20261225 verdant-grow-diary && git switch codex/verdant-ai-evidence-20261225 && git rev-parse HEAD
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3289
-head_sha: confirm with git rev-parse HEAD on this branch after the handoff SHA pin. The preceding commit is a9b24c87924ccaba85ffe3c6a942873d21a6700b.
+head_sha: confirm with git rev-parse HEAD on this branch after the handoff SHA pin. The preceding commit is d60769c3d741f33bf113defbaa0e198a75840b2a.
 active_writer: Codex
 owner: Codex
 claimed_by: Codex, 2026-12-25 10:15 UTC
@@ -27,7 +27,7 @@ blockers: See the required checks on the head. Gated Edge and AI changes. No rea
 gotchas: Deterministic Cultivar QA template answers return before the daily-cap consume. Approval drafts never actuate equipment. Never use a production key for a pilot.
 links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3271
 artifacts: tests below. No raw provider data.
-last_updated: 2026-12-30 12:19 UTC, shared clause allowlist classifier
+last_updated: 2026-12-30 12:31 UTC, coach wiring classifier repair
 ```
 
 ## Reproduction
@@ -118,3 +118,17 @@ Over-promise refusal now treats a newline or an em dash as a clause boundary, so
 The dual `avg=` and `"avg":` tokens stay. Locked tests still pin both forms, and those locked `src/test` files were not edited.
 
 Before this repair, the updated table failed 25 of 109 rows. After the repair, `src/test/verdant-ai-evidence-safety-table.test.ts` passed 109. Reverting the src classifier failed 25 rows. Reverting the mirror classifier failed 25 rows. Disabling the client classifier failed 38 rows. The locked fixtures passed 30. The sanitizer and avg-pin set passed 184. The relevant Vitest filter passed 18 files and 296 tests. Typecheck passed. Mirrors stayed 113 in sync. See the required checks on the head.
+
+## Coach wiring classifier repair, 2026-12-30
+
+Required CI failed at `d60769c3d741f33bf113defbaa0e198a75840b2a` in `Run AI Doctor provider usage wiring tests`: 58 passed, 2 failed. Both failures threw `Unexpected Coach result` in `supabase/functions/ai-coach/coachViews.test.ts`.
+
+The classifier at that head accepted three fixture lines that the wiring tests require to be refused:
+- `Do not wait. Open the valve` and `Open the valve.` because `valve` was missing from the equipment nouns.
+- `Toggle the pump` because `toggle` was not treated as an imperative.
+
+`coachViews.test.ts` is absent on `origin/verdant-grow-diary` and on merge-base `50010d838bcb6472ec34cacaef7a2e3828328881`. This pull request added it in `21c18ff0f`. The file was not edited. Its expectations match the card decisions: opening a valve and toggling a pump are equipment changes, and `Review the irrigation log.` plus `No irrigation record is available.` stay accepted.
+
+The classifier now treats a valve as equipment. An unlisted leading verb is an imperative when the clause names equipment and takes an object article, as in `Toggle the pump.` A descriptive record such as `No irrigation record is available.` stays accepted. `review` is a check verb, so `Review the irrigation log.` stays accepted.
+
+Local counts after this repair: the Deno wiring suite passed 60. The safety table passed 109. Locked fixtures passed 32. Typecheck passed. Mirrors stayed 113 in sync. See the required checks on the head.

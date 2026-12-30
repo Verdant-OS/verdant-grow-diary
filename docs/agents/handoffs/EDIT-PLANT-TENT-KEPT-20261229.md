@@ -9,7 +9,7 @@ base: verdant-grow-diary at de932837d4490b715b834bed62f2882441a04dce (#3324)
 checkout: git fetch origin claude/project-thread-7vlztw && git switch claude/project-thread-7vlztw
 pr: NOT_MEASURED (opened after the first push; see the branch)
 head_sha: read the remote branch head; this file is part of the branch
-state: pushed draft
+state: pushed; PR #3326 is ready for review (out of draft since 2026-12-29 6:08 PM CT), not merged
 current_step: fix and tests written
 next_action: read the CI run dispatched on this branch; when green, request one eligible independent review at the exact head. Keep draft until Matthew's word.
 post_merge_check: after live /version.json reports the merge SHA, on a QA-SYNTH plant that is in a tent, block the tents request in the browser, open Edit Plant, rename the plant, save, unblock, reload, and confirm the plant is still in its tent. NOT_MEASURED until then.
@@ -26,7 +26,7 @@ files_touched: src/lib/plantEditSaveRules.ts; src/components/EditPlantDialog.tsx
 files_remaining: none for this slice
 blockers: none for the build; merge needs an independent exact-head PASS and Matthew's yes naming the PR and full SHA.
 open_questions: none
-collision_audit: on 2026-12-29 none of the 12 open PRs touched these source files, and no open handoff names them.
+collision_audit: at the first push on 2026-12-29 none of the 12 open PRs touched these source files, and no open handoff named them. Overlap since then: PR #3327 (open, https://github.com/Verdant-OS/verdant-grow-diary/pull/3327, head 463ed8bc2c92aad20b8a0623f8d7e7119ea88d0d) also edits src/components/EditPlantDialog.tsx, in the tent loading code and the tent picker. Whichever merges second needs a manual conflict resolution, and the two PRs' tests disagree on whether tent_id is sent while tents are unknown.
 links: audit row "Plants can lose their tent when tents are still loading"
 reviewer_seat: none requested
 reviewer_sha: NOT_MEASURED

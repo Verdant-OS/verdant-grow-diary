@@ -58,7 +58,7 @@ interface BuiltPlan {
   contextByRow: Map<number, BlockedRowContext>;
 }
 
-function buildPlanFromPreview(
+export function buildPlanFromPreview(
   result: CsvPreviewParseResult,
   growId: string,
   tentId: string,
@@ -82,11 +82,19 @@ function buildPlanFromPreview(
 
   const tsIdx = result.mappings.findIndex((m) => m.field === "captured_at");
   const flagByHeader = new Map(result.flags.map((f) => [f.header, f]));
+  const saturatedRowIndexes = new Map<string, Set<number>>();
+  for (const flag of result.flags) {
+    if (flag.code !== "saturated_reading_run" || !flag.rowIndexes) continue;
+    const indexes = saturatedRowIndexes.get(flag.header) ?? new Set<number>();
+    for (const index of flag.rowIndexes) indexes.add(index);
+    saturatedRowIndexes.set(flag.header, indexes);
+  }
   const knownMetrics = new Set<string>(KNOWN_IMPORT_METRICS as readonly string[]);
 
   const rows: PreviewRowInput[] = [];
   const contextByRow = new Map<number, BlockedRowContext>();
   let rowIndex = 0;
+  let fileRow = 0;
   for (const dataRow of result.rows ?? []) {
     const capturedAtRaw = tsIdx >= 0 ? (dataRow[tsIdx] ?? "") : "";
     result.mappings.forEach((m, colIdx) => {
@@ -97,11 +105,15 @@ function buildPlanFromPreview(
       const numeric = Number(raw);
       const value = Number.isFinite(numeric) ? numeric : null;
       const flag = flagByHeader.get(m.header);
-      // A saturated run is a review warning. It must not hard-block or
-      // soft-label every row in the column, including the normal readings.
+      // A saturated run is a review warning. It soft-labels only the rows
+      // inside the run. It does not hard-block them, and it does not label
+      // the normal readings in the same column.
       const rowFlag = flag && flag.code !== "saturated_reading_run" ? flag : undefined;
       const hardFlags = rowFlag && rowFlag.severity === "error" ? [rowFlag.code] : [];
-      const softFlags = rowFlag && rowFlag.severity === "warn" ? [rowFlag.code] : [];
+      const softFlags = [
+        ...(rowFlag && rowFlag.severity === "warn" ? [rowFlag.code] : []),
+        ...(saturatedRowIndexes.get(m.header)?.has(fileRow) ? ["saturated_reading_run"] : []),
+      ];
       const rawRow: Record<string, unknown> = {};
       result.headers.forEach((h, i) => {
         rawRow[h] = dataRow[i];
@@ -123,6 +135,7 @@ function buildPlanFromPreview(
         raw: rawRow,
       });
     });
+    fileRow += 1;
   }
 
   const plan = buildCsvImportPlan({

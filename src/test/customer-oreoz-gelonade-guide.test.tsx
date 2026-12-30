@@ -1,5 +1,7 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "@/lib/react-router-compat";
 import CustomerOreozGelonadeGuide from "@/pages/CustomerOreozGelonadeGuide";
 import CustomerComparisonGuideQrOption from "@/components/customer/CustomerComparisonGuideQrOption";
@@ -53,6 +55,46 @@ describe("ID-free Next Door Cannabis Customer Mode comparison", () => {
       "href",
       `https://verdantgrowdiary.com${NEXT_DOOR_CUSTOMER_COMPARISON_PATH}`,
     );
+  });
+
+  it("hydrates the default QR without replacing the server SVG or leaking the current URL", async () => {
+    const guide = (
+      <MemoryRouter>
+        <CustomerComparisonGuideQrOption />
+      </MemoryRouter>
+    );
+    const container = document.createElement("div");
+    vi.stubGlobal("window", undefined);
+    try {
+      container.innerHTML = renderToString(guide);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    const address = () =>
+      container.querySelector('[data-testid="customer-comparison-guide-qr-url"]');
+    const qr = () => container.querySelector('[data-testid="customer-comparison-guide-qr"] svg');
+    const serverQr = qr();
+    expect(serverQr).not.toBeNull();
+    expect(address()?.textContent).toBe(
+      `https://verdantgrowdiary.com${NEXT_DOOR_CUSTOMER_COMPARISON_PATH}`,
+    );
+
+    const errors: unknown[] = [];
+    let root: Root | undefined;
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, guide, {
+          onRecoverableError: (error) => errors.push(error),
+        });
+      });
+      expect(errors).toEqual([]);
+      expect(qr()).toBe(serverQr);
+      expect(address()?.textContent).toBe(
+        new URL(NEXT_DOOR_CUSTOMER_COMPARISON_PATH, window.location.origin).href,
+      );
+    } finally {
+      await act(async () => root?.unmount());
+    }
   });
 
   it("encodes and opens only the exact static customer path", () => {

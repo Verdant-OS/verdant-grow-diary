@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/select";
 import { Loader2, Plus, Trash2, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
 import { STAGES } from "@/lib/grow";
 import {
   TIMELINE_STAGE_NOT_RECORDED_LABEL,
@@ -74,6 +75,7 @@ export default function EntryEditDialog({ entry, open, onOpenChange, onSaved, on
   const [stageChanged, setStageChanged] = useState(false);
   const [eventType, setEventType] = useState<string>("observation");
   const [rows, setRows] = useState<{ key: string; value: string }[]>([]);
+  const [detailsDirty, setDetailsDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -82,6 +84,7 @@ export default function EntryEditDialog({ entry, open, onOpenChange, onSaved, on
     setNote(entry.note || "");
     setStage(entry.stage ?? null);
     setStageChanged(false);
+    setDetailsDirty(false);
     const d = entry.details || {};
     const inferred =
       typeof d.event_type === "string" && d.event_type
@@ -98,12 +101,15 @@ export default function EntryEditDialog({ entry, open, onOpenChange, onSaved, on
   }, [entry, open]);
 
   function setRow(i: number, patch: Partial<{ key: string; value: string }>) {
+    setDetailsDirty(true);
     setRows((rs) => rs.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
   }
   function addRow(key = "") {
+    setDetailsDirty(true);
     setRows((rs) => [...rs, { key, value: "" }]);
   }
   function removeRow(i: number) {
+    setDetailsDirty(true);
     setRows((rs) => rs.filter((_, idx) => idx !== i));
   }
 
@@ -118,18 +124,25 @@ export default function EntryEditDialog({ entry, open, onOpenChange, onSaved, on
       return;
     }
     setBusy(true);
-    const details: Record<string, string> = {};
-    if (eventType) details.event_type = eventType;
-    for (const r of rows) {
-      const k = r.key.trim();
-      const v = r.value.trim();
-      if (k && k !== "event_type" && v) details[k] = v;
+    let details: Record<string, unknown>;
+    if (!detailsDirty) {
+      // Note-only (and stage-only) saves keep stored details byte-for-byte.
+      details = entry.details || {};
+    } else {
+      const rebuilt: Record<string, string> = {};
+      if (eventType) rebuilt.event_type = eventType;
+      for (const r of rows) {
+        const k = r.key.trim();
+        const v = r.value.trim();
+        if (k && k !== "event_type" && v) rebuilt[k] = v;
+      }
+      details = rebuilt;
     }
     // An unrelated edit must not invent, normalize, or overwrite historical stage.
     const patch = { note: note.trim(), ...(stageChanged ? { stage } : {}), details };
     const { data: updated, error } = await supabase
       .from("diary_entries")
-      .update(patch)
+      .update({ ...patch, details: details as Json })
       .eq("id", entry.id)
       .select("id")
       .maybeSingle();
@@ -207,7 +220,13 @@ export default function EntryEditDialog({ entry, open, onOpenChange, onSaved, on
             </div>
             <div>
               <Label className="text-xs">Event type</Label>
-              <Select value={eventType} onValueChange={setEventType}>
+              <Select
+                value={eventType}
+                onValueChange={(value) => {
+                  setDetailsDirty(true);
+                  setEventType(value);
+                }}
+              >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>

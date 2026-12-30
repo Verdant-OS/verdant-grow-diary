@@ -7,9 +7,15 @@
 import { assert, assertEquals, assertNotEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import {
   defaultEnvKeyProvider,
+  normalizeKeyBytes,
+  PI_INGEST_KNOWN_KEY_VERSIONS,
   type PiIngestSecretKeyProvider,
   resolveBridgeSecret,
 } from "./secretResolver.ts";
+import {
+  handleIssueBridgeCredentialRequest,
+  ISSUE_BRIDGE_CREDENTIAL_TABLE,
+} from "../issue-pi-ingest-bridge-credential/handler.ts";
 import type { ResolveBridgeSecretInput } from "../_shared/lib/lib/piIngestServerSecretResolverTypes.ts";
 
 const PLAINTEXT_SECRET = "in-memory-only-hmac-secret-material";
@@ -333,4 +339,144 @@ Deno.test("defaultEnvKeyProvider returns value when env var set", () => {
       Deno.env.delete("PI_INGEST_SECRET_KEY_V1");
     }
   }
+});
+
+// ---------------------------------------------------------------------------
+// PostgREST bytea hex, and a credential minted by the issuer function.
+//
+// PostgREST returns bytea columns as "\x…" hex text, which is also the form
+// issue-pi-ingest-bridge-credential writes. These tests live here, not in
+// src/test, because src/ may not import this resolver or hold decrypt code.
+// ---------------------------------------------------------------------------
+
+const KEY_V1_HEX = "11".repeat(32);
+const KEY_V2_HEX = "22".repeat(32);
+const ISSUER_OWNER = "11111111-1111-4111-8111-111111111111";
+const ISSUER_TENT = "a76f5a69-0000-4000-8000-000000000001";
+
+function toPgHex(bytes: Uint8Array): string {
+  return "\\x" + Array.from(bytes, (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+Deno.test("resolveBridgeSecret decrypts ciphertext and nonce given as \\x hex text", async () => {
+  const keyBytes = normalizeKeyBytes(KEY_V1_HEX);
+  assert(keyBytes);
+  const { ciphertext, nonce } = await encryptForTest("pis_example", keyBytes);
+  const out = await resolveBridgeSecret(
+    {
+      bridgeId: "b",
+      secretCiphertext: toPgHex(ciphertext),
+      secretNonce: toPgHex(nonce),
+      secretKeyVersion: 1,
+      secretStatus: "active_encrypted",
+    },
+    () => KEY_V1_HEX,
+  );
+  assertEquals(out, { ok: true, bridgeId: "b", secret: "pis_example" });
+});
+
+for (const bad of ["\\x", "\\xabc", "\\xzz"]) {
+  Deno.test(`resolveBridgeSecret rejects malformed hex ${JSON.stringify(bad)}`, async () => {
+    const out = await resolveBridgeSecret(
+      {
+        bridgeId: "b",
+        secretCiphertext: bad,
+        secretNonce: "\\x07",
+        secretKeyVersion: 1,
+        secretStatus: "active_encrypted",
+      },
+      () => KEY_V1_HEX,
+    );
+    assertEquals(out.ok, false);
+  });
+}
+
+function issuerFakeClient() {
+  const inserts: Record<string, unknown>[] = [];
+  const client = {
+    inserts,
+    auth: {
+      getClaims: async (token: string) =>
+        token === "good-jwt"
+          ? { data: { claims: { sub: ISSUER_OWNER } } }
+          : { data: null, error: { message: "bad jwt" } },
+    },
+    from(table: string) {
+      if (table === "tents") {
+        return {
+          select: () => ({
+            eq: (_col: string, id: string) => ({
+              maybeSingle: async () => ({
+                data: id === ISSUER_TENT ? { id, user_id: ISSUER_OWNER } : null,
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === ISSUE_BRIDGE_CREDENTIAL_TABLE) {
+        return {
+          // Insert only: the table has no SELECT policy for signed-in users.
+          insert: async (row: Record<string, unknown>) => {
+            inserts.push(row);
+            return { error: null };
+          },
+        };
+      }
+      throw new Error(`unexpected table ${table}`);
+    },
+  };
+  return client;
+}
+
+async function issueOnce(keyProvider: PiIngestSecretKeyProvider) {
+  const client = issuerFakeClient();
+  const res = await handleIssueBridgeCredentialRequest(
+    new Request("https://example.supabase.co/functions/v1/issue-pi-ingest-bridge-credential", {
+      method: "POST",
+      headers: { "content-type": "application/json", Authorization: "Bearer good-jwt" },
+      body: JSON.stringify({ tent_id: ISSUER_TENT }),
+    }),
+    {
+      supabase: client as never,
+      keyProvider,
+      knownKeyVersions: PI_INGEST_KNOWN_KEY_VERSIONS,
+      normalizeKey: normalizeKeyBytes,
+      checkLiveSensorEntitlement: async () => ({ ok: true }),
+    },
+  );
+  assertEquals(res.status, 200);
+  return { body: await res.json(), row: client.inserts[0] };
+}
+
+Deno.test("a credential minted by the issuer decrypts to the secret it returned", async () => {
+  const { body, row } = await issueOnce((v) => (v === 1 ? KEY_V1_HEX : null));
+  const out = await resolveBridgeSecret(
+    {
+      bridgeId: String(row.bridge_id),
+      secretCiphertext: String(row.secret_ciphertext),
+      secretNonce: String(row.secret_nonce),
+      secretKeyVersion: Number(row.secret_key_version),
+      secretStatus: "active_encrypted",
+    },
+    (v) => (v === 1 ? KEY_V1_HEX : null),
+  );
+  assertEquals(out, { ok: true, bridgeId: body.bridge_id, secret: body.secret });
+});
+
+Deno.test("a credential minted with key v2 needs key v2 to decrypt", async () => {
+  const { row } = await issueOnce((v) => (v === 1 ? KEY_V1_HEX : KEY_V2_HEX));
+  assertEquals(row.secret_key_version, 2);
+  const out = await resolveBridgeSecret(
+    {
+      bridgeId: String(row.bridge_id),
+      secretCiphertext: String(row.secret_ciphertext),
+      secretNonce: String(row.secret_nonce),
+      secretKeyVersion: 2,
+      secretStatus: "active_encrypted",
+    },
+    (v) => (v === 1 ? KEY_V1_HEX : null),
+  );
+  assertEquals(out.ok, false);
+  if (!out.ok) assertEquals(out.reason, "missing_env_key");
 });

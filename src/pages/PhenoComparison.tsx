@@ -20,6 +20,14 @@ export default function PhenoComparison() {
   return (
     <>
       <PhenoComparisonView inputs={PHENO_COMPARISON_DEMO_CANDIDATES} mode="demo" />
+      <p className="container mx-auto max-w-6xl px-4 pb-6 text-sm">
+        <a
+          href="/pheno-expression-showcase"
+          className="inline-block rounded-sm py-2 text-primary underline underline-offset-4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
+          Compare ten example phenotypes in the interactive showcase
+        </a>
+      </p>
       <PublicPageRecoveryNav className="container mx-auto max-w-6xl border-t border-border px-4 pt-4 pb-6" />
     </>
   );

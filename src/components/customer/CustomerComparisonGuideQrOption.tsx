@@ -6,6 +6,8 @@
  */
 
 import { QRCodeSVG } from "qrcode.react";
+import { VERDANT_SITE_ORIGIN } from "@/constants/verdantSeoContent";
+import { useHydrated } from "@/hooks/useHydrated";
 import { Link } from "@/lib/react-router-compat";
 import {
   NEXT_DOOR_CUSTOMER_BRAND,
@@ -17,14 +19,8 @@ export interface CustomerComparisonGuideQrOptionProps {
   readonly origin?: string | null;
 }
 
-function resolveAbsoluteUrl(origin: string | null | undefined): string {
-  const candidate =
-    typeof origin === "string" && origin.trim()
-      ? origin.trim()
-      : typeof window !== "undefined"
-        ? window.location.origin
-        : "";
-  if (!candidate) return NEXT_DOOR_CUSTOMER_COMPARISON_PATH;
+function resolveAbsoluteUrl(origin: string | null | undefined, defaultOrigin: string): string {
+  const candidate = origin?.trim() || defaultOrigin;
   try {
     return new URL(NEXT_DOOR_CUSTOMER_COMPARISON_PATH, candidate).toString();
   } catch {
@@ -35,7 +31,12 @@ function resolveAbsoluteUrl(origin: string | null | undefined): string {
 export default function CustomerComparisonGuideQrOption({
   origin,
 }: CustomerComparisonGuideQrOptionProps) {
-  const absoluteUrl = resolveAbsoluteUrl(origin);
+  // Match the server QR on first render, then honor the current preview host.
+  const hydrated = useHydrated();
+  const absoluteUrl = resolveAbsoluteUrl(
+    origin,
+    hydrated ? window.location.origin : VERDANT_SITE_ORIGIN,
+  );
   return (
     <section
       aria-labelledby="customer-comparison-qr-heading"

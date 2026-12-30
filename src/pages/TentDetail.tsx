@@ -102,9 +102,11 @@ import {
 } from "@/lib/environmentStageTargetRules";
 import { cn } from "@/lib/utils";
 import GlanceNameList from "@/components/GlanceNameList";
+import TentPlantGlanceRow from "@/components/TentPlantGlanceRow";
 import TentSensorStrip from "@/components/TentSensorStrip";
 import TentDetailQuickLogButton from "@/components/TentDetailQuickLogButton";
 import { buildGlanceNameListView } from "@/lib/glanceNameListRules";
+import { buildTentPlantLastSeen, TENT_PLANT_LAST_SEEN_COPY } from "@/lib/tentPlantLastSeenRules";
 import {
   resolveTentSensorStripFreshness,
   resolveTentSensorStripVpd,
@@ -119,6 +121,7 @@ import {
   tentSensorStripEmptyCopy,
 } from "@/lib/tentSensorStripPillRules";
 import { useReadTimedOut } from "@/hooks/useReadTimedOut";
+import { tentEnvironmentFlaggedSourceLabel } from "@/lib/tentEnvironmentSourceRules";
 import FirstPlantMemoryCta from "@/components/FirstPlantMemoryCta";
 import { buildPlantQuickLogPrefill } from "@/lib/plantQuickLogPrefillRules";
 import TentPlantRosterPanel from "@/components/TentPlantRosterPanel";
@@ -284,21 +287,6 @@ export default function TentDetail() {
     nowMs,
   });
   const snap = displayedClimate.snapshot;
-  const environmentHeader = CaptureFreshness.environmentHeaderForDisplayedClimate({
-    sensorCapturedAt: sensorHeader.capturedAt,
-    sensorStale: sensorHeader.stale,
-    sensorSourceLabel: sensorHeader.sourceLabel,
-    manualTemp: displayedClimate.manualMetrics.temp,
-    manualRh: displayedClimate.manualMetrics.rh,
-    displayedCapturedAt: displayedClimate.snapshot?.ts ?? null,
-    displayedSource: displayedClimate.snapshot?.source ?? null,
-    nowMs,
-  });
-  const showEnvironmentHeader = tentEnvironmentHeaderVisible({
-    currentHasReadings: sensorHeader.hasReadings,
-    anySensorRowsHadReadings: buildTentSensorHeaderView(readings, nowMs).hasReadings,
-    headerCapturedAt: environmentHeader.capturedAt,
-  });
   const climateChipStale = tentClimateChipStale({
     manualMetrics: displayedClimate.manualMetrics,
     manualStale: displayedClimate.manualStale,
@@ -321,6 +309,32 @@ export default function TentDetail() {
     sensorSnap?.metric_refs?.vpd?.source ?? null,
     snapWithDevices?.metric_device_ids?.vpd ?? null,
   );
+  // The Environment section says "Live sensor" only for a capture whose
+  // temperature, RH and VPD no check doubts. Its chip and its snapshot strip
+  // share this label.
+  const environmentFlaggedSourceLabel = tentEnvironmentFlaggedSourceLabel({
+    source: sensorSnap?.source ?? null,
+    truth: sensorHeader.truth,
+    rows: currentStateReadings,
+    capturedAt: sensorHeader.capturedAt,
+    stale: sensorHeader.stale,
+    vpdRowUntrusted: storedVpdRowUntrusted,
+  });
+  const environmentHeader = CaptureFreshness.environmentHeaderForDisplayedClimate({
+    sensorCapturedAt: sensorHeader.capturedAt,
+    sensorStale: sensorHeader.stale,
+    sensorSourceLabel: environmentFlaggedSourceLabel ?? sensorHeader.sourceLabel,
+    manualTemp: displayedClimate.manualMetrics.temp,
+    manualRh: displayedClimate.manualMetrics.rh,
+    displayedCapturedAt: displayedClimate.snapshot?.ts ?? null,
+    displayedSource: displayedClimate.snapshot?.source ?? null,
+    nowMs,
+  });
+  const showEnvironmentHeader = tentEnvironmentHeaderVisible({
+    currentHasReadings: sensorHeader.hasReadings,
+    anySensorRowsHadReadings: buildTentSensorHeaderView(readings, nowMs).hasReadings,
+    headerCapturedAt: environmentHeader.capturedAt,
+  });
   const storedVpdObservation = resolveDisplayedVpdObservation({
     snapshotVpd: storedVpdRowUntrusted ? null : sensorSnap?.vpd,
     snapshotVpdRejected:
@@ -412,7 +426,8 @@ export default function TentDetail() {
   const activeCount = getActivePlantCount(visibilityPlants);
   const rosterActivity = useTentPlantRosterActivity(allPlants);
   // A card without a profile photo shows the plant's newest diary photo, like
-  // /plants (#3121) and the Plant Detail hero, from the roster rows above.
+  // /plants (#3121) and the Plant Detail hero, from the roster rows above. The
+  // rows at the top show the newest diary photo for every plant.
   const plantCardPhotos = usePlantCardPhotoFallback({
     plants: visiblePlants,
     diaryRows: rosterActivity.rows,
@@ -422,8 +437,18 @@ export default function TentDetail() {
   useEffect(() => {
     setPlantsGlanceExpanded(false);
   }, [id]);
+  // Each row at the top reuses what the page already loaded: the newest diary
+  // photo and the last log, both from the roster rows above.
+  const glancePlants = filterVisiblePlants(visibilityPlants, { showArchived: false });
+  const glancePlantById = new Map(glancePlants.map((p) => [p.id, p]));
+  const glanceLastSeen = buildTentPlantLastSeen({
+    plantIds: glancePlants.map((p) => p.id),
+    diaryRows: rosterActivity.rows,
+    readStateByPlantId: rosterActivity.readStateByPlantId,
+    nowMs,
+  });
   const plantsGlance = buildGlanceNameListView({
-    items: filterVisiblePlants(visibilityPlants, { showArchived: false }).map((p) => ({
+    items: glancePlants.map((p) => ({
       id: p.id,
       label: p.name,
       href: plantDetailPath(p.id, { tentId: tent?.id ?? id ?? null }),
@@ -685,8 +710,9 @@ export default function TentDetail() {
       />
 
       {/* Plants first, right under the tent name: compact, tappable plant
-          names, then a compact sensor strip with the latest readings and
-          their freshness (Cheek, 2026-11-28). Detailed metrics follow below. */}
+          rows (photo, last log, one-tap log), then a compact sensor strip with
+          the latest readings and their freshness (Cheek, 2026-11-28 and
+          2026-12-25). Detailed metrics follow below. */}
       <GlanceNameList
         view={plantsGlance}
         title="Plants"
@@ -696,6 +722,23 @@ export default function TentDetail() {
         unknownText={plantListRead.message ?? "Plant list not loaded yet."}
         onToggle={() => setPlantsGlanceExpanded((open) => !open)}
         testId="tent-detail-plants-glance"
+        renderRow={(item, itemTestId) => (
+          <TentPlantGlanceRow
+            name={item.label}
+            href={item.href}
+            status={glanceLastSeen.get(item.id)?.text ?? TENT_PLANT_LAST_SEEN_COPY.unavailable}
+            diaryPhotoUrl={plantCardPhotos.newestByPlantId.get(item.id) ?? null}
+            profilePhoto={glancePlantById.get(item.id)?.photo ?? null}
+            quickLogPrefill={buildPlantQuickLogPrefill({
+              plantId: item.id,
+              plantName: item.label,
+              growId: glancePlantById.get(item.id)?.growId ?? tent.growId ?? null,
+              tentId: tent.id,
+              tentName: tent.name,
+            })}
+            testId={itemTestId}
+          />
+        )}
       />
       <TentSensorStrip
         climateFreshness={sensorStripFreshness}
@@ -1206,14 +1249,15 @@ export default function TentDetail() {
           )}
         </div>
         <SensorSnapshotTruthStrip
-          model={buildSensorSnapshotReadModel(
-            tentEnvironmentTruthStripInput({
+          model={buildSensorSnapshotReadModel({
+            ...tentEnvironmentTruthStripInput({
               displayed: displayedClimate,
               sensorSnapshot: sensorHeader.snapshot,
               sensorTruth: sensorHeader.truth,
               nowMs,
             }),
-          )}
+            flaggedLiveLabel: environmentFlaggedSourceLabel,
+          })}
           className="mb-3"
           testId="tent-detail-sensor-snapshot-truth"
         />

@@ -161,14 +161,18 @@ vi.mock("@/components/CopyTraceLinkButton", () => ({ default: () => null }));
 vi.mock("@/components/ActionResponseMemoryCard", () => ({ default: () => null }));
 
 import Timeline from "@/pages/Timeline";
+import { PLANT_QUICKLOG_PREFILL_EVENT } from "@/lib/plantQuickLogPrefillRules";
 
 const GROW_A = {
-  id: "grow-a",
+  id: "99999999-9999-4999-8999-999999999999",
   name: "Current Run A",
   stage: "vegetative",
   started_at: "2026-07-01T00:00:00.000Z",
 };
 const TENT_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const OTHER_TENT_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb02";
+const PLANT_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddd01";
+const OTHER_PLANT_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddd02";
 // The reading rules refuse a row whose owner is not a UUID.
 const SENSOR_USER_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
@@ -176,12 +180,17 @@ function noonOct(day: number): string {
   return `2026-10-${String(day).padStart(2, "0")}T12:00:00.000Z`;
 }
 
-function note(day: number, stage = "vegetative") {
+interface Place {
+  plant_id?: string | null;
+  tent_id?: string | null;
+}
+
+function note(day: number, stage = "vegetative", photoUrl: string | null = null) {
   return {
     id: `oct-${day}`,
     note: `Synthetic note Oct ${day}.`,
-    photo_url: null,
-    plant_id: "plant-1",
+    photo_url: photoUrl,
+    plant_id: PLANT_ID,
     tent_id: TENT_ID,
     entry_at: noonOct(day),
     stage,
@@ -189,12 +198,13 @@ function note(day: number, stage = "vegetative") {
   };
 }
 
-function watering(day: number) {
+function watering(day: number, place: Place = {}) {
   return {
     id: `water-${day}`,
     grow_id: GROW_A.id,
-    plant_id: "plant-1",
-    tent_id: TENT_ID,
+    plant_id: PLANT_ID as string | null,
+    tent_id: TENT_ID as string | null,
+    ...place,
     event_type: "watering",
     occurred_at: noonOct(day),
     source: "manual",
@@ -204,11 +214,11 @@ function watering(day: number) {
   };
 }
 
-function typedReading(day: number) {
+function typedReading(day: number, tentId = TENT_ID) {
   return {
     id: `cccccccc-cccc-4ccc-8ccc-cccccccccc${String(day).padStart(2, "0")}`,
     user_id: SENSOR_USER_ID,
-    tent_id: TENT_ID,
+    tent_id: tentId,
     metric: "temperature_c",
     value: 24,
     source: "manual",
@@ -247,7 +257,24 @@ function serve(server: Server) {
       const rows = server.activity ?? [];
       return { data: rows, error: null, count: server.activityTotal ?? rows.length };
     }
-    if (spec.table === "tents") return { data: [{ id: TENT_ID }], error: null };
+    if (spec.table === "tents") {
+      return {
+        data: [
+          { id: TENT_ID, name: "Synthetic tent 1", grow_id: GROW_A.id },
+          { id: OTHER_TENT_ID, name: "Synthetic tent 2", grow_id: GROW_A.id },
+        ],
+        error: null,
+      };
+    }
+    if (spec.table === "plants") {
+      return {
+        data: [
+          { id: PLANT_ID, name: "Synthetic plant 1", tent_id: TENT_ID, grow_id: GROW_A.id },
+          { id: OTHER_PLANT_ID, name: "Synthetic plant 2", tent_id: TENT_ID, grow_id: GROW_A.id },
+        ],
+        error: null,
+      };
+    }
     if (spec.table === "sensor_readings_effective") {
       return server.typedReadingsFail
         ? { data: null, error: { message: "read failed" } }
@@ -270,8 +297,12 @@ function listed(): string[] {
   ].map((node) =>
     node.getAttribute("data-testid") === "timeline-entry"
       ? node.id.replace("timeline-entry-", "")
-      : (node.textContent ?? ""),
+      : (node.querySelector('[data-testid="timeline-unlogged-gap-label"]')?.textContent ?? ""),
   );
+}
+
+function choosePlant(plantId: string) {
+  fireEvent.change(screen.getByTestId("timeline-plant-filter"), { target: { value: plantId } });
 }
 
 async function sensorReadSettled() {
@@ -284,37 +315,37 @@ async function sensorReadSettled() {
   );
 }
 
-describe("Timeline unlogged-gap line", () => {
-  beforeEach(() => {
-    harness.executeQuery.mockReset();
-    harness.createSignedUrls.mockReset();
-    harness.createSignedUrls.mockResolvedValue({ data: [], error: null });
-    Object.assign(harness.growsState, {
-      activeGrow: GROW_A,
-      activeGrowId: GROW_A.id,
-      grows: [GROW_A],
-      loading: false,
-      error: null,
-    });
-    Object.assign(harness.scopedGrowState, {
-      urlGrowId: null,
-      scopedGrow: null,
-      scopedGrowName: null,
-      isValidScopedGrow: false,
-      backHref: undefined,
-    });
+beforeEach(() => {
+  harness.executeQuery.mockReset();
+  harness.createSignedUrls.mockReset();
+  harness.createSignedUrls.mockResolvedValue({ data: [], error: null });
+  Object.assign(harness.growsState, {
+    activeGrow: GROW_A,
+    activeGrowId: GROW_A.id,
+    grows: [GROW_A],
+    loading: false,
+    error: null,
   });
+  Object.assign(harness.scopedGrowState, {
+    urlGrowId: null,
+    scopedGrow: null,
+    scopedGrowName: null,
+    isValidScopedGrow: false,
+    backHref: undefined,
+  });
+});
 
+describe("Timeline unlogged-gap line", () => {
   it("sits between two entries that are days apart, and nowhere else", async () => {
     serve({ diary: [note(15), note(10), note(9)] });
     renderTimeline();
 
     const line = await screen.findByText("4 days unlogged");
     expect(listed()).toEqual(["oct-15", "4 days unlogged", "oct-10", "oct-9"]);
-    // Plain text in the list: nothing to press and nothing extra to tab to.
+    // One list item with one thing to press.
     const item = line.closest("li");
     expect(item?.parentElement?.tagName).toBe("UL");
-    expect(item?.querySelectorAll("a, button, input, [tabindex]")).toHaveLength(0);
+    expect(item?.querySelectorAll("a, button, input, [tabindex]")).toHaveLength(1);
   });
 
   it("still shows when the stage changed during the gap", async () => {
@@ -390,14 +421,111 @@ describe("Timeline unlogged-gap line", () => {
     await waitFor(() => expect(listed()).toEqual(["oct-15", "4 days unlogged", "oct-10"]));
   });
 
-  it("does not show in a list limited to one plant", async () => {
-    serve({ diary: [note(15), note(10)] });
+  it.each([
+    ["the Photos chip", () => fireEvent.click(screen.getByRole("button", { name: /^Photos/ }))],
+    [
+      "one log type",
+      () =>
+        fireEvent.change(screen.getByTestId("timeline-event-type-filter"), {
+          target: { value: "observation" },
+        }),
+    ],
+  ])("goes away under %s, even though both entries still show", async (_name, choose) => {
+    const photo = (day: number) =>
+      note(day, "vegetative", `https://images.example.test/oct-${day}.jpg`);
+    serve({ diary: [photo(15), photo(10)] });
     renderTimeline();
     expect(await screen.findByText("4 days unlogged")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByTestId("timeline-plant-filter"), {
-      target: { value: "plant-1" },
-    });
+    choose();
     await waitFor(() => expect(listed()).toEqual(["oct-15", "oct-10"]));
+  });
+});
+
+describe("Timeline unlogged-gap line for one plant", () => {
+  // Every case keeps a second, quiet gap (Oct 10 to Oct 5) as the control: it
+  // shows once every source has been read, so a missing first line is a choice.
+  const diary = [note(15), note(10), note(5)];
+  const bothLines = ["oct-15", "4 days unlogged", "oct-10", "4 days unlogged", "oct-5"];
+  const olderLineOnly = ["oct-15", "oct-10", "4 days unlogged", "oct-5"];
+
+  it("shows between that plant's own entries", async () => {
+    serve({ diary });
+    renderTimeline();
+    await waitFor(() => expect(listed()).toEqual(bothLines));
+
+    choosePlant(PLANT_ID);
+    await waitFor(() => expect(listed()).toEqual(bothLines));
+  });
+
+  it("shows when only another plant was logged on the days between", async () => {
+    serve({ diary, activity: [watering(12, { plant_id: OTHER_PLANT_ID })] });
+    renderTimeline();
+    await waitFor(() => expect(listed()).toEqual(olderLineOnly));
+
+    choosePlant(PLANT_ID);
+    await waitFor(() => expect(listed()).toEqual(bothLines));
+  });
+
+  it("stays out of days its whole tent was watered, which its own list does not show", async () => {
+    serve({ diary, activity: [watering(12, { plant_id: null })] });
+    renderTimeline();
+    await waitFor(() => expect(listed()).toEqual(olderLineOnly));
+
+    choosePlant(PLANT_ID);
+    await waitFor(() => expect(screen.getByTestId("timeline-plant-filter")).toHaveValue(PLANT_ID));
+    expect(listed()).toEqual(olderLineOnly);
+  });
+
+  it("stays out of days with a reading typed in for its tent, but not another tent's", async () => {
+    serve({ diary, typedReadings: [typedReading(12), typedReading(7, OTHER_TENT_ID)] });
+    renderTimeline();
+    // The whole diary draws both readings, and counts only the days around them.
+    await waitFor(() =>
+      expect(listed().filter((row) => row === "2 days unlogged")).toHaveLength(2),
+    );
+
+    choosePlant(PLANT_ID);
+    await waitFor(() => expect(listed()).toEqual(olderLineOnly));
+  });
+
+  it("says nothing when the typed readings could not be read", async () => {
+    serve({ diary, typedReadingsFail: true });
+    renderTimeline();
+    expect(await screen.findByTestId("timeline-partial-read-warning")).toBeInTheDocument();
+
+    choosePlant(PLANT_ID);
+    await waitFor(() => expect(screen.getByTestId("timeline-plant-filter")).toHaveValue(PLANT_ID));
+    expect(listed()).toEqual(["oct-15", "oct-10", "oct-5"]);
+  });
+});
+
+describe("Add note on the unlogged-gap line", () => {
+  it("asks for the existing Quick Log, with no text or date of its own", async () => {
+    const opened: unknown[] = [];
+    const onOpen = (event: Event) => opened.push((event as CustomEvent<unknown>).detail);
+    window.addEventListener(PLANT_QUICKLOG_PREFILL_EVENT, onOpen);
+    try {
+      serve({ diary: [note(15), note(10)] });
+      renderTimeline();
+      const addNote = await screen.findByRole("button", { name: "Add note, 4 days unlogged" });
+
+      fireEvent.click(addNote);
+      expect(opened).toEqual([{ eventType: "observation", source: "timeline-unlogged-gap" }]);
+
+      choosePlant(PLANT_ID);
+      await waitFor(() =>
+        expect(screen.getByTestId("timeline-plant-filter")).toHaveValue(PLANT_ID),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Add note, 4 days unlogged" }));
+      expect(opened[1]).toEqual({
+        eventType: "observation",
+        source: "timeline-unlogged-gap",
+        plantId: PLANT_ID,
+      });
+      expect(opened).toHaveLength(2);
+    } finally {
+      window.removeEventListener(PLANT_QUICKLOG_PREFILL_EVENT, onOpen);
+    }
   });
 });

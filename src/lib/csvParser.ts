@@ -856,10 +856,22 @@ function collectTemperatureSample(
   return out;
 }
 
+/** Grow-plausible raw temperatures covering both °C and °F. Values outside this
+ * band (for example 999) are outliers and must not decide the column unit. */
+const TEMP_UNIT_PLAUSIBLE_MIN = -40;
+const TEMP_UNIT_PLAUSIBLE_MAX = 140;
+
 function unitFromValues(sample: number[]): { unit: RawTempUnit; ambiguous: boolean } {
   if (sample.length === 0) return { unit: "unknown", ambiguous: false };
-  const max = Math.max(...sample);
-  const min = Math.min(...sample);
+  const plausible = sample.filter(
+    (n) => Number.isFinite(n) && n >= TEMP_UNIT_PLAUSIBLE_MIN && n <= TEMP_UNIT_PLAUSIBLE_MAX,
+  );
+  // When every sampled value is outside the band, fall back to the raw
+  // min/max so an all-high Fahrenheit column (141–176) is not read as °C.
+  const decided = plausible.length > 0 ? plausible : sample.filter((n) => Number.isFinite(n));
+  if (decided.length === 0) return { unit: "unknown", ambiguous: true };
+  const max = Math.max(...decided);
+  const min = Math.min(...decided);
   if (max > 45) return { unit: "F", ambiguous: false };
   // 0–45: ambiguous overlap range (could be °C or low °F)
   if (min >= 0 && max <= 45) return { unit: "C", ambiguous: true };

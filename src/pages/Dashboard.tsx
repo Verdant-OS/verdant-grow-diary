@@ -731,7 +731,10 @@ export default function Dashboard() {
         recentItems={recent.status === "ok" ? recent.items : []}
         pendingItems={pending.status === "ok" ? pending.items : []}
         alerts={openAlertsView.kind === "known" ? persistedAlertsState.alerts : []}
-        attentionKnown={openAlertsView.kind === "known" && pending.status === "ok"}
+        alertsKnown={openAlertsView.kind === "known"}
+        alertsGrowId={scopedGrowId ?? null}
+        pendingKnown={pending.status === "ok"}
+        pendingGrowId={scopedGrowId ?? null}
         reloadRecent={reload}
         onChangeGrow={(nextGrowId) => {
           navigate(withGrowId(location.pathname, nextGrowId));

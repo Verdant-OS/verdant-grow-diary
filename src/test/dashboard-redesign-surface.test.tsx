@@ -174,29 +174,33 @@ describe("dashboard redesign surface", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Tent B" }));
     fireEvent.click(screen.getByRole("button", { name: DASHBOARD_REDESIGN_COPY.more }));
     fireEvent.click(screen.getByRole("button", { name: DASHBOARD_REDESIGN_COPY.moreProblem }));
+    // Problem spotted saves to one plant, so the whole-tent target asks for one.
+    expect(onOpenExistingLog).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole("button", { name: DASHBOARD_REDESIGN_COPY.pickPlant("Cedar") }),
+    );
     expect(onOpenExistingLog).toHaveBeenCalledWith({
       tentId: "tent-b",
       growId: "grow-b",
-      plantId: null,
+      plantId: "plant-b",
       activityId: "issue_observation",
     });
     fireEvent.click(screen.getByRole("button", { name: DASHBOARD_REDESIGN_COPY.more }));
-    fireEvent.click(screen.getByRole("button", { name: DASHBOARD_REDESIGN_COPY.moreSymptom }));
+    fireEvent.click(screen.getByRole("button", { name: DASHBOARD_REDESIGN_COPY.moreEnvironment }));
     expect(onOpenExistingLog).toHaveBeenLastCalledWith({
       tentId: "tent-b",
       growId: "grow-b",
       plantId: null,
-      activityId: "issue_observation",
+      activityId: "environment_check",
     });
   });
 
-  it("places the confirmation above Recent logs and seals the log-bar gap", () => {
+  it("shows the confirmation in the log bar, outside Recent logs, and seals the log-bar gap", () => {
     renderSurface();
     const confirmation = screen.getByTestId("dashboard-redesign-confirmation");
     const recent = screen.getByTestId("dashboard-redesign-recent");
-    expect(
-      confirmation.compareDocumentPosition(recent) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(screen.getByTestId("dashboard-redesign-log-bar")).toContainElement(confirmation);
+    expect(recent).not.toContainElement(confirmation);
     expect(screen.getByText("Note leaves look even")).toBeInTheDocument();
     const seal = screen.getByTestId("dashboard-redesign-gap-seal");
     expect(seal.className.split(/\s+/)).toContain(DASHBOARD_REDESIGN_GAP_SEAL_CLASS);

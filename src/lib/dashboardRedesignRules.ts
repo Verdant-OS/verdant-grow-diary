@@ -15,6 +15,11 @@ import { classifyPpfd } from "@/lib/ppfdRules";
 import { resolveSensorObservationTime } from "@/lib/sensorObservationTimeRules";
 import { formatAgeLabel } from "@/lib/sensorSnapshotFreshnessRules";
 import { isCurrentStateStale } from "@/lib/sensorTruthCanon";
+import {
+  defaultAlertTimestampFormatter,
+  formatAlertReasonForDisplay,
+} from "@/lib/alertReasonDisplayRules";
+import type { TemperatureUnitPreference } from "@/lib/temperatureUnitPreference";
 
 export type DashboardReadingWord = "fresh" | "stale" | "missing" | "not trusted";
 
@@ -287,4 +292,90 @@ export function readingWordCopy(word: DashboardReadingWord): string {
 
 export function newDashboardIdempotencyKey(nowMs: number, nonce: string): string {
   return `dash-${nowMs}-${nonce}`.slice(0, 200);
+}
+
+/**
+ * Logs that open the legacy Quick Log form, which saves only to one plant.
+ * Water, note, and feed accept the whole tent and are not listed.
+ */
+export const DASHBOARD_PLANT_REQUIRED_ACTIVITIES = ["photo", "issue_observation"] as const;
+
+export function dashboardActivityNeedsPlant(activityId: string): boolean {
+  return (DASHBOARD_PLANT_REQUIRED_ACTIVITIES as readonly string[]).includes(activityId);
+}
+
+export type DashboardAttentionCoverage =
+  "complete" | "partial-alerts" | "partial-suggestions" | "unknown";
+
+/**
+ * Whether Needs attention for one tent is complete. A read only covers the
+ * tent when it was made for that tent's grow. `alertsGrowId` null means the
+ * alert read covered every grow.
+ */
+export function dashboardAttentionCoverage(input: {
+  tentGrowId: string | null;
+  alertsKnown: boolean;
+  alertsGrowId: string | null;
+  pendingKnown: boolean;
+  pendingGrowId: string | null;
+}): DashboardAttentionCoverage {
+  const alertsOk =
+    input.alertsKnown && (input.alertsGrowId === null || input.alertsGrowId === input.tentGrowId);
+  const pendingOk =
+    input.pendingKnown && input.pendingGrowId !== null && input.pendingGrowId === input.tentGrowId;
+  if (alertsOk && pendingOk) return "complete";
+  if (alertsOk) return "partial-suggestions";
+  if (pendingOk) return "partial-alerts";
+  return "unknown";
+}
+
+export interface DashboardAlertContext {
+  firstSeen: string;
+  range: string;
+}
+
+const PAREN_RANGE_RE = /\(((?:configured target|[a-z]+ range) [^()]+)\)/i;
+const SENTENCE_RANGE_RE = /(Configured target .+?)\.(?=\s|$)/;
+
+/**
+ * First-seen date and evaluated range for a saved alert row. The range is
+ * read from the stored reason, already in the grower's temperature unit.
+ * Missing context says so instead of being left out.
+ */
+export function dashboardAlertContext(
+  input: { firstSeenAt: string | null | undefined; reason: string | null | undefined },
+  formatTimestamp: (date: Date) => string = defaultAlertTimestampFormatter,
+  temperatureUnit: TemperatureUnitPreference = "celsius",
+): DashboardAlertContext {
+  const seenMs = input.firstSeenAt ? Date.parse(input.firstSeenAt) : Number.NaN;
+  const firstSeen = Number.isFinite(seenMs)
+    ? DASHBOARD_REDESIGN_COPY.alertFirstSeen(formatTimestamp(new Date(seenMs)))
+    : DASHBOARD_REDESIGN_COPY.alertFirstSeenMissing;
+  const reason = formatAlertReasonForDisplay(input.reason, { temperatureUnit, formatTimestamp });
+  const match = reason.match(PAREN_RANGE_RE) ?? reason.match(SENTENCE_RANGE_RE);
+  const raw = match?.[1]?.trim() ?? "";
+  const range = raw
+    ? raw.charAt(0).toUpperCase() + raw.slice(1)
+    : DASHBOARD_REDESIGN_COPY.alertRangeMissing;
+  return { firstSeen, range };
+}
+
+const AUDIT_FROM_ALERT_RE = /^Created from persisted alert [0-9a-f-]{8,}\.?$/i;
+const AUDIT_FROM_PLANT_CHECK_RE = /^Created from AI Doctor session [\w-]{8,}\.?$/i;
+
+/**
+ * Recent logs text for one row. Only Action Queue events are rewritten, and
+ * only the system audit notes Verdant generates with internal ids. Grower
+ * notes and stored rows are left as they are.
+ */
+export function dashboardRecentDetail(item: {
+  kind: string;
+  detail?: string | null;
+}): string | null {
+  const detail = item.detail ?? null;
+  if (item.kind !== "action_event" || !detail) return detail;
+  const text = detail.trim();
+  if (AUDIT_FROM_ALERT_RE.test(text)) return DASHBOARD_REDESIGN_COPY.auditFromAlert;
+  if (AUDIT_FROM_PLANT_CHECK_RE.test(text)) return DASHBOARD_REDESIGN_COPY.auditFromPlantCheck;
+  return detail;
 }

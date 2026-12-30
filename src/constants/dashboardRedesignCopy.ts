@@ -11,6 +11,13 @@ export const DASHBOARD_REDESIGN_COPY = {
   needsAttention: "Needs attention",
   needsAttentionEmpty: "Nothing needs attention in this tent right now.",
   needsAttentionUnknown: "Attention status is not available for this tent yet.",
+  needsAttentionPartialAlerts:
+    "Alerts could not be checked for this grow, so this list may be incomplete.",
+  needsAttentionPartialSuggestions:
+    "Suggestions waiting for your OK could not be checked, so this list may be incomplete.",
+  alertFirstSeen: (when: string) => `First seen ${when}`,
+  alertFirstSeenMissing: "First seen date not recorded",
+  alertRangeMissing: "Target range not recorded with this alert",
   tentReadings: "Tent readings",
   plantsHeading: "Plants in this tent",
   plantsIn: (tentName: string) => `Plants in ${tentName}`,
@@ -19,7 +26,8 @@ export const DASHBOARD_REDESIGN_COPY = {
   vpdMeaning:
     "How hard the air pulls water out of the leaves. Verdant works it out from temperature and humidity.",
   lightMeaning: "How much usable light lands on the plants each second.",
-  freshMeaning: "A live reading is stale after 15 minutes. One you typed in is stale after 24 hours.",
+  freshMeaning:
+    "A live reading is stale after 15 minutes. One you typed in is stale after 24 hours.",
   guidedCheck: (tentName: string) => `Guided check for ${tentName}`,
   lastLog: (note: string) => `Last log ${note}`,
   noLogYet: "No log yet",
@@ -74,6 +82,14 @@ export const DASHBOARD_REDESIGN_COPY = {
   stale: "stale",
   missing: "missing",
   notTrusted: "not trusted",
+  plantRequired: (action: string, tentName: string) =>
+    `${action} is saved to one plant. Pick a plant in ${tentName}.`,
+  plantRequiredEmpty: (action: string, tentName: string) =>
+    `${action} is saved to one plant, and ${tentName} has no plants yet.`,
+  pickPlant: (plantName: string) => `Use ${plantName}`,
+  dismiss: "Dismiss",
+  auditFromAlert: "Suggested from an open alert.",
+  auditFromPlantCheck: "Suggested from an AI Plant Check.",
   moreProblem: "Problem spotted",
   moreReading: "Reading by hand",
   moreEnvironment: "Environment check",

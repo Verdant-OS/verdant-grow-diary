@@ -167,7 +167,7 @@ export async function readDashboardRecent(growId: string): Promise<RecentState> 
   };
 }
 
-async function readDashboardPending(growId: string): Promise<PendingState> {
+export async function readDashboardPending(growId: string): Promise<PendingState> {
   const { data, error } = await supabase
     .from("action_queue")
     .select("id,risk_level,suggested_change,reason,created_at,status,tent_id,plant_id,source")

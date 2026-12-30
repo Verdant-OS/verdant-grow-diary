@@ -40,6 +40,7 @@ import appCss from "@/styles.css?url";
 import { SITE_SOFTWARE_APPLICATION_JSON_LD } from "@/lib/build/siteSoftwareApplicationJsonLd";
 import { GROW_HELP_TOOLKIT_PATH } from "@/lib/growHelpToolkitState";
 import { OAUTH_HASH_EARLY_WIPE_SCRIPT } from "@/lib/oauthHashSessionConsumeRules";
+import { RootEntrySignedInSessionMarkerRules } from "@/lib/rootEntrySignedInSessionMarkerRules";
 
 const SITE_URL = "https://verdantgrowdiary.com";
 const SITE_NAME = "Verdant Grow Diary";
@@ -226,9 +227,9 @@ function PageLoader() {
   );
 }
 
-function RootDocument({ children }: { children: React.ReactNode }) {
+export function RootDocument({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
         <script
           // Blocking <head> script: stash+strip OAuth implicit-flow fragments
@@ -237,8 +238,28 @@ function RootDocument({ children }: { children: React.ReactNode }) {
           dangerouslySetInnerHTML={{ __html: OAUTH_HASH_EARLY_WIPE_SCRIPT }}
         />
         <HeadContent />
+        <script
+          // After HeadContent so the OAuth wipe stays immediately before it.
+          // Reads the tab session marker before first paint and flags a
+          // signed-in homepage visit. The hero stays in the server HTML.
+          dangerouslySetInnerHTML={{
+            __html: RootEntrySignedInSessionMarkerRules.earlyGuardScript(),
+          }}
+        />
+        <style
+          dangerouslySetInnerHTML={{
+            __html: RootEntrySignedInSessionMarkerRules.earlyGuardCss(),
+          }}
+        />
       </head>
       <body>
+        <div
+          id={RootEntrySignedInSessionMarkerRules.PENDING_ELEMENT_ID}
+          role="status"
+          aria-live="polite"
+        >
+          {RootEntrySignedInSessionMarkerRules.PENDING_LABEL}
+        </div>
         {children}
         <ConsentGatedVercelAnalytics />
         <Scripts />

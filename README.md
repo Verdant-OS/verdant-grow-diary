@@ -2715,8 +2715,11 @@ missing/malformed prefix, which is enough to diagnose without repo access.
 `scripts/verify-paddle-craft-catalog.ts` and the
 `.github/workflows/paddle-craft-catalog-preflight.yml` workflow guard the
 full paid-plan catalog — every id in `PAID_PLAN_IDS` (Pro, Craft, Founder
-Lifetime, and the one-time AI credit packs): they fail closed if any of
-them is missing or inactive in Paddle sandbox or live. Originally scoped
+Lifetime, and the one-time AI credit packs). They fail closed if a price
+buyers need is missing or inactive in Paddle sandbox or live, or if a retired
+price is still active. What each id must look like is in
+`src/lib/paddleCatalogPreflightRules.ts`: Founder Lifetime must not be active,
+and Craft may be absent in live until it goes on sale. Originally scoped
 to Craft only; widened after an audit found Pro — the flagship,
 highest-volume SKU — had no equivalent net.
 
@@ -2736,8 +2739,8 @@ Required environment variables (read scope is sufficient for both):
 
 | Exit | Meaning                                                                                                 | CI treatment                                                                                                                                                                     |
 | ---- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`  | Every required external_id is present and active in the checked env(s).                                 | Pass.                                                                                                                                                                            |
-| `1`  | At least one required id is missing, archived-only, or the Paddle API returned an error (e.g. 4xx/5xx). | Fail.                                                                                                                                                                            |
+| `0`  | Every required external_id is as expected in the checked env(s).                                        | Pass.                                                                                                                                                                            |
+| `1`  | A price is missing, archived, or retired but still active, or Paddle returned an error (e.g., 4xx/5xx). | Fail.                                                                                                                                                                            |
 | `2`  | Misconfiguration — API key not set for a requested env, or bad flags.                                   | On `pull_request` runs with zero real failures: warn-only (non-blocking) sticky comment. On `schedule` / `workflow_dispatch` runs, or any run with `fail>0`, fails the workflow. |
 
 Exit `2` is **not a pass**. Exit `1` covers Paddle API failures as well

@@ -15,10 +15,17 @@ import {
   isFeedingFormPristine,
   type QuickLogFeedingFormState,
 } from "@/lib/quickLogFeedingFormViewModel";
+import { readFeedingVolumeEntry } from "@/lib/quickLogFeedingVolumeUnitRules";
 import {
   EMPTY_QUICKLOG_WATERING_FORM,
   type QuickLogWateringFormState,
 } from "@/lib/quickLogWateringFormViewModel";
+import {
+  clearQuickLogWaterAmount,
+  isQuickLogWaterPrefillUntouched,
+  readQuickLogWaterPrefillAmount,
+  type QuickLogWaterPrefillAmount,
+} from "@/lib/quickLogWaterPrefillTargetRules";
 import { WATER_ENTRY_UNITS, type WaterEntryUnit } from "@/lib/quickLogWaterVolumeUnitRules";
 import {
   ROOT_ZONE_DRAINAGE_OBSERVATIONS,
@@ -58,6 +65,12 @@ export interface QuickLogObservationDraft {
   soilTempEntryUnit?: TemperatureUnitPreference | null;
   /** Water details as typed, only while Water is the action. Absent in older drafts. */
   watering?: QuickLogWateringFormState;
+  /**
+   * The amount filled in from this target's last watering, while the grower has
+   * not changed it. Restoring it keeps it marked, so a target change still
+   * clears it. Absent in older drafts.
+   */
+  wateringPrefill?: QuickLogWaterPrefillAmount;
   /** Unit the water temperature was typed in. */
   wateringTempEntryUnit?: TemperatureUnitPreference | null;
   /** Feed recipe and readings as typed, only while Feed is the action. Absent in older drafts. */
@@ -143,6 +156,7 @@ function readFeeding(value: unknown): QuickLogFeedingFormState | undefined {
       unit: readText(row.unit) || EMPTY_FEEDING_PRODUCT_ROW.unit,
     }));
   out.products = products.length > 0 ? products : [{ ...EMPTY_FEEDING_PRODUCT_ROW }];
+  Object.assign(out, readFeedingVolumeEntry(record, out));
   return out;
 }
 
@@ -264,8 +278,14 @@ export function restorableQuickLogObservationDraft(
     ? removeChipAuthoredResponseLine(stored.form.note, stored.chipStatus)
     : stored.form.note;
   const form = { ...stored.form, selectedKey: null, note };
-  if (isQuickLogObservationDraftEmpty(form, stored.structured, stored)) return null;
-  return { ...stored, form, saveFailed: false, idempotencyKey: null, chipStatus: null };
+  const { wateringPrefill, ...rest } = stored;
+  // So did an amount filled in from the old target's last watering.
+  const details =
+    rest.watering && isQuickLogWaterPrefillUntouched(rest.watering, wateringPrefill ?? null)
+      ? { ...rest, watering: clearQuickLogWaterAmount(rest.watering) }
+      : rest;
+  if (isQuickLogObservationDraftEmpty(form, stored.structured, details)) return null;
+  return { ...details, form, saveFailed: false, idempotencyKey: null, chipStatus: null };
 }
 
 /**
@@ -304,6 +324,9 @@ export function parseQuickLogObservationDraft(value: unknown): QuickLogObservati
     : null;
   // Details belong to their own action; a stray block for another action is dropped.
   const watering = record.action === "water" ? readWatering(wrapper.watering) : undefined;
+  const wateringPrefill = watering
+    ? readQuickLogWaterPrefillAmount(wrapper.wateringPrefill)
+    : undefined;
   const feeding = record.action === "feed" ? readFeeding(wrapper.feeding) : undefined;
   const prefilled = readFeeding(wrapper.feedingPrefilledRecipe);
   const chipStatus = (RESPONSE_CHECK_STATUSES as readonly unknown[]).includes(wrapper.chipStatus)
@@ -319,6 +342,7 @@ export function parseQuickLogObservationDraft(value: unknown): QuickLogObservati
     ...(watering
       ? { watering, wateringTempEntryUnit: readTemperatureUnit(wrapper.wateringTempEntryUnit) }
       : {}),
+    ...(wateringPrefill ? { wateringPrefill } : {}),
     ...(feeding
       ? { feeding, feedingTempEntryUnit: readTemperatureUnit(wrapper.feedingTempEntryUnit) }
       : {}),

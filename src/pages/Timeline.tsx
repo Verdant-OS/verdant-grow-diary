@@ -11,6 +11,13 @@ import { selectWithRetractionCompat } from "@/lib/quick-log/retractionFilterComp
 import { CriticalReadDeadlineError, withCriticalReadDeadline } from "@/lib/boundedReadRules";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import TimelineEmptyState from "@/components/TimelineEmptyState";
+import TimelineUnloggedGap from "@/components/TimelineUnloggedGap";
+import {
+  buildTimelineUnloggedGaps,
+  timelineGapLanes,
+  type TimelineGapLogSource,
+} from "@/lib/timelineUnloggedGapRules";
+import { resolveSensorObservationTime } from "@/lib/sensorObservationTimeRules";
 import TimelineLightingGuideCard from "@/components/TimelineLightingGuideCard";
 import SymptomEvidenceChecklistCard from "@/components/SymptomEvidenceChecklistCard";
 import {
@@ -144,6 +151,7 @@ import {
 } from "@/lib/diaryRangeReportNavigationRules";
 import { TimelineCsvContextGate } from "@/components/TimelineCsvContextGate";
 import { requireEffectiveSensorReadings } from "@/lib/effectiveSensorReadingRules";
+import { TimelineActivityLaneReachRules } from "@/lib/timelineActivityLaneReachRules";
 import { TimelineBoundedRead } from "@/lib/timelineBoundedRead";
 import PhenoHuntTimelineSection from "@/components/PhenoHuntTimelineSection";
 import { cn } from "@/lib/utils";
@@ -272,6 +280,7 @@ import {
   resolveTimelineCardVpdStageValue,
 } from "@/lib/timelineSensorSnapshotViewModel";
 import { resolveTimelineNoSensorBadge } from "@/lib/timelineCardSensorPresenceRules";
+import { TimelineDiaryDetailsReadback } from "@/lib/timelineDiaryDetailsReadback";
 import {
   classifyTimelineSensorSource,
   type TimelineSensorSourceKind,
@@ -687,6 +696,11 @@ export default function Timeline() {
   // Read-side receipts only — never a second write path.
   const [manualSensorMeasurementEntries, setManualSensorMeasurementEntries] = useState<Entry[]>([]);
   const [manualSensorHistoryLimited, setManualSensorHistoryLimited] = useState(false);
+  // When every hand-typed reading was taken, for the unlogged-gap line. `null`
+  // until that read succeeds, so a failed read never looks like an empty one.
+  const [manualSensorLogSource, setManualSensorLogSource] = useState<TimelineGapLogSource | null>(
+    null,
+  );
   // Keyset pagination (audit M1): the diary is unbounded but the page used
   // to silently cap at the newest 100 rows and report "Showing 100 of 100".
   // Server count minus the blank Quick Log mirrors hidden from fetched pages,
@@ -1035,9 +1049,10 @@ export default function Timeline() {
       if (hasTimelineRequiredReadError(entriesResult)) throw entriesResult.error;
       if (hasTimelineRequiredReadError(growEventsResult)) throw growEventsResult.error;
 
-      const entriesPage = projectTimelineDiaryPage(
-        (entriesResult.data as Entry[]).map((row) => ({ ...row })),
+      const fetchedDiaryRows = (entriesResult.data as Entry[]).map((row) =>
+        TimelineDiaryDetailsReadback.withCardDetails({ ...row }),
       );
+      const entriesPage = projectTimelineDiaryPage(fetchedDiaryRows);
       const rows = entriesPage.rows;
       const nextDiaryPhotoIds = collectTimelineDiaryPhotoIds(rows, user);
       const { rows: coreRows, privatePhotoPathById } = buildTimelineDiaryPhotoDisplayRows(
@@ -1088,7 +1103,7 @@ export default function Timeline() {
         previousHiddenRows: hiddenFetchedRowsRef.current,
         firstPageRows: coreRows,
         firstPageCursor: entriesPage.oldestFetchedCursor,
-        firstPageHiddenRows: timelineHiddenFetchedRows(entriesResult.data as Entry[], rows),
+        firstPageHiddenRows: timelineHiddenFetchedRows(fetchedDiaryRows, rows),
         // entriesTotal is the server count minus the hidden fetched rows.
         previousServerCount:
           entriesTotalRef.current === null
@@ -1096,7 +1111,9 @@ export default function Timeline() {
             : entriesTotalRef.current + hiddenFetchedRowsRef.current.length,
         firstPageServerCount: typeof entriesResult.count === "number" ? entriesResult.count : null,
       });
-      const committedRows = refreshed.rows;
+      const committedRows = refreshed.rows.map((row) =>
+        TimelineDiaryDetailsReadback.withCardDetails(row),
+      );
       entriesReadKeyRef.current = requestedReadKey;
       discardLoadedPagesRef.current = false;
       hiddenFetchedRowsRef.current = refreshed.hiddenRows;
@@ -1106,6 +1123,7 @@ export default function Timeline() {
           ? unionTimelineDiaryPhotoIds(current, nextDiaryPhotoIds)
           : nextDiaryPhotoIds,
       );
+      setManualSensorLogSource(null);
       setManualSensorMeasurementEntries([]);
       setManualSensorHistoryLimited(false);
       setEntriesTotal(
@@ -1320,6 +1338,7 @@ export default function Timeline() {
         setPartialReadSources((current) => mergeTimelinePartialSources(current, [source]));
       };
       setDirectorySensorsLoading(true);
+      setManualSensorLogSource(null);
       try {
         // The tent lookup is bounded too: a hung lookup would otherwise never
         // reach the reading deadline below or mark the source partial.
@@ -1337,6 +1356,7 @@ export default function Timeline() {
           .map((row) => (typeof row.id === "string" ? row.id : null))
           .filter((id): id is string => Boolean(id));
         if (tentIds.length === 0) {
+          setManualSensorLogSource({ logs: [], hasMore: false, oldestLoadedAt: null });
           setManualSensorMeasurementEntries([]);
           setManualSensorHistoryLimited(false);
           return;
@@ -1398,6 +1418,15 @@ export default function Timeline() {
         }
         setManualSensorMeasurementEntries(receipts as Entry[]);
         setManualSensorHistoryLimited(manualPage.hasOlderRows);
+        const manualLogs = manualPage.rows.map((row) => ({
+          at: resolveSensorObservationTime(row),
+          tentId: row.tent_id,
+        }));
+        setManualSensorLogSource({
+          logs: manualLogs,
+          hasMore: manualPage.hasOlderRows,
+          oldestLoadedAt: manualLogs[manualLogs.length - 1]?.at ?? null,
+        });
       } catch {
         if (!isCurrentRequest()) return;
         markPartial("manual_sensor_readings");
@@ -1462,14 +1491,18 @@ export default function Timeline() {
       });
       if (!isCurrentPage()) return;
       if (hasTimelineRequiredReadError(olderResult)) throw olderResult.error;
-      const olderPage = projectTimelineDiaryPage(
-        ((olderResult.data as Entry[] | null) ?? []).map((row) => ({ ...row })),
+      const fetchedOlderRows = ((olderResult.data as Entry[] | null) ?? []).map((row) =>
+        TimelineDiaryDetailsReadback.withCardDetails({ ...row }),
       );
+      const olderPage = projectTimelineDiaryPage(fetchedOlderRows);
       const rawOlder = olderPage.rows;
       const olderPhotoIds = collectTimelineDiaryPhotoIds(rawOlder, user);
-      const { rows: older, privatePhotoPathById } = buildTimelineDiaryPhotoDisplayRows(
+      const { rows: olderDisplayRows, privatePhotoPathById } = buildTimelineDiaryPhotoDisplayRows(
         rawOlder,
         user,
+      );
+      const older = olderDisplayRows.map((row) =>
+        TimelineDiaryDetailsReadback.withCardDetails(row),
       );
       const paths = [...new Set(privatePhotoPathById.values())];
       if (paths.length) {
@@ -1503,7 +1536,7 @@ export default function Timeline() {
         setOldestFetchedCursor(olderPage.oldestFetchedCursor);
         hiddenFetchedRowsRef.current = [
           ...hiddenFetchedRowsRef.current,
-          ...timelineHiddenFetchedRows(olderResult.data as Entry[] | null, rawOlder),
+          ...timelineHiddenFetchedRows(fetchedOlderRows, rawOlder),
         ];
         if (olderPage.hiddenCount > 0) {
           setEntriesTotal((total) => (total === null ? null : total - olderPage.hiddenCount));
@@ -2398,6 +2431,61 @@ export default function Timeline() {
     });
     return groups;
   }, [filtered]);
+  // Only on the whole diary, or all of one plant's: any other filter hides
+  // entries, it does not mean they are missing.
+  const everyLogShown =
+    coreCommittedForActiveScope &&
+    !isTimelineEvidenceFilterActive({ ...evidenceFilterInput, plantId: "" }) &&
+    stageFilter === "all" &&
+    eventFilter === "all";
+  const unloggedGapByEntryId = useMemo(
+    () =>
+      buildTimelineUnloggedGaps({
+        enabled: everyLogShown,
+        rows: filtered,
+        lanes: timelineGapLanes(
+          [
+            {
+              logs: entries.map((row) => ({
+                at: row.entry_at,
+                plantId: row.plant_id,
+                tentId: row.tent_id,
+                details: row.details,
+              })),
+              hasMore: entriesTotal === null ? null : entriesTotal > entries.length,
+              oldestLoadedAt: oldestFetchedCursor?.entryAt ?? null,
+            },
+            {
+              logs: growEvents.map((row) => ({
+                at: row.occurred_at,
+                plantId: row.plant_id,
+                tentId: row.tent_id,
+              })),
+              hasMore: TimelineActivityLaneReachRules.hasMore(growEvents.length, growEventsTotal),
+              oldestLoadedAt: growEvents[growEvents.length - 1]?.occurred_at ?? null,
+            },
+            manualSensorLogSource,
+          ],
+          plantFilter
+            ? { plantId: plantFilter, tentId: plantTentIdsById?.get(plantFilter) ?? null }
+            : null,
+        ),
+        timeZone: TIMELINE_LOCAL_TIME_ZONE,
+        now: new Date(),
+      }),
+    [
+      everyLogShown,
+      filtered,
+      entries,
+      entriesTotal,
+      oldestFetchedCursor,
+      growEvents,
+      growEventsTotal,
+      manualSensorLogSource,
+      plantFilter,
+      plantTentIdsById,
+    ],
+  );
   // Item 10 (#2785): only the newest photos load on their own; older ones on tap.
   const [revealedPhotoIds, setRevealedPhotoIds] = useState<ReadonlySet<string>>(() => new Set());
   const eagerPhotoIds = useMemo(
@@ -3319,12 +3407,12 @@ export default function Timeline() {
                 <div className="h-px flex-1 bg-border/50" />
               </div>
               <ul className="space-y-3">
-                {group.items.map((e) => {
+                {group.items.flatMap((e) => {
                   const isHighlighted = diaryEntryMatchesHighlight(e, highlight);
                   const primaryAnchorId =
                     buildTimelineEntryAnchorId(e.id) ?? `timeline-entry-${e.id}`;
                   const linkedGrowEventAnchorId = buildLinkedGrowEventTimelineAnchorId(e.details);
-                  return (
+                  const card = (
                     <li
                       key={e.id}
                       id={primaryAnchorId}
@@ -4077,6 +4165,17 @@ export default function Timeline() {
                       </div>
                     </li>
                   );
+                  const gap = unloggedGapByEntryId.get(e.id);
+                  return gap
+                    ? [
+                        card,
+                        <TimelineUnloggedGap
+                          key={`${e.id}-unlogged-gap`}
+                          gap={gap}
+                          plantId={plantFilter || null}
+                        />,
+                      ]
+                    : [card];
                 })}
               </ul>
             </section>

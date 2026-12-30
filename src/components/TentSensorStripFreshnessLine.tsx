@@ -5,9 +5,15 @@ import { TENT_SENSOR_STRIP_COPY, type TentSensorStripFreshness } from "@/lib/ten
 export default function TentSensorStripFreshnessLine({
   freshness,
   testIdPrefix = "tent-detail-sensor-strip",
+  emptyCopy = TENT_SENSOR_STRIP_COPY.none,
+  ageShownAbove = false,
 }: {
   freshness: TentSensorStripFreshness;
   testIdPrefix?: string;
+  /** What to say when there is no reading. */
+  emptyCopy?: string;
+  /** The header pill already states the age and staleness; keep only the source. */
+  ageShownAbove?: boolean;
 }) {
   if (freshness.kind === "none") {
     return (
@@ -16,7 +22,7 @@ export default function TentSensorStripFreshnessLine({
         data-testid={`${testIdPrefix}-freshness`}
         data-kind="none"
       >
-        {TENT_SENSOR_STRIP_COPY.none}
+        {emptyCopy}
       </p>
     );
   }
@@ -42,14 +48,14 @@ export default function TentSensorStripFreshnessLine({
       ) : (
         <>
           <span className="rounded-md border px-1.5 py-0.5">{freshness.sourceLabel}</span>
-          {freshness.capturedAt ? (
+          {freshness.capturedAt && !ageShownAbove ? (
             <span data-testid={`${testIdPrefix}-captured`}>
               Captured {formatDistanceToNow(new Date(freshness.capturedAt), { addSuffix: true })}
             </span>
           ) : null}
         </>
       )}
-      {freshness.stale ? (
+      {freshness.stale && !ageShownAbove ? (
         <span
           className="rounded-md border border-[hsl(var(--warning))] px-1.5 py-0.5 text-[hsl(var(--warning))]"
           data-testid={`${testIdPrefix}-stale`}

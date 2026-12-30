@@ -4,9 +4,11 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  callMcpTool,
   completeAuthorization,
   getPendingAuthorizationState,
   hasStoredToken,
+  probeTools,
   startAuthorization,
 } from "@/lib/mcp/browserOAuthClient";
 import { clearMcpBrowserAuth } from "@/lib/mcp/browserOAuthSession";
@@ -167,5 +169,69 @@ describe("connect step that outlives the signed-in person", () => {
     );
     expect(sessionStorage.length).toBe(0);
     expect(window.location.href).toBe(before);
+  });
+});
+
+describe("MCP call that outlives the signed-in person", () => {
+  /** Signs the person out while the named request is being answered. */
+  function stubMcp(leaveDuring: string | null) {
+    const methods: string[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: { body: string }) => {
+      const { method } = JSON.parse(init.body) as { method: string };
+      methods.push(method);
+      if (method === leaveDuring) clearMcpBrowserAuth();
+      return json({
+        jsonrpc: "2.0",
+        id: 1,
+        result:
+          method === "tools/list"
+            ? { tools: [{ name: "list_grows" }] }
+            : { structuredContent: { grows: [{ id: "FIRST_PERSON_GROW" }] } },
+      });
+    });
+    return methods;
+  }
+
+  beforeEach(() => {
+    sessionStorage.setItem(
+      PASS_KEY,
+      JSON.stringify({ access_token: "TEST_ONLY_PASS", obtained_at: Date.now(), expires_in: 3600 }),
+    );
+  });
+
+  it("answers normally when nobody left", async () => {
+    stubMcp(null);
+    expect(await probeTools("https://mcp.example.test")).toMatchObject({
+      status: "connected",
+      growCount: 1,
+    });
+    expect(await callMcpTool("https://mcp.example.test", "list_grows", {})).toMatchObject({
+      status: "ok",
+    });
+  });
+
+  it.each([
+    ["initialize", ["initialize"]],
+    ["tools/list", ["initialize", "tools/list"]],
+    ["tools/call", ["initialize", "tools/list", "tools/call"]],
+  ])("a probe left during %s returns no data and sends nothing more", async (step, sent) => {
+    const methods = stubMcp(step);
+    const result = await probeTools("https://mcp.example.test");
+    expect(result).toMatchObject({ status: "not_connected", message: SUPERSEDED });
+    expect(result.growCount).toBeUndefined();
+    expect(result.toolNames).toBeUndefined();
+    expect(methods).toEqual(sent);
+  });
+
+  it.each([
+    ["initialize", ["initialize"]],
+    ["tools/call", ["initialize", "tools/call"]],
+  ])("a tool call left during %s returns no data and sends nothing more", async (step, sent) => {
+    const methods = stubMcp(step);
+    expect(await callMcpTool("https://mcp.example.test", "list_grows", {})).toEqual({
+      status: "not_connected",
+      message: SUPERSEDED,
+    });
+    expect(methods).toEqual(sent);
   });
 });

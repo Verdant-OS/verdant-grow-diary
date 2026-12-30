@@ -6,7 +6,7 @@
  * A same-person reload must keep it, because the OAuth redirect depends on it.
  */
 import { QueryClient } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -29,7 +29,9 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 
+import BrowserConnectPanel from "@/components/mcp/BrowserConnectPanel";
 import { clearPrivateClientStateBeforeAuthIdentityChange } from "@/lib/authIdentityTransitionFence";
+import { MemoryRouter } from "@/lib/react-router-compat";
 import { AUTH_LAST_RESOLVED_IDENTITY_STORAGE_KEY, AuthProvider, useAuth } from "@/store/auth";
 
 const TOKEN_KEY = "verdant.mcp.oauth.token.v1";
@@ -70,13 +72,14 @@ function Probe() {
   return <div>{auth.loading ? "loading" : (auth.user?.id ?? "signed-out")}</div>;
 }
 
-function mount() {
+function mount(children?: React.ReactNode) {
   const client = new QueryClient();
   return render(
     <AuthProvider
       onBeforeAuthIdentityChange={() => clearPrivateClientStateBeforeAuthIdentityChange(client)}
     >
       <Probe />
+      {children}
     </AuthProvider>,
   );
 }
@@ -143,5 +146,32 @@ describe("MCP browser pass and the signed-in person", () => {
     mount();
     expect(await screen.findByText("owner-a")).toBeInTheDocument();
     expect(passKeys()).toEqual([TOKEN_KEY, PKCE_KEY, CLIENT_KEY]);
+  });
+
+  it("is kept when another tab's sign-in is relayed and this tab still holds its own person", async () => {
+    await signedInWithPass();
+    const readsBefore = mocks.getSession.mock.calls.length;
+    await act(async () => mocks.authListener?.());
+    expect(mocks.getSession.mock.calls.length).toBeGreaterThan(readsBefore);
+    expect(screen.getByText("owner-a")).toBeInTheDocument();
+    expect(passKeys()).toEqual([TOKEN_KEY, PKCE_KEY, CLIENT_KEY]);
+  });
+
+  it("tells the next person Not connected in a panel that stayed open", async () => {
+    window.sessionStorage.setItem(AUTH_LAST_RESOLVED_IDENTITY_STORAGE_KEY, "owner-a");
+    seedPass();
+    hold("owner-a");
+    mount(
+      <MemoryRouter>
+        <BrowserConnectPanel />
+      </MemoryRouter>,
+    );
+    const badge = () => screen.getByTestId("browser-oauth-status");
+    expect(await screen.findByText("owner-a")).toBeInTheDocument();
+    await waitFor(() => expect(badge()).toHaveTextContent("Connected in this browser"));
+    hold("owner-b");
+    act(() => mocks.authListener?.());
+    expect(await screen.findByText("owner-b")).toBeInTheDocument();
+    expect(badge()).toHaveTextContent("Not connected");
   });
 });

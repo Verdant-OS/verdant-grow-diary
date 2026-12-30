@@ -14,7 +14,10 @@ import TimelineEmptyState from "@/components/TimelineEmptyState";
 import TimelineQuickFilterBar from "@/components/TimelineQuickFilterBar";
 import TimelineQuickFilterResults from "@/components/TimelineQuickFilterResults";
 import { TIMELINE_QUICK_FILTER_LISTED_ABOVE } from "@/constants/timelineQuickFilterCopy";
-import { useTimelineActivePlants } from "@/hooks/useTimelineActivePlants";
+import {
+  useTimelineActivePlants,
+  useTimelineCachedTentStage,
+} from "@/hooks/useTimelineActivePlants";
 import { buildTimelinePlantPills, buildTimelineQuickFilterItem, matchTimelineQuickFilter, timelineOlderLogsState, timelineQuickFilterCategory, timelineQuickLogKind, toTimelineQuickFilterRow } from "@/lib/timelineQuickFilterRules";
 import TimelineUnloggedGap from "@/components/TimelineUnloggedGap";
 import {
@@ -1916,6 +1919,7 @@ export default function Timeline() {
     plantFilter && pillPlantScope?.plantIds.has(plantFilter)
       ? (activePlants?.find((plant) => plant.id === plantFilter) ?? null)
       : null;
+  const pillTentStage = useTimelineCachedTentStage(pillPlant?.tentId ?? null, activeGrowId ?? null);
   const headerPlantId = pillPlant && pillPlantScope ? pillPlantScope.headerPlantId : plantFilter;
   // The header reads the scoped plant's (or tent's) own stage so a Flower
   // plant in a grow still marked Veg is not labelled Veg.
@@ -2310,16 +2314,24 @@ export default function Timeline() {
       const mapped = growMappedById.get(spineId);
       if (!mapped) continue;
       const companionDetails: Record<string, unknown> = {};
+      let companionStage: string | null = null;
       for (const companion of companions) {
         const det = (companion.details ?? null) as Record<string, unknown> | null;
         if (det && typeof det === "object") Object.assign(companionDetails, det);
+        // The grow_events spine has no stage column. The diary companion
+        // carries the stage the grower saved, and the stage chip filters on it.
+        if (!companionStage && typeof companion.stage === "string" && companion.stage.trim()) {
+          companionStage = companion.stage;
+        }
       }
       delete companionDetails.linked_grow_event_id;
       delete companionDetails.grow_event_id;
-      if (Object.keys(companionDetails).length === 0) continue;
+      const hasCompanionDetails = Object.keys(companionDetails).length > 0;
+      if (!hasCompanionDetails && !companionStage) continue;
       growMappedById.set(spineId, {
         ...mapped,
-        details: { ...companionDetails, ...mapped.details },
+        ...(companionStage ? { stage: companionStage } : {}),
+        details: hasCompanionDetails ? { ...companionDetails, ...mapped.details } : mapped.details,
       });
     }
     const out: Array<Entry | ReturnType<typeof mapGrowEventsToRecentRawEntries>[number]> = [];
@@ -2838,7 +2850,14 @@ export default function Timeline() {
                   : headerStageFacts.plant
               }
               plantsInView={pillPlant ? null : headerPlantsInView}
-              tent={pillPlant && !tentFilter ? null : headerStageFacts.tent}
+              tent={
+                pillPlant && !tentFilter
+                  ? (pillTentStage ??
+                    (pillPlant.tentId && pillPlant.tentId === headerStageTentId
+                      ? headerStageFacts.tent
+                      : null))
+                  : headerStageFacts.tent
+              }
             />
           }
           actions={
@@ -3557,9 +3576,7 @@ export default function Timeline() {
         <AlertEventsSection events={alertEvents} />
       </div>
 
-      {(eventFilter === "waterfeed" || eventFilter === "issue") &&
-      filtered.length === 0 &&
-      (quickFilterResult?.items.length ?? 0) > 0 ? (
+      {quickFilterActive && filtered.length === 0 && (quickFilterResult?.items.length ?? 0) > 0 ? (
         // Some Quick Log saves have no detailed diary card. The pills already
         // list them, so this must not claim that nothing matches.
         <p

@@ -38,7 +38,7 @@ function text(value: unknown): string {
 }
 
 /** Stored care type of a loaded row, with the legacy spellings folded in. */
-export function timelineQuickFilterCareType(
+function timelineQuickFilterCareType(
   row: { entry_type?: unknown; details?: unknown } | null | undefined,
 ): string | null {
   const type = resolveEffectiveQuickLogCareType(row);
@@ -135,6 +135,28 @@ export function readTimelineActivePlants(
     });
   }
   return plants;
+}
+
+/**
+ * Stage of one tent from the shared tents list Quick Log already loads.
+ * Null when that list or tent is unavailable. A blank stage stays null so
+ * the header can fall through to the grow.
+ */
+export function readTimelineTentStage(
+  rows: unknown,
+  tentId: string | null,
+  growId: string | null,
+): { stage: string | null } | null {
+  if (!Array.isArray(rows) || !tentId) return null;
+  for (const value of rows) {
+    if (!value || typeof value !== "object") continue;
+    const row = value as Record<string, unknown>;
+    if (text(row.id) !== tentId) continue;
+    const rowGrowId = text(row.grow_id);
+    if (growId && rowGrowId && rowGrowId !== growId) return null;
+    return { stage: text(row.stage) || null };
+  }
+  return null;
 }
 
 export interface TimelinePlantPill {

@@ -19,7 +19,7 @@ export class RootEntrySignedInSessionMarkerRules {
   static readonly PENDING_LABEL = "Loading…";
   static readonly PENDING_STATUS_ROLE = "status";
   static readonly PENDING_STATUS_LIVE = "polite";
-  static readonly PENDING_AUTH_FALLBACK_MS = 3000;
+  static readonly PENDING_AUTH_FALLBACK_MS = 8000;
 
   static hasPersistedSignedInSession(
     storage: Pick<Storage, "getItem" | "key" | "length"> | null | undefined,

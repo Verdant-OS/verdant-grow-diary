@@ -73,8 +73,10 @@ describe("pending homepage auth fallback", () => {
     expect(screen.queryByRole("heading", { name: HERO })).toBeNull();
     expect(pendingFlag()).toBe(RootEntrySignedInSessionMarkerRules.DOCUMENT_FLAG_VALUE);
 
+    expect(RootEntrySignedInSessionMarkerRules.PENDING_AUTH_FALLBACK_MS).toBe(8000);
+
     act(() => {
-      vi.advanceTimersByTime(RootEntrySignedInSessionMarkerRules.PENDING_AUTH_FALLBACK_MS - 1);
+      vi.advanceTimersByTime(7999);
     });
 
     expect(screen.queryByRole("heading", { name: HERO })).toBeNull();
@@ -125,8 +127,9 @@ describe("pending homepage auth fallback", () => {
     expect(screen.queryByRole("heading", { name: HERO })).toBeNull();
     expect(pendingFlag()).toBe(RootEntrySignedInSessionMarkerRules.DOCUMENT_FLAG_VALUE);
 
-    await new Promise((resolve) => {
-      window.setTimeout(resolve, RootEntrySignedInSessionMarkerRules.PENDING_AUTH_FALLBACK_MS);
+    vi.useFakeTimers();
+    act(() => {
+      vi.advanceTimersByTime(8000);
     });
 
     expect(pendingFlag()).toBe(RootEntrySignedInSessionMarkerRules.DOCUMENT_FLAG_VALUE);

@@ -31,3 +31,8 @@ claimed_by: Grok cloud agent, 2026-12-30
 owner: Grok cloud agent
 last_updated: 2026-12-30, by Grok cloud agent
 ```
+
+## Correction 2026-12-30
+
+The first push left a hidden `Loading…` node in every server document. The authenticated browser census counts that exact text and failed on run 52814139711, job 163483601959. The placeholder is now empty in the server HTML. A body script fills it only when the head guard flagged a signed-in `/` visit, and clears the text after the landing surface leaves the document. The new regression test was unlocked only to renegotiate that pin: server HTML keeps the hero and an empty placeholder, and the guard fills `Loading…` only after it runs. CI status remains the live checks page: https://github.com/Verdant-OS/verdant-grow-diary/pull/3346/checks
+

@@ -110,7 +110,7 @@ describe("signed-in homepage session marker", () => {
     expect(shell).not.toContain("Loading…");
   });
 
-  it("keeps the hero in the root document and hides it only after the session guard runs", () => {
+  it("keeps the hero in the root document and hides it only after the session guard runs", async () => {
     window.sessionStorage.setItem(
       AUTH_TOKEN_KEY,
       JSON.stringify({ access_token: "persisted-session-token", user: { id: "grower-1" } }),
@@ -128,26 +128,43 @@ describe("signed-in homepage session marker", () => {
     const doc = new DOMParser().parseFromString(shell, "text/html");
     expect(doc.querySelector("h1")?.textContent).toBe(HERO);
     expect(shell).toContain(START_FREE);
+    expect(
+      doc.getElementById(RootEntrySignedInSessionMarkerRules.PENDING_ELEMENT_ID)?.textContent,
+    ).toBe("");
 
     const guard = [...doc.querySelectorAll("script")].find((script) =>
       (script.textContent ?? "").includes("sessionStorage"),
     );
+    const pendingScript = [...doc.querySelectorAll("script")].find((script) =>
+      (script.textContent ?? "").includes("MutationObserver"),
+    );
     expect(guard?.textContent).toBeTruthy();
+    expect(pendingScript?.textContent).toBeTruthy();
     document.documentElement.removeAttribute(
       RootEntrySignedInSessionMarkerRules.DOCUMENT_FLAG_ATTRIBUTE,
     );
+    document.getElementById(RootEntrySignedInSessionMarkerRules.PENDING_ELEMENT_ID)?.remove();
+    const pendingHost = document.createElement("div");
+    pendingHost.id = RootEntrySignedInSessionMarkerRules.PENDING_ELEMENT_ID;
+    document.body.appendChild(pendingHost);
+    const landing = document.createElement("div");
+    landing.setAttribute("data-root-entry-surface", "landing");
+    document.body.appendChild(landing);
     new Function(guard?.textContent ?? "")();
+    new Function(pendingScript?.textContent ?? "")();
     expect(
       document.documentElement.getAttribute(
         RootEntrySignedInSessionMarkerRules.DOCUMENT_FLAG_ATTRIBUTE,
       ),
     ).toBe(RootEntrySignedInSessionMarkerRules.DOCUMENT_FLAG_VALUE);
-
-    const pending = doc.getElementById(RootEntrySignedInSessionMarkerRules.PENDING_ELEMENT_ID);
-    expect(pending?.textContent).toBe("Loading…");
+    expect(pendingHost.textContent).toBe("Loading…");
     expect(doc.querySelector("style")?.textContent ?? "").toContain(
       RootEntrySignedInSessionMarkerRules.PENDING_ELEMENT_ID,
     );
+    landing.remove();
+    await Promise.resolve();
+    expect(pendingHost.textContent).toBe("");
+    pendingHost.remove();
   });
 
   it("flags a signed-in homepage visit before paint and leaves other paths alone", () => {

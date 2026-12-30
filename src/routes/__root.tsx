@@ -253,13 +253,15 @@ export function RootDocument({ children }: { children: React.ReactNode }) {
         />
       </head>
       <body>
-        <div
-          id={RootEntrySignedInSessionMarkerRules.PENDING_ELEMENT_ID}
-          role="status"
-          aria-live="polite"
-        >
-          {RootEntrySignedInSessionMarkerRules.PENDING_LABEL}
-        </div>
+        <div id={RootEntrySignedInSessionMarkerRules.PENDING_ELEMENT_ID} suppressHydrationWarning />
+        <script
+          // Runs before the homepage markup. Fills the empty placeholder only
+          // when the head guard flagged a signed-in `/` visit, then clears that
+          // text once the landing surface leaves the document.
+          dangerouslySetInnerHTML={{
+            __html: RootEntrySignedInSessionMarkerRules.bodyPendingScript(),
+          }}
+        />
         {children}
         <ConsentGatedVercelAnalytics />
         <Scripts />

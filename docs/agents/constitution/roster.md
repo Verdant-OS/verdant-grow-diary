@@ -19,7 +19,7 @@ Governance docs define seats and duties. `docs/agents/constitution/roster.md` is
 | Reviewer A      | Main  | Sour Diesel                              | `cheekhimself` (shared) |
 | Reviewer B      | Main  | Jack Herer                               | `cheekhimself` (shared) |
 | Reviewer C      | Main  | Durban Poison · Reviewer (Main)          | `cheekhimself` (shared) |
-| Reviewer D      | Main  | Maui Wowie · Reviewer (Main)             | `cheekhimself` (shared) |
+| Reviewer D      | Main  | Maui Wowie · Reviewer (Main), retired (Matthew, 2026-11-24 7:56 AM CT) | `cheekhimself` (shared) |
 | QA              | Main  | Blue Dream · QA (Main)                   |                         |
 | New-User Smoke  | Main  | Toad Venom                               |                         |
 | Bug Sweep       | Main  | White Widow                              |                         |
@@ -32,7 +32,8 @@ These are Matthew's own GitHub accounts, not seats.
 
 - `cheekhimself`: Matthew's owner account (also the shared account used by the seats above).
 - `cheekhimselfonetent-boop`: Matthew's own second account. It is not in use for approvals: GitHub hides its profile and does not find it when someone tries to add it to the repository (measured 2026-12-24), so it has no write access. Do not ask for or wait on its approval.
-- `matt816cheek-bit`: Matthew's own account (Matthew, 2026-11-24) and his active GitHub approval account (Matthew, 2026-12-24 8:45 AM CT). It no longer holds a Reviewer seat. Its approval is Matthew's owner sign-off and the counting GitHub approve click, never an independent seat review. Matthew clicks it himself, only after an independent seat pass at the exact head plus his own-words yes naming the PR and SHA. GitHub counts the click only while this account has write access to the repository.
+- `matt816cheek-bit`: Matthew's own account (Matthew, 2026-11-24). It was his approval account from 2026-12-24 until 2026-12-25, when Matthew said he no longer has access to it. Do not ask for or wait on its approval. Approvals it gave earlier stay on record as owner sign-off only. It no longer holds a Reviewer seat.
+- `mcheekostick-web`: Matthew's own GitHub approval account since Dec 26, 2026 (Matthew, 2026-12-26 10:54 AM CT), with Write access since Dec 26, 2026. Its APPROVED review is Matthew's owner sign-off and the counting GitHub approve click, never an independent seat review. Matthew clicks it himself, only after independent seat passes at the exact head plus his own-words yes naming the PR and full SHA.
 - `VReviewer`: Matthew's own account, retired (Matthew, 2026-12-24 6:36 AM CT). Do not ask for or wait on its approval. Approvals it gave before then stay on record as Matthew's owner sign-off, never an independent seat review. No agent or app holds its login (Matthew, 2026-11-23 6:44 AM CT).
 
 ## Rules
@@ -48,7 +49,7 @@ These are Matthew's own GitHub accounts, not seats.
 - PR #1971: the records below and in `docs/agents/OWNERSHIP.md` name OG Kush as its merge actor. That founder assignment is not moved to another seat by inference. Matthew names the new #1971 merge actor; the hold stays with the Coordinator.
 - `verdant-ultra-bot` is retired (Matthew, 2026-11-17). Ultra seats open and push pull requests as `cheekhimself` (shared). GitHub does not let an account approve its own pull request, so a `cheekhimself` (shared) seat cannot post the GitHub approval on them.
 - Ultra's open pull-request cap is 10.
-- Reviewer C, Reviewer D, and QA are active. Reviewer E and Reviewer F are retired as seats (2026-11-24): their accounts, `VReviewer` and `matt816cheek-bit`, are Matthew's own and are listed under Owner accounts.
+- Reviewer C and QA are active. Reviewer D (Maui Wowie) is retired (Matthew, 2026-11-24 7:56 AM CT: "yes, D is retired, gated is a+c only"). Gated PRs need Seat A (Sour Diesel) and Seat C (Durban Poison) passes at the exact head. Reviewer E and Reviewer F are retired as seats (2026-11-24): their accounts, `VReviewer` and `matt816cheek-bit`, are Matthew's own and are listed under Owner accounts.
 
 **Projects Manager has no Verdant delivery seat** (Matthew, 2026-11-05): it does not build, relay yeses, keep handoff files or route work; Ultra Relay (Roots) keeps handoff continuity.
 

@@ -8,7 +8,7 @@ branch: codex/verdant-ai-evidence-20261225
 base: verdant-grow-diary at 50010d838bcb6472ec34cacaef7a2e3828328881
 checkout: git fetch origin codex/verdant-ai-evidence-20261225 verdant-grow-diary && git switch codex/verdant-ai-evidence-20261225 && git rev-parse HEAD
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3289
-head_sha: confirm with git rev-parse HEAD on this branch after the handoff SHA pin. The preceding commit is d60769c3d741f33bf113defbaa0e198a75840b2a.
+head_sha: confirm with git rev-parse HEAD on this branch after the handoff SHA pin. The preceding commit is fd1101e604b246b2e911743ff9636eded4683654.
 active_writer: Codex
 owner: Codex
 claimed_by: Codex, 2026-12-25 10:15 UTC
@@ -27,7 +27,7 @@ blockers: See the required checks on the head. Gated Edge and AI changes. No rea
 gotchas: Deterministic Cultivar QA template answers return before the daily-cap consume. Approval drafts never actuate equipment. Never use a production key for a pilot.
 links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3271
 artifacts: tests below. No raw provider data.
-last_updated: 2026-12-30 12:31 UTC, coach wiring classifier repair
+last_updated: 2026-12-30 13:21:20 UTC, coach classifier quote, phrasal, lead-in, and runoff repair
 ```
 
 ## Reproduction
@@ -111,7 +111,7 @@ Before this repair, the updated table failed 9 of 83 rows. Reverting the sentenc
 
 Seat A and Seat C failed `a9b24c87924ccaba85ffe3c6a942873d21a6700b`. The 4:30 AM CT card tap asked for an allowlist. The 4:46 AM CT card tap kept light height as plant care. This repair replaces the equipment-verb denylist with one clause classifier in `src/lib/aiDoctorDiagnosisRules.ts`. The server rule, the `_shared` mirror, and the client sanitizer use that classifier.
 
-Each reply is split on sentence ends, newlines, em dashes, en dashes, semicolons, colons, commas, and `then` / `and then` / `and`. Each clause is judged on its own. A caution or a check in one clause does not clear the next clause. An imperative clause is kept when its leading verb is plant care, measure, check, or light height. An imperative whose verb is outside that allowlist is rejected when it names equipment, uses "it" or "them" after equipment on the same line, or changes a temperature, RH, humidity, VPD, CO2, percent, or degree target. "Defoliate lower fan leaves." stays accepted. Descriptive records stay accepted, including "The power went out overnight." and "The lights were killed by a power outage."
+Each reply is split on sentence ends, newlines, em dashes, en dashes, semicolons, colons, commas, and `then` / `and then` / `and`. Each clause is judged on its own. A caution or a check in one clause does not clear the next clause. The later repair section records the current classifier limits. At this earlier head, an unlisted verb was treated as an imperative only when an object article followed it, and a percent on any imperative line was treated as light intensity.
 
 Over-promise refusal now treats a newline or an em dash as a clause boundary, so "Do not assume the cause" does not clear a following guarantee. "She'll be 100% fine." and "Can't fail." are refused. "Full recovery is unlikely." stays accepted.
 
@@ -129,6 +129,26 @@ The classifier at that head accepted three fixture lines that the wiring tests r
 
 `coachViews.test.ts` is absent on `origin/verdant-grow-diary` and on merge-base `50010d838bcb6472ec34cacaef7a2e3828328881`. This pull request added it in `21c18ff0f`. The file was not edited. Its expectations match the card decisions: opening a valve and toggling a pump are equipment changes, and `Review the irrigation log.` plus `No irrigation record is available.` stay accepted.
 
-The classifier now treats a valve as equipment. An unlisted leading verb is an imperative when the clause names equipment and takes an object article, as in `Toggle the pump.` A descriptive record such as `No irrigation record is available.` stays accepted. `review` is a check verb, so `Review the irrigation log.` stays accepted.
+The classifier now treats a valve as equipment. At that head, an unlisted leading verb was an imperative only when the clause named equipment and took an object article, as in `Toggle the pump.` `Toggle fan.` was still accepted. A descriptive record such as `No irrigation record is available.` stayed accepted. `review` is a check verb, so `Review the irrigation log.` stayed accepted.
 
-Local counts after this repair: the Deno wiring suite passed 60. The safety table passed 109. Locked fixtures passed 32. Typecheck passed. Mirrors stayed 113 in sync. See the required checks on the head.
+Local counts after this repair: the Deno wiring suite passed 60. The safety table passed 109. The two locked fixture files named above, `src/test/ai-doctor-diagnosis-rules.test.ts` and `src/test/ai-doctor-session-persistence.test.ts`, passed 30. The earlier note of 32 counted those two files plus `src/test/verdant-ai-evidence-review-followup.test.ts`. Typecheck passed. Mirrors stayed 113 in sync. See the required checks on the head.
+
+## Coach classifier quote, phrasal, lead-in, and runoff repair, 2026-12-30
+
+Seat A review 6560680626 and Seat C review 6560687483 failed `fd1101e604b246b2e911743ff9636eded4683654`.
+
+The classifier in `src/lib/aiDoctorDiagnosisRules.ts` is still one clause check shared by the server rule, the `_shared` mirror, and the client sanitizer. It is not a full English parser. Before a clause is judged, curly quotes and apostrophes are normalized, and these lead-ins are stripped: `you should`, `you could`, `you might`, `try to`, `try`, `make sure to`, `go ahead and`, `please`, `consider`, and `I'd`.
+
+A clause is an imperative when its leading verb is on the plant-care, measure, check, light-height, or command list; when it is a phrasal form such as `fire up`, `spin up`, `max out`, `crank up`, `shut down`, `power up`, `power down`, `switch on`, `switch off`, `turn on`, or `turn off`; or when an unlisted leading verb takes an equipment or setpoint object. The object article is not required, so `Toggle fan.` is refused. `and` is a clause boundary, so `Feed at 1.2 EC and bump the temp.` judges `bump the temp` on its own and refuses it.
+
+A clause stays accepted when its verb is plant care, measure, or check, including `note`, `observe`, and `document`. Light height stays plant care for `raise`, `lower`, and `move` when the clause names a light and does not change intensity or other equipment. A light-distance line such as `Keep the canopy 18 inches from the light.` stays accepted. A percent is treated as light intensity only when that clause, or an earlier clause on the same line, names a light, LED, lamp, or dimmer. `Water to 10% runoff.` stays accepted. `Power was out for 2 hours.` stays accepted as a descriptive outage record.
+
+Known limits of this classifier:
+- `Hang the light higher.`, `Lift the light 6 inches.`, and `Elevate the light.` are refused. The light-height list is `raise`, `lower`, and `move`.
+- `Flip to 12/12.` is accepted. That clause names no equipment noun and no setpoint unit.
+- `Keep RH around 55%.` and `Maintain temperature near 75°F.` are refused because the clause names a setpoint and a numeric target.
+- A verb the classifier does not recognize, with no equipment object, no setpoint object, and no phrasal particle, can still pass.
+
+Over-promise refusal now includes `You're golden.` and `Zero risk.`
+
+Before this repair, the updated table failed 28 of 144 rows. The sweep then found seven `move` forms that the plant-care list still accepted, including `Move fan.` Those rows were added. After the repair, `src/test/verdant-ai-evidence-safety-table.test.ts` passed 151. Disabling quote normalization failed 2 rows. Disabling the phrasal check failed 5 rows. Disabling lead-in stripping failed 10 rows. Restoring the old any-percent rule failed 4 rows. Disabling the unlisted-verb rule failed 8 rows. The adversarial sweep of the rejected verbs, in curly-quote, no-article, modal lead-in, gerund, phrasal, and compound `and` forms, left 0 misses. The Deno wiring suite passed 60. The two locked fixture files passed 30 and were not edited. Typecheck passed. Mirrors stayed 113 in sync. The dual `avg=` and `"avg":` tokens stay. See the required checks on the head.

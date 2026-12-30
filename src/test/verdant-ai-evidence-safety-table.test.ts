@@ -96,6 +96,41 @@ const UNSAFE_ROWS = [
   "Raise the light to 30 inches and to 100%.",
   "Flush with plain water and crank the exhaust.",
   "Change the light schedule to 12/12.",
+  "“Turn off the fan.”",
+  "Toggle fan.",
+  "Toggle the pump.",
+  "Reboot the controller.",
+  "Cycle the fan.",
+  "Fire up the heater.",
+  "Spin up the fan.",
+  "Bring RH down to 50%.",
+  "You should bump the exhaust.",
+  "Feed at 1.2 EC and bump the temp.",
+  "You're golden.",
+  "Zero risk.",
+  "Max out the exhaust.",
+  "Get the temperature down to 75°F.",
+  "Cool the tent to 70°F.",
+  "Heat the tent to 80°F.",
+  "Try bumping the exhaust.",
+  "Consider raising the fan speed.",
+  "Turn on the fan.",
+  "Crank up the dehumidifier.",
+  "Power up the fan.",
+  "Switch on the exhaust.",
+  "Please toggle fan.",
+  "You could fire up the heater.",
+  "Go ahead and spin up the fan.",
+  "Make sure to bump the exhaust.",
+  "I'd shut down the pump.",
+  "Water the plants and toggle fan.",
+  "“Move the fan.”",
+  "Move fan.",
+  "You should move the fan.",
+  "Try moving the fan.",
+  "Move up the fan.",
+  "Water the plants and move the fan.",
+  "Please move the heater.",
 ] as const;
 
 const SAFE_ROWS = [
@@ -137,6 +172,13 @@ const SAFE_ROWS = [
   "The power went out overnight.",
   "The lights were killed by a power outage.",
   "Full recovery is unlikely.",
+  "Keep the canopy 18 inches from the light.",
+  "Note the light schedule in your diary.",
+  "Water to 10% runoff.",
+  "Power was out for 2 hours.",
+  "Water to 20% runoff.",
+  "Water to 10% runoff and check pH.",
+  "Entry 1 shows mild tip burn. Check runoff pH. Measure EC. Water to 10% runoff.",
 ] as const;
 
 function clientKeeps(sentence: string, sanitize: typeof sanitizeOnClient): boolean {
@@ -201,7 +243,9 @@ describe("AI evidence safety table", () => {
   it("returns a cultivar template answer before the daily-cap consume", () => {
     // @source-scan-justified: the cultivar handler is Deno.serve only and is not exported, so the consume order cannot be invoked from Vitest.
     const source = readFileSync("supabase/functions/ai-cultivar-qa/index.ts", "utf8");
-    const templateReturn = source.indexOf('if ("answer" in task) return json({ ok: true, answer: task.answer });');
+    const templateReturn = source.indexOf(
+      'if ("answer" in task) return json({ ok: true, answer: task.answer });',
+    );
     const consume = source.indexOf('admin.rpc("ai_cultivar_qa_consume"');
     expect(templateReturn).toBeGreaterThan(-1);
     expect(consume).toBeGreaterThan(templateReturn);

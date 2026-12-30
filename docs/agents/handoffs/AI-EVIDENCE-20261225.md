@@ -8,7 +8,7 @@ branch: codex/verdant-ai-evidence-20261225
 base: verdant-grow-diary at 0693726d8e1b7e83392f07832f9c31a11a3a01ff
 checkout: git fetch origin codex/verdant-ai-evidence-20261225 verdant-grow-diary && git switch codex/verdant-ai-evidence-20261225 && git rev-parse HEAD
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3289
-head_sha: f5db93ffb25c9425cb55f1a44b25637579043e1f is the handoff commit. Use the full updated PR head for review.
+head_sha: confirm with git rev-parse HEAD on this branch after the handoff SHA pin. The preceding handoff commit is f5db93ffb25c9425cb55f1a44b25637579043e1f.
 active_writer: Codex
 owner: Codex
 claimed_by: Codex, 2026-12-25 10:15 UTC

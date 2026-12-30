@@ -269,10 +269,10 @@ const IMPORT_GROW_SENSOR_CSV_LINK: GuideAnchor = {
 export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
   {
     slug: "grow-diary-app",
-    title: "Best grow diary app for cannabis growers with controllers | Verdant",
+    title: "Grow Diary App for Cannabis: Compare Your Options | Verdant",
     h1: "Best grow diary app for cannabis: Verdant, Grow with Jane, GrowDiaries, or a spreadsheet?",
     description:
-      "A browser-based grow diary app for home growers on AC Infinity, Spider Farmer or EcoWitt gear, compared honestly with Grow with Jane, GrowDiaries and sheets.",
+      "Looking for a grow diary app? Compare Verdant, a browser-based grow diary, with Grow with Jane, GrowDiaries and spreadsheets, including where each fits.",
     targetKeyword: "grow diary app",
     introHeading: "What's the best grow diary app for cannabis?",
     intro:

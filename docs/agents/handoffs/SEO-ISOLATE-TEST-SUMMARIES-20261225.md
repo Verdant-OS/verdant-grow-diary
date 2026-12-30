@@ -10,7 +10,7 @@ checkout: Run git fetch origin codex/seo-isolate-test-summaries verdant-grow-dia
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3304
 head_sha: aed5690ddc29bb774c730fe485d0399db7361679 (third merge of origin/verdant-grow-diary 0693726d8e1b7e83392f07832f9c31a11a3a01ff into 7cfa8acfa0e32d8a6b9c4a87fa60168fb9df7639, 2026-12-30 UTC). This handoff update follows that merge; read the PR for the resulting head.
 state: Latest base merged three times on 2026-12-30 with no conflicts. Local typecheck, lint, PR tests and SEO script tests passed after the third merge. Hosted required CI at the resulting head is NOT_MEASURED until the push.
-current_step: Isolation survived both merges. Three-file suite: 35 passed / 0 failed / 0 skipped. All ten SEO script suites: 72 passed / 0 failed / 0 skipped. Parent GITHUB_STEP_SUMMARY stayed byte-identical to "real step".
+current_step: Isolation survived all three merges. Three-file suite: 35 passed / 0 failed / 0 skipped. All ten SEO script suites: 72 passed / 0 failed / 0 skipped. Parent GITHUB_STEP_SUMMARY stayed byte-identical to "real step".
 next_action: Push this handoff update, then read required checks at the resulting full head. Stay off the merge queue. Do not mark ready.
 post_merge_check: After an approved merge, inspect the validation step of the next automatic monitor run. Reopen if simulated inspections or regression fixtures reach the job summary. Do not start a live run.
 active_writer: Grok cloud agent assigned on 2026-12-30 to bring PR #3304 current; original owner remains Codex for SEO-ISOLATE-TEST-SUMMARIES-20261225.
@@ -19,7 +19,7 @@ tried_and_rejected: Silencing the reporter would remove coverage of the output. 
 commands: bun run typecheck && bun run lint && node --test scripts/test-seo-regression-groups.mjs scripts/test-seo-v14-diagnostics.mjs scripts/test-seo-verify-regression-mode.mjs && node --test scripts/test-seo-*.mjs && bun run test:legal-seo && node node_modules/eslint/bin/eslint.js scripts/test-seo-regression-groups.mjs scripts/test-seo-v14-diagnostics.mjs scripts/test-seo-verify-regression-mode.mjs --max-warnings 0
 files_touched: docs/agents/handoffs/SEO-ISOLATE-TEST-SUMMARIES-20261225.md, scripts/test-seo-regression-groups.mjs, scripts/test-seo-v14-diagnostics.mjs, scripts/test-seo-verify-regression-mode.mjs
 files_remaining: None planned.
-blockers: Independent review and founder decisions for merge and release. Hosted required CI at the new head remains NOT_MEASURED until the push completes. The push-event Secret scan at 05b4e29c6f95c0c5063f6b3666e5abb727d12799 failed on a base-history finding in src/test/ecowitt-http-receiver-guard.test.ts from commit 8f3bc0ad97121bcf49d5c66cf0844436e5a3b751. That file is scorer-locked and outside this PR; it was not edited. The pull_request Secret scan at the same head passed.
+blockers: Independent review and founder decisions for merge and release. scripts/test-seo-regression-groups.mjs, scripts/test-seo-v14-diagnostics.mjs and scripts/test-seo-verify-regression-mode.mjs are scorer-locked (isScorerPath true), so this PR is GATED and needs Seats A+C plus Matthew's named unlock and yes. Hosted required CI at the new head remains NOT_MEASURED until the push completes. The push-event Secret scan at 05b4e29c6f95c0c5063f6b3666e5abb727d12799 failed on a base-history finding in src/test/ecowitt-http-receiver-guard.test.ts from commit 8f3bc0ad97121bcf49d5c66cf0844436e5a3b751. That file is scorer-locked and outside this PR; it was not edited. The pull_request Secret scan at the same head passed.
 open_questions: None for the fixture isolation.
 gotchas: #3282 merged 2026-12-27 as 420e25a10c6b5ebd232f5aeeafa450603afc9bdd. #3301 merged 2026-12-27 as 58f21e42668b9c1f67fffee063dd82ce8c32a2c9. The retired /welcome failure recorded on 2026-12-25 is gone on the current base. Existing live summary duplication is outside this test-only change. scripts/test-seo-*.mjs files match the scorer-lock test regex; this refresh did not edit them after the merge.
 links: https://github.com/Verdant-OS/verdant-grow-diary/actions/runs/51814631366 | https://github.com/Verdant-OS/verdant-grow-diary/pull/3282 | https://github.com/Verdant-OS/verdant-grow-diary/pull/3301 | https://github.com/Verdant-OS/verdant-grow-diary/pull/3304 | https://github.com/Verdant-OS/verdant-grow-diary/pull/3304/checks | https://github.com/Verdant-OS/verdant-grow-diary/pull/3304#issuecomment-8073797965
@@ -29,7 +29,7 @@ reviewer_sha: NOT_MEASURED
 session_state: Offline fixtures only. No automation, workflow, service or release change. Founder decisions pending. No queue, merge, approve, ready, deploy or migration apply.
 claimed_by: Codex, 2026-12-25 18:46 UTC; Grok cloud agent assigned 2026-12-30 to merge the base and restore green checks
 owner: Codex for SEO-ISOLATE-TEST-SUMMARIES-20261225
-last_updated: 2026-12-30 05:32 UTC, by Grok cloud agent
+last_updated: 2026-12-30 06:08 UTC, by Grok cloud agent
 ```
 
 ## Reproduce the failure

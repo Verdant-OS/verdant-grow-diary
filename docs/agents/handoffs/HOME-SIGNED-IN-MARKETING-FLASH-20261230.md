@@ -7,11 +7,11 @@ why: After #3292, `/` always server-renders the public hero. On Slow 4G a signed
 branch: cursor/home-signed-in-marketing-flash-2517
 base: verdant-grow-diary
 checkout: git fetch origin cursor/home-signed-in-marketing-flash-2517 verdant-grow-diary && git switch cursor/home-signed-in-marketing-flash-2517 && git merge --ff-only "$VERIFIED_SHA" && test "$(git rev-parse HEAD)" = "$VERIFIED_SHA" && git merge origin/verdant-grow-diary
-pr: NOT_MEASURED until the draft pull request is opened
+pr: #3346 (https://github.com/Verdant-OS/verdant-grow-diary/pull/3346)
 head_sha: read the remote branch head; this file is part of the branch
-state: implemented locally; draft PR follows the first push
-current_step: open the draft PR and wait for required checks at the pushed head
-next_action: read the live required checks at https://github.com/Verdant-OS/verdant-grow-diary/pulls and the PR checks page; do not treat a recorded status as current
+state: pushed draft
+current_step: wait for required checks at the pushed head
+next_action: read the live required checks at https://github.com/Verdant-OS/verdant-grow-diary/pull/3346/checks; do not treat a recorded status as current
 post_merge_check: after live /version.json reports the merge SHA, load `/` in a signed-in tab on a throttled connection and confirm the marketing hero and Start Free / Sign in never appear before the app. NOT_MEASURED until then.
 active_writer: Grok cloud agent bc-7fa23968-3c9f-545b-820a-97ab29902517
 decisions: (1) Server HTML and the hydration pass stay on the public landing, so the hero remains in the first response. (2) A blocking head script, placed after HeadContent so the OAuth wipe stays immediately before HeadContent, reads sessionStorage before first paint and sets html[data-verdant-home-session=pending] only on pathname `/`. (3) CSS hides [data-root-entry-surface=landing] and shows #verdant-signed-in-home-pending only while that landing node is still in the document. (4) After hydration, RootEntry reads the same session marker and shows the existing Loading state while auth is unresolved. (5) src/store/auth.tsx is untouched.

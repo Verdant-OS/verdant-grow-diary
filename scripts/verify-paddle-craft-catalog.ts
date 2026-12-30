@@ -1,9 +1,10 @@
 #!/usr/bin/env -S bun run
 /**
- * CI preflight: verify Craft plan price IDs exist in Paddle for the
- * requested environment(s). Read-only. Fails the build (exit 1) if any
- * required external_id is missing, so we never merge or deploy a change
- * that ships a checkout the catalog can't fulfill.
+ * CI preflight: verify that every paid plan id is in the state we expect in
+ * the Paddle catalog of the requested environment(s). Read-only. Fails the
+ * build (exit 1) if a price buyers need is missing or archived, or if a
+ * retired price is still active, so we never merge or deploy a change that
+ * ships a checkout the catalog can't fulfill.
  *
  * Why this exists: every recurring plan and one-time pack in
  * `PAID_PLAN_IDS` (Pro, Craft, Founder Lifetime, and the AI credit packs)
@@ -28,14 +29,16 @@
  *   PADDLE_LIVE_API_KEY      — Paddle live API key    (read scope suffices)
  *
  * Exit codes:
- *   0  — every required external_id was found in the checked env(s)
- *   1  — at least one required external_id is missing
+ *   0  — every required external_id is as expected in the checked env(s)
+ *   1  — at least one is not, or the catalog could not be read
  *   2  — misconfiguration (missing API key for a requested env, bad flags)
  */
 
 import { writeFileSync } from "node:fs";
 
+import { checkPaddlePrice, type PaddleCatalogPrice } from "../src/lib/paddleCatalogPreflightRules";
 import { PAID_PLAN_IDS } from "../src/lib/paidPlanAllowlist";
+import { readPaddleCatalogPrices } from "./lib/paddleCatalogPrices";
 
 type PaddleEnv = "sandbox" | "live";
 type CheckStatus = "pass" | "fail" | "skip";
@@ -52,6 +55,7 @@ type FailureCause =
   | { kind: "api_error"; httpStatus: number }
   | { kind: "inactive" }
   | { kind: "missing" }
+  | { kind: "still_active" }
   | { kind: "coverage_gap" }
   | { kind: "enumeration_error" };
 
@@ -77,7 +81,8 @@ interface CheckResult {
 // unverified while this preflight still reported green (flagged in review
 // on PR #762). Requiring the whole allowlist directly makes that failure
 // mode structurally impossible — there is no second list to fall out of
-// sync with PAID_PLAN_IDS.
+// sync with PAID_PLAN_IDS. "Required" means checked: what each id must look
+// like in Paddle is decided in src/lib/paddleCatalogPreflightRules.ts.
 const REQUIRED_PLAN_IDS: readonly string[] = PAID_PLAN_IDS;
 
 // Fail loudly rather than silently guarding nothing if the allowlist is ever
@@ -91,7 +96,7 @@ if (REQUIRED_PLAN_IDS.length === 0) {
 }
 
 // External-id prefixes recognised by the CATALOG-COVERAGE scan below
-// (discoverActiveCraftExternalIds) — i.e. the naming convention every
+// (activeGuardedExternalIds) — i.e. the naming convention every
 // current paid SKU follows. This is a *separate*, best-effort check in the
 // opposite direction from REQUIRED_PLAN_IDS above: it catches a plan
 // created directly in the Paddle dashboard that matches our naming
@@ -145,98 +150,14 @@ function apiKeyFor(env: PaddleEnv): string | null {
   return value && value.trim().length > 0 ? value : null;
 }
 
-async function lookupPriceExternalId(
-  env: PaddleEnv,
-  apiKey: string,
-  externalId: string,
-): Promise<CheckResult> {
-  // We check both active AND archived so a manual archive in the dashboard
-  // fails loud here instead of silently at checkout.
-  const params = new URLSearchParams({
-    external_id: externalId,
-    status: "active,archived",
-    per_page: "10",
-  });
-  const url = `${PADDLE_API_BASE[env]}/prices?${params.toString()}`;
-  const res = await fetch(url, {
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-  });
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    return {
-      env,
-      externalId,
-      status: "fail",
-      detail: `Paddle API ${res.status}: ${body.slice(0, 200)}`,
-      cause: { kind: "api_error", httpStatus: res.status },
-    };
-  }
-  const payload = (await res.json()) as { data?: Array<{ id: string; status: string }> };
-  const rows = payload.data ?? [];
-  if (rows.length === 0) {
-    return {
-      env,
-      externalId,
-      status: "fail",
-      detail: "no price entity found (checked active + archived)",
-      cause: { kind: "missing" },
-    };
-  }
-  const active = rows.find((r) => r.status === "active");
-  if (!active) {
-    return {
-      env,
-      externalId,
-      status: "fail",
-      detail: `found ${rows.length} entry/entries but none are active (status: ${rows.map((r) => r.status).join(",")})`,
-      cause: { kind: "inactive" },
-    };
-  }
-  return { env, externalId, status: "pass", detail: `active price ${active.id}` };
-}
-
-async function discoverActiveCraftExternalIds(
-  env: PaddleEnv,
-  apiKey: string,
-): Promise<{ ok: true; ids: string[] } | { ok: false; detail: string }> {
-  // Enumerate active prices and filter by the Craft external_id prefix.
-  // We page defensively — Paddle caps per_page at 200 and returns a cursor
-  // in `meta.pagination.next` when more rows exist.
-  const collected: string[] = [];
-  let url: string | null = `${PADDLE_API_BASE[env]}/prices?status=active&per_page=200`;
-  let guard = 0;
-  while (url && guard < 20) {
-    guard += 1;
-    const res: Response = await fetch(url, {
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-    });
-    if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      return { ok: false, detail: `Paddle API ${res.status}: ${body.slice(0, 200)}` };
-    }
-    const payload = (await res.json()) as {
-      data?: Array<{ external_id?: string | null; status?: string }>;
-      meta?: { pagination?: { next?: string | null; has_more?: boolean } };
-    };
-    for (const row of payload.data ?? []) {
-      const ext = row.external_id;
-      if (typeof ext === "string" && isGuardedExternalId(ext)) {
-        collected.push(ext);
-      }
-    }
-    const next = payload.meta?.pagination?.next ?? null;
-    const hasMore = payload.meta?.pagination?.has_more ?? false;
-    url = hasMore && next ? next : null;
-  }
+function activeGuardedExternalIds(prices: readonly PaddleCatalogPrice[]): string[] {
   // Dedupe — a single external_id can have multiple active price rows across
   // currencies; we only care about the identifier surface.
-  return { ok: true, ids: Array.from(new Set(collected)).sort() };
+  const ids = new Set<string>();
+  for (const { externalId: ext, status } of prices) {
+    if (status === "active" && ext !== null && isGuardedExternalId(ext)) ids.add(ext);
+  }
+  return Array.from(ids).sort();
 }
 
 async function main(): Promise<void> {
@@ -270,13 +191,29 @@ async function main(): Promise<void> {
       finalize(results, envs, jsonOut, 2);
       return;
     }
+    const catalog = await readPaddleCatalogPrices({
+      baseUrl: PADDLE_API_BASE[env],
+      apiKey: key,
+      fetchImpl: fetch,
+    });
     for (const id of REQUIRED_PLAN_IDS) {
-      // Sequential per env: keeps output ordered and stays well under
-      // Paddle's rate limit for a handful of GETs.
-      const r = await lookupPriceExternalId(env, key, id);
+      const r: CheckResult = catalog.ok
+        ? { env, externalId: id, ...checkPaddlePrice(env, id, catalog.prices) }
+        : {
+            env,
+            externalId: id,
+            status: "fail",
+            detail:
+              catalog.httpStatus === undefined
+                ? `catalog enumeration failed: ${catalog.detail}`
+                : catalog.detail,
+            cause:
+              catalog.httpStatus === undefined
+                ? { kind: "enumeration_error" }
+                : { kind: "api_error", httpStatus: catalog.httpStatus },
+          };
       results.push(r);
-      const glyph = r.status === "pass" ? "✓" : r.status === "skip" ? "•" : "✗";
-      console.log(`${glyph} [${env}] ${id} — ${r.detail}`);
+      console.log(`${r.status === "pass" ? "✓" : "✗"} [${env}] ${id} — ${r.detail}`);
     }
 
     // Coverage assertion: enumerate active Craft-prefixed external_ids in
@@ -285,26 +222,26 @@ async function main(): Promise<void> {
     // human added in the Paddle dashboard but that no preflight or code
     // path knows about — the exact drift shape that let Craft ship
     // uncovered the first time.
-    const discovery = await discoverActiveCraftExternalIds(env, key);
-    if (!discovery.ok) {
+    if (!catalog.ok) {
       results.push({
         env,
         externalId: `${GUARDED_LABEL} (coverage)`,
         status: "fail",
-        detail: `catalog enumeration failed: ${discovery.detail}`,
+        detail: `catalog enumeration failed: ${catalog.detail}`,
         cause: { kind: "enumeration_error" },
       });
       console.log(
-        `✗ [${env}] ${GUARDED_LABEL} (coverage) — catalog enumeration failed: ${discovery.detail}`,
+        `✗ [${env}] ${GUARDED_LABEL} (coverage) — catalog enumeration failed: ${catalog.detail}`,
       );
       continue;
     }
-    const uncovered = discovery.ids.filter((id) => !requiredSet.has(id));
+    const activeIds = activeGuardedExternalIds(catalog.prices);
+    const uncovered = activeIds.filter((id) => !requiredSet.has(id));
     if (uncovered.length === 0) {
       const detail =
-        discovery.ids.length === 0
+        activeIds.length === 0
           ? `no active ${GUARDED_LABEL} prices in catalog`
-          : `all ${discovery.ids.length} active ${GUARDED_LABEL} price(s) covered`;
+          : `all ${activeIds.length} active ${GUARDED_LABEL} price(s) covered`;
       results.push({
         env,
         externalId: `${GUARDED_LABEL} (coverage)`,

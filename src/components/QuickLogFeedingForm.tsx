@@ -6,6 +6,7 @@
  * progressive-disclosure "Metrics" section for optional pH/EC/runoff/water
  * temperature/note. No data fetching, no Supabase, no writers.
  */
+import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -31,6 +32,27 @@ import {
   EC_COMPENSATION_PREVIEW_DISCLAIMER,
 } from "@/lib/ecCompensationPreviewViewModel";
 import { updateEcPpm500Pair, type EcPpm500EditSource } from "@/lib/ecPpm500PairRules";
+import {
+  DEFAULT_FEEDING_ENTRY_UNIT,
+  feedingEntryDisplayText,
+  feedingEntryToCanonicalMlText,
+  feedingSavesAsMlAmount,
+} from "@/lib/quickLogFeedingVolumeUnitRules";
+import { WATER_ENTRY_UNITS, type WaterEntryUnit } from "@/lib/quickLogWaterVolumeUnitRules";
+import {
+  loadPickedWaterVolumeEntryUnit,
+  saveWaterVolumeEntryUnit,
+} from "@/lib/waterVolumeEntryUnitPreference";
+import {
+  feedVolumeFieldLabel,
+  feedVolumePlaceholder,
+} from "@/constants/quickLogFeedingVolumeUnitCopy";
+import {
+  runoffFieldLabel,
+  savesAsMlCopy,
+  WATER_ENTRY_UNIT_GROUP_LABEL,
+  WATER_ENTRY_UNIT_LABELS,
+} from "@/constants/quickLogWaterVolumeUnitCopy";
 import { useTemperatureUnitPreference } from "@/hooks/useTemperatureUnitPreference";
 import {
   fahrenheitToCelsius,
@@ -98,6 +120,50 @@ export default function QuickLogFeedingForm({
     v: QuickLogFeedingFormState[K],
   ) => onChange({ ...value, [k]: v });
 
+  // Water and Feed share the unit the grower last picked on this device. The
+  // form's own unit wins once set, so a draft keeps the unit it was typed in.
+  const [rememberedUnit, setRememberedUnit] = useState<WaterEntryUnit>(
+    () => loadPickedWaterVolumeEntryUnit() ?? DEFAULT_FEEDING_ENTRY_UNIT,
+  );
+  const unit = value.volumeEntryUnit ?? rememberedUnit;
+  const volumeText = feedingEntryDisplayText(value.volumeEntryText, value.volumeMl, unit);
+  const runoffText = feedingEntryDisplayText(value.runoffEntryText, value.runoffMl, unit);
+  const savedVolumeMl = unit === "ml" ? null : feedingSavesAsMlAmount(value.volumeMl);
+  const savedRunoffMl = unit === "ml" ? null : feedingSavesAsMlAmount(value.runoffMl);
+
+  // Same rule as Water: typed text is read in the newly chosen unit; an amount
+  // that was never typed here (an older draft, a restored save) keeps its ml.
+  const chooseUnit = (next: WaterEntryUnit) => {
+    saveWaterVolumeEntryUnit(next);
+    setRememberedUnit(next);
+    onChange({
+      ...value,
+      volumeEntryUnit: next,
+      volumeMl:
+        value.volumeEntryText === undefined
+          ? value.volumeMl
+          : feedingEntryToCanonicalMlText(value.volumeEntryText, next),
+      runoffMl:
+        value.runoffEntryText === undefined
+          ? value.runoffMl
+          : feedingEntryToCanonicalMlText(value.runoffEntryText, next),
+    });
+  };
+  const setVolumeText = (text: string) =>
+    onChange({
+      ...value,
+      volumeEntryUnit: unit,
+      volumeEntryText: text,
+      volumeMl: feedingEntryToCanonicalMlText(text, unit),
+    });
+  const setRunoffText = (text: string) =>
+    onChange({
+      ...value,
+      volumeEntryUnit: unit,
+      runoffEntryText: text,
+      runoffMl: feedingEntryToCanonicalMlText(text, unit),
+    });
+
   const setProductField = (
     idx: number,
     patch: Partial<QuickLogFeedingFormState["products"][number]>,
@@ -149,16 +215,52 @@ export default function QuickLogFeedingForm({
       </div>
 
       <div>
-        <Label htmlFor="qlv2-feed-volume">Applied volume (ml)</Label>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Label htmlFor="qlv2-feed-volume">{feedVolumeFieldLabel(unit)}</Label>
+          <div
+            className="flex gap-1"
+            role="group"
+            aria-label={WATER_ENTRY_UNIT_GROUP_LABEL}
+            data-testid="qlv2-feed-volume-unit"
+          >
+            {WATER_ENTRY_UNITS.map((option) => (
+              <Button
+                key={option}
+                type="button"
+                size="sm"
+                variant={option === unit ? "default" : "outline"}
+                aria-pressed={option === unit}
+                disabled={disabled}
+                data-testid={`qlv2-feed-volume-unit-${option}`}
+                onClick={() => chooseUnit(option)}
+              >
+                {WATER_ENTRY_UNIT_LABELS[option]}
+              </Button>
+            ))}
+          </div>
+        </div>
         <Input
           id="qlv2-feed-volume"
           inputMode="decimal"
-          value={value.volumeMl}
+          value={volumeText}
           disabled={disabled}
-          aria-describedby="qlv2-feed-volume-help"
-          onChange={(e) => setField("volumeMl", e.target.value)}
-          placeholder="e.g. 750"
+          aria-describedby={
+            savedVolumeMl
+              ? "qlv2-feed-volume-help qlv2-feed-volume-saves-as"
+              : "qlv2-feed-volume-help"
+          }
+          onChange={(e) => setVolumeText(e.target.value)}
+          placeholder={feedVolumePlaceholder(unit)}
         />
+        {savedVolumeMl ? (
+          <p
+            id="qlv2-feed-volume-saves-as"
+            data-testid="qlv2-feed-volume-saves-as"
+            className="mt-1 text-xs text-muted-foreground"
+          >
+            {savesAsMlCopy(savedVolumeMl)}
+          </p>
+        ) : null}
         <p id="qlv2-feed-volume-help" className="mt-1 text-sm text-muted-foreground">
           Required. Record the total nutrient solution delivered to this target.
         </p>
@@ -352,14 +454,24 @@ export default function QuickLogFeedingForm({
             )}
           </div>
           <div>
-            <Label htmlFor="qlv2-feed-runoff-ml">Runoff (ml)</Label>
+            <Label htmlFor="qlv2-feed-runoff-ml">{runoffFieldLabel(unit)}</Label>
             <Input
               id="qlv2-feed-runoff-ml"
               inputMode="decimal"
-              value={value.runoffMl}
+              value={runoffText}
               disabled={disabled}
-              onChange={(e) => setField("runoffMl", e.target.value)}
+              aria-describedby={savedRunoffMl ? "qlv2-feed-runoff-saves-as" : undefined}
+              onChange={(e) => setRunoffText(e.target.value)}
             />
+            {savedRunoffMl ? (
+              <p
+                id="qlv2-feed-runoff-saves-as"
+                data-testid="qlv2-feed-runoff-saves-as"
+                className="mt-1 text-xs text-muted-foreground"
+              >
+                {savesAsMlCopy(savedRunoffMl)}
+              </p>
+            ) : null}
           </div>
           <div>
             <Label htmlFor="qlv2-feed-runoff-ph">Runoff pH</Label>

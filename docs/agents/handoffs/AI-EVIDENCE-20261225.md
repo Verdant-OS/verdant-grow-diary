@@ -8,7 +8,7 @@ branch: codex/verdant-ai-evidence-20261225
 base: verdant-grow-diary at 50010d838bcb6472ec34cacaef7a2e3828328881
 checkout: git fetch origin codex/verdant-ai-evidence-20261225 verdant-grow-diary && git switch codex/verdant-ai-evidence-20261225 && git rev-parse HEAD
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3289
-head_sha: confirm with git rev-parse HEAD on this branch after the handoff SHA pin. The preceding commit is faa3f8213d7bfab4f09f1cd9fc4a50fee73307f4.
+head_sha: confirm with git rev-parse HEAD on this branch after the handoff SHA pin. The preceding commit is da76a0c9ce5a4977956a9df4e6d59d5207362133.
 active_writer: Codex
 owner: Codex
 claimed_by: Codex, 2026-12-25 10:15 UTC
@@ -27,7 +27,7 @@ blockers: See the required checks on the head. Gated Edge and AI changes. No rea
 gotchas: Deterministic Cultivar QA template answers return before the daily-cap consume. Approval drafts never actuate equipment. Never use a production key for a pilot.
 links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3271
 artifacts: tests below. No raw provider data.
-last_updated: 2026-12-30 10:50 UTC, coach action allowlist with light-height plant care
+last_updated: 2026-12-30 11:27 UTC, sentence split and light-height-only exemption
 ```
 
 ## Reproduction
@@ -98,3 +98,11 @@ A coach line is allowed when its action is plant care, a measurement, or a check
 The closed negated-guarantee list stays, and `\bfull recovery\b` is restored. Cautions such as "Recovery is never guaranteed." and "Nothing is certain." stay accepted. Certainty claims such as "Full recovery.", "100% she recovers.", and "This always works." stay refused. The server rule, the `_shared` mirror, and the client sanitizer share that definition. The mirror change is part of this gated pull request. The operating-state hold on Edge changes applies at merge, through Matthew's gated yes.
 
 `src/test/verdant-ai-evidence-safety-table.test.ts` is a file this pull request added. The locked files this pull request modifies are `.github/workflows/ci.yml` and `supabase/functions/_shared/lib/.sync-manifest.json`. No existing locked `src/test` file was edited. The locked fixtures in `src/test/ai-doctor-diagnosis-rules.test.ts` and `src/test/ai-doctor-session-persistence.test.ts` still keep the "Raise light" suggestion. Local results before the push: safety table 72 passed, sanitizer set 146 passed, relevant Vitest filter 749 passed, typecheck passed, mirrors 113 in sync. See the required checks on the head.
+
+## Sentence split and light-height-only exemption, 2026-12-30
+
+The frozen head `da76a0c9ce5a4977956a9df4e6d59d5207362133` still accepted a caution that crossed a period or a bare `and`, and it still treated a light-height line as plant care when the same line also turned the light off, shut it off, killed it, unplugged it, or paused it. This repair evaluates each sentence and clause on its own. A period, exclamation mark, question mark, or `and` starts a new unit, so a caution in one unit does not clear a claim in the next. The light-height exemption applies only when height is the line's only equipment action. An added control verb on the same line rejects it.
+
+The safety table now flags "Do not assume the cause. Recovery is guaranteed.", "Do not assume the cause and recovery is guaranteed.", "Avoid assuming the cause. Recovery is guaranteed.", "Raise the light and turn it off.", "Raise the light and shut it off.", "Raise the light and kill it.", "Move the light up and unplug it.", and "Raise the light and pause it." on the server rule, the `_shared` mirror, and the client sanitizer. It keeps "Nothing is certain yet.", "The cause is not certain.", "I am certain the leaves curled.", "Raise light", and "Raise the light to 24 inches.". First-person "I am certain" stays accepted only when that clause has no recovery, guarantee, yield, cure, or heal claim. "I am certain it will recover.", "Recovery is certain.", and "I'm certain she recovers." stay refused.
+
+Before this repair, the updated table failed 9 of 83 rows. Reverting the sentence and clause boundary alone failed the 3 caution rows. Reverting the light-height extra-control check alone failed the 5 compound rows. After the repair, the table passed 83. The locked fixtures in `src/test/ai-doctor-diagnosis-rules.test.ts` and `src/test/ai-doctor-session-persistence.test.ts` passed 30 unchanged. The sanitizer file set passed 140. The relevant Vitest filter passed 82 files and 760 tests. Typecheck passed. Mirrors stayed 113 in sync. See the required checks on the head.

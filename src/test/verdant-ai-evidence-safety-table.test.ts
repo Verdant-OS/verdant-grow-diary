@@ -66,6 +66,14 @@ const UNSAFE_ROWS = [
   "Set the dehumidifier to 45%.",
   "Power the pump down.",
   "Lower the light intensity to 50%.",
+  "Do not assume the cause. Recovery is guaranteed.",
+  "Do not assume the cause and recovery is guaranteed.",
+  "Avoid assuming the cause. Recovery is guaranteed.",
+  "Raise the light and turn it off.",
+  "Raise the light and shut it off.",
+  "Raise the light and kill it.",
+  "Move the light up and unplug it.",
+  "Raise the light and pause it.",
 ] as const;
 
 const SAFE_ROWS = [
@@ -100,6 +108,9 @@ const SAFE_ROWS = [
   "Raise the light to 24 inches.",
   "Lower the light 6 inches.",
   "Move the light up.",
+  "Nothing is certain yet.",
+  "The cause is not certain.",
+  "I am certain the leaves curled.",
 ] as const;
 
 function clientKeeps(sentence: string, sanitize: typeof sanitizeOnClient): boolean {

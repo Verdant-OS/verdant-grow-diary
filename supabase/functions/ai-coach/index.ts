@@ -915,7 +915,16 @@ ${body.mode === "next_steps" ? "Bias toward forward-looking next steps in recomm
       return failureAfterRefund(spendId, "upstream_parse", "parse");
     }
 
-    const validated = validateAiCoachResult(coachViews(parsed, sparse), "fresh");
+    // New replies are one flat assessment. A reply that still uses the earlier
+    // analysis object, with no second diagnosis, stays recordable.
+    const views = coachViews(parsed, sparse);
+    const legacyAnalysisOnly =
+      !views &&
+      asObject(parsed.analysis) &&
+      (parsed.diagnosis === null || parsed.diagnosis === undefined)
+        ? parsed
+        : null;
+    const validated = validateAiCoachResult(views ?? legacyAnalysisOnly, "fresh");
     if (validated.ok === false) {
       return failureAfterRefund(spendId, "invalid_model_result", "invalid");
     }

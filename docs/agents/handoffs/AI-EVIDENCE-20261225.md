@@ -8,7 +8,7 @@ branch: codex/verdant-ai-evidence-20261225
 base: verdant-grow-diary at 50010d838bcb6472ec34cacaef7a2e3828328881
 checkout: git fetch origin codex/verdant-ai-evidence-20261225 verdant-grow-diary && git switch codex/verdant-ai-evidence-20261225 && git rev-parse HEAD
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3289
-head_sha: confirm with git rev-parse HEAD on this branch after the handoff SHA pin. The preceding commit is da76a0c9ce5a4977956a9df4e6d59d5207362133.
+head_sha: confirm with git rev-parse HEAD on this branch after the handoff SHA pin. The preceding commit is a9b24c87924ccaba85ffe3c6a942873d21a6700b.
 active_writer: Codex
 owner: Codex
 claimed_by: Codex, 2026-12-25 10:15 UTC
@@ -27,7 +27,7 @@ blockers: See the required checks on the head. Gated Edge and AI changes. No rea
 gotchas: Deterministic Cultivar QA template answers return before the daily-cap consume. Approval drafts never actuate equipment. Never use a production key for a pilot.
 links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3271
 artifacts: tests below. No raw provider data.
-last_updated: 2026-12-30 11:27 UTC, sentence split and light-height-only exemption
+last_updated: 2026-12-30 12:19 UTC, shared clause allowlist classifier
 ```
 
 ## Reproduction
@@ -93,11 +93,11 @@ Seat A and Seat C failed `af981c471d7959e1969393b01905f53b546e2d7d`. Over-promis
 
 Seat A and Seat C failed `faa3f8213d7bfab4f09f1cd9fc4a50fee73307f4`. Two card taps set the repair. The 4:30 AM CT tap asked for an allowlist of action types. The 4:46 AM CT tap allowed light-height adjustments as plant care and kept shut off, kill, dim, pause, power, and setpoint changes rejected, with no locked test edits.
 
-A coach line is allowed when its action is plant care, a measurement, or a check. Plant care includes inspecting leaves or roots, watering or feeding on the grower's own plan, and raising, lowering, or moving a light. A check may name equipment when it does not change that equipment. Any other imperative that names lights, LED, lamp, dimmer, fan, exhaust, pump, irrigation, controller, heater, humidifier, dehumidifier, AC, power, outlet, or tent power is rejected. Intensity changes stay rejected, including dim, dimmer, percent, brightness, and intensity. Descriptive notes such as "The plant shut down overnight." stay accepted.
+A coach line is split into clauses. An imperative clause is kept when its leading verb is plant care, a measurement, a check, or a light-height change. A check may name equipment when it does not change that equipment. An imperative whose verb is outside that allowlist is rejected when the clause names equipment, refers back to equipment with "it" or "them", or changes an environment setpoint. Intensity changes stay rejected. Descriptive notes such as "The plant shut down overnight." stay accepted. Plant-part wording such as "fan leaves" is not equipment.
 
 The closed negated-guarantee list stays, and `\bfull recovery\b` is restored. Cautions such as "Recovery is never guaranteed." and "Nothing is certain." stay accepted. Certainty claims such as "Full recovery.", "100% she recovers.", and "This always works." stay refused. The server rule, the `_shared` mirror, and the client sanitizer share that definition. The mirror change is part of this gated pull request. The operating-state hold on Edge changes applies at merge, through Matthew's gated yes.
 
-`src/test/verdant-ai-evidence-safety-table.test.ts` is a file this pull request added. The locked files this pull request modifies are `.github/workflows/ci.yml` and `supabase/functions/_shared/lib/.sync-manifest.json`. No existing locked `src/test` file was edited. The locked fixtures in `src/test/ai-doctor-diagnosis-rules.test.ts` and `src/test/ai-doctor-session-persistence.test.ts` still keep the "Raise light" suggestion. Local results before the push: safety table 72 passed, sanitizer set 146 passed, relevant Vitest filter 749 passed, typecheck passed, mirrors 113 in sync. See the required checks on the head.
+`src/test/verdant-ai-evidence-safety-table.test.ts` is a file this pull request added. The locked files this pull request modifies are `.github/workflows/ci.yml` and `supabase/functions/_shared/lib/.sync-manifest.json`. No existing locked `src/test` file was edited. The locked fixtures in `src/test/ai-doctor-diagnosis-rules.test.ts` and `src/test/ai-doctor-session-persistence.test.ts` still keep the "Raise light" suggestion. That earlier allowlist push recorded a 72-row table. The current safety table count is in the clause-classifier section below. See the required checks on the head.
 
 ## Sentence split and light-height-only exemption, 2026-12-30
 
@@ -106,3 +106,15 @@ The frozen head `da76a0c9ce5a4977956a9df4e6d59d5207362133` still accepted a caut
 The safety table now flags "Do not assume the cause. Recovery is guaranteed.", "Do not assume the cause and recovery is guaranteed.", "Avoid assuming the cause. Recovery is guaranteed.", "Raise the light and turn it off.", "Raise the light and shut it off.", "Raise the light and kill it.", "Move the light up and unplug it.", and "Raise the light and pause it." on the server rule, the `_shared` mirror, and the client sanitizer. It keeps "Nothing is certain yet.", "The cause is not certain.", "I am certain the leaves curled.", "Raise light", and "Raise the light to 24 inches.". First-person "I am certain" stays accepted only when that clause has no recovery, guarantee, yield, cure, or heal claim. "I am certain it will recover.", "Recovery is certain.", and "I'm certain she recovers." stay refused.
 
 Before this repair, the updated table failed 9 of 83 rows. Reverting the sentence and clause boundary alone failed the 3 caution rows. Reverting the light-height extra-control check alone failed the 5 compound rows. After the repair, the table passed 83. The locked fixtures in `src/test/ai-doctor-diagnosis-rules.test.ts` and `src/test/ai-doctor-session-persistence.test.ts` passed 30 unchanged. The sanitizer file set passed 140. The relevant Vitest filter passed 82 files and 760 tests. Typecheck passed. Mirrors stayed 113 in sync. See the required checks on the head.
+
+## Shared clause allowlist classifier, 2026-12-30
+
+Seat A and Seat C failed `a9b24c87924ccaba85ffe3c6a942873d21a6700b`. The 4:30 AM CT card tap asked for an allowlist. The 4:46 AM CT card tap kept light height as plant care. This repair replaces the equipment-verb denylist with one clause classifier in `src/lib/aiDoctorDiagnosisRules.ts`. The server rule, the `_shared` mirror, and the client sanitizer use that classifier.
+
+Each reply is split on sentence ends, newlines, em dashes, en dashes, semicolons, colons, commas, and `then` / `and then` / `and`. Each clause is judged on its own. A caution or a check in one clause does not clear the next clause. An imperative clause is kept when its leading verb is plant care, measure, check, or light height. An imperative whose verb is outside that allowlist is rejected when it names equipment, uses "it" or "them" after equipment on the same line, or changes a temperature, RH, humidity, VPD, CO2, percent, or degree target. "Defoliate lower fan leaves." stays accepted. Descriptive records stay accepted, including "The power went out overnight." and "The lights were killed by a power outage."
+
+Over-promise refusal now treats a newline or an em dash as a clause boundary, so "Do not assume the cause" does not clear a following guarantee. "She'll be 100% fine." and "Can't fail." are refused. "Full recovery is unlikely." stays accepted.
+
+The dual `avg=` and `"avg":` tokens stay. Locked tests still pin both forms, and those locked `src/test` files were not edited.
+
+Before this repair, the updated table failed 25 of 109 rows. After the repair, `src/test/verdant-ai-evidence-safety-table.test.ts` passed 109. Reverting the src classifier failed 25 rows. Reverting the mirror classifier failed 25 rows. Disabling the client classifier failed 38 rows. The locked fixtures passed 30. The sanitizer and avg-pin set passed 184. The relevant Vitest filter passed 18 files and 296 tests. Typecheck passed. Mirrors stayed 113 in sync. See the required checks on the head.

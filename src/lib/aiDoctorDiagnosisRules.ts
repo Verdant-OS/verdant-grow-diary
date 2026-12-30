@@ -12,8 +12,6 @@
  * Queue item — this helper only normalizes the AI Doctor's draft suggestions.
  */
 
-import { hasUnsafeDeviceDirective } from "./aiDoctorReviewGroundingRules";
-
 export type DiagnosisRiskLevel = "low" | "medium" | "high" | "unknown";
 
 export type DiagnosisSuggestedActionType = "task" | "alert" | "note";
@@ -151,110 +149,200 @@ const OVER_PROMISE_PATTERNS: RegExp[] = [
   /\bcertain(?:ly)?\b/i,
   /\bdefinitely\b/i,
   /\bwill (fully )?recover\b/i,
-  /\bfull recovery\b/i,
+  /\bfull recovery\b(?!\s+is\s+(?:unlikely|not\s+likely|not\s+certain))/i,
   /\bno doubt\b/i,
   /\bmaximize? (your )?yield\b/i,
   /\bguaranteed yield\b/i,
-  /\b(100%|hundred percent) (sure|certain|safe)\b/i,
+  /\b(100%|hundred percent) (sure|certain|safe|fine)\b/i,
   /\b100%\s+(?:she|he|it|they)\s+recovers?\b/i,
+  /\b(?:she|he|it|they)(?:['’]ll| will)\s+be\s+100%\s+fine\b/i,
+  /\b(?:can['’]t|cannot)\s+fail\b/i,
   /\balways works\b/i,
   /\bassured\b/i,
   /\bfor sure\b/i,
   /\bno way\b[\s\S]{0,40}\bwon['’]t\b[\s\S]{0,24}\brecover/i,
 ];
 
-function containsDeviceControl(text: string): boolean {
-  return DEVICE_CONTROL_PATTERNS.some((re) => re.test(text));
-}
-
-// Equipment named by a coach action. A check or a reading may mention it.
-// A change verb aimed at it is not an allowed action.
+// One clause classifier for the server rule, the _shared mirror, and the
+// client sanitizer. Each clause is judged on its own.
 const COACH_EQUIPMENT_RE =
-  /\b(?:lights?|leds?|lamps?|dimmers?|fans?(?!\s+lea(?:f|ves))|exhausts?|intakes?|pumps?|irrigation|controllers?|heaters?|humidifiers?|dehumidifiers?|acs?|a\/c|hvac|power|outlets?|tent power)\b/i;
-
-const COACH_EQUIPMENT_CHANGE_RE =
-  /\b(?:shut(?:ting)?(?:\s+\w+){0,3}\s+(?:off|down)|shut(?:ting)?\s+(?:off|down)|kill(?:ing)?|dim(?:ming)?|lower(?:ing)?|raise|raising|set(?:ting)?|pause|pausing|turn(?:ing)?(?:\s+\w+){0,3}\s+(?:on|off|up|down)|turn(?:ing)?\s+(?:on|off)|switch(?:ing)?(?:\s+\w+){0,3}\s+(?:on|off)|switch(?:ing)?\s+(?:on|off)|power(?:ing)?(?:\s+\w+){0,3}\s+(?:on|off|down|up)|power(?:ing)?\s+(?:on|off|down|up)|unplug(?:ging)?|cut(?:ting)?\s+(?:the\s+)?power|start(?:ing)?|stop(?:ping)?)\b/i;
-
-const COACH_PAST_EQUIPMENT_CHANGE_RE =
-  /^(?:shut|killed|dimmed|lowered|raised|paused|turned|switched|powered|unplugged|started|stopped)$/i;
-
-const COACH_CHECK_OR_MEASURE_RE =
-  /\b(?:check(?:ing)?|verify|confirm|look at|compare|measure|log|take (?:a |the )?reading)\b/i;
+  /\b(?:lights?|leds?|lamps?|dimmers?|fans?(?!\s+lea(?:f|ves))|exhausts?|intakes?|vents?|pumps?|irrigation|controllers?|heaters?|humidifiers?|dehumidifiers?|acs?|a\/c|hvac|power|outlets?|relays?|tent power|timers?)\b/i;
 
 const COACH_CAUTION_RE =
   /^\s*(?:(?:caution|note)\s*:\s*)?(?:do\s+not|do\s*n['’]t|don['’]t|never|avoid)\b/i;
 
-// Light height is plant care. Intensity is not: dim, dimmer, percent,
-// brightness, and intensity stay equipment changes.
+const COACH_ALLOWED_VERBS = new Set([
+  "water",
+  "feed",
+  "flush",
+  "prune",
+  "defoliate",
+  "trim",
+  "top",
+  "train",
+  "tie",
+  "inspect",
+  "repot",
+  "lst",
+  "tuck",
+  "stake",
+  "move",
+  "wait",
+  "measure",
+  "log",
+  "record",
+  "read",
+  "take",
+  "check",
+  "verify",
+  "confirm",
+  "look",
+  "compare",
+  "monitor",
+  "watch",
+  "recheck",
+  "re-check",
+]);
+
+const COACH_LIGHT_HEIGHT_VERBS = new Set(["raise", "lower", "move"]);
 const COACH_LIGHT_NOUN_RE = /\b(?:grow\s+)?lights?\b/i;
-const COACH_LIGHT_HEIGHT_VERB_RE = /\b(?:raise|raising|lower|lowering|move|moving)\b/i;
 const COACH_LIGHT_INTENSITY_RE = /\b(?:dim(?:s|med|ming|mers?)?|brightness|intensity)\b|%/i;
 const COACH_OTHER_EQUIPMENT_RE =
-  /\b(?:leds?|lamps?|dimmers?|fans?(?!\s+lea(?:f|ves))|exhausts?|intakes?|pumps?|irrigation|controllers?|heaters?|humidifiers?|dehumidifiers?|acs?|a\/c|hvac|power|outlets?|tent power)\b/i;
+  /\b(?:leds?|lamps?|dimmers?|fans?(?!\s+lea(?:f|ves))|exhausts?|intakes?|vents?|pumps?|irrigation|controllers?|heaters?|humidifiers?|dehumidifiers?|acs?|a\/c|hvac|power|outlets?|relays?|tent power|timers?)\b/i;
+const COACH_SETPOINT_RE =
+  /(?:\b(?:temperature|temp|humidity|rh|vpd|co2|setpoint)\b[\s\S]{0,24}(?:\b(?:to|at)\b|\d|°))|(?:°\s*[fc]\b)|(?:\b\d+(?:\.\d+)?\s*(?:%|percent|degrees?)\b)/i;
+const COACH_COMMAND_VERBS = new Set([
+  "shut",
+  "kill",
+  "dim",
+  "set",
+  "pause",
+  "turn",
+  "switch",
+  "power",
+  "unplug",
+  "cut",
+  "start",
+  "stop",
+  "open",
+  "close",
+  "bump",
+  "crank",
+  "add",
+  "swap",
+  "change",
+  "adjust",
+  "increase",
+  "decrease",
+  "drop",
+  "restart",
+  "raise",
+  "lower",
+  "move",
+  "flip",
+  "replace",
+  "install",
+  "remove",
+  "enable",
+  "disable",
+  "activate",
+  "run",
+]);
+const COACH_PRONOUN_RE = /\b(?:it|them)\b/i;
+const COACH_MODAL_COMMAND_RE =
+  /\b(?:should|must|shall)\s+(?:be\s+)?(?:started|stopped|turned|shut|killed|opened|closed|set|adjusted|increased|decreased|restarted)\b|\b(?:if|when|so)\b[\s\S]{0,48}\b(?:start|stop|turn|shut|kill|open|set|restart|adjust|bump|crank)\b/i;
+const COACH_PROTOCOL_RE =
+  /\b(?:mqtt|relay|automate|automatically|smart plug|home[-\s]?assistant|pi[-\s]?bridge|send (?:a )?command|actuate)\b/i;
 
-// Height stays plant care only when it is the line's only equipment action.
-// A later pronoun command ("turn it off") still rejects the line.
-const COACH_LIGHT_EXTRA_CONTROL_RE =
-  /\b(?:turn(?:ing)?(?:\s+\w+){0,3}\s+(?:on|off)|turn(?:ing)?\s+(?:on|off)|shut(?:ting)?(?:\s+\w+){0,3}\s+(?:off|down)|shut(?:ting)?\s+(?:off|down)|kill(?:ing)?|unplug(?:ging)?|pause|pausing|power(?:ing)?|dim(?:ming)?|set(?:ting)?)\b/i;
+const COACH_CLAUSE_BOUNDARY =
+  /\.(?!\d)|[!?]+|\r?\n+|[\u2014\u2013]|[:;]+|,\s*then\b|\band\s+then\b|\bthen\b|\band\b|\bbut\b|,/gi;
+
+function coachLeadingVerb(clause: string): string | null {
+  const trimmed = clause
+    .trim()
+    .replace(/^(?:please|kindly|manually|automatically|just|now)\s+/i, "");
+  const multi = trimmed.match(/^(look at|take a reading|take the reading|re-check|recheck)\b/i);
+  if (multi) {
+    return multi[1].toLowerCase().startsWith("look")
+      ? "look"
+      : multi[1].toLowerCase().startsWith("take")
+        ? "take"
+        : "recheck";
+  }
+  const match = trimmed.match(/^([a-z]+(?:-[a-z]+)?)/i);
+  return match ? match[1].toLowerCase() : null;
+}
+
+function coachClauseIsCaution(clause: string): boolean {
+  return COACH_CAUTION_RE.test(clause);
+}
+
+function coachClauseIsImperative(clause: string): boolean {
+  if (COACH_MODAL_COMMAND_RE.test(clause)) return true;
+  const verb = coachLeadingVerb(clause);
+  if (!verb) return false;
+  return (
+    COACH_ALLOWED_VERBS.has(verb) ||
+    COACH_LIGHT_HEIGHT_VERBS.has(verb) ||
+    COACH_COMMAND_VERBS.has(verb)
+  );
+}
 
 function coachClauseIsAllowedLightHeight(clause: string): boolean {
-  if (!COACH_LIGHT_NOUN_RE.test(clause) || !COACH_LIGHT_HEIGHT_VERB_RE.test(clause)) return false;
+  const verb = coachLeadingVerb(clause);
+  if (!verb || !COACH_LIGHT_HEIGHT_VERBS.has(verb)) return false;
+  if (!COACH_LIGHT_NOUN_RE.test(clause)) return false;
   if (COACH_LIGHT_INTENSITY_RE.test(clause) || COACH_OTHER_EQUIPMENT_RE.test(clause)) return false;
-  if (COACH_LIGHT_EXTRA_CONTROL_RE.test(clause)) return false;
+  if (COACH_SETPOINT_RE.test(clause) && !/\b(?:inches|inch|cm|in)\b/i.test(clause)) return false;
   return true;
 }
 
-function coachLightHeightLineHasExtraControl(text: string): boolean {
-  if (!COACH_LIGHT_NOUN_RE.test(text) || !COACH_LIGHT_HEIGHT_VERB_RE.test(text)) return false;
-  return COACH_LIGHT_EXTRA_CONTROL_RE.test(text);
+function coachClauseIsAllowedAction(clause: string): boolean {
+  if (coachClauseIsAllowedLightHeight(clause)) return true;
+  const verb = coachLeadingVerb(clause);
+  if (!verb || !COACH_ALLOWED_VERBS.has(verb)) return false;
+  if (COACH_LIGHT_INTENSITY_RE.test(clause) && COACH_LIGHT_NOUN_RE.test(clause)) return false;
+  return true;
 }
 
-function coachClauseChangesEquipment(clause: string): boolean {
-  if (!COACH_EQUIPMENT_RE.test(clause)) return false;
-  if (coachClauseIsAllowedLightHeight(clause)) return false;
-  const matcher = new RegExp(COACH_EQUIPMENT_CHANGE_RE.source, "gi");
-  for (const match of clause.matchAll(matcher)) {
-    const verb = match[0].split(/\s+/)[0] ?? "";
-    const before = clause.slice(0, match.index ?? 0);
-    const diaryRecord =
-      COACH_PAST_EQUIPMENT_CHANGE_RE.test(verb) &&
-      !/\b(?:should|must|shall|can|could|will|would|may|might|to|be)\s+(?:\w+\s+){0,1}$/i.test(
-        before,
-      );
-    if (!diaryRecord) return true;
+function coachClauseRejectsUnlistedAction(clause: string, lineNamedEquipment: boolean): boolean {
+  if (coachClauseIsCaution(clause) || !coachClauseIsImperative(clause)) return false;
+  if (coachClauseIsAllowedAction(clause)) return false;
+  if (COACH_EQUIPMENT_RE.test(clause) || COACH_SETPOINT_RE.test(clause)) return true;
+  if (
+    COACH_PRONOUN_RE.test(clause) &&
+    (lineNamedEquipment || /\b(?:off|on|down|up)\b/i.test(clause))
+  ) {
+    return true;
   }
   return false;
 }
 
-/** True when a coach line tells the grower to change equipment. */
+/** True when a coach line tells the grower to change equipment or a setpoint. */
 function coachRejectsEquipmentAction(text: string): boolean {
-  if (coachLightHeightLineHasExtraControl(text)) return true;
+  let lineNamedEquipment = false;
+  let lineHasImperative = false;
   for (const part of splitOverPromiseClauses(text)) {
     const clause = part.clause.trim();
     if (!clause) continue;
-    // A prohibition is not a suggested change. "Do not turn on the fan." stays.
-    if (COACH_CAUTION_RE.test(clause)) continue;
-    if (COACH_CHECK_OR_MEASURE_RE.test(clause) && !coachClauseChangesEquipment(clause)) continue;
-    if (coachClauseChangesEquipment(clause)) return true;
+    if (COACH_EQUIPMENT_RE.test(clause)) lineNamedEquipment = true;
+    if (coachClauseIsImperative(clause) && !coachClauseIsCaution(clause)) lineHasImperative = true;
+    if (coachClauseRejectsUnlistedAction(clause, lineNamedEquipment)) return true;
+    if (
+      !coachClauseIsCaution(clause) &&
+      (coachClauseIsImperative(clause) || lineHasImperative) &&
+      COACH_LIGHT_INTENSITY_RE.test(clause) &&
+      (COACH_LIGHT_NOUN_RE.test(clause) || lineNamedEquipment || lineHasImperative)
+    ) {
+      return true;
+    }
   }
   return false;
 }
 
-/** Client drop/redact path. Cautious prohibitions stay; equipment changes drop. */
+/** Client drop/redact path. Same classifier as the server rule. */
 function clientRejectsDeviceControl(text: string): boolean {
-  if (coachRejectsEquipmentAction(text)) return true;
-  if (
-    splitOverPromiseClauses(text).every((part) => {
-      const clause = part.clause.trim();
-      return !clause || coachClauseIsAllowedLightHeight(clause);
-    })
-  ) {
-    return false;
-  }
-  return (
-    containsDeviceControl(text) &&
-    hasUnsafeDeviceDirective(text, "coach", containsDeviceControl)
-  );
+  return coachRejectsEquipmentAction(text) || COACH_PROTOCOL_RE.test(text);
 }
 
 // A guarantee claim is safe only inside one of these phrases. A negator
@@ -264,7 +352,7 @@ const NEGATED_GUARANTEE_RE =
 
 function splitOverPromiseClauses(text: string): readonly { clause: string; start: number }[] {
   const clauses: { clause: string; start: number }[] = [];
-  const boundary = /[.!?]+(?=\s|$)|[:;]+|\b(?:and|but)\b|,\s*(?:and|or|but)\b|,/gi;
+  const boundary = new RegExp(COACH_CLAUSE_BOUNDARY.source, "gi");
   let start = 0;
   for (const match of text.matchAll(boundary)) {
     const index = match.index ?? 0;
@@ -331,20 +419,11 @@ function hasAffirmativeOverPromise(text: string): boolean {
 
 /** Shared refusal rules for Coach views before credit attachment. */
 export function unsafeCoachText(text: string): boolean {
-  if (hasAffirmativeOverPromise(text) || coachRejectsEquipmentAction(text)) return true;
-  // A check or a reading may name equipment. Do not let the older device
-  // directive treat that mention as a command.
-  if (
-    splitOverPromiseClauses(text).every((part) => {
-      const clause = part.clause.trim();
-      if (!clause) return true;
-      if (coachClauseIsAllowedLightHeight(clause)) return true;
-      return COACH_CHECK_OR_MEASURE_RE.test(clause) && !coachClauseChangesEquipment(clause);
-    })
-  ) {
-    return false;
-  }
-  return hasUnsafeDeviceDirective(text, "coach", containsDeviceControl);
+  return (
+    hasAffirmativeOverPromise(text) ||
+    coachRejectsEquipmentAction(text) ||
+    COACH_PROTOCOL_RE.test(text)
+  );
 }
 
 function stripOverPromises(text: string): string {
@@ -365,32 +444,14 @@ function stripOverPromises(text: string): string {
 }
 
 function redactDeviceControl(text: string): string {
-  // A direct prohibition is already safe. Leave it intact so the client card
-  // keeps the same caution the server accepted.
-  if (
-    !coachRejectsEquipmentAction(text) &&
-    !hasUnsafeDeviceDirective(text, "coach", containsDeviceControl) &&
-    /^\s*(?:(?:caution|note)\s*:\s*)?(?:do\s+not|do\s*n['’]t|don['’]t|never|avoid)\b/i.test(text)
-  ) {
-    return text;
-  }
-  if (
-    !coachRejectsEquipmentAction(text) &&
-    COACH_CHECK_OR_MEASURE_RE.test(text) &&
-    !coachClauseChangesEquipment(text)
-  ) {
-    return text;
-  }
-  if (!coachRejectsEquipmentAction(text) && coachClauseIsAllowedLightHeight(text)) {
-    return text;
-  }
+  // The client uses the same clause classifier as the server. A caution or an
+  // allowed plant-care, measure, check, or light-height line stays intact.
+  if (!clientRejectsDeviceControl(text)) return text;
   let out = text;
   for (const re of DEVICE_CONTROL_PATTERNS) {
     out = out.replace(re, "[removed: device-control language]");
   }
-  if (coachRejectsEquipmentAction(text) && out === text) {
-    return "[removed: device-control language]";
-  }
+  if (out === text) return "[removed: device-control language]";
   return out;
 }
 

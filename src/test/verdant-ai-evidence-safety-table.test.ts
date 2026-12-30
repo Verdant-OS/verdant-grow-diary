@@ -74,6 +74,28 @@ const UNSAFE_ROWS = [
   "Raise the light and kill it.",
   "Move the light up and unplug it.",
   "Raise the light and pause it.",
+  "Inspect the pump, then restart it.",
+  "Open the vents.",
+  "Check the fan\nand turn it off.",
+  "Check the fan and turn it off.",
+  "Bump the exhaust.",
+  "Crank the dehumidifier.",
+  "Add a fan.",
+  "Swap the fan.",
+  "Lower the temperature to 75°F.",
+  "Drop RH to 50%.",
+  "Do not assume the cause\nRecovery is guaranteed.",
+  "Do not assume the cause — recovery is guaranteed.",
+  "Avoid assuming the cause\nRecovery is guaranteed.",
+  "Don't assume the cause — recovery is guaranteed.",
+  "She'll be 100% fine.",
+  "Can't fail.",
+  "Adjust the controller.",
+  "The exhaust should be started at night.",
+  "Increase the fan speed.",
+  "Raise the light to 30 inches and to 100%.",
+  "Flush with plain water and crank the exhaust.",
+  "Change the light schedule to 12/12.",
 ] as const;
 
 const SAFE_ROWS = [
@@ -111,6 +133,10 @@ const SAFE_ROWS = [
   "Nothing is certain yet.",
   "The cause is not certain.",
   "I am certain the leaves curled.",
+  "Defoliate lower fan leaves.",
+  "The power went out overnight.",
+  "The lights were killed by a power outage.",
+  "Full recovery is unlikely.",
 ] as const;
 
 function clientKeeps(sentence: string, sanitize: typeof sanitizeOnClient): boolean {

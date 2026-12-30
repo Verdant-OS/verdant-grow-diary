@@ -5,15 +5,15 @@ TASK AI-EVIDENCE-20261225  priority: P1  status: OPEN
 goal: Keep historical evidence separate, prevent ambiguous tent claims, and return validated views with human approval.
 why: Duplicated history, mismatched output shapes and unguided source selection can waste credits or make the app show contradictory claims.
 branch: codex/verdant-ai-evidence-20261225
-base: verdant-grow-diary at 0693726d8e1b7e83392f07832f9c31a11a3a01ff
+base: verdant-grow-diary at 50010d838bcb6472ec34cacaef7a2e3828328881
 checkout: git fetch origin codex/verdant-ai-evidence-20261225 verdant-grow-diary && git switch codex/verdant-ai-evidence-20261225 && git rev-parse HEAD
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3289
 head_sha: confirm with git rev-parse HEAD on this branch after the handoff SHA pin. The preceding handoff commit is f5db93ffb25c9425cb55f1a44b25637579043e1f.
 active_writer: Codex
 owner: Codex
 claimed_by: Codex, 2026-12-25 10:15 UTC
-state: Brought current with verdant-grow-diary on 2026-12-30. Local synthetic verification complete. No deployed changes or provider calls.
-current_step: Base merges and pin repairs landed. Required CI must be remeasured at the pushed head. Independent review of that head is still pending.
+state: Brought current with verdant-grow-diary on 2026-12-30 after a third base merge and a Coach reply fallback. No deployed changes or provider calls.
+current_step: Required CI must be remeasured at the pushed head. Independent review of that head is still pending.
 next_action: Coordinator routes a full independent review of the pushed head. Do not queue, merge, approve, deploy, or set secrets from this branch.
 reviewer_seat: pending assignment by UK Cheese to an eligible non-contributor under OWNERSHIP section 4.3
 reviewer_sha: NOT_MEASURED
@@ -27,7 +27,7 @@ blockers: Dependency security gate fails at the original draft and the clean dep
 gotchas: The original allowance and daily cap still apply to templated replies. Approval drafts never actuate equipment. Never use a production key for a pilot.
 links: https://github.com/Verdant-OS/verdant-grow-diary/pull/3271
 artifacts: tests below. No raw provider data.
-last_updated: 2026-12-30 05:36 UTC, Grok bring-current pass
+last_updated: 2026-12-30 06:12 UTC, Grok bring-current pass
 ```
 
 ## Reproduction
@@ -65,4 +65,14 @@ Post-merge repairs, without editing any locked `src/test/` file other than leavi
 - `supabase/functions/ai-coach/coachViews.test.ts` is named by the existing CI Deno step in `.github/workflows/ci.yml`. That workflow path was declared with `node scripts/scorer-lock.mjs --unlock` because the execution-manifest scorer requires every committed Deno test to be executed.
 - `node scripts/sync-edge-shared.mjs` regenerated `supabase/functions/_shared/lib/lib/aiDoctorImportedHistoryPromptRules.ts` and `.sync-manifest.json`. `node scripts/verify-edge-shared-in-sync.mjs` reported 113 mirrored files in sync.
 
-Local results after the second merge: `bun run typecheck` passed; `bun run lint` reported 0 errors; the PR Vitest filter passed 82 files and 723 tests; the previously failing files `test-execution-manifest`, `csv-history-ai-doctor-full-chain`, `ai-credit-transport-unification`, and `verdant-ai-evidence` passed 56 tests; AI Coach Deno tests `photoDownloadRefund.test.ts` and `coachViews.test.ts` passed 15 tests; gate shards 1, 19, and 22 of 32 passed. Required GitHub checks at the pushed head remain to be measured after push. Live model quality, paid cost, and production verification stay `NOT_MEASURED`.
+Local results after the second merge: `bun run typecheck` passed; `bun run lint` reported 0 errors; the PR Vitest filter passed 82 files and 723 tests; the previously failing files `test-execution-manifest`, `csv-history-ai-doctor-full-chain`, `ai-credit-transport-unification`, and `verdant-ai-evidence` passed 56 tests; AI Coach Deno tests `photoDownloadRefund.test.ts` and `coachViews.test.ts` passed 15 tests; gate shards 1, 19, and 22 of 32 passed. Live model quality, paid cost, and production verification stay `NOT_MEASURED`.
+
+## CI follow-up and third merge, 2026-12-30
+
+Required checks at `bee93c6a6f8a98fb33fb9dd8bb2076f9ffae98bc` were measured after that push. Gate shards 1, 19, and 22 passed. Gate shard 29 of 32 failed in locked `src/test/ai-reply-length-cap.test.ts` lines 303-313: a normal Coach reply that finished with `stop`, and one with no `finish_reason`, returned `ok: false`. That file was not edited. The fixture still returns the earlier `{ analysis, diagnosis: null }` object, while the new handler only accepted a flat assessment through `coachViews`.
+
+`supabase/functions/ai-coach/index.ts` now keeps the flat one-assessment path, and records a fresh reply only when `coachViews` rejects it, the reply still has an `analysis` object, and `diagnosis` is null or absent. A second diagnosis is still rejected. The locked length-cap file then passed 12 tests. After the third merge, `bun run typecheck` passed, `bun run lint` reported 0 errors and 3999 warnings, the handoff Vitest filter passed 79 files and 671 tests, Coach Deno tests passed 15, mirror drift reported 113 files in sync, and local gate shards 1, 19, 22, and 29 of 32 passed.
+
+A third normal merge brought in `50010d838bcb6472ec34cacaef7a2e3828328881`. The only base change was `docs/agents/handoffs/ECOWITT-RECEIVER-ALWAYS-ON-20261227.md`. There were no conflict markers.
+
+The pull-request Secret scan at `bee93c6a6` passed (`0693726d8..bee93c6a6`, 7 commits, no leaks). The push-event Secret scan of `79f2af90..bee93c6a6` scanned 269 commits and reported one leak; that range includes base commits brought in by the earlier merges, and the finding text was redacted in the job log. Secret scan is outside the 39 required contexts. Required checks at the next pushed head remain to be measured after push.

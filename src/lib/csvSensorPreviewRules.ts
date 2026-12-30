@@ -75,9 +75,10 @@ export interface SuspiciousFlag {
     | "lux_not_ppfd";
   message: string;
   /**
-   * File row indexes inside this run. Set only for `saturated_reading_run`,
-   * so the review plan can mark those rows suspect without labeling the
-   * normal readings in the same column.
+   * File row indexes inside a saturated run of at least the detector minimum.
+   * Set for `saturated_reading_run`, and for a whole-column `humidity_stuck`
+   * or `vwc_stuck` flag when that same detector finds the run. A stuck column
+   * shorter than the minimum keeps the warning and carries no row list.
    */
   rowIndexes?: readonly number[];
 }
@@ -412,6 +413,8 @@ function annotateWholeColumnRun(
   samples: readonly SaturatedReadingSample[],
 ): void {
   const runs = SaturatedReadingRunRules.findRuns(metric, samples);
+  if (runs.length === 0) return;
+  flag.rowIndexes = runs.flatMap((run) => [...run.rowIndexes]);
   if (runs.length !== 1) return;
   flag.message = `${flag.message} ${SaturatedReadingRunRules.describe(runs[0])}`;
 }

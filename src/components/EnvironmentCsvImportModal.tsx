@@ -95,6 +95,12 @@ import {
 } from "@/lib/environmentCsvPreviewCopyRules";
 import { CsvPreviewRowQualityLabel } from "@/components/CsvPreviewRowQualityLabel";
 import { csvPreviewImportRowQuality } from "@/lib/csvPreviewRowQualityRules";
+import {
+  CSV_IMPORT_ROW_PREVIEW_NEXT_LABEL,
+  CSV_IMPORT_ROW_PREVIEW_PAGE_SIZE,
+  CSV_IMPORT_ROW_PREVIEW_PREV_LABEL,
+  csvImportRowPreviewRangeLabel,
+} from "@/constants/csvImportRowPreviewCopy";
 
 export interface EnvironmentCsvImportModalProps {
   open: boolean;
@@ -180,6 +186,7 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
   const [deviceMismatchWarning, setDeviceMismatchWarning] = useState<string | null>(null);
   const [deviceLookupPending, setDeviceLookupPending] = useState(false);
   const [deviceLookupNote, setDeviceLookupNote] = useState<string | null>(null);
+  const [rowPreviewPage, setRowPreviewPage] = useState(0);
   const zoneSelectId = useId();
   // The full IANA list is built only while the confirmation picker is visible.
   const zoneChoices = useMemo(
@@ -398,6 +405,20 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
     () => EnvironmentCsvSaturatedRunRules.suspectRowNumbers(state.parsed?.validRows ?? []),
     [state.parsed],
   );
+  const previewRows = state.parsed?.validRows ?? [];
+  const rowPreviewPageCount = Math.max(
+    1,
+    Math.ceil(previewRows.length / CSV_IMPORT_ROW_PREVIEW_PAGE_SIZE),
+  );
+  const rowPreviewPageIndex = Math.min(rowPreviewPage, rowPreviewPageCount - 1);
+  const rowPreviewStart = rowPreviewPageIndex * CSV_IMPORT_ROW_PREVIEW_PAGE_SIZE;
+  const rowPreviewSlice = previewRows.slice(
+    rowPreviewStart,
+    rowPreviewStart + CSV_IMPORT_ROW_PREVIEW_PAGE_SIZE,
+  );
+  useEffect(() => {
+    setRowPreviewPage(0);
+  }, [state.parsed]);
   const windowPreview = buildCsvHistoryWindowPreview(
     state.parsed?.validRows ?? [],
     historyWindow,
@@ -711,7 +732,7 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
               data-testid="csv-import-row-preview"
               className="max-h-64 space-y-1 overflow-auto text-xs text-muted-foreground"
             >
-              {(state.parsed?.validRows ?? []).map((r) => (
+              {rowPreviewSlice.map((r) => (
                 <li key={r.rowNumber} className="flex flex-wrap items-center gap-2">
                   <span>{formatCsvPreviewRow(r)}</span>
                   <CsvPreviewRowQualityLabel
@@ -721,6 +742,42 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
                 </li>
               ))}
             </ul>
+            {previewRows.length > CSV_IMPORT_ROW_PREVIEW_PAGE_SIZE ? (
+              <div
+                className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
+                data-testid="csv-import-row-preview-pager"
+              >
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-testid="csv-import-row-preview-prev"
+                  disabled={rowPreviewPageIndex === 0}
+                  onClick={() => setRowPreviewPage((page) => Math.max(0, page - 1))}
+                >
+                  {CSV_IMPORT_ROW_PREVIEW_PREV_LABEL}
+                </Button>
+                <span data-testid="csv-import-row-preview-range">
+                  {csvImportRowPreviewRangeLabel(
+                    rowPreviewSlice[0]?.rowNumber ?? 0,
+                    rowPreviewSlice[rowPreviewSlice.length - 1]?.rowNumber ?? 0,
+                    previewRows.length,
+                  )}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-testid="csv-import-row-preview-next"
+                  disabled={rowPreviewPageIndex >= rowPreviewPageCount - 1}
+                  onClick={() =>
+                    setRowPreviewPage((page) => Math.min(rowPreviewPageCount - 1, page + 1))
+                  }
+                >
+                  {CSV_IMPORT_ROW_PREVIEW_NEXT_LABEL}
+                </Button>
+              </div>
+            ) : null}
             <DialogFooter>
               <Button variant="ghost" onClick={handleClose} data-testid="csv-import-cancel">
                 Cancel

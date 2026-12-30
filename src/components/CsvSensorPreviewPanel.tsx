@@ -26,7 +26,10 @@ import {
 } from "@/lib/csvSensorPreviewWarningCopy";
 import { Badge } from "@/components/ui/badge";
 import { CsvPreviewRowQualityLabel } from "@/components/CsvPreviewRowQualityLabel";
-import { csvPreviewFileRowQuality } from "@/lib/csvPreviewRowQualityRules";
+import {
+  csvPreviewFileRowQualityFromIndexes,
+  csvPreviewSuspectFileRowIndexes,
+} from "@/lib/csvPreviewRowQualityRules";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -120,6 +123,10 @@ export default function CsvSensorPreviewPanel({
   const effective = useMemo(
     () => (result && result.ok ? applySensorMappingOverrides(result, overrides) : result),
     [result, overrides],
+  );
+  const suspectFileRowIndexes = useMemo(
+    () => csvPreviewSuspectFileRowIndexes(effective?.flags ?? []),
+    [effective],
   );
 
   const window: TimeWindow = useMemo(
@@ -542,7 +549,10 @@ export default function CsvSensorPreviewPanel({
                     </span>
                     {typeof t.fileRowIndex === "number" ? (
                       <CsvPreviewRowQualityLabel
-                        quality={csvPreviewFileRowQuality(effective.flags, t.fileRowIndex)}
+                        quality={csvPreviewFileRowQualityFromIndexes(
+                          suspectFileRowIndexes,
+                          t.fileRowIndex,
+                        )}
                         testId={`csv-preview-row-quality-${t.fileRowIndex + 1}`}
                       />
                     ) : null}

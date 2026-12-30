@@ -50,7 +50,13 @@ function allGreen(contexts: string[]) {
 const MUST_BE_GREEN: string[] = normalizeMustBeGreen(PINNED.mustBeGreen).map(
   (e: { context: string }) => e.context,
 );
-const EVERY_PINNED = [...PINNED.required, ...MUST_BE_GREEN];
+const SUPPLEMENTAL_REQUIRED: string[] = (
+  Array.isArray(PINNED.supplementalRequired) ? PINNED.supplementalRequired : []
+).map((entry: { context: string }) => entry.context);
+const EVERY_PINNED = [...PINNED.required, ...MUST_BE_GREEN, ...SUPPLEMENTAL_REQUIRED];
+const SUPPLEMENTAL_ALWAYS_GREEN = allGreen(
+  SUPPLEMENTAL_REQUIRED.filter((context) => context !== "Claude locked paths"),
+);
 
 describe("queued merges with supplemental PR-only checks", () => {
   const supplementalWorkflows = [
@@ -540,14 +546,15 @@ describe("normalizeObservedChecks", () => {
     expect(tied.get("a")?.status).toBe(CHECK_STATUS.PASS);
   });
 
-  it("treats neutral as pass and skipped as NOT_MEASURED, matching GitHub's own gate", () => {
+  it("treats neutral as NEUTRAL and skipped as NOT_MEASURED, not as a measured success", () => {
     const observed = normalizeObservedChecks({
       checkRuns: [
         { name: "n", status: "completed", conclusion: "neutral", id: 1 },
         { name: "s", status: "completed", conclusion: "skipped", id: 2 },
       ],
     });
-    expect(observed.get("n")?.status).toBe(CHECK_STATUS.PASS);
+    expect(observed.get("n")?.status).toBe(CHECK_STATUS.NEUTRAL);
+    expect(observed.get("n")?.status).not.toBe(CHECK_STATUS.PASS);
     expect(observed.get("s")?.status).toBe(CHECK_STATUS.NOT_MEASURED);
   });
 
@@ -758,7 +765,7 @@ describe("auditRequiredChecks — the failures it exists to catch", () => {
     const pinned = { ...PINNED, mustBeGreen: [{ context: "opt-in-lane", alwaysRuns: false }] };
     const result = auditRequiredChecks({
       pinned,
-      checkRuns: allGreen(PINNED.required),
+      checkRuns: [...allGreen(PINNED.required), ...SUPPLEMENTAL_ALWAYS_GREEN],
       prResolution: MERGED,
     });
     expect(result.verdict).toBe(AUDIT_VERDICT.PASS);
@@ -1024,7 +1031,13 @@ describe("auditRequiredChecks — PR #769 regression (real evidence)", () => {
     expect(failing).toContain("test:security-regression");
     expect(failing).toContain("test:security-db-local");
     expect(failing).toContain("badge pgTAP (disposable local DB)");
-    expect(result.failingFindings).toHaveLength(4);
+    // Analyze (actions) and Analyze (python) already reported success on this
+    // fixture. The EcoWitt pgTAP context did not exist yet, and it is always-on,
+    // so its absence is a failing MISSING finding. Claude locked paths is
+    // conditional and stays out of the failing list when absent.
+    expect(failing).toContain("EcoWitt custom-upload claims pgTAP (disposable local Postgres)");
+    expect(failing).not.toContain("Claude locked paths");
+    expect(result.failingFindings).toHaveLength(5);
   });
 
   it("stays quiet about conditional gates that skipped or never reported on #769", () => {
@@ -1335,6 +1348,7 @@ describe("formatAuditReport", () => {
       pinned,
       checkRuns: [
         ...allGreen(PINNED.required),
+        ...SUPPLEMENTAL_ALWAYS_GREEN,
         { name: "opt-in-lane", status: "completed", conclusion: "skipped", id: 9001 },
       ],
       prResolution: MERGED,
@@ -1350,12 +1364,12 @@ describe("formatAuditReport", () => {
     const pinned = { ...PINNED, mustBeGreen: [{ context: "opt-in-lane", alwaysRuns: false }] };
     const result = auditRequiredChecks({
       pinned,
-      checkRuns: allGreen(PINNED.required),
+      checkRuns: [...allGreen(PINNED.required), ...SUPPLEMENTAL_ALWAYS_GREEN],
       prResolution: MERGED,
     });
     const report = formatAuditReport(result, { sha: "abc", prNumber: 1 });
     expect(result.verdict).toBe(AUDIT_VERDICT.PASS);
-    expect(report).toContain("1 never reported");
+    expect(report).toContain("2 never reported");
   });
 
   it("says 'went green' only when that is literally true", () => {
@@ -1387,6 +1401,7 @@ describe("formatAuditReport", () => {
       pinned,
       checkRuns: [
         ...allGreen(PINNED.required),
+        ...SUPPLEMENTAL_ALWAYS_GREEN,
         { name: "opt-in-lane", status: "completed", conclusion: "skipped", id: 9002 },
       ],
       prResolution: MERGED,
@@ -1416,5 +1431,388 @@ describe("formatAuditReport", () => {
     const report = formatAuditReport(result, { sha: "deadbeef" });
     expect(report).toContain("none — see blockers");
     expect(report).toContain("no_pull_request");
+  });
+});
+
+describe("ruleset 26731444 supplemental contexts and neutral (#3222)", () => {
+  const SUPPLEMENTAL = [
+    "Claude locked paths",
+    "EcoWitt custom-upload claims pgTAP (disposable local Postgres)",
+    "Analyze (actions)",
+    "Analyze (python)",
+  ] as const;
+
+  function supplementalEntries() {
+    return Array.isArray(PINNED.supplementalRequired) ? PINNED.supplementalRequired : [];
+  }
+
+  function greenWithSupplemental() {
+    return allGreen(EVERY_PINNED);
+  }
+
+  it("models the four ruleset 26731444 contexts outside required", () => {
+    const entries = supplementalEntries();
+    expect(PINNED.supplementalRulesetId).toBe(26731444);
+    expect(entries.map((entry: { context: string }) => entry.context).sort()).toEqual(
+      [...SUPPLEMENTAL].sort(),
+    );
+    for (const context of SUPPLEMENTAL) {
+      expect(PINNED.required).not.toContain(context);
+      expect(MUST_BE_GREEN).not.toContain(context);
+    }
+    expect(PINNED.rulesetId).toBe(24445196);
+    expect(PINNED.required).toHaveLength(35);
+    expect(PINNED.strictRequiredStatusChecksPolicy).toBe(false);
+  });
+
+  it("marks Claude locked paths conditional and the other three always-on", () => {
+    const entries = supplementalEntries();
+    const claude = entries.find(
+      (entry: { context: string }) => entry.context === "Claude locked paths",
+    );
+    expect(claude?.alwaysRuns).toBe(false);
+    for (const context of SUPPLEMENTAL.filter((name) => name !== "Claude locked paths")) {
+      const entry = entries.find((item: { context: string }) => item.context === context);
+      expect(entry?.alwaysRuns).toBe(true);
+    }
+  });
+
+  it("fails when a present supplemental context from ruleset 26731444 is red", () => {
+    const runs = greenWithSupplemental();
+    runs.find((run) => run.name === "Analyze (python)")!.conclusion = "failure";
+    const result = auditRequiredChecks({ pinned: PINNED, checkRuns: runs, prResolution: MERGED });
+    expect(result.verdict).toBe(AUDIT_VERDICT.FAIL);
+    const finding = result.failingFindings.find((item) => item.context === "Analyze (python)");
+    expect(finding?.status).toBe(CHECK_STATUS.FAIL);
+    expect(finding?.provenance).toBe("supplementalRequired");
+    const report = formatAuditReport(result, { sha: "abc", prNumber: 1 });
+    expect(report).toContain("Analyze (python)");
+    expect(report).toContain("supplementalRequired");
+  });
+
+  it("reports a conditional skip of Claude locked paths as not measured, not success and not a red", () => {
+    const runs = greenWithSupplemental();
+    runs.find((run) => run.name === "Claude locked paths")!.conclusion = "skipped";
+    const result = auditRequiredChecks({ pinned: PINNED, checkRuns: runs, prResolution: MERGED });
+    expect(result.verdict).toBe(AUDIT_VERDICT.PASS);
+    const finding = result.findings.find((item) => item.context === "Claude locked paths");
+    expect(finding?.status).toBe(CHECK_STATUS.NOT_MEASURED);
+    expect(finding?.failing).toBe(false);
+    expect(result.failingFindings.map((item) => item.context)).not.toContain("Claude locked paths");
+    const report = formatAuditReport(result, { sha: "abc", prNumber: 1 });
+    expect(report).toContain("Claude locked paths");
+    expect(report).toContain("NOT_MEASURED");
+    expect(report).not.toContain("Every pinned context ran and went green");
+  });
+
+  it("fails when an always-on supplemental context is missing", () => {
+    const runs = greenWithSupplemental().filter((run) => run.name !== "Analyze (actions)");
+    const result = auditRequiredChecks({ pinned: PINNED, checkRuns: runs, prResolution: MERGED });
+    expect(result.verdict).toBe(AUDIT_VERDICT.FAIL);
+    const finding = result.failingFindings.find((item) => item.context === "Analyze (actions)");
+    expect(finding?.status).toBe(CHECK_STATUS.MISSING);
+  });
+
+  it("fails when an always-on supplemental context was skipped", () => {
+    const runs = greenWithSupplemental();
+    runs.find(
+      (run) => run.name === "EcoWitt custom-upload claims pgTAP (disposable local Postgres)",
+    )!.conclusion = "skipped";
+    const result = auditRequiredChecks({ pinned: PINNED, checkRuns: runs, prResolution: MERGED });
+    expect(result.verdict).toBe(AUDIT_VERDICT.FAIL);
+    const finding = result.failingFindings.find(
+      (item) => item.context === "EcoWitt custom-upload claims pgTAP (disposable local Postgres)",
+    );
+    expect(finding?.status).toBe(CHECK_STATUS.NOT_MEASURED);
+  });
+
+  it("passes when every supplemental context that must run is green", () => {
+    const result = auditRequiredChecks({
+      pinned: PINNED,
+      checkRuns: greenWithSupplemental(),
+      prResolution: MERGED,
+    });
+    expect(result.verdict).toBe(AUDIT_VERDICT.PASS);
+    expect(result.counts.supplementalRequired).toBe(4);
+    for (const context of SUPPLEMENTAL) {
+      const finding = result.findings.find((item) => item.context === context);
+      expect(finding?.status).toBe(CHECK_STATUS.PASS);
+    }
+  });
+
+  it("does not treat a neutral required check as a measured success or as a false red", () => {
+    const runs = greenWithSupplemental();
+    runs.find((run) => run.name === "test:legal-seo")!.conclusion = "neutral";
+    const observed = normalizeObservedChecks({ checkRuns: runs });
+    expect(observed.get("test:legal-seo")?.status).not.toBe(CHECK_STATUS.PASS);
+    expect(observed.get("test:legal-seo")?.observed).toBe("neutral");
+
+    const result = auditRequiredChecks({ pinned: PINNED, checkRuns: runs, prResolution: MERGED });
+    expect(result.verdict).toBe(AUDIT_VERDICT.PASS);
+    expect(result.failingFindings).toHaveLength(0);
+    const finding = result.findings.find((item) => item.context === "test:legal-seo");
+    expect(finding?.status).not.toBe(CHECK_STATUS.PASS);
+    expect(finding?.failing).toBe(false);
+
+    const report = formatAuditReport(result, { sha: "abc", prNumber: 1 });
+    expect(report).toContain("test:legal-seo");
+    expect(report).toMatch(/neutral/i);
+    expect(report).not.toContain("Every pinned context ran and went green");
+  });
+
+  it("keeps a neutral check run when a newer successful commit status shares the context", () => {
+    const runs = greenWithSupplemental().map((run) =>
+      run.name === "test:legal-seo"
+        ? { ...run, conclusion: "neutral", completed_at: "2026-08-07T01:30:00Z" }
+        : run,
+    );
+    const result = auditRequiredChecks({
+      pinned: PINNED,
+      checkRuns: runs,
+      commitStatuses: [
+        {
+          context: "test:legal-seo",
+          sha: "abc",
+          state: "success",
+          id: 9,
+          created_at: "2026-08-07T01:40:00Z",
+          updated_at: "2026-08-07T01:45:00Z",
+        },
+      ],
+      prResolution: MERGED,
+    });
+    expect(result.verdict).toBe(AUDIT_VERDICT.PASS);
+    expect(result.failingFindings).toHaveLength(0);
+    const finding = result.findings.find((item) => item.context === "test:legal-seo");
+    expect(finding?.status).toBe(CHECK_STATUS.NEUTRAL);
+    expect(finding?.status).not.toBe(CHECK_STATUS.PASS);
+    const report = formatAuditReport(result, { sha: "abc", prNumber: 1 });
+    expect(report).toMatch(/neutral/i);
+    expect(report).not.toContain("Every pinned context ran and went green");
+  });
+
+  it("fails a queued claude-slice merge when the PR-head Claude locked paths guard failed", () => {
+    const resolution = {
+      kind: PR_RESOLUTION.PULL_REQUEST,
+      number: 3222,
+      headSha: "pr-head",
+      landedSha: "landed",
+      mergedAt: "2026-09-29T02:18:08Z",
+    };
+    const shaRuns = (sha: string, claude: string, idBase: number) =>
+      allGreen(EVERY_PINNED).map((run, index) => ({
+        ...run,
+        head_sha: sha,
+        id: idBase + index,
+        conclusion: run.name === "Claude locked paths" ? claude : "success",
+        started_at: "2026-09-29T00:35:39Z",
+        completed_at: "2026-09-29T01:00:00Z",
+      }));
+
+    const skippedLanded = auditRequiredChecks({
+      pinned: PINNED,
+      checkRuns: [...shaRuns("pr-head", "failure", 1000), ...shaRuns("landed", "skipped", 2000)],
+      prResolution: resolution,
+    });
+    expect(skippedLanded.verdict).toBe(AUDIT_VERDICT.FAIL);
+    expect(
+      skippedLanded.failingFindings.find((item) => item.context === "Claude locked paths")?.status,
+    ).toBe(CHECK_STATUS.FAIL);
+
+    const absentLanded = auditRequiredChecks({
+      pinned: PINNED,
+      checkRuns: [
+        ...shaRuns("pr-head", "failure", 3000),
+        ...shaRuns("landed", "skipped", 4000).filter((run) => run.name !== "Claude locked paths"),
+      ],
+      prResolution: resolution,
+    });
+    expect(absentLanded.verdict).toBe(AUDIT_VERDICT.FAIL);
+    expect(
+      absentLanded.failingFindings.find((item) => item.context === "Claude locked paths")?.status,
+    ).toBe(CHECK_STATUS.FAIL);
+
+    const landedRan = auditRequiredChecks({
+      pinned: PINNED,
+      checkRuns: [...shaRuns("pr-head", "failure", 5000), ...shaRuns("landed", "success", 6000)],
+      prResolution: resolution,
+    });
+    expect(landedRan.verdict).toBe(AUDIT_VERDICT.PASS);
+    expect(landedRan.findings.find((item) => item.context === "Claude locked paths")?.status).toBe(
+      CHECK_STATUS.PASS,
+    );
+  });
+
+  it("fails when a landed Claude locked paths skip was still unfinished at merge", () => {
+    const resolution = {
+      kind: PR_RESOLUTION.PULL_REQUEST,
+      number: 3222,
+      headSha: "pr-head",
+      landedSha: "landed",
+      mergedAt: "2026-09-29T02:18:08Z",
+    };
+    const shaRuns = (sha: string, idBase: number, claude: Record<string, string>) =>
+      allGreen(EVERY_PINNED).map((run, index) => ({
+        ...run,
+        head_sha: sha,
+        id: idBase + index,
+        conclusion: run.name === "Claude locked paths" ? claude.conclusion : "success",
+        started_at: run.name === "Claude locked paths" ? claude.started_at : "2026-09-29T00:35:39Z",
+        completed_at:
+          run.name === "Claude locked paths" ? claude.completed_at : "2026-09-29T01:00:00Z",
+      }));
+
+    const result = auditRequiredChecks({
+      pinned: PINNED,
+      checkRuns: [
+        ...shaRuns("pr-head", 7000, {
+          conclusion: "success",
+          started_at: "2026-09-29T00:35:39Z",
+          completed_at: "2026-09-29T01:00:00Z",
+        }),
+        ...shaRuns("landed", 8000, {
+          conclusion: "skipped",
+          started_at: "2026-09-29T02:00:00Z",
+          completed_at: "2026-09-29T02:30:00Z",
+        }),
+      ],
+      prResolution: resolution,
+    });
+    expect(result.verdict).toBe(AUDIT_VERDICT.FAIL);
+    const finding = result.failingFindings.find((item) => item.context === "Claude locked paths");
+    expect(finding?.status).toBe(CHECK_STATUS.FAIL);
+  });
+
+  it.each(["failure", "success"] as const)(
+    "fails when the only PR-head Claude locked paths guard starts after merge: %s",
+    (conclusion) => {
+      const resolution = {
+        kind: PR_RESOLUTION.PULL_REQUEST,
+        number: 3222,
+        headSha: "pr-head",
+        landedSha: "landed",
+        mergedAt: "2026-09-29T02:18:08Z",
+      };
+      const shaRuns = (sha: string, idBase: number, claude: Record<string, string>) =>
+        allGreen(EVERY_PINNED).map((run, index) => ({
+          ...run,
+          head_sha: sha,
+          id: idBase + index,
+          conclusion: run.name === "Claude locked paths" ? claude.conclusion : "success",
+          started_at:
+            run.name === "Claude locked paths" ? claude.started_at : "2026-09-29T00:35:39Z",
+          completed_at:
+            run.name === "Claude locked paths" ? claude.completed_at : "2026-09-29T01:00:00Z",
+        }));
+
+      const result = auditRequiredChecks({
+        pinned: PINNED,
+        checkRuns: [
+          ...shaRuns("pr-head", 9000, {
+            conclusion,
+            started_at: "2026-09-29T02:33:25Z",
+            completed_at: "2026-09-29T02:37:01Z",
+          }).filter((run) => run.name === "Claude locked paths"),
+          ...shaRuns("landed", 10000, {
+            conclusion: "skipped",
+            started_at: "2026-09-29T00:35:39Z",
+            completed_at: "2026-09-29T01:00:00Z",
+          }),
+        ],
+        prResolution: resolution,
+      });
+      expect(result.verdict).toBe(AUDIT_VERDICT.FAIL);
+      const finding = result.failingFindings.find((item) => item.context === "Claude locked paths");
+      expect(finding?.status).toBe(CHECK_STATUS.FAIL);
+      expect(finding?.lateForMerge).toBe(true);
+      expect(finding?.observed).toBe(conclusion);
+    },
+  );
+
+  it.each(["skipped", "absent"] as const)(
+    "fails when a landed commit status success hides a failed PR-head Claude locked paths check run: %s",
+    (landedCheckRun) => {
+      const resolution = {
+        kind: PR_RESOLUTION.PULL_REQUEST,
+        number: 3222,
+        headSha: "pr-head",
+        landedSha: "landed",
+        mergedAt: "2026-09-29T02:18:08Z",
+      };
+      const shaRuns = (sha: string, idBase: number, claude: string) =>
+        allGreen(EVERY_PINNED).map((run, index) => ({
+          ...run,
+          head_sha: sha,
+          id: idBase + index,
+          conclusion: run.name === "Claude locked paths" ? claude : "success",
+          started_at: "2026-09-29T00:35:39Z",
+          completed_at: "2026-09-29T01:00:00Z",
+        }));
+
+      const landedRuns = shaRuns("landed", 12000, "skipped");
+      const result = auditRequiredChecks({
+        pinned: PINNED,
+        checkRuns: [
+          ...shaRuns("pr-head", 11000, "failure"),
+          ...(landedCheckRun === "absent"
+            ? landedRuns.filter((run) => run.name !== "Claude locked paths")
+            : landedRuns),
+        ],
+        commitStatuses: [
+          {
+            context: "Claude locked paths",
+            sha: "landed",
+            state: "success",
+            id: 13000,
+            created_at: "2026-09-29T00:40:00Z",
+            updated_at: "2026-09-29T01:00:00Z",
+          },
+        ],
+        prResolution: resolution,
+      });
+      expect(result.verdict).toBe(AUDIT_VERDICT.FAIL);
+      const finding = result.failingFindings.find((item) => item.context === "Claude locked paths");
+      expect(finding?.status).toBe(CHECK_STATUS.FAIL);
+      expect(finding?.source).toBe("check_run");
+    },
+  );
+
+  it("keeps a landed Claude locked paths check run that actually ran authoritative beside a commit status", () => {
+    const resolution = {
+      kind: PR_RESOLUTION.PULL_REQUEST,
+      number: 3222,
+      headSha: "pr-head",
+      landedSha: "landed",
+      mergedAt: "2026-09-29T02:18:08Z",
+    };
+    const shaRuns = (sha: string, idBase: number, claude: string) =>
+      allGreen(EVERY_PINNED).map((run, index) => ({
+        ...run,
+        head_sha: sha,
+        id: idBase + index,
+        conclusion: run.name === "Claude locked paths" ? claude : "success",
+        started_at: "2026-09-29T00:35:39Z",
+        completed_at: "2026-09-29T01:00:00Z",
+      }));
+
+    const result = auditRequiredChecks({
+      pinned: PINNED,
+      checkRuns: [...shaRuns("pr-head", 14000, "failure"), ...shaRuns("landed", 15000, "success")],
+      commitStatuses: [
+        {
+          context: "Claude locked paths",
+          sha: "landed",
+          state: "success",
+          id: 16000,
+          created_at: "2026-09-29T00:40:00Z",
+          updated_at: "2026-09-29T01:00:00Z",
+        },
+      ],
+      prResolution: resolution,
+    });
+    expect(result.verdict).toBe(AUDIT_VERDICT.PASS);
+    expect(result.findings.find((item) => item.context === "Claude locked paths")?.status).toBe(
+      CHECK_STATUS.PASS,
+    );
   });
 });

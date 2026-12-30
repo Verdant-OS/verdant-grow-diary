@@ -125,6 +125,10 @@ import {
   QUICK_LOG_NOTE_ALREADY_SAVED_COPY,
   QuickLogNoteRepeatSaveRules,
 } from "@/lib/quickLogNoteSaveRules";
+import { QuickLogPlainNoteHistoryLookup } from "@/lib/quickLogPlainNoteHistoryLookup";
+import { QuickLogPlainNoteRepeatGuard } from "@/lib/quickLogPlainNoteRepeatGuard";
+import { QuickLogPlainNoteSessionCache } from "@/lib/quickLogPlainNoteSessionCache";
+import { QuickLogCommittedPlainNoteRules } from "@/lib/quickLogCommittedPlainNoteRules";
 import { useInRouterContext, useNavigate } from "@/lib/react-router-compat";
 import {
   buildQuickLogTimelineNavTarget,
@@ -185,6 +189,8 @@ import {
 } from "@/lib/videoAttachmentRules";
 import { buildQuickLogTargetPanel } from "@/lib/quickLogTargetPanelViewModel";
 import QuickLogTargetPanel from "@/components/QuickLogTargetPanel";
+import { QuickLogTargetButtons } from "@/components/QuickLogTargetButtons";
+import { buildQuickLogTargetButtonRow } from "@/lib/quickLogTargetButtonRules";
 import { useGrows } from "@/store/grows";
 import { dispatchQuickLogV2EntryCreated } from "@/lib/quickLogV2EntryCreatedEvent";
 import { buildQuickLogPhotoGateState } from "@/lib/quickLogPhotoGateRules";
@@ -200,6 +206,9 @@ import {
 } from "@/lib/quickLogFeedingFormViewModel";
 import { writeFeedingTypedEvent, type FeedingTypedEventInput } from "@/lib/writeFeedingTypedEvent";
 import QuickLogFeedingForm from "@/components/QuickLogFeedingForm";
+import { feedingFormReasonToUnitHelper } from "@/constants/quickLogFeedingVolumeUnitCopy";
+import { DEFAULT_FEEDING_ENTRY_UNIT } from "@/lib/quickLogFeedingVolumeUnitRules";
+import { loadPickedWaterVolumeEntryUnit } from "@/lib/waterVolumeEntryUnitPreference";
 import QuickLogWateringForm from "@/components/QuickLogWateringForm";
 import { assessQuickLogWaterSaveGate } from "@/lib/quickLogWaterSaveGateRules";
 import { assessQuickLogWaterTemperatureInput } from "@/lib/quickLogWaterTemperatureGateRules";
@@ -242,6 +251,13 @@ import {
   buildWateringVolumeDefaults,
   WATERING_VOLUME_DEFAULTS_LABEL,
 } from "@/lib/wateringVolumeDefaultsViewModel";
+import {
+  clearQuickLogWaterAmount,
+  decideQuickLogWaterPrefillForTarget,
+  isQuickLogWaterPrefillUntouched,
+  markQuickLogWaterPrefill,
+  type QuickLogWaterPrefill,
+} from "@/lib/quickLogWaterPrefillTargetRules";
 import { QuickLogRepeatLastWateringRules } from "@/lib/quickLogRepeatLastWateringRules";
 import { QuickLogSheetSaveFooterRules } from "@/lib/quickLogSheetSaveFooterRules";
 import { loadWaterVolumeEntryUnit } from "@/lib/waterVolumeEntryUnitPreference";
@@ -582,6 +598,14 @@ function QuickLogV2SheetForOwner({
   const sessionNotesRef = useRef<
     Array<{ plantId: string; note: string; eventType: string; savedAt: string }>
   >([]);
+  const plainNoteLookupRef = useRef<{
+    plantId: string | null;
+    settled: boolean;
+    queryable: boolean;
+    failed: boolean;
+    rows: unknown[];
+  }>({ plantId: null, settled: false, queryable: false, failed: false, rows: [] });
+  const videoAttachmentFailureRef = useRef<string | null>(null);
   const temperatureUnit = useTemperatureUnitPreference();
   const inRouter = useInRouterContext();
   // `useNavigate` throws when called outside a Router. The sheet is
@@ -613,6 +637,7 @@ function QuickLogV2SheetForOwner({
       growEventId?: string | null;
     },
     description: string | null = null,
+    keepOpen = false,
   ) {
     const nav = buildQuickLogTimelineNavTarget({
       growId: scope.growId,
@@ -625,7 +650,7 @@ function QuickLogV2SheetForOwner({
     if (!nav) {
       if (description) toast.success(message, { description });
       else toast.success(message);
-      onOpenChange(false);
+      if (!keepOpen) onOpenChange(false);
       return;
     }
     const matched = options.find(
@@ -651,7 +676,7 @@ function QuickLogV2SheetForOwner({
         onClick: () => navigateToTimeline(nav.href, nav.hash, nav.path),
       },
     });
-    onOpenChange(false);
+    if (!keepOpen) onOpenChange(false);
   }
 
   // Seed from open props on first paint so tent:/plant: defaultTargetKey is
@@ -755,6 +780,9 @@ function QuickLogV2SheetForOwner({
     Record<string, number>
   >({});
   const [wateringVolumeDefaultsApplied, setWateringVolumeDefaultsApplied] = useState(false);
+  // The amount copied from a target's last watering, and whose it was, so a
+  // target change can tell an untouched copy (clear) from grower edits (keep).
+  const [waterPrefill, setWaterPrefill] = useState<QuickLogWaterPrefill | null>(null);
   const [postSave, setPostSave] = useState<QuickLogPostSaveSuccess | null>(null);
   const [visitMode, setVisitMode] = useState<GrowWalkVisitMode>("fast_check");
   // A Watering refused for history review is not retryable; it uses the
@@ -913,6 +941,16 @@ function QuickLogV2SheetForOwner({
   // rapid re-taps during photo capture/upload cannot enqueue a second
   // insert before the first resolves. Reset in try/finally.
   const photoDiaryInFlightRef = useRef(false);
+  const pendingAttachmentRef = useRef<{
+    entryId: string;
+    growId: string;
+    tentId: string | null;
+    plantId: string | null;
+    photoPath: string;
+    noteRaw: string;
+    action: QuickLogV2Action;
+  } | null>(null);
+  const [attachmentRetryPending, setAttachmentRetryPending] = useState(false);
   // Pattern-A draft-input race guards (temperature unit reactivity): each
   // pins the ACTIVE temperatureUnit at the moment its paired raw draft
   // transitions from empty to non-empty, so a live preference flip (e.g.
@@ -1017,6 +1055,44 @@ function QuickLogV2SheetForOwner({
     () => resolveQuickLogV2Target(options, form.selectedKey),
     [options, form.selectedKey],
   );
+  const plainNoteLookupPlantId =
+    resolvedTarget.ok && typeof resolvedTarget.plantId === "string" ? resolvedTarget.plantId : null;
+  useEffect(() => {
+    if (!open || !plainNoteLookupPlantId) {
+      plainNoteLookupRef.current = {
+        plantId: null,
+        settled: false,
+        queryable: false,
+        failed: false,
+        rows: [],
+      };
+      return;
+    }
+    let cancelled = false;
+    plainNoteLookupRef.current = {
+      plantId: plainNoteLookupPlantId,
+      settled: false,
+      queryable: false,
+      failed: false,
+      rows: [],
+    };
+    void QuickLogPlainNoteHistoryLookup.lookupRecentSamePlant({
+      plantId: plainNoteLookupPlantId,
+      now: new Date(),
+    }).then((lookup) => {
+      if (cancelled) return;
+      plainNoteLookupRef.current = {
+        plantId: plainNoteLookupPlantId,
+        settled: true,
+        queryable: lookup.queryable,
+        failed: lookup.failed,
+        rows: lookup.rows,
+      };
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, plainNoteLookupPlantId]);
   // A remembered plant is an offer on a genuinely global/null-target open,
   // never an implicit default. Pair the record with the account key that
   // produced it so an account switch fails closed during the effect boundary.
@@ -1225,6 +1301,26 @@ function QuickLogV2SheetForOwner({
       }),
     [recentWateringsQ.data, resolvedContext.plantId],
   );
+
+  // A target change must not carry one target's last amount into another. The
+  // untouched copy is cleared so the new target's own prefill (or none)
+  // applies; an amount the grower changed is theirs and stays. Runs for every
+  // way the target can change, and never while a submission is frozen.
+  useEffect(() => {
+    if (submissionLockedRef.current) return;
+    const decision = decideQuickLogWaterPrefillForTarget({
+      prefill: waterPrefill,
+      targetKey: form.selectedKey,
+      form: wateringForm,
+    });
+    if (decision === "none") return;
+    setWaterPrefill(null);
+    if (decision === "keep") return;
+    setWateringForm(clearQuickLogWaterAmount);
+    largeWaterSessionRef.current = { inFlight: false, confirmedKey: null };
+    setLargeWaterConfirmedKey(null);
+    setWateringVolumeDefaultsApplied(false);
+  }, [form.selectedKey, waterPrefill, wateringForm, submissionLocked]);
 
   const isLoadingContext = Boolean(plantsQ.isLoading || tentsQ.isLoading);
   const hasFetchError = Boolean(plantsQ.isError || tentsQ.isError);
@@ -1520,7 +1616,12 @@ function QuickLogV2SheetForOwner({
       clearLargeWaterConfirmation();
       setMaturityEvidenceForm(EMPTY_QUICK_LOG_MATURITY_EVIDENCE_FORM);
       setFeedingDefaultsApplied(Boolean(restoredPrefill));
-      setWateringVolumeDefaultsApplied(false);
+      // Same for a restored water amount that was filled in, not typed.
+      const restoredWaterPrefill = restorable?.wateringPrefill
+        ? markQuickLogWaterPrefill(restorable.form.selectedKey, restorable.wateringPrefill)
+        : null;
+      setWaterPrefill(restoredWaterPrefill);
+      setWateringVolumeDefaultsApplied(Boolean(restoredWaterPrefill));
       setLocalError(restorable?.saveFailed ? QUICK_LOG_OBSERVATION_SAVE_ERROR : null);
       setNoteFirstSaveFailedMessage(
         restorable?.saveFailed ? QUICK_LOG_OBSERVATION_SAVE_ERROR : null,
@@ -1531,6 +1632,8 @@ function QuickLogV2SheetForOwner({
       setFailedWaterPhotoUpload(false);
       setWaterPhotoOmitted(false);
       setExactRetryPending(false);
+      pendingAttachmentRef.current = null;
+      setAttachmentRetryPending(false);
       setHistoryCheckRequired(false);
       setPersistedNote(undefined);
       setMismatchedReceipt(null);
@@ -1559,10 +1662,21 @@ function QuickLogV2SheetForOwner({
       setTentPlantAutoApplied(false);
       resetPhotoSelection();
     } else {
+      pendingAttachmentRef.current = null;
+      setAttachmentRetryPending(false);
       setTargetFilterQuery("");
       setTentPlantAutoApplied(false);
     }
   }, [open, defaultTargetKey, defaultAction, seedNote, seedWaterVolumeMl, user?.id]);
+
+  // The draft reset above returns early while a recovery fence is set, so a
+  // close in that state would otherwise keep the prior photo retry.
+  useEffect(() => {
+    if (open) return;
+    pendingAttachmentRef.current = null;
+    setAttachmentRetryPending(false);
+    videoAttachmentFailureRef.current = null;
+  }, [open]);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -1580,9 +1694,7 @@ function QuickLogV2SheetForOwner({
         form.action === "water"
           ? quickLogWateringDraftFields(
               wateringForm,
-              wateringVolumeDefaultsApplied
-                ? applyWateringVolumeDefaultsToForm(wateringVolumeDefaults).volumeMl
-                : null,
+              wateringVolumeDefaultsApplied ? (waterPrefill?.volumeMl ?? null) : null,
             )
           : null,
       feeding:
@@ -1636,6 +1748,16 @@ function QuickLogV2SheetForOwner({
             wateringTempEntryUnit: wateringTempEntryUnitRef.current,
           }
         : {}),
+      ...(draftDetails.watering &&
+      waterPrefill?.targetKey === form.selectedKey &&
+      isQuickLogWaterPrefillUntouched(wateringForm, waterPrefill)
+        ? {
+            wateringPrefill: {
+              volumeMl: waterPrefill.volumeMl,
+              volumeEntryText: waterPrefill.volumeEntryText,
+            },
+          }
+        : {}),
       ...(draftDetails.feeding
         ? { feeding: draftDetails.feeding, feedingTempEntryUnit: feedingTempEntryUnitRef.current }
         : {}),
@@ -1658,7 +1780,7 @@ function QuickLogV2SheetForOwner({
     wateringForm,
     feedingDefaultsApplied,
     wateringVolumeDefaultsApplied,
-    wateringVolumeDefaults,
+    waterPrefill,
     postSave,
     localError,
     structuredInput,
@@ -1766,16 +1888,19 @@ function QuickLogV2SheetForOwner({
     if (wateringVolumeDefaultsApplied) return;
     if (!wateringVolumeDefaults.defaults) return;
     if (wateringForm.volumeMl.trim() !== "") return;
+    const { volumeMl } = applyWateringVolumeDefaultsToForm(wateringVolumeDefaults);
     setWateringForm((previous) => ({
       ...previous,
-      volumeMl: applyWateringVolumeDefaultsToForm(wateringVolumeDefaults).volumeMl,
+      volumeMl,
       // The field shows this stored ml in the entry unit; never a stale typed text.
       volumeEntryText: undefined,
     }));
+    setWaterPrefill(markQuickLogWaterPrefill(form.selectedKey, { volumeMl }));
     setWateringVolumeDefaultsApplied(true);
   }, [
     open,
     form.action,
+    form.selectedKey,
     wateringVolumeDefaults,
     wateringVolumeDefaultsApplied,
     wateringForm.volumeMl,
@@ -1790,6 +1915,23 @@ function QuickLogV2SheetForOwner({
     if (submissionLockedRef.current) return;
     setForm((prev) => (prev[k] === v ? prev : { ...prev, [k]: v }));
   };
+
+  // Shared by the target dropdown and the one-tap target buttons.
+  const selectTarget = (key: string) => {
+    if (videoValidationInFlightRef.current) resetVideoSelection();
+    setField("selectedKey", key);
+    setLocalError(null);
+    setSaveStatus("");
+  };
+  // The dropdown never reports the option already chosen; a button can be
+  // tapped again. That tap changes nothing and clears nothing.
+  const selectTargetButton = (key: string) => {
+    if (contextBlocked || submissionLockedRef.current || key === form.selectedKey) return;
+    selectTarget(key);
+  };
+  const targetButtonRow = contextBlocked
+    ? null
+    : buildQuickLogTargetButtonRow({ options, selectedKey: form.selectedKey, openTentId });
 
   // A response marker describes a PLANT. If the grower switches the target to
   // a tent after picking Better/Same/Worse, the chips disappear but the line
@@ -1870,6 +2012,7 @@ function QuickLogV2SheetForOwner({
       setWateringForm(EMPTY_QUICKLOG_WATERING_FORM);
       wateringTempEntryUnitRef.current = null;
       clearLargeWaterConfirmation();
+      setWaterPrefill(null);
       setWateringVolumeDefaultsApplied(false);
     }
     // Entering feed → maturity evidence surface hides; clear its draft
@@ -2065,6 +2208,7 @@ function QuickLogV2SheetForOwner({
     photoPath: string;
     noteRaw: string;
     action: QuickLogV2Action;
+    entryId?: string;
   }): Promise<QuickLogAttachmentWriteResult> {
     // Sync re-entry guard: if a photo-diary insert is already in
     // flight, drop the second call rather than creating a duplicate
@@ -2087,6 +2231,7 @@ function QuickLogV2SheetForOwner({
         photoPath: input.photoPath,
         noteRaw: input.noteRaw,
         action: input.action,
+        entryId: input.entryId,
       });
     } catch {
       return {
@@ -2126,6 +2271,8 @@ function QuickLogV2SheetForOwner({
     wateringStarterRevisionRef.current = null;
     setForm(restored.form);
     setWateringForm(restored.wateringForm);
+    // The frozen entry is what the grower submitted, never a prefill.
+    setWaterPrefill(null);
     manualTempEntryUnitRef.current = "celsius";
     wateringTempEntryUnitRef.current = "celsius";
     const historyCheck = Boolean(record.historyCheckReason);
@@ -2286,6 +2433,7 @@ function QuickLogV2SheetForOwner({
         if (queuedRepeat) {
           setField("action", "water");
           setWateringForm(queuedRepeat);
+          setWaterPrefill(markQuickLogWaterPrefill(form.selectedKey, queuedRepeat));
         }
         releaseUnstartedLargeWaterConfirm();
         return;
@@ -2418,12 +2566,23 @@ function QuickLogV2SheetForOwner({
       return;
     }
 
-    // Only a plain note can repeat: typed readings or a photo make a new entry.
+    // Only a plain note can repeat: typed readings, a photo, or a video make a new entry.
     const plainNoteForm =
       !photoFile &&
+      !videoFile &&
+      !structuredHasContent &&
+      !hasQuickLogMaturityEvidence(maturityEvidenceForm) &&
       [form.temperatureC, form.humidityPct, form.vpdKpa].every(
         (value) => String(value ?? "").trim().length === 0,
       );
+    const lookupSnapshot = QuickLogPlainNoteRepeatGuard.settledSnapshot(
+      plainNoteLookupRef.current,
+      resolved.plantId,
+    );
+    // The locked same-tick save contract requires the first RPC before any
+    // await. A settled prefetch decides the repeat here. Until that prefetch
+    // lands, diary rows and the session cache still decide, and the cache
+    // stays on so a confirmed note in this session cannot slip through.
     const repeatNote =
       !pendingManualSubmission &&
       (form.action === "note" || Boolean(queuedRepeat)) &&
@@ -2434,7 +2593,16 @@ function QuickLogV2SheetForOwner({
         eventType: "note",
         recentEntries: [
           ...sessionNotesRef.current,
-          ...QuickLogNoteRepeatSaveRules.candidatesFromDiaryRows(recentDiaryRef.current),
+          ...QuickLogPlainNoteRepeatGuard.recentEntriesFromKnown({
+            plantId: resolved.plantId,
+            diaryRows: recentDiaryRef.current,
+            ownerId: user?.id ?? null,
+            lookupRows: lookupSnapshot?.rows ?? [],
+            lookupQueryable: lookupSnapshot?.queryable === true,
+            lookupFailed: lookupSnapshot?.failed === true,
+            useCache: lookupSnapshot ? undefined : true,
+            now: new Date(),
+          }),
         ],
         now: new Date(),
       });
@@ -2495,7 +2663,14 @@ function QuickLogV2SheetForOwner({
             },
           });
       if (mapped.ok !== true) {
-        setLocalError(feedingFormReasonToHelper(mapped.reason));
+        setLocalError(
+          feedingFormReasonToUnitHelper(
+            mapped.reason,
+            feedingForm.volumeEntryUnit ??
+              loadPickedWaterVolumeEntryUnit() ??
+              DEFAULT_FEEDING_ENTRY_UNIT,
+          ),
+        );
         return;
       }
       if (!user?.id || !canContinueNote()) {
@@ -3212,7 +3387,15 @@ function QuickLogV2SheetForOwner({
       return;
     }
 
-    if (submissionAction === "note" && resolved.plantId && submissionNote.trim()) {
+    const committedPlainNote =
+      submissionAction === "note" &&
+      exactManualSubmission != null &&
+      QuickLogCommittedPlainNoteRules.isCommittedPlainNote({
+        payload: exactManualSubmission.payload,
+        attachments: exactManualSubmission.recovery.attachments,
+        uploadedPath: exactManualSubmission.uploadedPath,
+      });
+    if (committedPlainNote && resolved.plantId && submissionNote.trim()) {
       const savedAt = new Date().toISOString();
       sessionNotesRef.current = [
         {
@@ -3223,6 +3406,15 @@ function QuickLogV2SheetForOwner({
         },
         ...sessionNotesRef.current,
       ];
+      if (user?.id) {
+        QuickLogPlainNoteSessionCache.remember({
+          ownerId: user.id,
+          plantId: resolved.plantId,
+          note: submissionNote,
+          eventType: "note",
+          savedAt,
+        });
+      }
     }
 
     setExactRetryPending(false);
@@ -3272,6 +3464,8 @@ function QuickLogV2SheetForOwner({
         if (exactSubmission && !canContinueNote()) return;
       }
     } else if (uploadedPath && confirmedScope.growId) {
+      const minted = globalThis.crypto?.randomUUID?.();
+      const photoEntryId = typeof minted === "string" && minted.trim() !== "" ? minted : undefined;
       const photoEntry = await createPhotoDiaryEntry({
         growId: confirmedScope.growId,
         tentId: confirmedScope.tentId,
@@ -3279,10 +3473,13 @@ function QuickLogV2SheetForOwner({
         photoPath: uploadedPath,
         noteRaw: submissionNote,
         action: submissionAction,
+        entryId: photoEntryId,
       });
       if (exactSubmission && !canContinueNote()) return;
       if (photoEntry.ok) {
         photoAttached = true;
+        pendingAttachmentRef.current = null;
+        setAttachmentRetryPending(false);
       } else {
         const failure = photoEntry as { message: string; ambiguous?: boolean };
         mediaFailure = failure.message;
@@ -3295,6 +3492,17 @@ function QuickLogV2SheetForOwner({
             .from("diary-photos")
             .remove([uploadedPath])
             .catch(() => {});
+        } else if (photoEntryId) {
+          pendingAttachmentRef.current = {
+            entryId: photoEntryId,
+            growId: confirmedScope.growId,
+            tentId: confirmedScope.tentId,
+            plantId: confirmedScope.plantId,
+            photoPath: uploadedPath,
+            noteRaw: submissionNote,
+            action: submissionAction,
+          };
+          setAttachmentRetryPending(true);
         }
       }
     }
@@ -3317,6 +3525,7 @@ function QuickLogV2SheetForOwner({
       }
       if (!upload.ok) {
         mediaFailure = (upload as { message: string }).message;
+        videoAttachmentFailureRef.current = mediaFailure;
       } else {
         const videoEntry = await createVideoDiaryEntry({
           growId: confirmedScope.growId,
@@ -3332,6 +3541,7 @@ function QuickLogV2SheetForOwner({
         if (exactSubmission && !canContinueNote()) return;
         if (videoEntry.ok) {
           videoAttached = true;
+          videoAttachmentFailureRef.current = null;
         } else {
           const failure = videoEntry as { message: string; ambiguous?: boolean };
           if (!failure.ambiguous) {
@@ -3342,6 +3552,7 @@ function QuickLogV2SheetForOwner({
           }
           mediaFailure = failure.message;
           mediaFailureAmbiguous = failure.ambiguous === true;
+          videoAttachmentFailureRef.current = failure.message;
         }
       }
     }
@@ -3418,6 +3629,7 @@ function QuickLogV2SheetForOwner({
       },
       // Only a confirmed note save carries persistedNote; Water keeps its fixed message.
       buildQuickLogNoteSavedToast(res.persistedNote).description,
+      Boolean(mediaFailure),
     );
     applyQuickLogV2Refresh(queryClient, {
       targetType: resolved.targetType as "plant" | "tent",
@@ -3446,6 +3658,47 @@ function QuickLogV2SheetForOwner({
       savedAt: new Date().toISOString(),
     });
   };
+
+  async function handleAttachmentRetry() {
+    const pending = pendingAttachmentRef.current;
+    if (!pending || photoDiaryInFlightRef.current) return;
+    const photoEntry = await createPhotoDiaryEntry(pending);
+    if (pendingAttachmentRef.current !== pending) return;
+    if (!photoEntry.ok) {
+      const failure = photoEntry as { message: string; ambiguous?: boolean };
+      setLocalError(
+        failure.ambiguous
+          ? `Log saved — attachment status uncertain: ${failure.message}`
+          : `Log saved — attachment failed: ${failure.message}`,
+      );
+      return;
+    }
+    pendingAttachmentRef.current = null;
+    setAttachmentRetryPending(false);
+    if (recoveryStorageFence) {
+      setLocalError(
+        wateringStorageFence
+          ? WATERING_RECOVERY_CLEAR_FAILED
+          : feedingStorageFence
+            ? FEEDING_RECOVERY_CLEAR_FAILED
+            : NOTE_RECOVERY_CLEAR_FAILED,
+      );
+    } else if (videoAttachmentFailureRef.current) {
+      setLocalError(`Log saved — attachment failed: ${videoAttachmentFailureRef.current}`);
+    } else {
+      setLocalError(null);
+    }
+    applyQuickLogV2Refresh(queryClient, {
+      targetType: pending.plantId ? "plant" : "tent",
+      targetId: pending.plantId ?? pending.tentId ?? pending.growId,
+      tentId: pending.tentId,
+    });
+    dispatchQuickLogV2EntryCreated({
+      createdAt: new Date().toISOString(),
+      growEventId: null,
+      source: pending.action === "water" ? "quick_log_v2_water" : "quick_log_v2",
+    });
+  }
 
   /**
    * Post-save "Log another" — rotates the client idempotency key and
@@ -3618,6 +3871,9 @@ function QuickLogV2SheetForOwner({
 
   function handleLogAnother() {
     if (recoveryStorageFence) return;
+    pendingAttachmentRef.current = null;
+    setAttachmentRetryPending(false);
+    videoAttachmentFailureRef.current = null;
     setRestoredMediaPending(false);
     idempotencyKeyRef.current = rotateQuickLogIdempotencyKey(idempotencyKeyRef.current);
     setPostSave(null);
@@ -3661,6 +3917,7 @@ function QuickLogV2SheetForOwner({
     keepSubmissionLockedRef.current = false;
     setMaturityEvidenceForm(EMPTY_QUICK_LOG_MATURITY_EVIDENCE_FORM);
     setFeedingDefaultsApplied(false);
+    setWaterPrefill(null);
     setWateringVolumeDefaultsApplied(false);
     resetPhotoSelection();
     resetVideoSelection();
@@ -3825,16 +4082,19 @@ function QuickLogV2SheetForOwner({
             </div>
           )}
 
+          {targetButtonRow && (
+            <QuickLogTargetButtons
+              row={targetButtonRow}
+              disabled={submissionLocked}
+              onSelect={selectTargetButton}
+            />
+          )}
+
           <div>
             <Label htmlFor="qlv2-target">Target</Label>
             <Select
               value={form.selectedKey ?? ""}
-              onValueChange={(v) => {
-                if (videoValidationInFlightRef.current) resetVideoSelection();
-                setField("selectedKey", v);
-                setLocalError(null);
-                setSaveStatus("");
-              }}
+              onValueChange={selectTarget}
               disabled={contextBlocked || submissionLocked}
             >
               <SelectTrigger
@@ -4186,7 +4446,7 @@ function QuickLogV2SheetForOwner({
 
           {form.action === "water" && (
             <div className="space-y-2">
-              {wateringVolumeDefaultsApplied && wateringVolumeDefaults.label && (
+              {wateringVolumeDefaultsApplied && waterPrefill && wateringVolumeDefaults.label && (
                 <div
                   data-testid="qlv2-watering-volume-defaults-label"
                   className="rounded-md border border-border/60 bg-secondary/30 px-3 py-2 text-sm text-muted-foreground"
@@ -4720,6 +4980,18 @@ function QuickLogV2SheetForOwner({
                   onClick={handleRecheckNoteStorage}
                 >
                   Try again
+                </Button>
+              )}
+              {attachmentRetryPending && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  data-testid="qlv2-attachment-retry"
+                  disabled={saveBusy || photoDiaryInFlightRef.current}
+                  onClick={() => void handleAttachmentRetry()}
+                >
+                  Retry attachment
                 </Button>
               )}
               {!postSave && !historyCheckRequired && (

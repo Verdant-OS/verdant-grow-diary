@@ -148,6 +148,9 @@ export default function GrowTargetsEditor({
   const [form, setForm] = useState<FormState>(() => emptyForm());
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadNonce, setLoadNonce] = useState(0);
+  const targetsReady = !loading && loadError === null;
 
   // Load existing row when dialog opens. Re-runs on a unit change too, so a
   // grower who flips their preference while the dialog is open sees the
@@ -156,6 +159,7 @@ export default function GrowTargetsEditor({
     if (!open || !user || !growId) return;
     let cancelled = false;
     setLoading(true);
+    setLoadError(null);
     (async () => {
       const { data, error } = await supabase
         .from("grow_targets")
@@ -166,21 +170,24 @@ export default function GrowTargetsEditor({
       if (error) {
         toast({ title: "Could not load targets", description: error.message });
         setForm(emptyForm());
+        setLoadError(error.message);
       } else {
         setForm(rowToForm(data as Record<string, unknown> | null, unit));
+        setLoadError(null);
       }
       setLoading(false);
     })();
     return () => {
       cancelled = true;
     };
-  }, [open, user, growId, toast, unit]);
+  }, [open, user, growId, toast, unit, loadNonce]);
 
   // Entry bounds (humidity 0–100 %) and min ≤ max live in growTargetRangeRules.
   const invalid = useMemo(() => findGrowTargetRangeError(form, FIELDS), [form]);
 
   async function handleSave() {
     if (!user) return;
+    if (!targetsReady) return;
     if (invalid) {
       toast({ title: "Check ranges", description: invalid });
       return;
@@ -226,6 +233,15 @@ export default function GrowTargetsEditor({
 
         {loading ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
+        ) : loadError ? (
+          <div className="space-y-2">
+            <p role="alert" className="text-sm text-destructive">
+              Could not load targets. {loadError}
+            </p>
+            <Button type="button" variant="outline" onClick={() => setLoadNonce((n) => n + 1)}>
+              Retry
+            </Button>
+          </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[60vh] overflow-y-auto">
             {FIELDS.map((f) => (
@@ -275,7 +291,7 @@ export default function GrowTargetsEditor({
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={saving}>
             Cancel
           </Button>
-          <Button onClick={handleSave} disabled={saving || loading || !!invalid}>
+          <Button onClick={handleSave} disabled={saving || loading || !!invalid || !!loadError}>
             {saving ? "Saving…" : "Save targets"}
           </Button>
         </DialogFooter>

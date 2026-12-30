@@ -15,6 +15,9 @@
 export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
 export const OG_CARD_FOOTER_BASELINE_Y = 580;
+// Match the existing gap between the final description and footer baselines
+// on cards with a three-line, 60 px title.
+const MIN_FOOTER_BASELINE_GAP = 48;
 
 /** Approximate glyph-width factor for sans-serif fonts (0.55 * font size). */
 const CHAR_WIDTH_FACTOR = 0.55;
@@ -67,7 +70,13 @@ export function categoryForPath(path: string): string {
  * Greedy word-wrap by approximate character width. Deterministic and dependency-free.
  * Falls back to hard-breaking a single word that exceeds the line budget.
  */
-export function wrapText(text: string, maxWidth: number, fontSize: number, maxLines: number): string[] {
+export function wrapText(
+  text: string,
+  maxWidth: number,
+  fontSize: number,
+  maxLines: number,
+  ellipsis: "within-budget" | "after-word" = "within-budget",
+): string[] {
   const budget = Math.max(1, Math.floor(maxWidth / (fontSize * CHAR_WIDTH_FACTOR)));
   const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
@@ -110,7 +119,9 @@ export function wrapText(text: string, maxWidth: number, fontSize: number, maxLi
     const joinedLen = lines.join(" ").length;
     if (joinedLen < text.length) {
       const last = lines[maxLines - 1];
-      const trimmed = last.length > budget - 1 ? last.slice(0, budget - 1) : last;
+      // Descriptions have room for the ellipsis beyond the estimated text width.
+      // Taking a character back from a full line can turn "your" into "you".
+      const trimmed = ellipsis === "after-word" ? last : last.slice(0, budget - 1);
       lines[maxLines - 1] = `${trimmed.replace(/[\s,;:.!?-]+$/u, "")}…`;
     }
   }
@@ -148,9 +159,20 @@ export function resolveOgCardTextLayout(input: Pick<OgCardInput, "title" | "desc
   const titleLineHeight = Math.round(titleFontSize * 1.15);
   const descriptionLineHeight = 42;
   const descriptionMaxLines = titleLines.length >= 3 ? 2 : 3;
-  const descriptionLines = wrapText(input.description, 1040, 30, descriptionMaxLines);
+  const descriptionLines = wrapText(
+    input.description,
+    1040,
+    30,
+    descriptionMaxLines,
+    "after-word",
+  );
   const lastTitleBaselineY = titleStartY + (titleLines.length - 1) * titleLineHeight;
-  const descriptionStartY = lastTitleBaselineY + titleFontSize + 32;
+  // Move the description up only if the wrapped lines would crowd the footer.
+  const descriptionSpan = Math.max(0, descriptionLines.length - 1) * descriptionLineHeight;
+  const descriptionStartY = Math.min(
+    lastTitleBaselineY + titleFontSize + 32,
+    OG_CARD_FOOTER_BASELINE_Y - MIN_FOOTER_BASELINE_GAP - descriptionSpan,
+  );
 
   return {
     titleFontSize,

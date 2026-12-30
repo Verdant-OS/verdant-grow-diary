@@ -1,6 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, waitFor } from "@testing-library/react";
+import { createElement } from "react";
+import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { load } from "js-yaml";
+import { GrowsProvider } from "@/store/grows";
 import {
   actionsFixtureUserId,
   buildActionsReadonlyReceipt,
@@ -17,21 +22,31 @@ import {
 } from "../../e2e/lib/productionQuickLogFixtureRules";
 import { PERFORMANCE_ORIGIN } from "../../e2e/lib/signedInPerformanceRules";
 
+const app = vi.hoisted(() => ({
+  client: null as unknown as SupabaseClient,
+  auth: { user: { id: "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa" }, session: null, loading: false },
+}));
+vi.mock("@/integrations/supabase/client", () => ({
+  get supabase() {
+    return app.client;
+  },
+}));
+vi.mock("@/store/auth", () => ({ useAuth: () => app.auth }));
+
 const owner = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
 const grow = "bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
 const other = "cccccccc-cccc-4ccc-cccc-cccccccccccc";
 const id = "dddddddd-dddd-4ddd-dddd-dddddddddddd";
 const sha = "a".repeat(40);
 const identity = { origin: PERFORMANCE_ORIGIN, commit: sha, dirty: false as const };
-const growUrl =
-  QUICKLOG_SMOKE_BACKEND_ORIGIN +
-  "/rest/v1/grows?select=*&is_archived=eq.false&order=created_at.desc";
+const growUrl = QUICKLOG_SMOKE_BACKEND_ORIGIN + "/rest/v1/grows?select=*&order=created_at.desc";
 const queueUrl =
   QUICKLOG_SMOKE_BACKEND_ORIGIN +
   "/rest/v1/action_queue?select=id,grow_id,tent_id,plant_id,source,action_type,target_metric,target_device,suggested_change,reason,risk_level,status,created_at&grow_id=eq." +
   grow +
   "&order=created_at.desc&limit=100";
 const growRow = { id: grow, user_id: owner, is_archived: false };
+const archivedRow = { id: other, user_id: owner, is_archived: true };
 const row = {
   id,
   grow_id: grow,
@@ -70,6 +85,12 @@ describe("fixture-owned Actions read boundary", () => {
     expect(chooseOwnedActionsGrow([...input].reverse(), 200, owner)).toBe(grow);
     expect(input[0].id).toBe(other);
   });
+  it("skips an owned archived grow and never chooses it", () => {
+    // The archived id sorts first, so sorting alone would pick it.
+    const archivedFirst = { ...archivedRow, id: owner };
+    expect(chooseOwnedActionsGrow([archivedFirst, growRow], 200, owner)).toBe(grow);
+    expect(chooseOwnedActionsGrow([growRow, archivedFirst], 200, owner)).toBe(grow);
+  });
   it.each([
     null,
     undefined,
@@ -78,7 +99,13 @@ describe("fixture-owned Actions read boundary", () => {
     [null],
     [{}],
     [{ ...growRow, user_id: other }],
-    [{ ...growRow, is_archived: true }],
+    [archivedRow],
+    [archivedRow, { ...archivedRow, id }],
+    [growRow, { ...archivedRow, user_id: id }],
+    [growRow, { ...archivedRow, id: grow }],
+    [growRow, { ...archivedRow, id: "bad" }],
+    [growRow, { ...archivedRow, is_archived: null }],
+    [growRow, { id: other, user_id: owner }],
     [growRow, growRow],
     [growRow, { ...growRow, id: other, user_id: other }],
   ])("rejects missing/foreign/archived/duplicate ownership %j", (value) =>
@@ -87,6 +114,37 @@ describe("fixture-owned Actions read boundary", () => {
   it.each([401, 403, 500, null])("never infers scope from failed grow read %s", (status) =>
     expect(chooseOwnedActionsGrow([growRow], status, owner)).toBeNull(),
   );
+  it("matches the grows request the app really sends", async () => {
+    const requests: Array<{ method: string; url: string }> = [];
+    app.client = createClient(QUICKLOG_SMOKE_BACKEND_ORIGIN, "test-publishable-key", {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      global: {
+        // Records the request instead of sending it. Nothing leaves the test.
+        fetch: async (input, init) => {
+          requests.push({
+            method: init?.method ?? "GET",
+            url: input instanceof Request ? input.url : String(input),
+          });
+          return new Response("[]", {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        },
+      },
+    });
+    const view = render(
+      createElement(
+        QueryClientProvider,
+        { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
+        createElement(GrowsProvider, null, null),
+      ),
+    );
+    const growReads = () => requests.filter(({ url }) => url.includes("/rest/v1/grows"));
+    await waitFor(() => expect(growReads()).toHaveLength(1));
+    const [{ method, url }] = growReads();
+    view.unmount();
+    expect(isActionsGrowRead(method, url), url).toBe(true);
+  });
   it("accepts only exact normal read queries", () => {
     expect(isActionsGrowRead("GET", growUrl)).toBe(true);
     expect(isScopedActionsRead("GET", queueUrl, grow)).toBe(true);
@@ -113,7 +171,10 @@ describe("fixture-owned Actions read boundary", () => {
   it.each([
     growUrl + "&select=*",
     growUrl + "&user_id=eq." + owner,
-    growUrl.replace("eq.false", "eq.true"),
+    // The app stopped filtering on is_archived in #1947, so a filtered read is not its list read.
+    growUrl + "&is_archived=eq.false",
+    growUrl + "&is_archived=eq.true",
+    growUrl.replace("select=*", "select=id"),
     growUrl + "#hash",
   ])("rejects non-canonical grow query %s", (target) =>
     expect(isActionsGrowRead("GET", target)).toBe(false),

@@ -150,7 +150,7 @@ export function selectCurrentStateSourceRows<T extends DashboardSensorTrustRow>(
 }
 
 /** Explicit quality flags other than `ok` cannot feed unlabeled telemetry. */
-function hasUsableDashboardQuality(quality: unknown): boolean {
+export function hasUsableDashboardQuality(quality: unknown): boolean {
   if (quality == null) return true; // Preserve legacy rows created before quality was exposed.
   if (typeof quality !== "string") return false;
   const normalized = quality.trim().toLowerCase();

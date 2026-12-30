@@ -207,9 +207,32 @@ describe("static public SEO documents", () => {
       expect.arrayContaining(["WebPage", "FAQPage", "BreadcrumbList"]),
     );
     expect(typesAt("/guides/what-to-log-in-a-grow-journal")).toEqual(
-      expect.arrayContaining(["WebPage", "FAQPage", "BreadcrumbList"]),
+      expect.arrayContaining(["WebPage", "FAQPage", "BreadcrumbList", "Article"]),
     );
-    expect(typesAt("/guides/what-to-log-in-a-grow-journal")).not.toContain("Article");
+    const whatToLogBlocks = (byPath.get("/guides/what-to-log-in-a-grow-journal")?.metadata.jsonLd ??
+      []) as Array<Record<string, unknown>>;
+    const whatToLogArticles = whatToLogBlocks.filter((block) => block["@type"] === "Article");
+    expect(whatToLogArticles).toHaveLength(1);
+    expect(whatToLogArticles[0]).toMatchObject({
+      headline: "What to log in a grow journal — and what you can safely skip",
+      dateModified: "2026-07-30",
+      author: {
+        "@type": "Organization",
+        name: "Verdant Grow Diary",
+        url: "https://verdantgrowdiary.com",
+      },
+      publisher: {
+        "@type": "Organization",
+        name: "Verdant Grow Diary",
+        url: "https://verdantgrowdiary.com",
+      },
+      mainEntityOfPage: {
+        "@type": "WebPage",
+        "@id": "https://verdantgrowdiary.com/guides/what-to-log-in-a-grow-journal",
+      },
+    });
+    // modifiedOn is the Reviewed date. This guide has no publishedOn.
+    expect(whatToLogArticles[0]).not.toHaveProperty("datePublished");
     expect(typesAt("/guides/cannabis-grow-light-distance-and-schedule")).toEqual(
       expect.arrayContaining(["WebPage", "FAQPage", "BreadcrumbList", "Article"]),
     );

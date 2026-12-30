@@ -78,9 +78,30 @@ describe("grow-stage care guide schema in the SSR route head", () => {
     expect(canonicals).toEqual([{ rel: "canonical", href: URL }]);
   });
 
-  it("emits no Article, NewsArticle, BlogPosting, datePublished or dateModified", () => {
+  it("emits one Article with Organization author and publisher and no fabricated dates", () => {
     const nodes = headNodes();
-    for (const type of ["Article", "NewsArticle", "BlogPosting"]) {
+    const articles = ofType(nodes, "Article");
+    expect(articles).toHaveLength(1);
+    expect(articles[0]).toMatchObject({
+      "@type": "Article",
+      headline: "Grow-stage care guide",
+      url: URL,
+      author: {
+        "@type": "Organization",
+        name: "Verdant Grow Diary",
+        url: "https://verdantgrowdiary.com",
+      },
+      publisher: {
+        "@type": "Organization",
+        name: "Verdant Grow Diary",
+        url: "https://verdantgrowdiary.com",
+      },
+      mainEntityOfPage: { "@type": "WebPage", "@id": URL },
+    });
+    // This page has no publishedOn or modifiedOn in source. Do not invent dates.
+    expect(articles[0]).not.toHaveProperty("datePublished");
+    expect(articles[0]).not.toHaveProperty("dateModified");
+    for (const type of ["NewsArticle", "BlogPosting"]) {
       expect(ofType(nodes, type)).toHaveLength(0);
     }
     const serialized = JSON.stringify(nodes);

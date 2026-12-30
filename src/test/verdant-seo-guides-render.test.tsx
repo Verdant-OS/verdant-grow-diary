@@ -301,7 +301,37 @@ describe("/guides/:slug detail — public render", () => {
     renderAt("/guides/sensor-truth-grow-room");
     expect(screen.queryByTestId("guide-byline")).toBeNull();
     expect(screen.queryByTestId("guide-last-updated")).toBeNull();
-    expect(readStaticRouteJsonLd("/guides/sensor-truth-grow-room", "Article")).toBeNull();
+    const sensorTruthArticle = readStaticRouteJsonLd(
+      "/guides/sensor-truth-grow-room",
+      "Article",
+    ) as {
+      headline?: string;
+      datePublished?: string;
+      dateModified?: string;
+      author?: { "@type"?: string; name?: string; url?: string };
+      publisher?: { "@type"?: string; name?: string; url?: string };
+      mainEntityOfPage?: { "@type"?: string; "@id"?: string };
+    } | null;
+    expect(sensorTruthArticle).toMatchObject({
+      headline: "How to decide whether a grow-room sensor reading is trustworthy",
+      dateModified: "2026-08-02",
+      author: {
+        "@type": "Organization",
+        name: "Verdant Grow Diary",
+        url: VERDANT_SITE_ORIGIN,
+      },
+      publisher: {
+        "@type": "Organization",
+        name: "Verdant Grow Diary",
+        url: VERDANT_SITE_ORIGIN,
+      },
+      mainEntityOfPage: {
+        "@type": "WebPage",
+        "@id": `${VERDANT_SITE_ORIGIN}/guides/sensor-truth-grow-room`,
+      },
+    });
+    // modifiedOn 2026-08-02 is the Reviewed date. This guide has no publishedOn.
+    expect(sensorTruthArticle).not.toHaveProperty("datePublished");
   });
 
   it("keeps every other guide and non-guide document on the previous JSON-LD bytes", () => {
@@ -309,19 +339,31 @@ describe("/guides/:slug detail — public render", () => {
     for (const guide of VERDANT_SEO_GUIDES) {
       if (optedIn.has(guide.slug)) continue;
       const url = `${VERDANT_SITE_ORIGIN}/guides/${guide.slug}`;
-      const article = guide.publishedOn
-        ? buildArticleJsonLd({
-            headline: guide.h1,
-            description: guide.description,
-            url,
-            datePublished: guide.publishedOn,
-            dateModified: guide.modifiedOn,
-            image: `${VERDANT_SITE_ORIGIN}/brand/verdant-logo-512.png`,
-            authorName: "Verdant Grow Diary",
-            publisherName: "Verdant Grow Diary",
-            siteUrl: VERDANT_SITE_ORIGIN,
-          })
-        : null;
+      const article =
+        guide.author && guide.modifiedOn
+          ? buildArticleJsonLd({
+              headline: guide.h1,
+              description: guide.description,
+              url,
+              datePublished: guide.publishedOn ?? guide.modifiedOn,
+              dateModified: guide.modifiedOn,
+              image: `${VERDANT_SITE_ORIGIN}/brand/verdant-logo-512.png`,
+              authorName: guide.author.name,
+              authorType: "Person",
+              publisherName: "Verdant Grow Diary",
+              siteUrl: VERDANT_SITE_ORIGIN,
+            })
+          : buildArticleJsonLd({
+              headline: guide.h1,
+              description: guide.description,
+              url,
+              datePublished: guide.publishedOn,
+              dateModified: guide.modifiedOn,
+              image: `${VERDANT_SITE_ORIGIN}/brand/verdant-logo-512.png`,
+              authorName: "Verdant Grow Diary",
+              publisherName: "Verdant Grow Diary",
+              siteUrl: VERDANT_SITE_ORIGIN,
+            });
       const howTo = guide.howTo
         ? buildHowToJsonLd({ url, name: guide.howTo.name, steps: guide.howTo.steps })
         : null;

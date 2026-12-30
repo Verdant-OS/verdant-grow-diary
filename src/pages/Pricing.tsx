@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "@/lib/react-router-compat";
 import {
   resolvePricingCreditPackPreselect,
@@ -75,6 +75,7 @@ import {
 } from "@/lib/checkoutPlanIntent";
 import { resolvePricingCheckoutRetryGate } from "@/lib/pricingCheckoutRetryRules";
 import { isFounderLifetimeCheckoutSku } from "@/lib/founderLifetimeCheckoutGuard";
+import { PricingPlanRank, type PricingCardId } from "@/lib/pricingPlanRank";
 
 type BillingPeriod = "monthly" | "annual";
 
@@ -175,6 +176,29 @@ export default function Pricing() {
     loading: authLoading || entitlementLoading,
     signedIn: user != null,
   });
+  // Signed-out and unverified lookups keep the public page. A resolved
+  // effective plan is read from the existing entitlement hook; this page
+  // does not grant or change that plan. displayPlanId can retain a lapsed
+  // plan after effectivePlanId has already returned to free.
+  const signedInPlanId =
+    user != null && !authLoading && !entitlementLoading && !entitlementLookupFailed
+      ? entitlement.effectivePlanId
+      : null;
+
+  function planPurchaseCta(card: PricingCardId, purchase: ReactNode) {
+    if (PricingPlanRank.showsPurchaseCta(signedInPlanId, card)) return purchase;
+    if (PricingPlanRank.isCurrentCard(signedInPlanId, card)) {
+      return (
+        <p
+          data-testid={`pricing-current-plan-${card}`}
+          className="text-center text-sm font-medium text-foreground"
+        >
+          Current plan
+        </p>
+      );
+    }
+    return <p className="text-center text-sm text-muted-foreground">Included in your plan</p>;
+  }
   // Canonical `?plan=` preselect (see resolvePricingPlanPreselect).
   // Legacy `/billing/:plan` redirects here with this exact contract.
   // NEVER auto-opens Paddle — the grower must click a Pricing CTA.
@@ -188,6 +212,18 @@ export default function Pricing() {
   const [interestPlan, setInterestPlan] = useState<SubscriberInterestPlanId>(
     preselect.plan ?? (preselect.billing === "monthly" ? "pro_monthly" : "pro_annual"),
   );
+  // `?plan=` can become readable after the first render: during an in-app
+  // redirect the router still reports the page being left (see
+  // selectCommittedLocation). Apply each new plan once, so a later toggle click
+  // wins; doing it while rendering avoids a paint with the old period.
+  const [appliedPlan, setAppliedPlan] = useState(preselect.plan);
+  if (preselect.plan !== appliedPlan) {
+    setAppliedPlan(preselect.plan);
+    if (preselect.plan && preselect.billing) {
+      setBilling(preselect.billing);
+      setInterestPlan(preselect.plan);
+    }
+  }
   // The SKU of the most recent checkout attempt, which may be a credit pack.
   // Typed as string rather than SubscriberInterestPlanId (= Exclude<PlanId,
   // "free">) because packs are deliberately not plans, yet "Try again" must
@@ -667,11 +703,9 @@ export default function Pricing() {
         <Link to="/" className="flex items-center gap-2">
           <BrandLogo size="md" showText />
         </Link>
-        <Link to="/">
-          <Button variant="outline" size="sm">
-            Back to home
-          </Button>
-        </Link>
+        <Button asChild variant="outline" size="sm" className="text-center">
+          <Link to="/">Back to home</Link>
+        </Button>
       </header>
 
       {/* Hero */}
@@ -778,6 +812,14 @@ export default function Pricing() {
         <h2 id="pricing-plans-heading" className="sr-only">
           Choose a Verdant plan
         </h2>
+        {PricingPlanRank.currentPlanMark(signedInPlanId) === "founder" ? (
+          <p
+            data-testid="pricing-current-plan"
+            className="md:col-span-2 xl:col-span-3 text-center text-sm font-medium text-foreground"
+          >
+            Current plan
+          </p>
+        ) : null}
         {/* Free */}
         <PricingCard
           testId="pricing-card-free"
@@ -787,18 +829,23 @@ export default function Pricing() {
           cadence={` / ${PRICING.free.cadence}`}
           description={PRICING.free.description}
           features={PRICING.free.features}
-          cta={
-            <Link to={freeSignupPath} className="block">
-              <Button
-                size="lg"
-                variant="outline"
-                className="w-full h-auto min-h-11 whitespace-normal"
+          cta={planPurchaseCta(
+            "free",
+            <Button
+              asChild
+              size="lg"
+              variant="outline"
+              className="w-full h-auto min-h-11 whitespace-normal"
+            >
+              <Link
+                to={freeSignupPath}
+                className="text-center"
                 onClick={() => trackPricingEvent("pricing_cta_free_clicked")}
               >
                 Start Free
-              </Button>
-            </Link>
-          }
+              </Link>
+            </Button>,
+          )}
         />
 
         {/* Pro */}
@@ -813,7 +860,8 @@ export default function Pricing() {
           highlighted
           badge={PRICING.pro.badge}
           footnote={proFootnote}
-          cta={
+          cta={planPurchaseCta(
+            "pro",
             <Button
               size="lg"
               // h-auto + whitespace-normal: the priced label ("Upgrade to
@@ -843,8 +891,8 @@ export default function Pricing() {
                   {proCadence}
                 </>
               )}
-            </Button>
-          }
+            </Button>,
+          )}
         />
 
         {/* Craft */}
@@ -858,7 +906,8 @@ export default function Pricing() {
           features={PRICING.craft.features}
           badge={PRICING.craft.badge}
           footnote={craftFootnote}
-          cta={
+          cta={planPurchaseCta(
+            "craft",
             <Button
               size="lg"
               // Same wrap-safety class set as the other priced CTAs: the
@@ -888,8 +937,8 @@ export default function Pricing() {
                   {craftCadence}
                 </>
               )}
-            </Button>
-          }
+            </Button>,
+          )}
         />
 
         {checkoutRecoveryReason && (
@@ -1377,27 +1426,30 @@ export default function Pricing() {
           history backed up, synced, and easy to revisit.
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-          <Link to={freeSignupPath}>
+          {PricingPlanRank.showsPurchaseCta(signedInPlanId, "free") ? (
+            <Button asChild size="lg" variant="outline">
+              <Link
+                to={freeSignupPath}
+                onClick={() => trackPricingEvent("pricing_cta_free_clicked", { source: "footer" })}
+              >
+                Start Free
+              </Link>
+            </Button>
+          ) : null}
+          {PricingPlanRank.showsPurchaseCta(signedInPlanId, "pro") ? (
             <Button
               size="lg"
-              variant="outline"
-              onClick={() => trackPricingEvent("pricing_cta_free_clicked", { source: "footer" })}
+              disabled={checkoutLoading || stripeCheckoutLoading}
+              data-testid="pricing-cta-pro-footer"
+              onClick={() => {
+                handlePaidIntent("pro_monthly", "pricing_cta_pro_monthly_clicked", "footer");
+              }}
             >
-              Start Free
-            </Button>
-          </Link>
-          <Button
-            size="lg"
-            disabled={checkoutLoading || stripeCheckoutLoading}
-            data-testid="pricing-cta-pro-footer"
-            onClick={() => {
-              handlePaidIntent("pro_monthly", "pricing_cta_pro_monthly_clicked", "footer");
-            }}
-          >
-            {/* Must match the SKU this button actually opens (pro_monthly —
+              {/* Must match the SKU this button actually opens (pro_monthly —
                 the footer CTA does not follow the billing toggle). */}
-            {isSkuBlocked("pro_monthly") ? "Join the Pro launch list" : "Upgrade to Pro"}
-          </Button>
+              {isSkuBlocked("pro_monthly") ? "Join the Pro launch list" : "Upgrade to Pro"}
+            </Button>
+          ) : null}
         </div>
       </section>
 

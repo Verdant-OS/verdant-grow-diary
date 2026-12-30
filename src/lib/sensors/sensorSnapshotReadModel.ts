@@ -79,6 +79,11 @@ const SOURCE_TONE: Record<SnapshotSource, SensorSnapshotReadModelTone> = {
 export interface BuildSensorSnapshotReadModelInput {
   snapshot: SensorSnapshot | null | undefined;
   truth?: SensorTruthAssessment | null;
+  /**
+   * Words to use instead of "Live sensor" when the caller's own checks doubt
+   * this capture. Ignored for every other source.
+   */
+  flaggedLiveLabel?: string | null;
   now?: number;
 }
 
@@ -138,14 +143,15 @@ export function buildSensorSnapshotReadModel(
   const invalid = truth?.hasInvalid === true;
   const warnings = truth?.reasonChips ? [...truth.reasonChips] : [];
 
-  const sourceLabel = `Source: ${SOURCE_LABEL[snapshot.source]}`;
+  const flaggedLiveLabel = snapshot.source === "live" ? (input.flaggedLiveLabel ?? null) : null;
+  const sourceLabel = `Source: ${flaggedLiveLabel ?? SOURCE_LABEL[snapshot.source]}`;
   const [, manualIdentity, transportLabel, confidenceLabel] = buildManualSensorProvenanceLabels(
     snapshot.source,
   );
   const identity = snapshot.source === "manual" ? manualIdentity : identityLabel(snapshot);
 
   const badges: SensorSnapshotReadModelBadge[] = [
-    { label: sourceLabel, tone: SOURCE_TONE[snapshot.source] },
+    { label: sourceLabel, tone: flaggedLiveLabel ? "muted" : SOURCE_TONE[snapshot.source] },
     { label: identity, tone: "muted" },
     { label: transportLabel, tone: "muted" },
     { label: confidenceLabel, tone: "muted" },

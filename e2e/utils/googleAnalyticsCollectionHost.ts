@@ -2,6 +2,7 @@ import { createServer, request as httpRequest, type IncomingMessage, type Server
 import { connect as netConnect, type Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import { test } from "@playwright/test";
+import { blockPostHogRequests } from "./blockPostHogRequests";
 
 /**
  * Point a GA spec's document host at verdantgrowdiary.com (#2693) while the
@@ -73,11 +74,12 @@ export function pointSpecAtGoogleAnalyticsCollectionHost(
       await apply(launchOptionsForCollectionHost(collectionBrowserName(browserName), proxyPort));
     },
   });
-  if (!options.reportAutomation) {
-    test.beforeEach(async ({ context }) => {
+  test.beforeEach(async ({ context }) => {
+    await blockPostHogRequests(context);
+    if (!options.reportAutomation) {
       await context.addInitScript({ content: PRESENT_AS_INTERACTIVE_BROWSER_SCRIPT });
-    });
-  }
+    }
+  });
   // Listen in the worker only. Playwright also loads this file to collect tests,
   // and a second bind on the same port fails. The browser launches after this hook.
   test.beforeAll(async () => {

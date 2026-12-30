@@ -109,12 +109,14 @@ export default function PhenoStressTestingSection({
   const [issues, setIssues] = useState<PhenoStressIssues>({});
   const [saving, setSaving] = useState(false);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const patch = <K extends keyof PhenoStressObservationDraft>(
     key: K,
     value: PhenoStressObservationDraft[K],
   ) => {
     setSavedMessage(null);
+    setSaveError(null);
     setDraft((prev) => ({ ...prev, [key]: value }));
   };
 
@@ -140,6 +142,7 @@ export default function PhenoStressTestingSection({
 
     if (onPersist) {
       setSaving(true);
+      setSaveError(null);
       try {
         const ok = await onPersist({
           plantId: draft.candidateId,
@@ -156,7 +159,14 @@ export default function PhenoStressTestingSection({
           linkedDiaryEntryId: nullIfBlank(draft.diaryEntryRef),
           notes: nullIfBlank(draft.notes),
         });
-        if (ok) setSavedMessage("Saved to candidate record.");
+        if (!ok) {
+          setSaveError("Could not save this stress observation. Try again.");
+          return;
+        }
+        setSavedMessage("Saved to candidate record.");
+      } catch {
+        setSaveError("Could not save this stress observation. Try again.");
+        return;
       } finally {
         setSaving(false);
       }
@@ -449,6 +459,15 @@ export default function PhenoStressTestingSection({
           {savedMessage && (
             <span data-testid="pheno-stress-saved" className="text-xs text-emerald-600">
               {savedMessage}
+            </span>
+          )}
+          {saveError && (
+            <span
+              data-testid="pheno-stress-save-error"
+              role="alert"
+              className="text-xs text-destructive"
+            >
+              {saveError}
             </span>
           )}
         </div>

@@ -1,8 +1,11 @@
+import type { ReactNode } from "react";
+
 import { Link } from "@/lib/react-router-compat";
 import { cn } from "@/lib/utils";
 import {
   formatGlanceHeading,
   formatGlanceToggleLabel,
+  type GlanceNameItem,
   type GlanceNameListView,
 } from "@/lib/glanceNameListRules";
 
@@ -16,6 +19,8 @@ interface Props {
   onToggle: () => void;
   testId: string;
   className?: string;
+  /** Replaces the default name chip; the list becomes a column of rows. */
+  renderRow?: (item: GlanceNameItem, itemTestId: string) => ReactNode;
 }
 
 /**
@@ -32,6 +37,7 @@ export default function GlanceNameList({
   onToggle,
   testId,
   className,
+  renderRow,
 }: Props) {
   const listId = `${testId}-list`;
   return (
@@ -46,7 +52,14 @@ export default function GlanceNameList({
       </h2>
       {view.state === "list" ? (
         <>
-          <ul id={listId} className="mt-2 flex flex-wrap gap-2" data-testid={`${testId}-items`}>
+          <ul
+            id={listId}
+            className={cn(
+              "mt-2",
+              renderRow ? "grid gap-2 sm:grid-cols-2 lg:grid-cols-3" : "flex flex-wrap gap-2",
+            )}
+            data-testid={`${testId}-items`}
+          >
             {view.items.map((item) => (
               <li
                 key={item.id}
@@ -57,13 +70,17 @@ export default function GlanceNameList({
                 )}
                 data-visibility={item.visibility}
               >
-                <Link
-                  to={item.href}
-                  className="inline-flex min-h-11 max-w-full items-center rounded-full border border-border/60 bg-secondary/40 px-3 text-sm font-medium hover:bg-secondary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-                  data-testid={`${testId}-item`}
-                >
-                  <span className="truncate">{item.label}</span>
-                </Link>
+                {renderRow ? (
+                  renderRow(item, `${testId}-item`)
+                ) : (
+                  <Link
+                    to={item.href}
+                    className="inline-flex min-h-11 max-w-full items-center rounded-full border border-border/60 bg-secondary/40 px-3 text-sm font-medium hover:bg-secondary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                    data-testid={`${testId}-item`}
+                  >
+                    <span className="truncate">{item.label}</span>
+                  </Link>
+                )}
               </li>
             ))}
           </ul>

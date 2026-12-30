@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { blockPostHogRequests } from "./blockPostHogRequests";
 
 /**
  * Analytics is consent-gated in the app: nothing gtag-related loads until the
@@ -22,6 +23,8 @@ export async function waitForAnalyticsClientReady(
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   const remaining = () => Math.max(1, deadline - Date.now());
+  // The warm-up page has its own context outside the per-test hooks.
+  await blockPostHogRequests(page.context());
   await page.route("https://www.googletagmanager.com/**", (route) => route.abort());
   await page.goto(url, { waitUntil: "domcontentloaded", timeout: remaining() });
   await expect(page.getByTestId("analytics-consent-banner")).toBeVisible({

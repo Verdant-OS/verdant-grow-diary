@@ -9,6 +9,7 @@
  * Output:
  *  - validRows: canonicalized + raw-preserving rows ready for confirm-insert
  *  - skippedRows: structured per-row reasons
+ *  - rowWarnings: row-level dispositions that do not drop an otherwise readable row
  *  - dateRange, detectedColumns, isAmbiguous (unit)
  *  - errors: file-level structured codes (wrong_file_type, file_too_large, ...)
  */
@@ -47,6 +48,14 @@ export type SkippedReason =
 export interface SkippedRow {
   rowNumber: number; // 1-based, header-excluded
   reason: SkippedReason;
+}
+
+export type CsvRowWarningReason = "ambiguous_comma_grouping";
+
+export interface CsvRowWarning {
+  rowNumber: number; // 1-based, header-excluded
+  reason: CsvRowWarningReason;
+  field: "soil_ec";
 }
 
 /**
@@ -151,6 +160,11 @@ export interface ParseEnvironmentCsvResult {
    * metric is readable. A row that imports is never also a skipped row.
    */
   unreadableSoilEcCells?: number;
+  /**
+   * Row-level dispositions that leave the row importable when another metric
+   * is readable. Ambiguous comma grouping is never silently rewritten.
+   */
+  rowWarnings?: readonly CsvRowWarning[];
   errors: ParseError[];
 }
 
@@ -306,6 +320,7 @@ export function parseEnvironmentCSVText(
   const validRows: ParsedEnvironmentRow[] = [];
   const skipped: SkippedRow[] = [];
   const unresolvedTime: UnresolvedTimeRow[] = [];
+  const rowWarnings: CsvRowWarning[] = [];
   let unreadableSoilEcCells = 0;
   let minTs = Number.POSITIVE_INFINITY;
   let maxTs = Number.NEGATIVE_INFINITY;
@@ -315,13 +330,21 @@ export function parseEnvironmentCSVText(
     const rec = rowRecord(headers, cells);
 
     const timeText = readTimestampText(rec, detected);
+    // A later full datetime can enable a standalone Time column. A date-only
+    // or other non-datetime cell in that column is still not a clock time.
+    if (
+      standaloneDateTime &&
+      timeText !== null &&
+      !CsvStandaloneTimeColumn.looksLikeDateTime(timeText)
+    ) {
+      skipped.push({ rowNumber, reason: "invalid_timestamp" });
+      return;
+    }
     const time = timeText ? interpretCsvTimestamp(timeText, sourceTimeZone) : null;
     if (!timeText || !time || time.kind === "invalid") {
       skipped.push({
         rowNumber,
-        reason: rec[detected.timestamp ?? detected.date ?? ""]
-          ? "invalid_timestamp"
-          : "missing_timestamp",
+        reason: timeText ? "invalid_timestamp" : "missing_timestamp",
       });
       return;
     }
@@ -378,7 +401,8 @@ export function parseEnvironmentCSVText(
         : parseMetric(rec[soil.temperature], -20, 80)
       : null;
     const soilMoisture = soil.moisture ? parseMetric(rec[soil.moisture], 0, 100) : null;
-    const soilEcRead = CsvSoilEcCell.read(soil.ec, soil.ec ? (rec[soil.ec] ?? "") : "");
+    const soilEcCell = soil.ec ? (rec[soil.ec] ?? "") : "";
+    const soilEcRead = CsvSoilEcCell.read(soil.ec, soilEcCell);
     let soilEc: number | null = null;
     let soilEcUnreadable = false;
     switch (soilEcRead.kind) {
@@ -390,6 +414,13 @@ export function parseEnvironmentCSVText(
       case "unreadable":
         soilEcUnreadable = true;
         unreadableSoilEcCells += 1;
+        if (CsvNumericText.hasAmbiguousCommaGrouping(soilEcCell)) {
+          rowWarnings.push({
+            rowNumber,
+            reason: "ambiguous_comma_grouping",
+            field: "soil_ec",
+          });
+        }
         break;
       case "out_of_range":
         skipped.push({ rowNumber, reason: "invalid_soil_ec" });
@@ -470,7 +501,13 @@ export function parseEnvironmentCSVText(
       skipped.length > 0 &&
       skipped.every((s) => s.reason === "no_metrics");
     return withError(
-      { ...empty, skippedRows: skipped, unreadableSoilEcCells, detectedColumns: detected },
+      {
+        ...empty,
+        skippedRows: skipped,
+        unreadableSoilEcCells,
+        rowWarnings,
+        detectedColumns: detected,
+      },
       "no_sensor_data",
       onlySoilHadValues ? soilOnlyMessage : "We couldn’t read sensor data from this file.",
     );
@@ -480,6 +517,7 @@ export function parseEnvironmentCSVText(
     validRows,
     skippedRows: skipped,
     unreadableSoilEcCells,
+    rowWarnings,
     unsupportedColumns: unsupported,
     unresolvedTimeRows: unresolvedTime,
     sourceTimeZone,
@@ -554,6 +592,7 @@ function emptyResult(): ParseEnvironmentCsvResult {
     unresolvedTimeRows: [],
     sourceTimeZone: null,
     unreadableSoilEcCells: 0,
+    rowWarnings: [],
     errors: [],
   };
 }
@@ -817,10 +856,22 @@ function collectTemperatureSample(
   return out;
 }
 
+/** Grow-plausible raw temperatures covering both °C and °F. Values outside this
+ * band (for example 999) are outliers and must not decide the column unit. */
+const TEMP_UNIT_PLAUSIBLE_MIN = -40;
+const TEMP_UNIT_PLAUSIBLE_MAX = 140;
+
 function unitFromValues(sample: number[]): { unit: RawTempUnit; ambiguous: boolean } {
   if (sample.length === 0) return { unit: "unknown", ambiguous: false };
-  const max = Math.max(...sample);
-  const min = Math.min(...sample);
+  const plausible = sample.filter(
+    (n) => Number.isFinite(n) && n >= TEMP_UNIT_PLAUSIBLE_MIN && n <= TEMP_UNIT_PLAUSIBLE_MAX,
+  );
+  // When every sampled value is outside the band, fall back to the raw
+  // min/max so an all-high Fahrenheit column (141–176) is not read as °C.
+  const decided = plausible.length > 0 ? plausible : sample.filter((n) => Number.isFinite(n));
+  if (decided.length === 0) return { unit: "unknown", ambiguous: true };
+  const max = Math.max(...decided);
+  const min = Math.min(...decided);
   if (max > 45) return { unit: "F", ambiguous: false };
   // 0–45: ambiguous overlap range (could be °C or low °F)
   if (min >= 0 && max <= 45) return { unit: "C", ambiguous: true };
@@ -844,7 +895,10 @@ function readTimestampText(rec: Record<string, string>, detected: DetectedColumn
   }
   if (detected.time) {
     const t = (rec[detected.time] ?? "").trim();
-    return CsvStandaloneTimeColumn.looksLikeDateTime(t) ? t : null;
+    // Return the original non-empty text so a bad standalone Time cell is
+    // reported as invalid_timestamp. The row loop still requires a full
+    // datetime before interpreting a standalone Time value.
+    return t || null;
   }
   return null;
 }
@@ -928,16 +982,36 @@ export class CsvStandaloneTimeColumn {
     for (const row of rows) {
       const cell = (row[idx] ?? "").trim();
       if (cell === "") continue;
-      return CsvStandaloneTimeColumn.looksLikeDateTime(cell);
+      if (CsvStandaloneTimeColumn.looksLikeDateTime(cell)) return true;
     }
     return false;
   }
 }
 
+/**
+ * Comma grouping is thousands only when the first group is 1–3 digits with no
+ * leading zero, and every later group has exactly three digits. A leading
+ * `+` or `-` is allowed. A group such as `1,5` or `0,015` is ambiguous and
+ * is rejected.
+ */
+export class CsvNumericText {
+  static readonly THOUSANDS_GROUPED = /^[+-]?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/;
+
+  static hasAmbiguousCommaGrouping(input: string): boolean {
+    const text = `${input ?? ""}`.trim();
+    return text.includes(",") && !CsvNumericText.THOUSANDS_GROUPED.test(text);
+  }
+}
+
 function parseNumber(input: string): number | null {
-  const cleaned = `${input ?? ""}`.trim().replace(/,/g, "");
-  if (cleaned === "") return null;
-  const n = Number(cleaned);
+  const trimmed = `${input ?? ""}`.trim();
+  if (trimmed === "") return null;
+  if (trimmed.includes(",")) {
+    if (!CsvNumericText.THOUSANDS_GROUPED.test(trimmed)) return null;
+    const grouped = Number(trimmed.replace(/,/g, ""));
+    return Number.isFinite(grouped) ? grouped : null;
+  }
+  const n = Number(trimmed);
   return Number.isFinite(n) ? n : null;
 }
 

@@ -480,19 +480,19 @@ function buildStaticGuideJsonLd(guide: (typeof VERDANT_SEO_GUIDES)[number]) {
           publisherName: "Verdant Grow Diary",
           siteUrl: VERDANT_SITE_ORIGIN,
         })
-      : guide.publishedOn
-        ? buildArticleJsonLd({
-            headline: guide.h1,
-            description: guide.description,
-            url,
-            datePublished: guide.publishedOn,
-            dateModified: guide.modifiedOn,
-            image: DEFAULT_OG_IMAGE,
-            authorName: "Verdant Grow Diary",
-            publisherName: "Verdant Grow Diary",
-            siteUrl: VERDANT_SITE_ORIGIN,
-          })
-        : null;
+      : buildArticleJsonLd({
+          headline: guide.h1,
+          description: guide.description,
+          url,
+          // publishedOn is the only publication date. modifiedOn is the
+          // visible Reviewed date and must not be copied into datePublished.
+          datePublished: guide.publishedOn,
+          dateModified: guide.modifiedOn,
+          image: DEFAULT_OG_IMAGE,
+          authorName: "Verdant Grow Diary",
+          publisherName: "Verdant Grow Diary",
+          siteUrl: VERDANT_SITE_ORIGIN,
+        });
   const howTo = guide.howTo
     ? buildHowToJsonLd({ url, name: guide.howTo.name, steps: guide.howTo.steps })
     : null;
@@ -512,7 +512,7 @@ function buildStaticGuideJsonLd(guide: (typeof VERDANT_SEO_GUIDES)[number]) {
       items: [...VERDANT_GUIDES_BREADCRUMB_ITEMS, { name: guide.h1, url }],
     }),
     ...(howTo ? [howTo] : []),
-    ...(article ? [article] : []),
+    article,
   ];
 }
 
@@ -746,6 +746,16 @@ const CORE_ACQUISITION_DOCUMENTS: ReadonlyArray<StaticPublicSeoDocument> = [
         description:
           "A searchable grow-stage care guide with watering, nutrients, environment, and harvest checklists for seedling, vegetative, and flower stages.",
         url: `${VERDANT_SITE_ORIGIN}/guides/grow-stage-care-guide`,
+      }),
+      buildArticleJsonLd({
+        headline: "Grow-stage care guide",
+        description:
+          "A searchable grow-stage care guide with watering, nutrients, environment, and harvest checklists for seedling, vegetative, and flower stages.",
+        url: `${VERDANT_SITE_ORIGIN}/guides/grow-stage-care-guide`,
+        image: DEFAULT_OG_IMAGE,
+        authorName: "Verdant Grow Diary",
+        publisherName: "Verdant Grow Diary",
+        siteUrl: VERDANT_SITE_ORIGIN,
       }),
       buildFaqPageJsonLd({
         pageUrl: `${VERDANT_SITE_ORIGIN}/guides/grow-stage-care-guide`,

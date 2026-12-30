@@ -552,3 +552,65 @@
     width: 100%;
   }
 }
+
+/* Redesigned Dashboard phone log bar sits flush on MobileNav.
+   The seal covers the inset around the floating nav so page text cannot
+   show through while scrolling or with the safe-area inset. */
+.dashboard-redesign-log-bar {
+  bottom: calc(
+    0.5rem + 4rem + 2px + env(safe-area-inset-bottom, 0px) + var(--analytics-consent-banner-offset, 0px)
+  );
+}
+
+@media (min-width: 768px) {
+  .dashboard-redesign {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    align-items: start;
+    column-gap: 1rem;
+  }
+
+  .dashboard-redesign-log-bar {
+    position: sticky;
+    top: 1rem;
+    bottom: auto;
+    grid-column: 2;
+    grid-row: 1 / span 40;
+  }
+}
+
+.dashboard-redesign-gap-seal {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: var(--analytics-consent-banner-offset, 0px);
+  z-index: 20;
+  height: calc(1.5rem + 4rem + env(safe-area-inset-bottom, 0px));
+  margin: 0;
+  background: hsl(var(--background));
+  pointer-events: none;
+}
+
+@media (max-width: 767px) {
+  body[data-dashboard-redesign="1"] [data-testid="mobile-quick-log-fab"] {
+    bottom: calc(
+      13.5rem + env(safe-area-inset-bottom, 0px) + var(--analytics-consent-banner-offset, 0px)
+    );
+  }
+
+  body[data-dashboard-redesign-form="1"] [data-testid="mobile-quick-log-fab"] {
+    bottom: calc(
+      24rem + env(safe-area-inset-bottom, 0px) + var(--analytics-consent-banner-offset, 0px)
+    );
+  }
+
+  body[data-dashboard-redesign="1"] .dashboard-redesign {
+    padding-right: 3.75rem;
+  }
+
+  body[data-dashboard-redesign="1"] #main-content {
+    padding-bottom: calc(
+      19rem + env(safe-area-inset-bottom, 0px) + var(--analytics-consent-banner-offset, 0px)
+    );
+  }
+}

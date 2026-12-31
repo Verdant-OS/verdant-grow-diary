@@ -334,13 +334,17 @@ export interface DashboardAlertContext {
   range: string;
 }
 
-const PAREN_RANGE_RE = /\(((?:configured target|[a-z]+ range) [^()]+)\)/i;
+// Stage names can be more than one word: "late flower range", "pre-flower range".
+const PAREN_RANGE_RE = /\(((?:configured target|[a-z]+(?:[ _-][a-z]+)* range) [^()]+)\)/i;
 const SENTENCE_RANGE_RE = /(Configured target .+?)\.(?=\s|$)/;
+/** Configured targets print the unit once ("20–26°C"); give both bounds a unit to convert. */
+const SHARED_CELSIUS_PAIR_RE = /(-?\d+(?:\.\d+)?)–(-?\d+(?:\.\d+)?°C)/g;
 
 /**
  * First-seen date and evaluated range for a saved alert row. The range is
- * read from the stored reason, already in the grower's temperature unit.
- * Missing context says so instead of being left out.
+ * read from the wording Verdant's alert rules store ("<stage> range",
+ * "default range", "configured target") and shown in the grower's temperature
+ * unit. A reason in any other wording says the range was not recorded.
  */
 export function dashboardAlertContext(
   input: { firstSeenAt: string | null | undefined; reason: string | null | undefined },
@@ -351,7 +355,11 @@ export function dashboardAlertContext(
   const firstSeen = Number.isFinite(seenMs)
     ? DASHBOARD_REDESIGN_COPY.alertFirstSeen(formatTimestamp(new Date(seenMs)))
     : DASHBOARD_REDESIGN_COPY.alertFirstSeenMissing;
-  const reason = formatAlertReasonForDisplay(input.reason, { temperatureUnit, formatTimestamp });
+  const stored =
+    temperatureUnit === "fahrenheit"
+      ? input.reason?.replace(SHARED_CELSIUS_PAIR_RE, "$1°C–$2")
+      : input.reason;
+  const reason = formatAlertReasonForDisplay(stored, { temperatureUnit, formatTimestamp });
   const match = reason.match(PAREN_RANGE_RE) ?? reason.match(SENTENCE_RANGE_RE);
   const raw = match?.[1]?.trim() ?? "";
   const range = raw

@@ -306,6 +306,12 @@ export default function DashboardRedesignSurface({
 
   if (!tent) return null;
 
+  const plantPromptText = !plantPrompt
+    ? ""
+    : tentPlants.length > 0
+      ? DASHBOARD_REDESIGN_COPY.plantRequired(plantPrompt.label, tent.name)
+      : DASHBOARD_REDESIGN_COPY.plantRequiredEmpty(plantPrompt.label, tent.name);
+
   return (
     <div data-testid="dashboard-redesign" className="dashboard-redesign space-y-4">
       <nav
@@ -499,6 +505,7 @@ export default function DashboardRedesignSurface({
                   aria-label={`${DASHBOARD_REDESIGN_COPY.notePlant} ${plant.name}`}
                   className="min-h-11 rounded-xl border border-border px-3 text-sm"
                   onClick={() => {
+                    setPlantPrompt(null);
                     setPlantTargetId(plant.id);
                     setLogKind("note");
                   }}
@@ -805,15 +812,26 @@ export default function DashboardRedesignSurface({
           </ul>
         ) : null}
 
+        {/* Always mounted, so screen readers announce the prompt when it appears. */}
+        <p
+          aria-live="polite"
+          className="sr-only"
+          data-testid="dashboard-redesign-plant-prompt-announcement"
+        >
+          {plantPromptText}
+        </p>
         {plantPrompt ? (
-          <div className="mt-3 grid gap-2" data-testid="dashboard-redesign-plant-prompt">
-            <p className="text-sm">
-              {tentPlants.length > 0
-                ? DASHBOARD_REDESIGN_COPY.plantRequired(plantPrompt.label, tent.name)
-                : DASHBOARD_REDESIGN_COPY.plantRequiredEmpty(plantPrompt.label, tent.name)}
+          <div
+            role="group"
+            aria-labelledby="dashboard-redesign-plant-prompt-label"
+            className="mt-3 grid gap-2"
+            data-testid="dashboard-redesign-plant-prompt"
+          >
+            <p id="dashboard-redesign-plant-prompt-label" className="text-sm">
+              {plantPromptText}
             </p>
             {tentPlants.length > 0 ? (
-              <ul className="grid gap-1">
+              <ul className="grid max-h-[min(16rem,40dvh)] gap-1 overflow-y-auto overscroll-contain md:max-h-none">
                 {tentPlants.map((plant) => (
                   <li key={plant.id}>
                     <button

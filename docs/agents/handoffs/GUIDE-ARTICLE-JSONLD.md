@@ -5,7 +5,7 @@ branch: cursor/guide-article-jsonld-75e5
 base: verdant-grow-diary
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3347
 head_sha: updated by the commit that edits this file
-state: CSV guide publishedOn and modifiedOn are 2026-11-03; two locked CSV date pins still expect 2026-11-02
+state: WebPage dateModified is restored to modifiedOn for every VERDANT_SEO_GUIDES page, including the CSV guide at 2026-11-03
 current_step: Push the CSV date commit, read required checks, then freeze. Do not queue, merge, or approve.
 next_action: Read required checks on PR 3347 at the new head and report the tally.
 post_merge_check: After publish, fetch /guides/import-grow-sensor-csv and confirm one Article node plus the existing HowTo and FAQPage nodes.
@@ -26,6 +26,7 @@ decisions:
 - src/test/guide-article-jsonld.test.ts now expects grow-stage datePublished 2026-07-15 and CSV Article dates 2026-11-03. The scorer-lock hook treated that file as an existing check, so it was unlocked with the owner card as the reason before the edit.
 - docs/seo/route-indexation-matrix.md lists the 27 guides that now set publishedOn, because the locked matrix test reads that sentence.
 - public/sitemap.xml lastmod for the CSV guide stays 2026-11-02. The original assignment said not to touch the sitemap.
+- WebPage dateModified is guide.modifiedOn for every VERDANT_SEO_GUIDES page. publishedOn no longer omits it. The unlocked render test reconstruction was updated to expect guide.modifiedOn, because that byte check would otherwise fail. The CSV guide test was not changed beyond the 2026-11-03 pin.
 files_touched:
 - src/constants/verdantSeoContent.ts
 - src/constants/growStageCareGuide.ts
@@ -43,6 +44,6 @@ rejected:
 - Editing src/test/verdant-guides-glossary-head-invariants.test.ts or scripts/validate-jsonld-rich-results.mjs. Neither was unlocked.
 - Changing anything in the two CSV date-pin tests other than the 2026-11-02 pin.
 gotchas:
-- guide-import-grow-sensor-csv.test.tsx now expects WebPage dateModified 2026-11-03. The builder still omits WebPage dateModified when publishedOn is set, so that assertion receives undefined. The owner unlock allowed only the date pin change.
+- Eight guides that already had publishedOn on the base omitted WebPage dateModified. Restoring dateModified for every guide also adds that field on those eight pages.
 - parser-copy.test.ts now expects modifiedOn 2026-11-03.
 - Setting publishedOn also shows the visible Published date on those guide pages. The CSV Reviewed label now reads 2026-11-03.

@@ -374,7 +374,7 @@ describe("/guides/:slug detail — public render", () => {
           description: guide.description,
           url,
           siteUrl: VERDANT_SITE_ORIGIN,
-          dateModified: guide.publishedOn ? undefined : guide.modifiedOn,
+          dateModified: guide.modifiedOn,
         }),
         buildFaqPageJsonLd({ pageUrl: url, questions: guide.faq }),
         buildBreadcrumbListJsonLd({

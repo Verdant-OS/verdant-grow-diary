@@ -502,11 +502,7 @@ function buildStaticGuideJsonLd(guide: (typeof VERDANT_SEO_GUIDES)[number]) {
       title: guide.title,
       description: guide.description,
       url,
-      dateModified: guide.author
-        ? guide.modifiedOn
-        : guide.publishedOn
-          ? undefined
-          : guide.modifiedOn,
+      dateModified: guide.modifiedOn,
     }),
     buildFaqPageJsonLd({ pageUrl: url, questions: guide.faq }),
     buildBreadcrumbListJsonLd({

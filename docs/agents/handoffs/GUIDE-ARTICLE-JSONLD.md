@@ -11,6 +11,7 @@ next_action: Read required checks on PR 3347 at the new head and report the tall
 post_merge_check: After publish, fetch /guides/import-grow-sensor-csv and confirm one Article node plus the existing HowTo and FAQPage nodes.
 active_writer: this cloud agent on cursor/guide-article-jsonld-75e5
 unlock_quote: yes, unlock src/test/verdant-seo-guides-render.test.tsx, src/test/grow-stage-care-schema-ssr.test.tsx and src/test/static-public-seo-documents.test.ts for #3347 only, to expect Article markup per my spec
+unlock_quote_csv_dates: yes, unlock src/test/guide-import-grow-sensor-csv.test.tsx and src/test/import-grow-sensor-csv-parser-copy.test.ts for #3347 only, changing just the 2026-11-02 date pin to 2026-11-03
 owner_date_quote: add publishedOn from each guide's first git commit
 owner_csv_quote: #3347 csv guide: publishedOn 2026-11-03 from its first commit, and move its modified/reviewed date to 2026-11-03 to match
 gated: scorer-locked tests, Seats A+C
@@ -35,10 +36,13 @@ files_touched:
 - src/test/verdant-seo-guides-render.test.tsx
 - src/test/grow-stage-care-schema-ssr.test.tsx
 - src/test/static-public-seo-documents.test.ts
+- src/test/guide-import-grow-sensor-csv.test.tsx
+- src/test/import-grow-sensor-csv-parser-copy.test.ts
 rejected:
 - Using modifiedOn as datePublished.
 - Editing src/test/verdant-guides-glossary-head-invariants.test.ts or scripts/validate-jsonld-rich-results.mjs. Neither was unlocked.
-- Editing src/test/guide-import-grow-sensor-csv.test.tsx or src/test/import-grow-sensor-csv-parser-copy.test.ts. Both still pin 2026-11-02 and were not unlocked.
+- Changing anything in the two CSV date-pin tests other than the 2026-11-02 pin.
 gotchas:
-- Local run after the CSV date change: guide-import-grow-sensor-csv.test.tsx expects WebPage dateModified 2026-11-02 and receives undefined, because publishedOn omits WebPage dateModified. parser-copy.test.ts expects modifiedOn 2026-11-02 and receives 2026-11-03.
+- guide-import-grow-sensor-csv.test.tsx now expects WebPage dateModified 2026-11-03. The builder still omits WebPage dateModified when publishedOn is set, so that assertion receives undefined. The owner unlock allowed only the date pin change.
+- parser-copy.test.ts now expects modifiedOn 2026-11-03.
 - Setting publishedOn also shows the visible Published date on those guide pages. The CSV Reviewed label now reads 2026-11-03.

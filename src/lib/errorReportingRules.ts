@@ -7,10 +7,11 @@
  * the production hostnames. A missing or unknown mode stays off. Outgoing
  * events drop user fields, IP, request bodies, contexts, transaction, and
  * breadcrumbs that carry content. Stack frames keep only filename, abs_path,
- * lineno, colno, and in_app. Tags are rebuilt from `manualReportTags`.
- * Free-text messages are replaced so grower text does not leave. Query strings
- * never leave. A UUID path segment, a path segment of 24 or more
- * characters, or a path segment that contains `@` or `%`, becomes `:id`.
+ * lineno, colno, and in_app. Tags are rebuilt from `manualReportTags`, plus one
+ * fixed `error_kind` category on error-screen reports. Free-text messages are
+ * replaced so grower text does not leave. Query strings never leave. A UUID
+ * path segment, a path segment of 24 or more characters, or a path segment
+ * that contains `@` or `%`, becomes `:id`.
  * `vbscript:` and the other labeled non-http
  * schemes keep the scheme and drop the payload (`vbscript:[redacted]`).
  */
@@ -351,6 +352,36 @@ function eventHandled(value: unknown): boolean | undefined {
   return undefined;
 }
 
+/** The two sources that mean a visitor saw an error screen. */
+const ERROR_SCREEN_SOURCES: ReadonlySet<string> = new Set([
+  "react_error_boundary",
+  "route_error_component",
+]);
+
+/** Chromium, Firefox and Safari wording for a script file that would not load. */
+const CHUNK_LOAD_MESSAGE =
+  /^(?:Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed)/i;
+
+/** Chromium, Safari and Firefox wording for reading from null or undefined. */
+const NULLISH_READ_MESSAGE =
+  /^(?:Cannot read properties of (?:null|undefined)\b|(?:null|undefined) is not an object\b|can't access property\b)/i;
+
+/**
+ * Names the kind of error behind an error screen before its text is erased, so
+ * a page file that failed to load can be told apart from a coding mistake.
+ * Returns a fixed category and never any part of the message. It is a hint:
+ * wording this does not know stays `other`. The outer error is the last entry.
+ */
+function errorKind(exception: unknown): "chunk_load" | "nullish_read" | "other" {
+  const values = (exception as { values?: unknown } | null | undefined)?.values;
+  const outer: unknown = Array.isArray(values) ? values.at(-1) : undefined;
+  const message = (outer as { value?: unknown } | null | undefined)?.value;
+  if (typeof message !== "string") return "other";
+  if (CHUNK_LOAD_MESSAGE.test(message)) return "chunk_load";
+  if (NULLISH_READ_MESSAGE.test(message)) return "nullish_read";
+  return "other";
+}
+
 /**
  * Small `beforeSend` floor. Returns null only when the event itself is null.
  * Drops user (including IP), contexts, transaction, request bodies, and
@@ -370,6 +401,9 @@ export function scrubEvent<T>(event: T): T {
     next.logentry = { message: REDACTED };
   }
   const tags = scrubTags(next.tags);
+  if (tags?.source && ERROR_SCREEN_SOURCES.has(tags.source)) {
+    tags.error_kind = errorKind(next.exception);
+  }
   if (tags) next.tags = tags;
   else delete next.tags;
   if (next.request && typeof next.request === "object") {

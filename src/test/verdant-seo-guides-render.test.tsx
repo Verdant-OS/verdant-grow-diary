@@ -314,6 +314,7 @@ describe("/guides/:slug detail — public render", () => {
     } | null;
     expect(sensorTruthArticle).toMatchObject({
       headline: "How to decide whether a grow-room sensor reading is trustworthy",
+      datePublished: "2026-07-03",
       dateModified: "2026-08-02",
       author: {
         "@type": "Organization",
@@ -330,8 +331,8 @@ describe("/guides/:slug detail — public render", () => {
         "@id": `${VERDANT_SITE_ORIGIN}/guides/sensor-truth-grow-room`,
       },
     });
-    // modifiedOn 2026-08-02 is the Reviewed date. This guide has no publishedOn.
-    expect(sensorTruthArticle).not.toHaveProperty("datePublished");
+    // publishedOn is the first-commit author date. modifiedOn stays the Reviewed date.
+    expect(sensorTruthArticle?.datePublished).toBe("2026-07-03");
   });
 
   it("keeps every other guide and non-guide document on the previous JSON-LD bytes", () => {

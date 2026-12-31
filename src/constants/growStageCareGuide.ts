@@ -12,6 +12,9 @@
  *   - Stage-aware ranges framed as rough targets, not universal rules.
  */
 
+/** Author date of the first commit that added this guide's content. */
+export const GROW_STAGE_CARE_GUIDE_PUBLISHED_ON = "2026-07-15";
+
 export type GrowStage = "seedling" | "veg" | "flower";
 export type CareCategory = "watering" | "nutrients" | "environment" | "harvest";
 

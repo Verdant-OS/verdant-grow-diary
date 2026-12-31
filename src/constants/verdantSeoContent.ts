@@ -584,6 +584,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       "grow-diary-app",
       "grow-log-without-spreadsheets",
     ],
+    publishedOn: "2026-07-03",
   },
   {
     slug: "grow-room-vpd-tracker",
@@ -753,6 +754,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
         note: "Technical measurement guide supporting point-specific air measurements, spatial checks, and canopy or leaf-temperature measurement. It does not make one location representative of a whole room.",
       },
     ],
+    publishedOn: "2026-07-03",
     modifiedOn: "2026-08-02",
   },
   {
@@ -1003,6 +1005,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       },
     ],
     related: ["ac-infinity-data-logging", "grow-room-vpd-tracker"],
+    publishedOn: "2026-07-03",
   },
   {
     slug: "import-grow-sensor-csv",
@@ -1335,6 +1338,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
         note: "Technical guidance supporting calibration checks, point-specific air measurements, spatial sampling, and canopy or leaf-temperature context.",
       },
     ],
+    publishedOn: "2026-07-03",
     modifiedOn: "2026-08-02",
   },
   {
@@ -1368,6 +1372,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       },
     ],
     related: ["sensor-truth-grow-room", "grow-diary-app"],
+    publishedOn: "2026-07-03",
   },
   {
     slug: "cannabis-plant-care",
@@ -1449,6 +1454,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
         note: "A controlled flowering study supporting stage, canopy, and production-context qualifiers. It is not a universal home-grow care schedule.",
       },
     ],
+    publishedOn: "2026-07-15",
     modifiedOn: "2026-07-30",
   },
   {
@@ -1496,6 +1502,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       "grow-diary-app",
       "grow-journal-app-without-account",
     ],
+    publishedOn: "2026-07-15",
   },
   {
     slug: "what-to-log-in-a-grow-journal",
@@ -1574,6 +1581,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
         note: "A controlled study illustrating why treatment, timing, location, and response must stay together when results are compared. It does not prescribe a diary format or universal target.",
       },
     ],
+    publishedOn: "2026-07-15",
     modifiedOn: "2026-07-30",
   },
   {
@@ -1622,6 +1630,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       "grow-log-without-spreadsheets",
       "grow-journal-app-without-account",
     ],
+    publishedOn: "2026-07-15",
   },
   {
     slug: "plant-watering-log",
@@ -1668,6 +1677,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       "grow-room-vpd-tracker",
       "grow-journal-app-without-account",
     ],
+    publishedOn: "2026-07-15",
   },
   {
     slug: "grow-journal-app-without-account",
@@ -1709,6 +1719,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       },
     ],
     related: ["how-to-start-a-grow-journal", "grow-journal-template", "grow-diary-app"],
+    publishedOn: "2026-07-15",
   },
   {
     slug: "daily-grow-log-checklist",
@@ -1785,6 +1796,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
         note: "A controlled study supporting the checklist's instruction to keep light and temperature evidence together. It does not validate a diagnosis or a universal daily setting.",
       },
     ],
+    publishedOn: "2026-07-15",
     modifiedOn: "2026-07-30",
   },
   {
@@ -1857,6 +1869,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       "grow-room-vpd-tracker",
       "ai-grow-doctor",
     ],
+    publishedOn: "2026-12-14",
     modifiedOn: "2026-12-14",
   },
   {
@@ -1959,6 +1972,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       "ai-grow-doctor",
       "what-to-log-in-a-grow-journal",
     ],
+    publishedOn: "2026-07-20",
   },
   {
     slug: "cannabis-nutrient-schedule",
@@ -2014,6 +2028,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       "what-to-log-in-a-grow-journal",
       "ai-grow-doctor",
     ],
+    publishedOn: "2026-07-30",
   },
   {
     slug: "cannabis-grow-light-distance-and-schedule",
@@ -2794,6 +2809,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       },
     ],
     author: { name: "Matthew Cheek" },
+    publishedOn: "2026-11-18",
     modifiedOn: "2026-11-18",
   },
   {
@@ -3009,6 +3025,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
         note: "Its own site describes a cannabis grow journal app with growing guides and a community. Read 2026-12-03.",
       },
     ],
+    publishedOn: "2026-12-03",
   },
 ];
 

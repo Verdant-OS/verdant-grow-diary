@@ -215,6 +215,7 @@ describe("static public SEO documents", () => {
     expect(whatToLogArticles).toHaveLength(1);
     expect(whatToLogArticles[0]).toMatchObject({
       headline: "What to log in a grow journal — and what you can safely skip",
+      datePublished: "2026-07-15",
       dateModified: "2026-07-30",
       author: {
         "@type": "Organization",
@@ -231,8 +232,8 @@ describe("static public SEO documents", () => {
         "@id": "https://verdantgrowdiary.com/guides/what-to-log-in-a-grow-journal",
       },
     });
-    // modifiedOn is the Reviewed date. This guide has no publishedOn.
-    expect(whatToLogArticles[0]).not.toHaveProperty("datePublished");
+    // publishedOn is the first-commit author date. modifiedOn stays the Reviewed date.
+    expect(whatToLogArticles[0]?.datePublished).toBe("2026-07-15");
     expect(typesAt("/guides/cannabis-grow-light-distance-and-schedule")).toEqual(
       expect.arrayContaining(["WebPage", "FAQPage", "BreadcrumbList", "Article"]),
     );

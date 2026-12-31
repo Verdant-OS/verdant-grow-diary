@@ -32,6 +32,7 @@ import {
   CARE_CATEGORY_ORDER,
   GROW_STAGE_CARE_CHECKLIST,
   GROW_STAGE_CARE_FAQ,
+  GROW_STAGE_CARE_GUIDE_PUBLISHED_ON,
   GROW_STAGE_LABELS,
   type CareCategory,
   type GrowStage,
@@ -752,6 +753,7 @@ const CORE_ACQUISITION_DOCUMENTS: ReadonlyArray<StaticPublicSeoDocument> = [
         description:
           "A searchable grow-stage care guide with watering, nutrients, environment, and harvest checklists for seedling, vegetative, and flower stages.",
         url: `${VERDANT_SITE_ORIGIN}/guides/grow-stage-care-guide`,
+        datePublished: GROW_STAGE_CARE_GUIDE_PUBLISHED_ON,
         image: DEFAULT_OG_IMAGE,
         authorName: "Verdant Grow Diary",
         publisherName: "Verdant Grow Diary",

@@ -86,6 +86,7 @@ describe("grow-stage care guide schema in the SSR route head", () => {
       "@type": "Article",
       headline: "Grow-stage care guide",
       url: URL,
+      datePublished: "2026-07-15",
       author: {
         "@type": "Organization",
         name: "Verdant Grow Diary",
@@ -98,14 +99,14 @@ describe("grow-stage care guide schema in the SSR route head", () => {
       },
       mainEntityOfPage: { "@type": "WebPage", "@id": URL },
     });
-    // This page has no publishedOn or modifiedOn in source. Do not invent dates.
-    expect(articles[0]).not.toHaveProperty("datePublished");
+    // datePublished is the first-commit author date of the guide content. No modifiedOn.
+    expect(articles[0]?.datePublished).toBe("2026-07-15");
     expect(articles[0]).not.toHaveProperty("dateModified");
     for (const type of ["NewsArticle", "BlogPosting"]) {
       expect(ofType(nodes, type)).toHaveLength(0);
     }
     const serialized = JSON.stringify(nodes);
-    expect(serialized).not.toContain("datePublished");
+    expect(serialized).toContain("datePublished");
     expect(serialized).not.toContain("dateModified");
   });
 });

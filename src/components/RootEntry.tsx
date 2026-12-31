@@ -12,11 +12,8 @@ import {
 import { useHydrated } from "@/hooks/useHydrated";
 import { useAuth } from "@/store/auth";
 import ServerLanding from "@/pages/Landing";
-import {
-  resolveRootEntrySurface,
-  ROOT_ENTRY_PRE_HYDRATION_SURFACE,
-  shouldTrackRootLandingPageView,
-} from "@/lib/rootEntryRules";
+import { shouldTrackRootLandingPageView } from "@/lib/rootEntryRules";
+import { RootEntrySignedInSessionMarkerRules } from "@/lib/rootEntrySignedInSessionMarkerRules";
 
 // Keep the signed-out apex light: the protected shell and dashboard chunks are
 // only requested after AuthProvider resolves an authenticated user.
@@ -79,9 +76,53 @@ export default function RootEntry() {
     hasAuthenticatedUser: Boolean(user),
   };
 
-  const surface = hydrated
-    ? resolveRootEntrySurface(rootEntryState)
-    : ROOT_ENTRY_PRE_HYDRATION_SURFACE;
+  // Read the tab session marker only after hydration. SSR and the hydration
+  // pass stay on the public landing so the hero remains in the server HTML.
+  const hasPersistedSignedInSession =
+    hydrated && typeof window !== "undefined"
+      ? RootEntrySignedInSessionMarkerRules.hasPersistedSignedInSession(window.sessionStorage)
+      : false;
+  const [pendingAuthWaitElapsed, setPendingAuthWaitElapsed] = useState(false);
+  const surface = RootEntrySignedInSessionMarkerRules.resolveHydratedSurface({
+    hydrated,
+    authLoading: loading,
+    hasAuthenticatedUser: Boolean(user),
+    hasPersistedSignedInSession,
+    pendingAuthWaitElapsed,
+  });
+  // A stale marker can keep the pre-paint flag after auth resolves signed out.
+  // Clear it here so the hero is not left hidden behind Loading.
+  useEffect(() => {
+    RootEntrySignedInSessionMarkerRules.releasePendingHomeSession({
+      hydrated,
+      authLoading: loading,
+      hasAuthenticatedUser: Boolean(user),
+    });
+  }, [hydrated, loading, user]);
+  // A marker whose session check never finishes must not hold Loading forever.
+  // After the bound, show the public hero. A later signed-in resolve still
+  // routes to the app. The timer clears on unmount and when auth resolves.
+  useEffect(() => {
+    if (
+      !RootEntrySignedInSessionMarkerRules.shouldWaitForPendingAuth({
+        hydrated,
+        authLoading: loading,
+        hasAuthenticatedUser: Boolean(user),
+        hasPersistedSignedInSession,
+      })
+    ) {
+      setPendingAuthWaitElapsed(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      RootEntrySignedInSessionMarkerRules.releasePendingHomeSessionAfterAuthWait({
+        hydrated: true,
+        hasAuthenticatedUser: Boolean(user),
+      });
+      setPendingAuthWaitElapsed(true);
+    }, RootEntrySignedInSessionMarkerRules.PENDING_AUTH_FALLBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [hydrated, loading, user, hasPersistedSignedInSession]);
   const trackLandingPageView = shouldTrackRootLandingPageView(rootEntryState);
 
   // An emailed sign-in link returns to `/` by default. When it came back with
@@ -100,7 +141,7 @@ export default function RootEntry() {
       {surface === "loading" ? (
         <RootEntryLoader />
       ) : surface === "landing" ? (
-        <>
+        <div data-root-entry-surface="landing">
           {showLinkError && linkError ? (
             <div className="mx-auto w-full max-w-xl px-4 pt-4">
               <AuthLinkErrorNotice
@@ -121,7 +162,7 @@ export default function RootEntry() {
             </div>
           ) : null}
           <Landing canonicalPath="/" trackPageView={trackLandingPageView} />
-        </>
+        </div>
       ) : (
         <AppShell>
           <Dashboard />

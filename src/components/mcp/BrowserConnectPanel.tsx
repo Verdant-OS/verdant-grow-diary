@@ -15,6 +15,7 @@ import { useNavigate, useSearchParams } from "@/lib/react-router-compat";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, Plug, PlugZap, RotateCcw, ShieldAlert } from "lucide-react";
+import { useMcpBrowserSignIn } from "@/hooks/useMcpBrowserSignIn";
 import { useAuth } from "@/store/auth";
 import {
   clearPendingAuthorization,
@@ -70,10 +71,16 @@ export type BrowserConnectPanelProps = {
   onLastAttemptChange?: (record: OAuthAttemptRecord | null) => void;
 };
 
-export default function BrowserConnectPanel({
+/** Starts over when the pass is cleared, so nothing outlives the person it belongs to. */
+export default function BrowserConnectPanel(props: BrowserConnectPanelProps = {}) {
+  const signIn = useMcpBrowserSignIn();
+  return <SignedInConnectPanel key={signIn} {...props} />;
+}
+
+function SignedInConnectPanel({
   probeToolEnabled = true,
   onLastAttemptChange,
-}: BrowserConnectPanelProps = {}) {
+}: BrowserConnectPanelProps) {
   const { user } = useAuth();
   const [params] = useSearchParams();
   const navigate = useNavigate();

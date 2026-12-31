@@ -30,6 +30,7 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Loader2, Play, PlugZap, RotateCcw, ShieldAlert } from "lucide-react";
 import { callMcpTool, hasStoredToken, type ToolCallOutcome } from "@/lib/mcp/browserOAuthClient";
+import { useMcpBrowserSignIn } from "@/hooks/useMcpBrowserSignIn";
 import { MCP_MANIFEST, getSupabaseOrigin } from "@/lib/mcp/manifestView";
 import { loadLastValidInputs, saveLastValidInputs, type ToolName } from "@/lib/mcp/lastValidInputs";
 import { readLocalToolPreferences } from "@/lib/mcp/localToolPreferences";
@@ -823,7 +824,13 @@ function FieldError({ id, message }: { id: string; message: string | null }) {
   );
 }
 
+/** Starts over when the pass is cleared, so nothing outlives the person it belongs to. */
 export default function McpToolExplorer() {
+  const signIn = useMcpBrowserSignIn();
+  return <SignedInToolExplorer key={signIn} />;
+}
+
+function SignedInToolExplorer() {
   const [connected, setConnected] = useState<boolean>(false);
   // Local per-tool preferences set on Settings → Agent integrations.
   // Initialize with manifest defaults on BOTH server and client (this

@@ -93,6 +93,14 @@ import {
   type CsvImportFailureReason,
   formatCsvPreviewRow,
 } from "@/lib/environmentCsvPreviewCopyRules";
+import { CsvPreviewRowQualityLabel } from "@/components/CsvPreviewRowQualityLabel";
+import { csvPreviewImportRowQuality } from "@/lib/csvPreviewRowQualityRules";
+import {
+  CSV_IMPORT_ROW_PREVIEW_NEXT_LABEL,
+  CSV_IMPORT_ROW_PREVIEW_PAGE_SIZE,
+  CSV_IMPORT_ROW_PREVIEW_PREV_LABEL,
+  csvImportRowPreviewRangeLabel,
+} from "@/constants/csvImportRowPreviewCopy";
 
 export interface EnvironmentCsvImportModalProps {
   open: boolean;
@@ -178,6 +186,7 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
   const [deviceMismatchWarning, setDeviceMismatchWarning] = useState<string | null>(null);
   const [deviceLookupPending, setDeviceLookupPending] = useState(false);
   const [deviceLookupNote, setDeviceLookupNote] = useState<string | null>(null);
+  const [rowPreviewPage, setRowPreviewPage] = useState(0);
   const zoneSelectId = useId();
   // The full IANA list is built only while the confirmation picker is visible.
   const zoneChoices = useMemo(
@@ -392,6 +401,35 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
     () => EnvironmentCsvSaturatedRunRules.warnings(state.parsed?.validRows ?? []),
     [state.parsed],
   );
+  const saturatedSuspectRowNumbers = useMemo(
+    () => EnvironmentCsvSaturatedRunRules.suspectRowNumbers(state.parsed?.validRows ?? []),
+    [state.parsed],
+  );
+  const previewRows = state.parsed?.validRows ?? [];
+  const rowPreviewPageCount = Math.max(
+    1,
+    Math.ceil(previewRows.length / CSV_IMPORT_ROW_PREVIEW_PAGE_SIZE),
+  );
+  const rowPreviewPageIndex = Math.min(rowPreviewPage, rowPreviewPageCount - 1);
+  const rowPreviewStart = rowPreviewPageIndex * CSV_IMPORT_ROW_PREVIEW_PAGE_SIZE;
+  const rowPreviewSlice = previewRows.slice(
+    rowPreviewStart,
+    rowPreviewStart + CSV_IMPORT_ROW_PREVIEW_PAGE_SIZE,
+  );
+  const rowPreviewPrevRef = useRef<HTMLButtonElement>(null);
+  const rowPreviewNextRef = useRef<HTMLButtonElement>(null);
+  const rowPreviewFocusTarget = useRef<"prev" | "next" | null>(null);
+  const rowPreviewParsedRef = useRef(state.parsed);
+  if (rowPreviewParsedRef.current !== state.parsed) {
+    rowPreviewParsedRef.current = state.parsed;
+    if (rowPreviewPage !== 0) setRowPreviewPage(0);
+  }
+  useEffect(() => {
+    const target = rowPreviewFocusTarget.current;
+    if (target === "prev") rowPreviewPrevRef.current?.focus();
+    if (target === "next") rowPreviewNextRef.current?.focus();
+    rowPreviewFocusTarget.current = null;
+  }, [rowPreviewPageIndex]);
   const windowPreview = buildCsvHistoryWindowPreview(
     state.parsed?.validRows ?? [],
     historyWindow,
@@ -703,12 +741,62 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
             ) : null}
             <ul
               data-testid="csv-import-row-preview"
-              className="max-h-32 space-y-1 overflow-auto text-xs text-muted-foreground"
+              className="max-h-64 space-y-1 overflow-auto text-xs text-muted-foreground"
             >
-              {(state.parsed?.validRows ?? []).slice(0, 5).map((r) => (
-                <li key={r.rowNumber}>{formatCsvPreviewRow(r)}</li>
+              {rowPreviewSlice.map((r) => (
+                <li key={r.rowNumber} className="flex flex-wrap items-center gap-2">
+                  <span>{formatCsvPreviewRow(r)}</span>
+                  <CsvPreviewRowQualityLabel
+                    quality={csvPreviewImportRowQuality(saturatedSuspectRowNumbers, r.rowNumber)}
+                    testId={`csv-import-row-quality-${r.rowNumber}`}
+                  />
+                </li>
               ))}
             </ul>
+            {previewRows.length > CSV_IMPORT_ROW_PREVIEW_PAGE_SIZE ? (
+              <div
+                className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
+                data-testid="csv-import-row-preview-pager"
+              >
+                <Button
+                  ref={rowPreviewPrevRef}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-testid="csv-import-row-preview-prev"
+                  disabled={rowPreviewPageIndex === 0}
+                  onClick={() => {
+                    const previousPage = Math.max(0, rowPreviewPageIndex - 1);
+                    if (previousPage === 0) rowPreviewFocusTarget.current = "next";
+                    setRowPreviewPage(previousPage);
+                  }}
+                >
+                  {CSV_IMPORT_ROW_PREVIEW_PREV_LABEL}
+                </Button>
+                <span data-testid="csv-import-row-preview-range" aria-live="polite">
+                  {csvImportRowPreviewRangeLabel(
+                    previewRows.length === 0 ? 0 : rowPreviewStart + 1,
+                    rowPreviewStart + rowPreviewSlice.length,
+                    previewRows.length,
+                  )}
+                </span>
+                <Button
+                  ref={rowPreviewNextRef}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-testid="csv-import-row-preview-next"
+                  disabled={rowPreviewPageIndex >= rowPreviewPageCount - 1}
+                  onClick={() => {
+                    const nextPage = Math.min(rowPreviewPageCount - 1, rowPreviewPageIndex + 1);
+                    if (nextPage >= rowPreviewPageCount - 1) rowPreviewFocusTarget.current = "prev";
+                    setRowPreviewPage(nextPage);
+                  }}
+                >
+                  {CSV_IMPORT_ROW_PREVIEW_NEXT_LABEL}
+                </Button>
+              </div>
+            ) : null}
             <DialogFooter>
               <Button variant="ghost" onClick={handleClose} data-testid="csv-import-cancel">
                 Cancel

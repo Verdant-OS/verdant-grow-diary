@@ -75,9 +75,10 @@ export interface SuspiciousFlag {
     | "lux_not_ppfd";
   message: string;
   /**
-   * File row indexes inside this run. Set only for `saturated_reading_run`,
-   * so the review plan can mark those rows suspect without labeling the
-   * normal readings in the same column.
+   * File row indexes inside a saturated run of at least the detector minimum.
+   * Set for `saturated_reading_run`, and for a whole-column `humidity_stuck`
+   * or `vwc_stuck` flag when that same detector finds the run. A stuck column
+   * shorter than the minimum keeps the warning and carries no row list.
    */
   rowIndexes?: readonly number[];
 }
@@ -412,6 +413,8 @@ function annotateWholeColumnRun(
   samples: readonly SaturatedReadingSample[],
 ): void {
   const runs = SaturatedReadingRunRules.findRuns(metric, samples);
+  if (runs.length === 0) return;
+  flag.rowIndexes = runs.flatMap((run) => [...run.rowIndexes]);
   if (runs.length !== 1) return;
   flag.message = `${flag.message} ${SaturatedReadingRunRules.describe(runs[0])}`;
 }
@@ -749,6 +752,8 @@ export interface CsvTimelinePreviewRow {
   capturedAt: string;
   values: Partial<Record<CanonicalField, string>>;
   sourceLabel: DelimitedSourceLabel;
+  /** 0-based index in the parsed file rows, matching saturated-run rowIndexes. */
+  fileRowIndex?: number;
 }
 
 export function buildCsvTimelinePreviewRows(
@@ -770,7 +775,8 @@ export function buildCsvTimelinePreviewRows(
   const slice = limit > 0 ? source.slice(0, limit) : source;
 
   const out: CsvTimelinePreviewRow[] = [];
-  for (const row of slice) {
+  for (let fileRowIndex = 0; fileRowIndex < slice.length; fileRowIndex += 1) {
+    const row = slice[fileRowIndex];
     const capturedAt = row[tsIdx] ?? "";
     if (!capturedAt) continue;
     const values: Partial<Record<CanonicalField, string>> = {};
@@ -782,6 +788,7 @@ export function buildCsvTimelinePreviewRows(
       capturedAt,
       values,
       sourceLabel: result.sourceLabel,
+      fileRowIndex,
     });
   }
   return out;

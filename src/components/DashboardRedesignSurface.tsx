@@ -3,6 +3,8 @@ import { Link } from "@/lib/react-router-compat";
 import { DASHBOARD_REDESIGN_COPY } from "@/constants/dashboardRedesignCopy";
 import {
   buildDashboardReadingTiles,
+  dashboardActivityNeedsPlant,
+  dashboardAttentionCoverage,
   dashboardLogDestinationLabel,
   dashboardRedesignLogBarBottom,
   DASHBOARD_REDESIGN_GAP_SEAL_CLASS,
@@ -29,12 +31,26 @@ export interface DashboardRedesignAlertItem {
   id: string;
   title: string;
   tentId: string | null;
+  /** Grow the alert belongs to. Omitted means it belongs to every tent's grow. */
+  growId?: string | null;
+  firstSeen?: string;
+  range?: string;
 }
 
 export interface DashboardRedesignPendingItem {
   id: string;
   suggestedChange: string;
   tentId: string | null;
+  growId?: string | null;
+}
+
+/** Which grows the alert and suggestion reads cover. */
+export interface DashboardRedesignAttentionReads {
+  alertsKnown: boolean;
+  /** Null when the alert read covered every grow. */
+  alertsGrowId: string | null;
+  pendingKnown: boolean;
+  pendingGrowId: string | null;
 }
 
 export interface DashboardRedesignSaveRequest {
@@ -67,9 +83,10 @@ export interface DashboardRedesignSurfaceProps {
   doctorHref: string;
   dailyCheckHref?: string;
   growId?: string | null;
-  attentionKnown?: boolean;
+  attentionReads?: DashboardRedesignAttentionReads;
   preferredTentId?: string | null;
   confirmation: string | null;
+  onDismissConfirmation?: () => void;
   onEditTargets?: () => void;
   onSave: (request: DashboardRedesignSaveRequest) => Promise<boolean>;
   onOpenFeed: (target: { tentId: string; plantId: string | null }) => void;
@@ -83,6 +100,15 @@ export interface DashboardRedesignSurfaceProps {
 }
 
 type LogKind = "water" | "feed" | "note" | "photo" | "more" | null;
+
+interface PlantPrompt {
+  activityId: string;
+  label: string;
+}
+
+function belongsToTentGrow(itemGrowId: string | null | undefined, tentGrowId: string | null) {
+  return itemGrowId == null || itemGrowId === tentGrowId;
+}
 
 export default function DashboardRedesignSurface({
   tents,
@@ -103,9 +129,10 @@ export default function DashboardRedesignSurface({
   doctorHref,
   dailyCheckHref = "/daily-check",
   growId = null,
-  attentionKnown = true,
+  attentionReads,
   preferredTentId = null,
   confirmation,
+  onDismissConfirmation,
   onSave,
   onOpenFeed,
   onOpenExistingLog,
@@ -126,6 +153,7 @@ export default function DashboardRedesignSurface({
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [plantPrompt, setPlantPrompt] = useState<PlantPrompt | null>(null);
   const noteRef = useRef<HTMLTextAreaElement | null>(null);
   const waterRef = useRef<HTMLInputElement | null>(null);
 
@@ -140,12 +168,27 @@ export default function DashboardRedesignSurface({
   });
   const destination = target ? dashboardLogDestinationLabel(target) : (tent?.name ?? "");
   const tiles = buildDashboardReadingTiles(tent ? readingsByTent[tent.id] : undefined);
-  const tentAlerts = alerts.filter((alert) => !tent || !alert.tentId || alert.tentId === tent.id);
-  const tentPending = pending.filter((item) => !tent || !item.tentId || item.tentId === tent.id);
+  const inTent = (
+    item: { tentId: string | null; growId?: string | null },
+    row: DashboardTentChoice,
+  ) => belongsToTentGrow(item.growId, row.growId) && (!item.tentId || item.tentId === row.id);
+  const tentAlerts = tent ? alerts.filter((alert) => inTent(alert, tent)) : alerts;
+  const tentPending = tent ? pending.filter((item) => inTent(item, tent)) : pending;
   const attentionCount = tentAlerts.length + tentPending.length;
-  const attentionCountForTent = (tentId: string) =>
-    alerts.filter((alert) => !alert.tentId || alert.tentId === tentId).length +
-    pending.filter((item) => !item.tentId || item.tentId === tentId).length;
+  const attentionCountForTent = (row: DashboardTentChoice) =>
+    alerts.filter((alert) => inTent(alert, row)).length +
+    pending.filter((item) => inTent(item, row)).length;
+  const coverage = attentionReads
+    ? dashboardAttentionCoverage({ tentGrowId: tent?.growId ?? null, ...attentionReads })
+    : "complete";
+  const coverageNote =
+    coverage === "partial-alerts"
+      ? DASHBOARD_REDESIGN_COPY.needsAttentionPartialAlerts
+      : coverage === "partial-suggestions"
+        ? DASHBOARD_REDESIGN_COPY.needsAttentionPartialSuggestions
+        : coverage === "unknown"
+          ? DASHBOARD_REDESIGN_COPY.needsAttentionUnknown
+          : null;
 
   useEffect(() => {
     if (selectedTentId && tents.some((row) => row.id === selectedTentId)) {
@@ -165,6 +208,10 @@ export default function DashboardRedesignSurface({
     const stillHere = plants.some((row) => row.id === plantTargetId && row.tentId === tentId);
     if (!stillHere) setPlantTargetId(null);
   }, [plantTargetId, plants, tent?.id]);
+
+  useEffect(() => {
+    setPlantPrompt(null);
+  }, [tent?.id]);
 
   useEffect(() => {
     document.body.dataset.dashboardRedesign = "1";
@@ -204,7 +251,36 @@ export default function DashboardRedesignSurface({
     setPlantTargetId(null);
     setShowAllPlants(false);
     setChangeOpen(false);
+    setPlantPrompt(null);
     onSelectTent?.(next);
+  }
+
+  function openExisting(activityId: string, label: string) {
+    if (!target) return;
+    if (!target.plantId && dashboardActivityNeedsPlant(activityId)) {
+      setLogKind(null);
+      setPlantPrompt({ activityId, label });
+      return;
+    }
+    setPlantPrompt(null);
+    onOpenExistingLog({
+      tentId: target.tentId,
+      growId: target.growId,
+      plantId: target.plantId,
+      activityId,
+    });
+  }
+
+  function openWithPlant(plant: DashboardPlantChoice) {
+    if (!plantPrompt || !tent?.growId) return;
+    const activityId = plantPrompt.activityId;
+    setPlantPrompt(null);
+    onOpenExistingLog({
+      tentId: tent.id,
+      growId: tent.growId,
+      plantId: plant.id,
+      activityId,
+    });
   }
 
   async function saveCurrent() {
@@ -230,6 +306,12 @@ export default function DashboardRedesignSurface({
   }
 
   if (!tent) return null;
+
+  const plantPromptText = !plantPrompt
+    ? ""
+    : tentPlants.length > 0
+      ? DASHBOARD_REDESIGN_COPY.plantRequired(plantPrompt.label, tent.name)
+      : DASHBOARD_REDESIGN_COPY.plantRequiredEmpty(plantPrompt.label, tent.name);
 
   return (
     <div data-testid="dashboard-redesign" className="dashboard-redesign space-y-4">
@@ -285,16 +367,6 @@ export default function DashboardRedesignSurface({
         </section>
       ) : null}
 
-      {confirmation ? (
-        <p
-          role="status"
-          data-testid="dashboard-redesign-confirmation"
-          className="rounded-xl border border-border bg-card px-3 py-2 text-sm"
-        >
-          {confirmation}
-        </p>
-      ) : null}
-
       <div
         role="tablist"
         aria-label={DASHBOARD_REDESIGN_COPY.tentTabsLabel}
@@ -316,12 +388,12 @@ export default function DashboardRedesignSurface({
             onClick={() => chooseTent(row)}
           >
             {row.name}
-            {attentionCountForTent(row.id) > 0 ? (
+            {attentionCountForTent(row) > 0 ? (
               <span
                 aria-hidden="true"
                 className="ml-2 rounded-full bg-amber-500 px-1.5 text-xs text-black"
               >
-                {attentionCountForTent(row.id)}
+                {attentionCountForTent(row)}
               </span>
             ) : null}
           </button>
@@ -347,21 +419,31 @@ export default function DashboardRedesignSurface({
           ) : null}
         </h2>
         {attentionCount === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            {attentionKnown
-              ? DASHBOARD_REDESIGN_COPY.needsAttentionEmpty
-              : DASHBOARD_REDESIGN_COPY.needsAttentionUnknown}
+          <p
+            className="text-sm text-muted-foreground"
+            data-testid="dashboard-redesign-attention-note"
+          >
+            {coverageNote ?? DASHBOARD_REDESIGN_COPY.needsAttentionEmpty}
           </p>
         ) : (
           <ul className="mt-2 space-y-2">
-            {attentionKnown ? null : (
-              <li className="text-sm text-muted-foreground">
-                {DASHBOARD_REDESIGN_COPY.needsAttentionUnknown}
+            {coverageNote && coverage !== "unknown" ? (
+              <li
+                className="text-sm text-muted-foreground"
+                data-testid="dashboard-redesign-attention-note"
+              >
+                {coverageNote}
               </li>
-            )}
+            ) : null}
             {tentAlerts.map((alert) => (
               <li key={alert.id} className="rounded-xl border border-border/50 p-3">
                 <p className="text-sm font-medium">{alert.title}</p>
+                {alert.firstSeen ? (
+                  <p className="text-xs text-muted-foreground">{alert.firstSeen}</p>
+                ) : null}
+                {alert.range ? (
+                  <p className="text-xs text-muted-foreground">{alert.range}</p>
+                ) : null}
                 <Link to={alertsHref} className="text-sm underline">
                   {DASHBOARD_REDESIGN_COPY.seeTrend}
                 </Link>
@@ -442,6 +524,7 @@ export default function DashboardRedesignSurface({
                   aria-label={`${DASHBOARD_REDESIGN_COPY.notePlant} ${plant.name}`}
                   className="min-h-11 rounded-xl border border-border px-3 text-sm"
                   onClick={() => {
+                    setPlantPrompt(null);
                     setPlantTargetId(plant.id);
                     setLogKind("note");
                   }}
@@ -623,20 +706,18 @@ export default function DashboardRedesignSurface({
                   onOpenFeed({ tentId: target.tentId, plantId: target.plantId });
                   return;
                 }
-                if (kind === "photo" && target) {
-                  onOpenExistingLog({
-                    tentId: target.tentId,
-                    growId: target.growId,
-                    plantId: target.plantId,
-                    activityId: "photo",
-                  });
+                if (kind === "photo") {
+                  setMoreOpen(false);
+                  openExisting("photo", DASHBOARD_REDESIGN_COPY.photo);
                   return;
                 }
                 if (kind === "more") {
+                  setPlantPrompt(null);
                   setMoreOpen((open) => !open);
                   return;
                 }
                 setMoreOpen(false);
+                setPlantPrompt(null);
                 setLogKind(kind);
               }}
             >
@@ -740,12 +821,7 @@ export default function DashboardRedesignSurface({
                   disabled={saving}
                   onClick={() => {
                     setMoreOpen(false);
-                    onOpenExistingLog({
-                      tentId: target.tentId,
-                      growId: target.growId,
-                      plantId: target.plantId,
-                      activityId,
-                    });
+                    openExisting(activityId, label);
                   }}
                 >
                   {label}
@@ -753,6 +829,70 @@ export default function DashboardRedesignSurface({
               </li>
             ))}
           </ul>
+        ) : null}
+
+        {/* Always mounted, so screen readers announce the prompt when it appears. */}
+        <p
+          aria-live="polite"
+          className="sr-only"
+          data-testid="dashboard-redesign-plant-prompt-announcement"
+        >
+          {plantPromptText}
+        </p>
+        {plantPrompt ? (
+          <div
+            role="group"
+            aria-labelledby="dashboard-redesign-plant-prompt-label"
+            className="mt-3 grid gap-2"
+            data-testid="dashboard-redesign-plant-prompt"
+          >
+            <p id="dashboard-redesign-plant-prompt-label" className="text-sm">
+              {plantPromptText}
+            </p>
+            {tentPlants.length > 0 ? (
+              <ul className="grid max-h-[min(16rem,40dvh)] gap-1 overflow-y-auto overscroll-contain md:max-h-none">
+                {tentPlants.map((plant) => (
+                  <li key={plant.id}>
+                    <button
+                      type="button"
+                      className="min-h-11 w-full rounded-xl border border-border px-3 text-left text-sm"
+                      disabled={saving}
+                      onClick={() => openWithPlant(plant)}
+                    >
+                      {DASHBOARD_REDESIGN_COPY.pickPlant(plant.name)}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <button
+              type="button"
+              className="justify-self-start text-sm underline"
+              onClick={() => setPlantPrompt(null)}
+            >
+              {DASHBOARD_REDESIGN_COPY.close}
+            </button>
+          </div>
+        ) : null}
+
+        {confirmation ? (
+          <div
+            className="mt-2 flex items-start justify-between gap-2 rounded-xl border border-border bg-background px-3 py-2"
+            data-testid="dashboard-redesign-feedback"
+          >
+            <p role="status" data-testid="dashboard-redesign-confirmation" className="text-sm">
+              {confirmation}
+            </p>
+            {onDismissConfirmation ? (
+              <button
+                type="button"
+                className="shrink-0 text-sm underline"
+                onClick={onDismissConfirmation}
+              >
+                {DASHBOARD_REDESIGN_COPY.dismiss}
+              </button>
+            ) : null}
+          </div>
         ) : null}
       </div>
 

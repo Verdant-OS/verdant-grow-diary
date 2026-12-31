@@ -20,6 +20,8 @@ import { PLANT_QUICKLOG_PREFILL_EVENT } from "@/lib/plantQuickLogPrefillRules";
 import { QUICK_LOG_V2_ENTRY_CREATED_EVENT } from "@/lib/quickLogV2EntryCreatedEvent";
 import { buildFieldNotebookTentAgeLabels } from "@/lib/fieldNotebookTentAgeRules";
 import {
+  dashboardAlertContext,
+  dashboardRecentDetail,
   newDashboardIdempotencyKey,
   type DashboardPlantChoice,
   type DashboardTentChoice,
@@ -28,7 +30,8 @@ import type { ReadingSlot } from "@/lib/fieldNotebookViewModel";
 import type { Plant, Tent } from "@/mock";
 import type { RecentItem } from "@/lib/growStatus";
 import * as dashboardScopedData from "@/hooks/useDashboardScopedData";
-import type { PendingAction } from "@/hooks/useDashboardScopedData";
+import type { PendingAction, PendingState } from "@/hooks/useDashboardScopedData";
+import { useTemperatureUnitPreference } from "@/hooks/useTemperatureUnitPreference";
 import type { AlertRow } from "@/lib/alerts";
 import { actionsPath, alertsPath, sensorsPath, timelinePath, withGrowId } from "@/lib/routes";
 
@@ -42,7 +45,13 @@ export interface DashboardRedesignMountProps {
   pendingItems: PendingAction[];
   alerts: AlertRow[];
   reloadRecent?: () => Promise<void>;
-  attentionKnown?: boolean;
+  /** The open-alert read finished for its scope. */
+  alertsKnown?: boolean;
+  /** Grow the alert read was scoped to. Null means every grow. */
+  alertsGrowId?: string | null;
+  /** The pending-suggestion read for `pendingGrowId` finished. */
+  pendingKnown?: boolean;
+  pendingGrowId?: string | null;
   onChangeGrow?: (growId: string) => void;
   onEditTargets?: () => void;
 }
@@ -93,7 +102,10 @@ export default function DashboardRedesignMount({
   pendingItems,
   alerts,
   reloadRecent,
-  attentionKnown = true,
+  alertsKnown = true,
+  alertsGrowId = null,
+  pendingKnown = true,
+  pendingGrowId = growId,
   onChangeGrow,
   onEditTargets,
 }: DashboardRedesignMountProps) {
@@ -104,6 +116,11 @@ export default function DashboardRedesignMount({
   const allPlantsQuery = useGrowPlants();
   const [confirmation, setConfirmation] = useState<string | null>(null);
   const [loadedRecent, setLoadedRecent] = useState<RecentItem[] | null>(null);
+  const [loadedPending, setLoadedPending] = useState<{
+    growId: string;
+    state: PendingState;
+  } | null>(null);
+  const temperatureUnit = useTemperatureUnitPreference();
   const [activeGrowId, setActiveGrowId] = useState<string | null>(growId);
   const [preferredTentId, setPreferredTentId] = useState<string | null>(readSelectedTentId);
   const pendingSaveRef = useRef<{ fingerprint: string; key: string } | null>(null);
@@ -142,6 +159,41 @@ export default function DashboardRedesignMount({
   useEffect(() => {
     if (activeGrowId === growId) setLoadedRecent(null);
   }, [recentKey, activeGrowId, growId]);
+
+  // The page reads suggestions for its URL scope. When the tent on screen is in
+  // another grow, read that grow's suggestions so Needs attention matches it.
+  useEffect(() => {
+    if (!activeGrowId || activeGrowId === pendingGrowId) {
+      setLoadedPending(null);
+      return;
+    }
+    let reader: typeof dashboardScopedData.readDashboardPending | undefined;
+    try {
+      // Same fallback as readDashboardRecent: a test mock may omit the export.
+      reader = dashboardScopedData.readDashboardPending;
+    } catch {
+      reader = undefined;
+    }
+    if (typeof reader !== "function") {
+      setLoadedPending({ growId: activeGrowId, state: { status: "unavailable" } });
+      return;
+    }
+    let cancelled = false;
+    setLoadedPending({ growId: activeGrowId, state: { status: "loading" } });
+    reader(activeGrowId).then(
+      (state) => {
+        if (!cancelled) setLoadedPending({ growId: activeGrowId, state });
+      },
+      () => {
+        if (!cancelled) {
+          setLoadedPending({ growId: activeGrowId, state: { status: "unavailable" } });
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [activeGrowId, pendingGrowId]);
 
   useEffect(() => {
     function onEntryCreated() {
@@ -275,6 +327,16 @@ export default function DashboardRedesignMount({
     return true;
   }
 
+  const pendingFromLoad =
+    loadedPending && loadedPending.growId === activeGrowId ? loadedPending : null;
+  const shownPending = pendingFromLoad
+    ? pendingFromLoad.state.status === "ok"
+      ? pendingFromLoad.state.items
+      : []
+    : pendingItems;
+  const shownPendingGrowId = pendingFromLoad ? pendingFromLoad.growId : (pendingGrowId ?? null);
+  const shownPendingKnown = pendingFromLoad ? pendingFromLoad.state.status === "ok" : pendingKnown;
+
   if (pageTents.length === 0) return null;
 
   return (
@@ -286,17 +348,28 @@ export default function DashboardRedesignMount({
       recent={(loadedRecent ?? recentItems).map((item) => ({
         id: item.id,
         title: item.title,
-        detail: item.detail,
+        detail: dashboardRecentDetail(item),
       }))}
-      alerts={alerts.map((alert) => ({
-        id: alert.id,
-        title: alert.title,
-        tentId: alert.tent_id,
-      }))}
-      pending={pendingItems.map((item) => ({
+      alerts={alerts.map((alert) => {
+        const context = dashboardAlertContext(
+          { firstSeenAt: alert.first_seen_at, reason: alert.reason },
+          undefined,
+          temperatureUnit,
+        );
+        return {
+          id: alert.id,
+          title: alert.title,
+          tentId: alert.tent_id,
+          growId: alert.grow_id ?? null,
+          firstSeen: context.firstSeen,
+          range: context.range,
+        };
+      })}
+      pending={shownPending.map((item) => ({
         id: item.id,
         suggestedChange: item.suggested_change,
         tentId: item.tent_id,
+        growId: shownPendingGrowId,
       }))}
       weekLabel={weekLabel}
       growName={
@@ -311,9 +384,15 @@ export default function DashboardRedesignMount({
       doctorHref="/doctor"
       dailyCheckHref={withGrowId("/daily-check", activeGrowId ?? undefined)}
       growId={activeGrowId}
-      attentionKnown={attentionKnown}
+      attentionReads={{
+        alertsKnown,
+        alertsGrowId,
+        pendingKnown: shownPendingKnown,
+        pendingGrowId: shownPendingGrowId,
+      }}
       preferredTentId={preferredTentId}
       confirmation={confirmation}
+      onDismissConfirmation={() => setConfirmation(null)}
       onEditTargets={onEditTargets}
       onSelectTent={(tent) => {
         setActiveGrowId(tent.growId);

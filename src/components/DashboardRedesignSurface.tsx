@@ -17,6 +17,7 @@ import {
 import type { ReadingSlot } from "@/lib/fieldNotebookViewModel";
 import { more, primary } from "@/components/MobileNav";
 import { resolveMobilePrimaryHref } from "@/lib/growerNavigationRules";
+import { plantDetailPath, tentDetailPath } from "@/lib/routes";
 
 export interface DashboardRedesignRecentItem {
   id: string;
@@ -328,7 +329,11 @@ export default function DashboardRedesignSurface({
       </div>
 
       <section className="rounded-2xl border border-border bg-card p-4">
-        <h1 className="font-display text-2xl font-semibold">{tent.name}</h1>
+        <h1 className="font-display text-2xl font-semibold">
+          <Link to={tentDetailPath(tent.id)} className="underline underline-offset-4">
+            {tent.name}
+          </Link>
+        </h1>
         <p className="text-sm text-muted-foreground">
           {[tent.stage, weekLabel, tent.growName ?? growName].filter(Boolean).join(" · ")}
         </p>
@@ -408,16 +413,30 @@ export default function DashboardRedesignSurface({
                 key={plant.id}
                 className="flex items-center justify-between gap-2 border-t border-border/40 py-2"
               >
-                <span className="min-w-0">
-                  <span className="block truncate text-sm">{plant.name}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
+                {/* The whole text block is the tap target; the name alone names the link. */}
+                <Link
+                  to={plantDetailPath(plant.id, { tentId: tent.id })}
+                  aria-labelledby={`dashboard-plant-${plant.id}-name`}
+                  aria-describedby={`dashboard-plant-${plant.id}-log`}
+                  className="flex min-h-11 min-w-0 flex-1 flex-col justify-center"
+                >
+                  <span
+                    id={`dashboard-plant-${plant.id}-name`}
+                    className="block truncate text-sm underline underline-offset-4"
+                  >
+                    {plant.name}
+                  </span>
+                  <span
+                    id={`dashboard-plant-${plant.id}-log`}
+                    className="block truncate text-xs text-muted-foreground"
+                  >
                     {plant.lastLogKnown === false
                       ? DASHBOARD_REDESIGN_COPY.logHistoryUnavailable
                       : plant.lastNote.trim()
                         ? DASHBOARD_REDESIGN_COPY.lastLog(plant.lastNote.trim())
                         : DASHBOARD_REDESIGN_COPY.noLogYet}
                   </span>
-                </span>
+                </Link>
                 <button
                   type="button"
                   aria-label={`${DASHBOARD_REDESIGN_COPY.notePlant} ${plant.name}`}

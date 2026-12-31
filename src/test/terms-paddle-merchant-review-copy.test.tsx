@@ -30,7 +30,7 @@ describe("terms Paddle merchant-review copy", () => {
     expect(text).toContain(AI_PLANT_CHECK_SENTENCE);
     expect(text).not.toContain("AI Doctor");
     expect(screen.getByText(`Last updated: ${TERMS_PAGE_COPY_LAST_UPDATED}`)).toBeTruthy();
-    expect(TERMS_PAGE_COPY_LAST_UPDATED).toBe("December 2, 2026");
+    expect(TERMS_PAGE_COPY_LAST_UPDATED).toBe("December 31, 2026");
     expect(text).not.toContain(
       "does not control any connected hardware without the grower's explicit approval.",
     );

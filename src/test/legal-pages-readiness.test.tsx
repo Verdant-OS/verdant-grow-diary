@@ -87,7 +87,7 @@ describe("/terms disclosures", () => {
       /Acceptable use/i,
       /AI features and cautious guidance/i,
       /are not professional agricultural or horticultural advice/,
-      /will not execute automated device\s+actions without your explicit approval/i,
+      /Verdant does not control lights, fans, irrigation or any other\s+connected hardware/i,
       /Intellectual property/i,
       /Service level/i,
       /Suspension and termination/i,

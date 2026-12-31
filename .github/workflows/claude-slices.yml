@@ -383,7 +383,7 @@ jobs:
             }
             return records;
           }
-// path-guard-source:end
+          // path-guard-source:end
 
           // Content locks. A file that calls Supabase auth mutations or reads or
           // writes the Action Queue is locked whatever its name (Matthew, 2026-10-06:

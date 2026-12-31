@@ -8,10 +8,10 @@ branch: cursor/agents-md-split-pr1-8f59
 base: verdant-grow-diary
 checkout: git fetch origin cursor/agents-md-split-pr1-8f59 verdant-grow-diary && git switch cursor/agents-md-split-pr1-8f59
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3351
-head_sha: b70efe37e6a9726c1af46f1efcf7fd99a1f9974e
+head_sha: 77e00642012cf3b121e6862cc15e4f0c493956cc (handoff commit; YAML fix is b70efe37e6a9726c1af46f1efcf7fd99a1f9974e)
 state: ready for review (owner marked ready)
 current_step: YAML indent fix pushed; required CI must re-run at this head
-next_action: wait for required CI at b70efe37e6a9726c1af46f1efcf7fd99a1f9974e; do not queue or merge
+next_action: wait for required CI at the pushed tip; do not queue or merge
 post_merge_check: node scripts/check-sentinel-version-parity.mjs still reports Sentinel-Version OK across 18, and lockedPath("src/AGENTS.md") is true
 active_writer: Cursor cloud agent on cursor/agents-md-split-pr1-8f59
 decisions: (1) General any-depth lock for AGENTS.md, CLAUDE.md and GEMINI.md. (2) Explicit list for the four constitution docs, because a constitution/** glob would also lock roster.md, handoff-procedure.md and testing-standard.md. (3) Skip docs/agents/roles when discovering nested instruction files, because roles/claude.md and roles/gemini.md are already in the eighteen. (4) Nested CLAUDE.md bridges must be exactly @AGENTS.md. (5) GEMINI core appends nested AGENTS.md and existing constitution docs; none exist today, so the mirror stays byte-identical to AGENTS.md. (6) Version bump 2026-12-31.1 with no rule-text change.

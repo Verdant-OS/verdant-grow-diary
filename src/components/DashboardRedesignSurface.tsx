@@ -330,10 +330,7 @@ export default function DashboardRedesignSurface({
 
       <section className="rounded-2xl border border-border bg-card p-4">
         <h1 className="font-display text-2xl font-semibold">
-          <Link
-            to={tentDetailPath(tent.id)}
-            className="underline-offset-4 hover:underline focus-visible:underline"
-          >
+          <Link to={tentDetailPath(tent.id)} className="underline underline-offset-4">
             {tent.name}
           </Link>
         </h1>
@@ -416,21 +413,30 @@ export default function DashboardRedesignSurface({
                 key={plant.id}
                 className="flex items-center justify-between gap-2 border-t border-border/40 py-2"
               >
-                <span className="min-w-0">
-                  <Link
-                    to={plantDetailPath(plant.id, { tentId: tent.id })}
-                    className="block truncate text-sm underline-offset-4 hover:underline focus-visible:underline"
+                {/* The whole text block is the tap target; the name alone names the link. */}
+                <Link
+                  to={plantDetailPath(plant.id, { tentId: tent.id })}
+                  aria-labelledby={`dashboard-plant-${plant.id}-name`}
+                  aria-describedby={`dashboard-plant-${plant.id}-log`}
+                  className="flex min-h-11 min-w-0 flex-1 flex-col justify-center"
+                >
+                  <span
+                    id={`dashboard-plant-${plant.id}-name`}
+                    className="block truncate text-sm underline underline-offset-4"
                   >
                     {plant.name}
-                  </Link>
-                  <span className="block truncate text-xs text-muted-foreground">
+                  </span>
+                  <span
+                    id={`dashboard-plant-${plant.id}-log`}
+                    className="block truncate text-xs text-muted-foreground"
+                  >
                     {plant.lastLogKnown === false
                       ? DASHBOARD_REDESIGN_COPY.logHistoryUnavailable
                       : plant.lastNote.trim()
                         ? DASHBOARD_REDESIGN_COPY.lastLog(plant.lastNote.trim())
                         : DASHBOARD_REDESIGN_COPY.noLogYet}
                   </span>
-                </span>
+                </Link>
                 <button
                   type="button"
                   aria-label={`${DASHBOARD_REDESIGN_COPY.notePlant} ${plant.name}`}

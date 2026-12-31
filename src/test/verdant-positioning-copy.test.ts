@@ -61,7 +61,7 @@ describe("Verdant positioning copy constants", () => {
 
   it("trust section keeps no-blind-automation and no-device-control promises", () => {
     expect(VERDANT_TRUST.bullets).toContain("No blind automation");
-    expect(VERDANT_TRUST.bullets).toContain("No device control by default");
+    expect(VERDANT_TRUST.bullets).toContain("No device control");
     expect(VERDANT_TRUST.heading).toMatch(/decision-maker/i);
   });
 

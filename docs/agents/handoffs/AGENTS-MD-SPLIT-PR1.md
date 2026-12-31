@@ -7,9 +7,9 @@ why: PR 1 of the AGENTS.md split is protection only. Nested AGENTS.md / CLAUDE.m
 branch: cursor/agents-md-split-pr1-8f59
 base: verdant-grow-diary
 checkout: git fetch origin cursor/agents-md-split-pr1-8f59 verdant-grow-diary && git switch cursor/agents-md-split-pr1-8f59
-pr: draft, URL recorded on the pull request after push
-head_sha: read the current head from the PR
-state: implemented locally
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3351
+head_sha: 6c52602b49a2aadd90da913265997b67433f5db5
+state: pushed draft
 current_step: open draft PR against verdant-grow-diary
 next_action: wait for required CI at the draft head; do not mark ready, queue, or merge
 post_merge_check: node scripts/check-sentinel-version-parity.mjs still reports Sentinel-Version OK across 18, and lockedPath("src/AGENTS.md") is true

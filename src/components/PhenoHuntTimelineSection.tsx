@@ -10,9 +10,10 @@ import PhenoTimelineEntries from "@/components/PhenoTimelineEntries";
 import { phenoHuntWorkspacePath, plantDetailPath } from "@/lib/routes";
 import {
   PHENO_HUNT_ACTIVITY_HEADING,
-  PHENO_HUNT_ACTIVITY_RETRY,
+  PHENO_HUNT_ACTIVITY_RETRY_LABEL,
   PHENO_HUNT_ACTIVITY_UNAVAILABLE,
 } from "@/constants/phenoHuntTimelineCopy";
+import { PhenoHuntActivityRetryRules } from "@/lib/phenoHuntActivityRetryRules";
 import { toast } from "sonner";
 
 interface PhenoHuntRow {
@@ -135,7 +136,6 @@ function PhenoHuntTimelineHuntCard({
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const activity = usePhenoHuntActivity(hunt.id);
-
   const onConfirmDelete = async () => {
     setDeleting(true);
     try {
@@ -269,10 +269,16 @@ function PhenoHuntTimelineHuntCard({
               size="sm"
               variant="outline"
               className="h-7 px-2 text-xs"
-              onClick={activity.reload}
+              onClick={() => {
+                if (activity.retrying === true) return;
+                activity.reload();
+              }}
+              aria-disabled={activity.retrying === true}
+              aria-label={PHENO_HUNT_ACTIVITY_RETRY_LABEL}
+              aria-busy={activity.retrying === true}
               data-testid={`pheno-hunt-activity-retry-${hunt.id}`}
             >
-              {PHENO_HUNT_ACTIVITY_RETRY}
+              {PhenoHuntActivityRetryRules.buttonLabel(activity.retrying === true)}
             </Button>
           </div>
         </div>

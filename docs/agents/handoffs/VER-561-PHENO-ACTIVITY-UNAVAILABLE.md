@@ -30,3 +30,15 @@ claimed_by: PostHog self-driving Claude session, 2026-12-30 UTC
 owner: PostHog self-driving Claude session
 last_updated: 2026-12-30, by PostHog self-driving Claude session
 ```
+
+## Correction 2026-12-31
+
+The block above is the 2026-12-30 record and is left unchanged. Current facts:
+
+- PR https://github.com/Verdant-OS/verdant-grow-diary/pull/3343 is ready for review, not a draft.
+- CI status for the current head: https://github.com/Verdant-OS/verdant-grow-diary/pull/3343/checks
+- `src/lib/phenoSexObservationService.ts` throws `PhenoEvidenceReadError` when the view read and the legacy read both fail (`phenoSexObservationService.ts` line 97). That rejection reaches the hook and the card shows unavailable. The decision-log read (`phenoKeeperDecisionLogService.ts` line 108) and the reversal read (`phenoReversalsService.ts` line 112) return empty on error.
+- Owner unlock, Matthew's words on the PR (2026-12-31): unlock `src/test/pheno-hunt-timeline-section.test.tsx` and `src/test/use-pheno-hunt-activity.test.tsx` for #3343 only. This follow-up adds coverage in `src/test/use-pheno-hunt-activity-stale-response-20261231.test.tsx` and does not edit those two files.
+- Retry of a failed read keeps status `error` and the Retry button mounted, `aria-disabled`, labeled `Retrying…`, and focused until the read settles. A native `disabled` attribute drops focus in the browser, so the button stays focusable and ignores a second click while the read is in flight.
+- Read the current head SHA from the PR. This correction does not record a CI tally.
+

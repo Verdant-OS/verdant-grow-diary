@@ -72,6 +72,7 @@ function slotFromMetric(
     source,
     ageLabel,
     capturedAtMs,
+    ...(metric.gradingValue === undefined ? {} : { gradingValue: metric.gradingValue }),
   };
 }
 

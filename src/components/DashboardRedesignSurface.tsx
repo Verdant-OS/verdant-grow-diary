@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "@/lib/react-router-compat";
 import { DASHBOARD_REDESIGN_COPY } from "@/constants/dashboardRedesignCopy";
 import {
@@ -14,8 +14,14 @@ import {
   selectDashboardTent,
   visiblePlants,
   type DashboardPlantChoice,
+  type DashboardReadingTile,
   type DashboardTentChoice,
 } from "@/lib/dashboardRedesignRules";
+import {
+  buildDashboardReadingVerdicts,
+  type DashboardReadingVerdict,
+  type DashboardVerdictContext,
+} from "@/lib/dashboardReadingVerdictRules";
 import type { ReadingSlot } from "@/lib/fieldNotebookViewModel";
 import { more, primary } from "@/components/MobileNav";
 import { resolveMobilePrimaryHref } from "@/lib/growerNavigationRules";
@@ -69,6 +75,8 @@ export interface DashboardRedesignSurfaceProps {
   changeTents: DashboardTentChoice[];
   plants: DashboardPlantChoice[];
   readingsByTent: Record<string, ReadingSlot[]>;
+  /** What a reading is compared with. Null until targets have loaded: no words. */
+  verdictContext?: DashboardVerdictContext | null;
   recent: DashboardRedesignRecentItem[];
   alerts: DashboardRedesignAlertItem[];
   pending: DashboardRedesignPendingItem[];
@@ -115,6 +123,7 @@ export default function DashboardRedesignSurface({
   changeTents,
   plants,
   readingsByTent,
+  verdictContext = null,
   recent,
   alerts,
   pending,
@@ -167,7 +176,17 @@ export default function DashboardRedesignSurface({
     plants,
   });
   const destination = target ? dashboardLogDestinationLabel(target) : (tent?.name ?? "");
-  const tiles = buildDashboardReadingTiles(tent ? readingsByTent[tent.id] : undefined);
+  const slots = tent ? readingsByTent[tent.id] : undefined;
+  const tiles = buildDashboardReadingTiles(slots);
+  const verdicts = tent
+    ? buildDashboardReadingVerdicts({
+        tiles,
+        slots,
+        tentId: tent.id,
+        tentGrowId: tent.growId,
+        context: verdictContext,
+      })
+    : {};
   const inTent = (
     item: { tentId: string | null; growId?: string | null },
     row: DashboardTentChoice,
@@ -465,19 +484,11 @@ export default function DashboardRedesignSurface({
         </h2>
         <dl className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-3">
           {tiles.map((tile) => (
-            <div key={tile.label} className="rounded-xl border border-border/50 p-3">
-              <dt className="text-xs text-muted-foreground">{tile.label}</dt>
-              <dd className="font-display text-xl">
-                {tile.word === "not trusted" || tile.value === null
-                  ? readingWordCopy(tile.word)
-                  : tile.value}
-              </dd>
-              <dd className="text-xs text-muted-foreground">
-                {readingWordCopy(tile.word)}
-                {tile.source ? ` · ${tile.source}` : ""}
-                {tile.ageLabel ? ` · ${tile.ageLabel}` : ""}
-              </dd>
-            </div>
+            <ReadingTile
+              key={`${tent.id}-${tile.label}`}
+              tile={tile}
+              verdict={tile.label === "LIGHT" ? undefined : verdicts[tile.label]}
+            />
           ))}
         </dl>
 
@@ -935,6 +946,49 @@ export default function DashboardRedesignSurface({
   );
 }
 
+function ReadingTile({
+  tile,
+  verdict,
+}: {
+  tile: DashboardReadingTile;
+  verdict: DashboardReadingVerdict | undefined;
+}) {
+  const [open, setOpen] = useState(false);
+  const targetId = useId();
+  return (
+    <div className="min-w-0 rounded-xl border border-border/50 p-3">
+      <dt className="text-xs text-muted-foreground">{tile.label}</dt>
+      <dd className="font-display text-xl">
+        {tile.word === "not trusted" || tile.value === null
+          ? readingWordCopy(tile.word)
+          : tile.value}
+      </dd>
+      {verdict ? (
+        <dd>
+          <button
+            type="button"
+            className="inline-flex min-h-11 items-center text-left text-sm font-semibold underline decoration-dotted underline-offset-4"
+            aria-expanded={open}
+            aria-controls={targetId}
+            onClick={() => setOpen((value) => !value)}
+          >
+            {verdict.word}
+          </button>
+          <div id={targetId} hidden={!open} className="pb-1 text-xs text-muted-foreground">
+            <p>{verdict.target}</p>
+            {verdict.note ? <p className="mt-1">{verdict.note}</p> : null}
+          </div>
+        </dd>
+      ) : null}
+      <dd className="text-xs text-muted-foreground">
+        {readingWordCopy(tile.word)}
+        {tile.source ? ` · ${tile.source}` : ""}
+        {tile.ageLabel ? ` · ${tile.ageLabel}` : ""}
+      </dd>
+    </div>
+  );
+}
+
 function WhatTheseMean() {
   const [open, setOpen] = useState(false);
   return (
@@ -960,6 +1014,12 @@ function WhatTheseMean() {
           <div>
             <dt className="font-medium text-foreground">Fresh and stale</dt>
             <dd>{DASHBOARD_REDESIGN_COPY.freshMeaning}</dd>
+          </div>
+          <div>
+            <dt className="font-medium text-foreground">
+              {DASHBOARD_REDESIGN_COPY.verdictMeaningTitle}
+            </dt>
+            <dd>{DASHBOARD_REDESIGN_COPY.verdictMeaning}</dd>
           </div>
         </dl>
       ) : null}

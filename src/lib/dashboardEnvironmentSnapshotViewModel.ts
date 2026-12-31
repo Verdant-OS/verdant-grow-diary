@@ -74,6 +74,12 @@ export interface MetricView {
    * otherwise.
    */
   cohortInstant?: true;
+  /**
+   * The unrounded number shown, in °C, % or kPa. Set only when the caller asks
+   * for it (`includeGradingValues`) and the metric is ok and from a live or
+   * manual capture, the only sources the alerts compare with a target.
+   */
+  gradingValue?: number;
 }
 
 /**
@@ -274,6 +280,8 @@ export interface BuildTentSnapshotViewOptions {
   canonicalVpd?: CanonicalTentVpd | null;
   /** Set when rows were replaced by this canonical VPD's newer climate. */
   adoptedNewestClimate?: boolean;
+  /** Add `gradingValue` to each metric that may be compared with a target. */
+  includeGradingValues?: boolean;
 }
 
 /** The Dashboard Tonight VPD for a tent, with its own provenance. */
@@ -401,6 +409,19 @@ function ownCaptureVpdMetric(
     statusLabel,
     origin: canonical.calculated === true ? "calculated" : "stored",
   };
+}
+
+function withGradingValues(
+  metrics: readonly MetricView[],
+  provenance: TentSnapshotProvenance,
+  values: Record<MetricView["key"], number | null>,
+): MetricView[] {
+  return metrics.map((metric) => {
+    const value = values[metric.key];
+    if (metric.status !== "ok" || value === null || !Number.isFinite(value)) return metric;
+    if (provenance !== "live" && provenance !== "manual") return metric;
+    return { ...metric, gradingValue: value };
+  });
 }
 
 export function buildTentSnapshotView(
@@ -686,6 +707,7 @@ export function buildTentSnapshotView(
   // A canonical VPD from another capture, or from a mixed-source one, keeps
   // its own source and age.
   let vpdReplaced = false;
+  let vpdGradingKpa = vpdShownKpa;
   // Replaced only for its label: Tonight's value is the cohort's own capture
   // (for example a live capture now read as stale), not another capture.
   let replacedBySameCapture = false;
@@ -713,6 +735,7 @@ export function buildTentSnapshotView(
       ...(cohortInstant ? { cohortInstant: true as const } : {}),
     };
     vpdReplaced = true;
+    vpdGradingKpa = canonical.kpa;
   }
   // A rejected canonical VPD from a capture no older than the cohort is the
   // tent's latest VPD evidence: the cohort's older stored VPD must not stand
@@ -755,7 +778,13 @@ export function buildTentSnapshotView(
     // snapshot held no VPD number (Copilot on #2459 at de8c1b27).
     canAssessStage:
       canAssessStage && !cohortVpdRejected && (!vpdReplaced || metrics[2].status === "ok"),
-    metrics,
+    metrics: options.includeGradingValues
+      ? withGradingValues(metrics, provenance, {
+          temp: snap.temp,
+          rh: snap.rh,
+          vpd: vpdGradingKpa,
+        })
+      : metrics,
     ...(!vpdReplaced &&
     (metrics[2].origin === "stored" || options.adoptedNewestClimate === true)
       ? { cohortVpdProvenance: provenance }

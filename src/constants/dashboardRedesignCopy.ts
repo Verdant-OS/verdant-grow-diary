@@ -82,6 +82,27 @@ export const DASHBOARD_REDESIGN_COPY = {
   stale: "stale",
   missing: "missing",
   notTrusted: "not trusted",
+  verdictInRange: "In range",
+  verdictHigh: "High",
+  verdictLow: "Low",
+  verdictLowIfLightsOn: "Low if lights are on",
+  verdictStageTarget: (stage: string, range: string) => `${stage} target ${range}`,
+  verdictOwnTarget: (range: string) => `Your target ${range}`,
+  verdictRange: (min: string, max: string, unit: string) => `${min} to ${max}${unit}`,
+  verdictAtLeast: (min: string, unit: string) => `at least ${min}${unit}`,
+  verdictUpTo: (max: string, unit: string) => `up to ${max}${unit}`,
+  verdictCloseEnough: "This close to the edge still counts as in range.",
+  verdictNightNote: (range: string) => `Fine with the lights off, when ${range} is the target.`,
+  verdictStages: {
+    seedling: "Seedling",
+    veg: "Veg",
+    preflower: "Pre-flower",
+    flower: "Flower",
+    late_flower: "Late flower",
+  },
+  verdictMeaning:
+    "In range, High and Low compare a fresh reading with your own target, or with the target for this tent's stage if you have not set one. Tap the word to see the target.",
+  verdictMeaningTitle: "In range, High and Low",
   plantRequired: (action: string, tentName: string) =>
     `${action} is saved to one plant. Pick a plant in ${tentName}.`,
   plantRequiredEmpty: (action: string, tentName: string) =>

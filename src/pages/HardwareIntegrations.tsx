@@ -62,8 +62,8 @@ export default function HardwareIntegrations() {
           better cultivation decisions — without taking control away from the grower.
         </p>
         <p className="mt-4 text-base text-muted-foreground max-w-2xl mx-auto">
-          Read-only integrations are valuable. Verdant does not need full device control to create
-          value. Grower stays in control. No blind automation.
+          Read-only integrations are valuable. Verdant does not control equipment. Grower stays in
+          control. No blind automation.
         </p>
 
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
@@ -117,8 +117,8 @@ export default function HardwareIntegrations() {
         </Card>
         <Card title="Ideal integration data">
           Temperature, humidity, VPD, CO₂, soil moisture, light state and schedule, runoff pH/EC,
-          photos, and event timestamps. Read-only telemetry is enough. Verdant does not require
-          write access to your equipment.
+          photos, and event timestamps. Read-only telemetry is enough. Verdant never writes to your
+          equipment.
         </Card>
         <Card title="What Verdant adds">
           A diary-first workflow, plant and tent tracking, environment alerts with an immutable
@@ -127,7 +127,7 @@ export default function HardwareIntegrations() {
         </Card>
         <Card title="Safe integration philosophy">
           Read first, suggest second, never execute on the grower's behalf. Verdant treats sensor
-          data as ground truth and AI as a careful assistant. No blind automation. No silent device
+          data as ground truth and AI as a careful assistant. No blind automation. No device
           control. The grower stays in control at every step.
         </Card>
       </section>
@@ -137,8 +137,9 @@ export default function HardwareIntegrations() {
           Integration paths
         </h2>
         <p className="mt-3 text-center text-muted-foreground max-w-2xl mx-auto">
-          Verdant supports a spectrum of read-only paths, from enterprise-grade APIs to a single CSV
-          export.
+          CSV import and manual entry work today. The other paths need your own setup, are not
+          confirmed live yet, or are not available yet, and each card says which. None of them
+          controls equipment.
         </p>
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {INTEGRATION_PATHS.map((p) => (
@@ -269,8 +270,7 @@ export default function HardwareIntegrations() {
         <p className="mt-4 text-muted-foreground">
           Hardware partners reach growers who already log seriously and want their gear to be part
           of a complete cultivation record. Verdant promotes integrations that respect the grower's
-          autonomy, never expose their data, and never automate their equipment without explicit
-          approval.
+          autonomy, never expose their data, and never control their equipment.
         </p>
       </section>
 
@@ -302,34 +302,34 @@ export default function HardwareIntegrations() {
 const INTEGRATION_PATHS = [
   {
     title: "Open API",
-    body: "A documented read API for partners who want a first-class integration with structured telemetry and event ingestion.",
+    body: "Not available yet. There is no partner API today. If you make hardware and want one, contact us below.",
   },
   {
     title: "Webhooks",
-    body: "Push readings and events to Verdant as they happen. Lightweight, asynchronous, and easy to retry.",
+    body: "Needs your own setup. A device or script you run can send readings to Verdant with a token for one tent. Built, not yet confirmed live with a real device.",
   },
   {
     title: "CSV import / export",
-    body: "Bring historical logs or sensor data in by file. Useful for growers migrating from spreadsheets or proprietary apps.",
+    body: "Works today. Bring historical sensor data in by file, and export sensor readings as CSV. Import is tested on Spider Farmer exports.",
   },
   {
     title: "MQTT",
-    body: "MQTT setups can forward readings through your own bridge. Read-only by default; no outbound control.",
+    body: "Needs your own setup. MQTT setups can forward readings through your own bridge. Verdant only receives readings and sends nothing back to your equipment.",
   },
   {
     title: "Home " + "Assistant",
     body:
-      "Forward sensor entities from a Home" +
-      " Assistant instance. Use the integrations growers already trust.",
+      "No ready-made integration yet. If you run Home" +
+      " Assistant, you can forward sensor readings through your own bridge. Not yet confirmed live.",
   },
 
   {
     title: "Raspberry Pi bridge",
-    body: "A small read-only bridge that streams local sensor and camera data to Verdant without exposing the device to the internet.",
+    body: "Not a ready-made product. Verdant's receiving side for sensor readings is built, not yet confirmed live. It does not take camera images.",
   },
   {
     title: "Manual fallback",
-    body: "If a sensor cannot be integrated, the grower can always log readings by hand. Manual entries are first-class data in Verdant.",
+    body: "Works today. If a sensor cannot be integrated, the grower can always log readings by hand. Manual entries are first-class data in Verdant.",
   },
 ];
 

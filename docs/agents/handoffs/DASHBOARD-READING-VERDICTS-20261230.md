@@ -6,7 +6,7 @@ goal: Show one word (In range, High or Low) beside the temperature, humidity and
 why: The tiles say how old a reading is, not whether it is good. Cheek picked this slice on 2026-12-30.
 branch: claude/project-thread-5bg2k9
 base: verdant-grow-diary at cf8c941bf6f974df37f2fbd3bb8da1a8800cf2b8 (#3342 and #3344 merged)
-pr: opened as a draft from this branch; find it with: gh api "repos/Verdant-OS/verdant-grow-diary/pulls?head=Verdant-OS:claude/project-thread-5bg2k9&state=open"
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3350 (draft)
 head_sha: read the live head on the pull request
 state: pushed as a draft; not reviewed
 next_action: look at the tiles at 393x852, then exact-head review by Seat A. Ready, merge and deploy each wait for the owner's word.
@@ -23,7 +23,7 @@ tried_and_rejected: reading the number back from the tile text (rounded, and in 
 commands: bunx vitest run src/test/dashboard-reading-verdict-rules.test.ts src/test/dashboard-reading-verdict-tiles.test.tsx src/test/dashboard-redesign-*.test.ts* src/test/field-notebook-*.test.ts* src/test/dashboard-target-comparison.test.ts src/test/grow-targets-editor.test.ts --reporter=dot ; bun run typecheck
 files_touched: src/lib/dashboardReadingVerdictRules.ts (new); src/lib/dashboardEnvironmentSnapshotViewModel.ts; src/lib/fieldNotebookReadingSlotsRules.ts; src/lib/fieldNotebookViewModel.ts; src/hooks/useGrowTargets.ts; src/pages/Dashboard.tsx; src/components/DashboardRedesignMount.tsx; src/components/DashboardRedesignSurface.tsx; src/constants/dashboardRedesignCopy.ts; src/test/dashboard-reading-verdict-rules.test.ts (new); src/test/dashboard-reading-verdict-tiles.test.tsx (new)
 files_remaining: none known
-evidence: rules test 14 of 22 failing on an empty implementation, 22 of 22 passing after (bun test, no packages). Rerun on cf8c941b: 22 of 22. The packages are not installed in the build environment, so screen tests, the full typecheck and lint are read from ci.yml on the pull request's head, and a phone-size look is NOT_MEASURED.
+evidence: rules test 14 of 22 failing on an empty implementation, 22 of 22 passing after (bun test, no packages). Rerun on cf8c941b, with one case added for the stage lookup: 23 of 23. The packages are not installed in the build environment, so screen tests, the full typecheck and lint are read from ci.yml on the pull request's head, and a phone-size look is NOT_MEASURED.
 blockers: the phone-size look needs the packages installed; the owner's word is needed for that
 gotchas: do not run prettier --write on src/pages/Dashboard.tsx; it reflows the whole file
 reviewer_seat: unassigned

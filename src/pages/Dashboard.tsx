@@ -26,6 +26,7 @@ import TimelineGrowVisitRecorder from "@/components/TimelineGrowVisitRecorder";
 import { FieldNotebookScope } from "@/components/FieldNotebookMount";
 import DashboardRedesignMount from "@/components/DashboardRedesignMount";
 import { dashboardPpfdSlotFromRows, withDashboardPpfdSlot } from "@/lib/dashboardRedesignRules";
+import { dashboardStageByTentId } from "@/lib/dashboardReadingVerdictRules";
 import {
   buildFieldNotebookReadingsByTent,
   type FieldNotebookTentSnapshot,
@@ -756,9 +757,7 @@ export default function Dashboard() {
             ? { growId: verdictTargetsState.loadedGrowId, targets: verdictTargetsState.targets }
             : null
         }
-        stageByTentId={Object.fromEntries(
-          latestPerTent.map(({ tent, envStage }) => [tent.id, envStage]),
-        )}
+        stageByTentId={dashboardStageByTentId(latestPerTent)}
       />
       {(scopedGrowId ?? activeGrowId) && (
         <GrowTargetsEditor

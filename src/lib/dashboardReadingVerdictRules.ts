@@ -195,6 +195,13 @@ function verdictFor(
   };
 }
 
+/** Tent id to the stage its readings are judged against, from the page's tent rows. */
+export function dashboardStageByTentId(
+  rows: ReadonlyArray<{ tent: { id: string }; envStage: string | null }>,
+): Record<string, string | null> {
+  return Object.fromEntries(rows.map(({ tent, envStage }) => [tent.id, envStage]));
+}
+
 export function buildDashboardReadingVerdicts(input: {
   tiles: readonly DashboardReadingTile[];
   slots: readonly ReadingSlot[] | undefined;

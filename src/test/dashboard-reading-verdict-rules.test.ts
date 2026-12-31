@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildDashboardReadingVerdicts,
+  dashboardStageByTentId,
   type DashboardVerdictContext,
 } from "@/lib/dashboardReadingVerdictRules";
 import type { DashboardReadingTile } from "@/lib/dashboardRedesignRules";
@@ -120,6 +121,17 @@ describe("dashboard reading verdicts: stage target", () => {
     expect(verdicts({ TEMP: 20 }, { stageByTentId: { "tent-a": "seedling" } }).TEMP?.word).toBe(
       "Low",
     );
+  });
+});
+
+describe("dashboard stage lookup", () => {
+  it("keeps each tent's own stage, and null when it is not known", () => {
+    expect(
+      dashboardStageByTentId([
+        { tent: { id: "tent-a" }, envStage: "flower" },
+        { tent: { id: "tent-b" }, envStage: null },
+      ]),
+    ).toEqual({ "tent-a": "flower", "tent-b": null });
   });
 });
 

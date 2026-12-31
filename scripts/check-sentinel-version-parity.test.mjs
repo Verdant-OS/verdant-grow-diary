@@ -810,6 +810,60 @@ test("accepts a shared-block edit once the version is bumped", () => {
   assert.equal(result.status, 0, result.stderr);
 });
 
+test("fails when a nested instruction file changes without a version bump", () => {
+  const root = makeFixture();
+  mkdirSync(join(root, "src"), { recursive: true });
+  writeFileSync(
+    join(root, "src", "AGENTS.md"),
+    "# src/AGENTS.md\n\nSentinel-Version: 2026-08-01.1\n\nnested restriction\n",
+    "utf8",
+  );
+
+  const result = runChecker(root);
+
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /src\/AGENTS\.md: content changed/);
+});
+
+test("passes when a nested instruction file changes with a synchronized bump", () => {
+  const root = makeFixture();
+  mkdirSync(join(root, "src"), { recursive: true });
+  const nested = "# src/AGENTS.md\n\nSentinel-Version: 2026-08-01.2\n\nnested restriction\n";
+  writeFileSync(join(root, "src", "AGENTS.md"), nested, "utf8");
+  for (const path of GOVERNANCE_FILES) {
+    writeGovernanceFile(root, path, "2026-08-01.2");
+  }
+  const geminiPath = join(root, "GEMINI.md");
+  const gemini = readFileSync(geminiPath, "utf8");
+  writeFileSync(
+    geminiPath,
+    gemini.replace(
+      "<!-- SENTINEL-CORE:END -->",
+      `\n<!-- nested:src/AGENTS.md -->\n${nested.replace(/\n+$/, "")}\n<!-- SENTINEL-CORE:END -->`,
+    ),
+    "utf8",
+  );
+
+  const result = runChecker(root);
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Sentinel-Version OK — 2026-08-01\.2 across 18/);
+});
+
+test("fails when a nested CLAUDE.md bridge is not exactly @AGENTS.md", () => {
+  const root = makeFixture();
+  mkdirSync(join(root, "src"), { recursive: true });
+  writeFileSync(join(root, "src", "CLAUDE.md"), "@AGENTS.md\nextra rule\n", "utf8");
+  for (const path of GOVERNANCE_FILES) {
+    writeGovernanceFile(root, path, "2026-08-01.2");
+  }
+
+  const result = runChecker(root);
+
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /src\/CLAUDE\.md: nested CLAUDE\.md must be exactly/);
+});
+
 test("allows a same-date revision upgrade from 9 to 10", () => {
   const root = makeFixture({
     version: "2026-09-28.9",

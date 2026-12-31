@@ -22,7 +22,8 @@
  * Line endings are preserved as written; the parity gate normalizes CRLF
  * before comparing, so a CRLF checkout stays green.
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 const CANONICAL = "AGENTS.md";
 
@@ -48,6 +49,69 @@ const GOVERNANCE_FILES = [
   "docs/agents/roles/harvest.md",
 ];
 
+/** Must match check-sentinel-version-parity.mjs exactly. */
+const CONSTITUTION_DOCS = [
+  "docs/agents/constitution/product-domains.md",
+  "docs/agents/constitution/release-and-review.md",
+  "docs/agents/constitution/reference.md",
+  "docs/agents/constitution/changelog.md",
+];
+const INSTRUCTION_BASENAME_RE = /^(?:AGENTS|CLAUDE|GEMINI)\.md$/i;
+const SKIP_WALK_DIRS = new Set(["node_modules", ".git", "dist", "coverage", ".output", ".nitro"]);
+const ROOT_INSTRUCTION_FILES = new Set(["AGENTS.md", "CLAUDE.md", "GEMINI.md"]);
+
+function walkInstructionFiles(dir = ".", acc = []) {
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return acc;
+  }
+  for (const entry of entries) {
+    const path = dir === "." ? entry.name : join(dir, entry.name).replaceAll("\\", "/");
+    if (entry.isDirectory()) {
+      if (SKIP_WALK_DIRS.has(entry.name)) continue;
+      if (path === "docs/agents/roles") continue;
+      walkInstructionFiles(path, acc);
+      continue;
+    }
+    if (!INSTRUCTION_BASENAME_RE.test(entry.name)) continue;
+    if (ROOT_INSTRUCTION_FILES.has(path)) continue;
+    acc.push(path);
+  }
+  return acc;
+}
+
+function nestedInstructionFiles() {
+  return walkInstructionFiles().sort();
+}
+
+function existingConstitutionDocs() {
+  return CONSTITUTION_DOCS.filter((path) => existsSync(path));
+}
+
+function versionedGovernedFiles() {
+  const nestedVersioned = nestedInstructionFiles().filter(
+    (path) => !/(?:^|\/)CLAUDE\.md$/i.test(path),
+  );
+  return [...GOVERNANCE_FILES, ...nestedVersioned, ...existingConstitutionDocs()];
+}
+
+/** GEMINI core is AGENTS.md today; moved files append only when they exist. */
+function composedGeminiCore() {
+  const agents = readFileSync(CANONICAL, "utf8");
+  const extras = [];
+  for (const path of nestedInstructionFiles()) {
+    if (!/(?:^|\/)AGENTS\.md$/i.test(path)) continue;
+    extras.push(`\n\n<!-- nested:${path} -->\n${readFileSync(path, "utf8").replace(/\n+$/, "")}`);
+  }
+  for (const path of existingConstitutionDocs()) {
+    extras.push(`\n\n<!-- nested:${path} -->\n${readFileSync(path, "utf8").replace(/\n+$/, "")}`);
+  }
+  if (extras.length === 0) return agents;
+  return agents.replace(/\n+$/, "") + extras.join("") + "\n";
+}
+
 const VERSION_RE = /(Sentinel-Version:\s*)([0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+)/g;
 const VERSION_FORMAT = /^[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+$/;
 const CORE_BEGIN = /<!-- SENTINEL-CORE:BEGIN[^>]*-->/;
@@ -65,7 +129,7 @@ if (setVersion && !VERSION_FORMAT.test(setVersion)) {
 const changed = [];
 
 if (setVersion) {
-  for (const file of GOVERNANCE_FILES) {
+  for (const file of versionedGovernedFiles()) {
     const text = readFileSync(file, "utf8");
     const next = text.replace(VERSION_RE, `$1${setVersion}`);
     if (next === text) continue;
@@ -76,7 +140,7 @@ if (setVersion) {
 
 // Re-embed AGENTS.md into GEMINI.md. Read AFTER the version stamp so the
 // mirror carries the new version rather than the old one.
-const agents = readFileSync(CANONICAL, "utf8");
+const agents = composedGeminiCore();
 const gemini = readFileSync("GEMINI.md", "utf8");
 const begin = CORE_BEGIN.exec(gemini);
 const end = CORE_END.exec(gemini);
@@ -105,7 +169,9 @@ if (normalize(embedded) !== normalize(agents)) {
 
 const BLOCK_PATH = "docs/agents/SENTINEL_BLOCK.md";
 if (existsSync(BLOCK_PATH)) {
-  const agentsVersion = /Sentinel-Version:\s*([0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+)/.exec(agents)?.[1];
+  const agentsVersion = /Sentinel-Version:\s*([0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+)/.exec(
+    readFileSync(CANONICAL, "utf8"),
+  )?.[1];
   const blockText = readFileSync(BLOCK_PATH, "utf8");
   const blockVersion = /Sentinel-Version:\s*([0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+)/.exec(blockText)?.[1];
   if (agentsVersion && blockVersion !== agentsVersion) {

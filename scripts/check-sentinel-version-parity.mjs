@@ -22,8 +22,9 @@
  * BUMP needs a base revision. When one cannot be resolved the result is NOT_MEASURED, and
  * in CI that is a failure — a guarantee that cannot be verified is not reported as met.
  */
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { join } from "node:path";
 
 const VERSION_RE = /Sentinel-Version:\s*([0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+)/;
 
@@ -49,6 +50,102 @@ const MIRRORS = [
   "docs/agents/roles/harvest.md",
 ];
 const ALL = [CANONICAL, ...MIRRORS];
+
+/**
+ * Nested instruction files are governed like the root eighteen. Discovery is a
+ * general walk: any AGENTS.md, CLAUDE.md, or GEMINI.md at any depth.
+ *
+ * docs/agents/roles/claude.md and docs/agents/roles/gemini.md are role files
+ * already in ALL. They are not nested bridges, so the walk skips that directory.
+ *
+ * The four constitution docs below do not exist yet. They are listed explicitly
+ * because a glob of docs/agents/constitution/** would also govern roster.md,
+ * handoff-procedure.md and testing-standard.md, which this split does not move.
+ */
+const CONSTITUTION_DOCS = [
+  "docs/agents/constitution/product-domains.md",
+  "docs/agents/constitution/release-and-review.md",
+  "docs/agents/constitution/reference.md",
+  "docs/agents/constitution/changelog.md",
+];
+const INSTRUCTION_BASENAME_RE = /^(?:AGENTS|CLAUDE|GEMINI)\.md$/i;
+const SKIP_WALK_DIRS = new Set(["node_modules", ".git", "dist", "coverage", ".output", ".nitro"]);
+const ROOT_INSTRUCTION_FILES = new Set(["AGENTS.md", "CLAUDE.md", "GEMINI.md"]);
+
+function walkInstructionFiles(dir = ".", acc = []) {
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return acc;
+  }
+  for (const entry of entries) {
+    const path = dir === "." ? entry.name : join(dir, entry.name).replaceAll("\\", "/");
+    if (entry.isDirectory()) {
+      if (SKIP_WALK_DIRS.has(entry.name)) continue;
+      if (path === "docs/agents/roles") continue;
+      walkInstructionFiles(path, acc);
+      continue;
+    }
+    if (!INSTRUCTION_BASENAME_RE.test(entry.name)) continue;
+    if (ROOT_INSTRUCTION_FILES.has(path)) continue;
+    acc.push(path);
+  }
+  return acc;
+}
+
+function nestedInstructionFiles() {
+  return walkInstructionFiles().sort();
+}
+
+function instructionFilesAt(sha) {
+  try {
+    const listing = execFileSync("git", ["ls-tree", "-r", "--name-only", sha], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return listing
+      .split("\n")
+      .map((path) => path.trim())
+      .filter((path) => {
+        if (!path) return false;
+        const base = path.split("/").pop() ?? "";
+        if (!INSTRUCTION_BASENAME_RE.test(base)) return false;
+        if (ROOT_INSTRUCTION_FILES.has(path)) return false;
+        if (path.startsWith("docs/agents/roles/")) return false;
+        return true;
+      });
+  } catch {
+    return [];
+  }
+}
+
+function existingConstitutionDocs() {
+  return CONSTITUTION_DOCS.filter((path) => existsSync(path));
+}
+
+/** GEMINI core is AGENTS.md today; moved files append only when they exist. */
+function composedGeminiCore() {
+  const agents = readFileSync(CANONICAL, "utf8");
+  const extras = [];
+  for (const path of nestedInstructionFiles()) {
+    if (!/(?:^|\/)AGENTS\.md$/i.test(path)) continue;
+    extras.push(`\n\n<!-- nested:${path} -->\n${readFileSync(path, "utf8").replace(/\n+$/, "")}`);
+  }
+  for (const path of existingConstitutionDocs()) {
+    extras.push(`\n\n<!-- nested:${path} -->\n${readFileSync(path, "utf8").replace(/\n+$/, "")}`);
+  }
+  if (extras.length === 0) return agents;
+  return agents.replace(/\n+$/, "") + extras.join("") + "\n";
+}
+
+function isNestedClaudeBridge(path) {
+  return /(?:^|\/)CLAUDE\.md$/i.test(path);
+}
+
+function nestedClaudeBridgeOk(text) {
+  return text.replace(/\r\n/g, "\n").replace(/\n+$/, "") === "@AGENTS.md";
+}
 
 const ROLE_FILES = [
   "docs/agents/roles/grok.md",
@@ -315,10 +412,46 @@ if (geminiText) {
       "GEMINI.md: embedded SENTINEL-CORE block is missing. Gemini cannot follow a link " +
         "to AGENTS.md, so the full constitution must stay inline between the markers.",
     );
-  } else if (normalize(embeddedCore) !== normalize(head.get(CANONICAL)?.text ?? "")) {
+  } else if (normalize(embeddedCore) !== normalize(composedGeminiCore())) {
     problems.push(
       "GEMINI.md: embedded SENTINEL-CORE differs from AGENTS.md. Keep the full " +
         "universal constitution byte-equivalent (except line endings).",
+    );
+  }
+}
+
+for (const path of nestedInstructionFiles()) {
+  const text = readFileSync(path, "utf8");
+  if (isNestedClaudeBridge(path)) {
+    if (!nestedClaudeBridgeOk(text)) {
+      problems.push(
+        `${path}: nested CLAUDE.md must be exactly "@AGENTS.md" (optional trailing newline)`,
+      );
+    }
+    continue;
+  }
+  const version = versionIn(text);
+  if (!version) {
+    problems.push(`${path}: no "Sentinel-Version: YYYY-MM-DD.N" line found`);
+    continue;
+  }
+  if (canonicalVersion && version !== canonicalVersion) {
+    problems.push(
+      `${path}: Sentinel-Version ${version} does not match ${CANONICAL} ${canonicalVersion}`,
+    );
+  }
+}
+
+for (const path of existingConstitutionDocs()) {
+  const text = readFileSync(path, "utf8");
+  const version = versionIn(text);
+  if (!version) {
+    problems.push(`${path}: no "Sentinel-Version: YYYY-MM-DD.N" line found`);
+    continue;
+  }
+  if (canonicalVersion && version !== canonicalVersion) {
+    problems.push(
+      `${path}: Sentinel-Version ${version} does not match ${CANONICAL} ${canonicalVersion}`,
     );
   }
 }
@@ -550,6 +683,29 @@ if (!base) {
         `${path}: content changed against ${base.ref} but Sentinel-Version is still ` +
           `${entry.version}. Bump it — and every other governance file, which PARITY ` +
           `then requires, so the GEMINI.md mirror is updated in the same commit.`,
+      );
+    }
+  }
+  const nestedGoverned = [
+    ...new Set([
+      ...nestedInstructionFiles(),
+      ...existingConstitutionDocs(),
+      ...CONSTITUTION_DOCS.filter((path) => contentAt(base.sha, path) !== null),
+      ...instructionFilesAt(base.sha),
+    ]),
+  ].sort();
+  for (const path of nestedGoverned) {
+    const headText = existsSync(path) ? readFileSync(path, "utf8") : null;
+    const baseText = contentAt(base.sha, path);
+    const baseNormalized = baseText === null ? null : normalize(baseText);
+    const headNormalized = headText === null ? null : normalize(headText);
+    if (baseNormalized === headNormalized) continue;
+    changedFiles += 1;
+    if (baseCanonicalVersion === canonicalVersion) {
+      problems.push(
+        `${path}: content changed against ${base.ref} but ${CANONICAL} Sentinel-Version ` +
+          `is still ${canonicalVersion}. Bump every governance file, including nested ` +
+          "instruction files and the moved constitution docs.",
       );
     }
   }

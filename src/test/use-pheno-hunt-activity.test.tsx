@@ -5,7 +5,7 @@
  * + keeper names, and returns adapted, ordered timeline entries. Read-only.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 
 const loadCandidates = vi.fn();
 const listKeepers = vi.fn();
@@ -145,5 +145,32 @@ describe("usePhenoHuntActivity", () => {
     const { result } = renderHook(() => usePhenoHuntActivity("h1"));
     await waitFor(() => expect(result.current.status).toBe("error"));
     expect(result.current.entries).toEqual([]);
+  });
+
+  it("surfaces an error when the crosses read rejects, and reload recovers it", async () => {
+    loadCandidates.mockResolvedValue({ ok: true, hunt: { id: "h1", name: "H" }, candidates: [] });
+    listKeepers.mockResolvedValue([]);
+    listCrosses.mockRejectedValueOnce(new Error("Could not load crosses."));
+    listReversals.mockResolvedValue([]);
+    listSex.mockResolvedValue({});
+    listDecisions.mockResolvedValue({});
+
+    const { result } = renderHook(() => usePhenoHuntActivity("h1"));
+    await waitFor(() => expect(result.current.status).toBe("error"));
+    expect(result.current.entries).toEqual([]);
+
+    listCrosses.mockResolvedValue([
+      {
+        id: "x1",
+        femaleKeeperId: "k1",
+        maleKeeperId: null,
+        crossType: "selfing_s1",
+        crossedAt: "2026-07-05",
+      },
+    ]);
+    act(() => result.current.reload());
+    await waitFor(() => expect(result.current.status).toBe("ok"));
+    expect(result.current.entries.map((e) => e.id)).toEqual(["cross:x1"]);
+    expect(listCrosses).toHaveBeenCalledTimes(2);
   });
 });

@@ -8,6 +8,12 @@ import { deletePhenoHunt, PhenoHuntError } from "@/lib/phenoHuntService";
 import { usePhenoHuntActivity } from "@/hooks/usePhenoHuntActivity";
 import PhenoTimelineEntries from "@/components/PhenoTimelineEntries";
 import { phenoHuntWorkspacePath, plantDetailPath } from "@/lib/routes";
+import {
+  PHENO_HUNT_ACTIVITY_HEADING,
+  PHENO_HUNT_ACTIVITY_RETRY_LABEL,
+  PHENO_HUNT_ACTIVITY_UNAVAILABLE,
+} from "@/constants/phenoHuntTimelineCopy";
+import { PhenoHuntActivityRetryRules } from "@/lib/phenoHuntActivityRetryRules";
 import { toast } from "sonner";
 
 interface PhenoHuntRow {
@@ -130,7 +136,6 @@ function PhenoHuntTimelineHuntCard({
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const activity = usePhenoHuntActivity(hunt.id);
-
   const onConfirmDelete = async () => {
     setDeleting(true);
     try {
@@ -249,16 +254,46 @@ function PhenoHuntTimelineHuntCard({
         </ul>
       )}
 
-      {activity.entries.length > 0 && (
+      {activity.status === "error" ? (
         <div
           className="mt-4 border-t border-border/40 pt-3"
-          data-testid={`pheno-hunt-activity-${hunt.id}`}
+          data-testid={`pheno-hunt-activity-unavailable-${hunt.id}`}
+          role="status"
         >
           <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
-            Pheno activity
+            {PHENO_HUNT_ACTIVITY_HEADING}
           </h3>
-          <PhenoTimelineEntries entries={activity.entries} />
+          <div className="flex items-center gap-2 flex-wrap">
+            <p className="text-sm text-muted-foreground">{PHENO_HUNT_ACTIVITY_UNAVAILABLE}</p>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 px-2 text-xs"
+              onClick={() => {
+                if (activity.retrying === true) return;
+                activity.reload();
+              }}
+              aria-disabled={activity.retrying === true}
+              aria-label={PHENO_HUNT_ACTIVITY_RETRY_LABEL}
+              aria-busy={activity.retrying === true}
+              data-testid={`pheno-hunt-activity-retry-${hunt.id}`}
+            >
+              {PhenoHuntActivityRetryRules.buttonLabel(activity.retrying === true)}
+            </Button>
+          </div>
         </div>
+      ) : (
+        activity.entries.length > 0 && (
+          <div
+            className="mt-4 border-t border-border/40 pt-3"
+            data-testid={`pheno-hunt-activity-${hunt.id}`}
+          >
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
+              {PHENO_HUNT_ACTIVITY_HEADING}
+            </h3>
+            <PhenoTimelineEntries entries={activity.entries} />
+          </div>
+        )
       )}
     </div>
   );

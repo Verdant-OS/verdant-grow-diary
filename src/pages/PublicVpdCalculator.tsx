@@ -695,7 +695,12 @@ export default function PublicVpdCalculator() {
             <Link to="/vpd-chart" className="underline hover:text-foreground">
               VPD chart
             </Link>{" "}
-            for stage ranges in one table.
+            for stage ranges in one table. For feed strength, pH, and canopy light beside those
+            ranges, open the{" "}
+            <Link to="/tools/blueprint-targets" className="underline hover:text-foreground">
+              stage-by-stage target bands for temperature, RH, EC, pH and PPFD
+            </Link>
+            .
           </p>
           <p className="mt-3 text-sm text-muted-foreground">
             Planning nutrients, canopy light, and cycle costs too? Open the{" "}

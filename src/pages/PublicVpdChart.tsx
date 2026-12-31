@@ -169,7 +169,12 @@ export default function PublicVpdChart() {
         <p className="max-w-3xl text-base leading-7">
           Vapor Pressure Deficit (VPD) measures the difference in kilopascals (kPa) between moisture
           saturation inside the leaf and moisture in the surrounding grow tent air.{" "}
-          {publicVpdChartCommonTargetsSentence()}
+          {publicVpdChartCommonTargetsSentence()} When you also need the rest of the room beside
+          those VPD bands, use the{" "}
+          <Link to="/tools/blueprint-targets" className="underline">
+            stage-by-stage target bands for temp, RH, EC, pH and PPFD
+          </Link>
+          .
         </p>
         <p className="text-sm text-[#526656]">
           Calculated from values you entered. This is not a live sensor reading.

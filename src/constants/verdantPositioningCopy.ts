@@ -52,11 +52,11 @@ export const VERDANT_VALUE_DRIVERS: ReadonlyArray<{
 
 export const VERDANT_TRUST = {
   heading: "Built so the grower stays the decision-maker.",
-  body: "Verdant is read-only and approval-required by design. It does not blindly automate lights, fans, irrigation, humidifiers, or other equipment. Demo, manual, CSV, live, stale, and invalid data must be clearly labeled so growers never mistake sample data for live tent truth.",
+  body: "Verdant is read-only and approval-required by design. It does not control lights, fans, irrigation, humidifiers, or other equipment. Demo, manual, CSV, live, stale, and invalid data must be clearly labeled so growers never mistake sample data for live tent truth.",
   bullets: [
     "No fake live data",
     "No blind automation",
-    "No device control by default",
+    "No device control",
     "Source-labeled sensor readings (live, manual, csv, demo, stale, invalid)",
     "Approval-required Action Queue",
     "AI suggestions, grower decisions",

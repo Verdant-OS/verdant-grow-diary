@@ -85,13 +85,17 @@ describe("guide Article JSON-LD", () => {
         if (guide.modifiedOn) expect(article.dateModified).toBe(guide.modifiedOn);
         else expect(article.dateModified).toBeUndefined();
       }
+      if (path === CSV_PATH) {
+        expect(article.datePublished).toBe("2026-11-03");
+        expect(article.dateModified).toBe("2026-11-03");
+      }
       return;
     }
 
     expectOrg(article.author);
     if (path === GROW_STAGE_PATH) {
       expect(article.headline).toBe(GROW_STAGE_H1);
-      expect(article.datePublished).toBeUndefined();
+      expect(article.datePublished).toBe("2026-07-15");
       expect(article.dateModified).toBeUndefined();
       return;
     }

@@ -1017,7 +1017,8 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
     introHeading: "Quick answer",
     intro:
       "For Spider Farmer, yes. Verdant imports the CSV you export from the Spider Farmer app, free, and that's tested on real GGS exports. AC Infinity app exports are not confirmed yet on a real file, so they may not import cleanly yet; if you have one, send it through Contact and we'll check it. Open Sensors → Import historical data, pick the file, check the preview and import. Verdant reads the time, temperature, humidity, VPD, CO₂, and PPFD/PAR columns. The temperature unit comes from the column header. If the header doesn't name it, Verdant asks This is °F or This is °C only when every sampled temperature is from 0 to 45. A sample above 45 is treated as °F with no question. Any other range is treated as °C with no question. Every reading stays at its original time, labeled as CSV, never as live data.",
-    modifiedOn: "2026-11-02",
+    publishedOn: "2026-11-03",
+    modifiedOn: "2026-11-03",
     howTo: {
       name: "How to import a grow controller CSV",
       steps: [

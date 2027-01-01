@@ -8,11 +8,11 @@ scope: copy in src/pages/HardwareIntegrations.tsx, one sentence in src/pages/Ter
 branch: claude/hardware-terms-no-device-control-copy-rhmr2e
 base: verdant-grow-diary at cf8c941bf6f974df37f2fbd3bb8da1a8800cf2b8
 checkout: git fetch origin claude/hardware-terms-no-device-control-copy-rhmr2e && git switch claude/hardware-terms-no-device-control-copy-rhmr2e
-pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3353 (draft)
-head_sha: the commit that carries this update; the one before it is 476fa3faf6c63f92b889768179b0acf657bce268
-state: Copy, new test, display date and the four unlocked pins are in. Gated, because it changes four scorer-locked tests. Stays a draft
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3353
+head_sha: the commit that carries this update; the one before it is e865e9a167032c51ca6b945978c3b991c34a2dfe
+state: Copy, new test, display date and the four unlocked pins are in. Gated, because it changes four scorer-locked tests. Marked ready for review by mcheekostick-web on 2027-01-01 01:06 UTC; ready is not a merge approval
 current_step: waiting for exact-head reviews by Seat A and Seat C at the current pull request head
-next_action: this is a gated PR, so it needs all of these at one exact head, in order: the 39 required checks; a PASS from Seat A and a PASS from Seat C; Matthew's own yes naming the PR and full SHA. No ready, queue or merge before that. Merge on 2027-01-01 CT only, because the visible Terms date says so. On any other day, first move TERMS_PAGE_COPY_LAST_UPDATED and its three pins to the merge day, which makes a new head that needs both reviews again
+next_action: this is a gated PR, so it needs all of these at one exact head, in order: the 39 required checks; a PASS from Seat A and a PASS from Seat C; Matthew's own yes naming the PR and full SHA. No queue or merge before that. Merge on 2027-01-01 CT only, because the visible Terms date says so. On any other day, first move TERMS_PAGE_COPY_LAST_UPDATED and its three pins to the merge day, which makes a new head that needs both reviews again
 post_merge_check: once https://verdantgrowdiary.com/version.json reports the merge SHA, open /hardware-integrations and /terms signed out at phone size. The hardware page says "Verdant does not control equipment." and each card opens with its status. Terms section 10 says "Verdant does not control lights, fans, irrigation or any other connected hardware."
 active_writer: Claude (project thread "Fix the hardware page and Terms control wording")
 decisions: all seven card titles stay, because hardware-integrations.test.ts pins them and an honest label is better than a silent removal. The new Terms sentence matches section 3. "No blind automation" stays, it is pinned and true. The AI sentences before it in section 10 are untouched. CURRENT_AGREEMENTS.terms stays at 2026-07-13, so nobody is asked to accept the Terms again

@@ -16,6 +16,9 @@
  *   - Persistence happens only when the snapshot is real and valid.
  *   - Never sends a client `user_id`; RLS + DB defaults enforce ownership.
  *   - Renders nothing. Side-effect only.
+ *
+ * Soil readings typed in Quick Log never reach the tent snapshot, so they are
+ * handed to TypedSubstrateReadingAlerts when the grow has a soil range.
  */
 import { useGrowTents } from "@/hooks/useGrowData";
 import { useAlertsLatestSensorSnapshot } from "@/hooks/useAlertsLatestSensorSnapshot";
@@ -27,6 +30,8 @@ import { type AlertStagePlant, isCurrentReadForAlertWrite } from "@/lib/alertPla
 import { resolveSnapshotAlertStage } from "@/lib/alertSnapshotStageScopeRules";
 import { buildSensorSnapshotReadState } from "@/lib/sensorSnapshotReadStateRules";
 import { withCaptureDerivedVpd } from "@/lib/alertSnapshotDerivedVpdRules";
+import TypedSubstrateReadingAlerts from "@/components/TypedSubstrateReadingAlerts";
+import { hasTypedSubstrateTarget, type TypedReadingPlant } from "@/lib/plantTypedReadingAlertRules";
 
 interface Props {
   growId: string | null | undefined;
@@ -39,9 +44,10 @@ interface Props {
    * to this grow, by their own grow_id or else through one of this grow's
    * tents, add their stages. `null` means there is no current, successful
    * plant read (pending or failed): persistence waits. Omitted keeps the
-   * grow + tent resolution.
+   * grow + tent resolution. Their ids and names also let an alert from a
+   * typed soil reading name the plant it was logged on.
    */
-  plants?: ReadonlyArray<AlertStagePlant> | null;
+  plants?: ReadonlyArray<AlertStagePlant & TypedReadingPlant> | null;
 }
 
 export default function AlertsAutoPersistForGrow({ growId, stage, plants }: Props) {
@@ -97,5 +103,15 @@ export default function AlertsAutoPersistForGrow({ growId, stage, plants }: Prop
     stage: resolvedStage,
   });
 
-  return null;
+  const targets = targetsState.status === "ok" ? targetsState.targets : null;
+  if (!safeGrowId || !targets || !hasTypedSubstrateTarget(targets)) return null;
+  return (
+    <TypedSubstrateReadingAlerts
+      growId={safeGrowId}
+      tentIds={tentIds}
+      plants={plants ?? []}
+      targets={targets}
+      ready={tentsCurrent && plantsSettled}
+    />
+  );
 }

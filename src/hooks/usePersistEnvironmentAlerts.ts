@@ -47,6 +47,14 @@ import {
   type QuickLogAlertSnapshot,
 } from "@/lib/alertsSnapshotQuickLogRules";
 import type { OriginatingTimelineEventRef } from "@/lib/originatingTimelineEventRules";
+import {
+  isHeldByClearedAlert,
+  plantAlertBaseTitle,
+  plantAlertTitle,
+  withPlantCheckNote,
+  type ClearedAlertRow,
+  type TypedReadingPoint,
+} from "@/lib/plantTypedReadingAlertRules";
 
 export type PersistStatus = "idle" | "skipped" | "checking" | "writing" | "done" | "error";
 
@@ -84,6 +92,20 @@ export interface PersistEnvironmentAlertsInput {
    * stage-aware bands instead of the legacy generic 0.6–1.6 kPa default.
    */
   stage?: string | null;
+  /**
+   * The one plant the evidence itself names (a Quick Log reading typed on it).
+   * Saved on the alert, and the alert is then deduped per plant instead of per
+   * tent. Never derived from the tent; omitted means a tent or grow alert.
+   */
+  plantId?: string | null;
+  /** That plant's name, for the title. Only used together with `plantId`. */
+  plantName?: string | null;
+  /**
+   * The typed readings behind this evidence. When given, an alert the grower
+   * cleared is not raised again until a typed reading has been back in range
+   * (see isHeldByClearedAlert). Omitted keeps the existing behaviour.
+   */
+  typedReadingHistory?: readonly TypedReadingPoint[];
 }
 
 const SOURCE = "environment_alerts";
@@ -130,7 +152,7 @@ function maybeClearGlobalSnapshotReservations(): void {
 
 function thresholdDirectionKey(
   growId: string | null,
-  tentId: string | null,
+  place: string | null,
   source: string,
   metric: string | null | undefined,
   title: string | null | undefined,
@@ -140,7 +162,7 @@ function thresholdDirectionKey(
   if (!m || !t) return null;
   const match = t.match(/\b(above|below)\s+(target|stage range|default range)\b/);
   if (!match) return null;
-  return `${growId ?? ""}::${tentId ?? ""}::${source.trim().toLowerCase()}::${m}::${match[1]}`;
+  return `${growId ?? ""}::${place ?? ""}::${source.trim().toLowerCase()}::${m}::${match[1]}`;
 }
 
 /**
@@ -233,6 +255,7 @@ export function usePersistEnvironmentAlerts(
   const isDemoData = input.isDemoData === true;
   // Part of the dedupe key, so a tent change must re-run the effect.
   const tentKey = input.tentId ?? "";
+  const plantKey = input.plantId ?? "";
   const stageProvided = "stage" in input;
   const stageKey = stageProvided ? (input.stage ?? "__unknown__") : "__legacy__";
 
@@ -248,6 +271,7 @@ export function usePersistEnvironmentAlerts(
     const refreshContextKey = [
       growId ?? "",
       tentKey,
+      plantKey,
       targetsKey,
       stageKey,
       enabled ? "on" : "off",
@@ -291,14 +315,16 @@ export function usePersistEnvironmentAlerts(
       // 1. Re-derive alerts from the rules layer (single source of truth).
       // A Quick Log-backed snapshot names its source in every reason, at
       // derivation so inserts and context refreshes agree (Seat C on #3144).
+      const built = buildEnvironmentAlerts({
+        snapshot: input.snapshot,
+        quality: input.quality,
+        targets: input.targets,
+        includeConfiguredRangeInTargetBreachReason: true,
+        ...(stageProvided ? { stage: input.stage ?? null } : {}),
+      });
+      const observedPlantId = input.plantId ?? null;
       const derived: EnvironmentAlert[] = withQuickLogAlertSourceNote(
-        buildEnvironmentAlerts({
-          snapshot: input.snapshot,
-          quality: input.quality,
-          targets: input.targets,
-          includeConfiguredRangeInTargetBreachReason: true,
-          ...(stageProvided ? { stage: input.stage ?? null } : {}),
-        }),
+        observedPlantId ? withPlantCheckNote(built) : built,
         input.snapshot,
       );
 
@@ -345,8 +371,10 @@ export function usePersistEnvironmentAlerts(
         title: string;
         reason: string;
         tent: string | null;
+        plant: string | null;
         acknowledged: boolean;
       }[] = [];
+      let clearedRows: readonly ClearedAlertRow[] = [];
       // Inserts committed after this point may be missing from the list below.
       const listSeq = globalAlertWriteSeq;
       try {
@@ -357,11 +385,17 @@ export function usePersistEnvironmentAlerts(
           id: typeof r.id === "string" ? r.id : "",
           metric: r.metric ?? null,
           source: r.source ?? null,
-          title: r.title,
+          // A plant alert's title carries the plant's name; dedupe and refresh
+          // compare the rule title inside it.
+          title: r.plant_id ? plantAlertBaseTitle(r.title) : r.title,
           reason: r.reason ?? "",
           tent: r.tent_id ?? null,
+          plant: r.plant_id ?? null,
           acknowledged: r.status === "acknowledged",
         }));
+        if (input.typedReadingHistory) {
+          clearedRows = await listAlerts({ growId, statuses: ["resolved", "dismissed"] });
+        }
       } catch (err) {
         if (!cancelled) {
           setState({
@@ -395,23 +429,36 @@ export function usePersistEnvironmentAlerts(
       // here rather than left as a latent collision in code being rewritten.)
       const scopedKey = (tent: string | null, ruleKey: string) =>
         `${growId ?? ""}::${tent ?? ""}::${ruleKey}`;
+      // An alert about one plant is also keyed on that plant, so two plants in
+      // one tent each get their own row, and a plant alert and a tent alert
+      // never stand in for each other. With no plant both keys are unchanged.
+      // The direction key uses the plant alone: a plant that changed tents
+      // still has one open alert.
+      const plantScopedKey = (plant: string | null, key: string) =>
+        plant ? `plant:${plant}::${key}` : key;
+      const alertPlace = (tent: string | null, plant: string | null) =>
+        plant ? `plant:${plant}` : tent;
+      const observedPlace = alertPlace(observedTentId, observedPlantId);
 
       const existing = new Set(
         openRows.map((r) =>
-          scopedKey(
-            r.tent,
-            derivedAlertKey(
-              // Shape-compatible: derivedAlertKey only reads metric/title.
-              {
-                id: "",
-                severity: "info",
-                metric: (r.metric ?? "snapshot") as EnvironmentAlert["metric"],
-                title: r.title,
-                reason: "",
-                source: "sensor_snapshot",
-                createdAt: "",
-              },
-              r.source ?? SOURCE,
+          plantScopedKey(
+            r.plant,
+            scopedKey(
+              r.tent,
+              derivedAlertKey(
+                // Shape-compatible: derivedAlertKey only reads metric/title.
+                {
+                  id: "",
+                  severity: "info",
+                  metric: (r.metric ?? "snapshot") as EnvironmentAlert["metric"],
+                  title: r.title,
+                  reason: "",
+                  source: "sensor_snapshot",
+                  createdAt: "",
+                },
+                r.source ?? SOURCE,
+              ),
             ),
           ),
         ),
@@ -420,7 +467,13 @@ export function usePersistEnvironmentAlerts(
       const existingDirections = new Set<string>();
       const openRowByDirection = new Map<string, (typeof openRows)[number]>();
       for (const r of openRows) {
-        const dirKey = thresholdDirectionKey(growId, r.tent, r.source ?? SOURCE, r.metric, r.title);
+        const dirKey = thresholdDirectionKey(
+          growId,
+          alertPlace(r.tent, r.plant),
+          r.source ?? SOURCE,
+          r.metric,
+          r.title,
+        );
         if (dirKey) {
           existingDirections.add(dirKey);
           if (!r.acknowledged && !openRowByDirection.has(dirKey)) openRowByDirection.set(dirKey, r);
@@ -438,10 +491,13 @@ export function usePersistEnvironmentAlerts(
       }[] = [];
 
       const toInsert = persistable.filter((a) => {
-        const key = scopedKey(observedTentId, derivedAlertKey(a, SOURCE));
+        const key = plantScopedKey(
+          observedPlantId,
+          scopedKey(observedTentId, derivedAlertKey(a, SOURCE)),
+        );
         const dirKey = thresholdDirectionKey(
           growId,
-          observedTentId,
+          observedPlace,
           SOURCE,
           typeof a.metric === "string" ? a.metric : null,
           a.title,
@@ -464,6 +520,21 @@ export function usePersistEnvironmentAlerts(
           }
         }
         if (existing.has(key) || (dirKey !== null && existingDirections.has(dirKey))) return false;
+        if (
+          input.typedReadingHistory &&
+          isHeldByClearedAlert({
+            alert: a,
+            observedAt: input.snapshot?.ts ?? null,
+            plantId: observedPlantId,
+            tentId: observedTentId,
+            source: SOURCE,
+            targets: input.targets,
+            clearedRows,
+            history: input.typedReadingHistory,
+          })
+        ) {
+          return false;
+        }
         if (activeKeys.has(key)) return false;
         if (globalInFlightAlertKeys.has(key)) {
           blockedAlertKeys.add(key);
@@ -485,7 +556,9 @@ export function usePersistEnvironmentAlerts(
         if (cancelled) return;
         try {
           await updateOpenAlertContext(refresh.id, {
-            title: refresh.title,
+            title: observedPlantId
+              ? plantAlertTitle(input.plantName, refresh.title)
+              : refresh.title,
             reason: refresh.reason,
             originating_timeline_events: refresh.refs,
           });
@@ -536,7 +609,10 @@ export function usePersistEnvironmentAlerts(
 
       for (const a of toInsert) {
         if (cancelled) return;
-        const key = scopedKey(observedTentId, derivedAlertKey(a, SOURCE));
+        const key = plantScopedKey(
+          observedPlantId,
+          scopedKey(observedTentId, derivedAlertKey(a, SOURCE)),
+        );
         pendingKeys.delete(key);
         pendingAlertKeys.delete(key);
         activePersistWriteCount += 1;
@@ -548,8 +624,9 @@ export function usePersistEnvironmentAlerts(
           const saved = await saveAlert({
             grow_id: growId,
             tent_id: observedTentId,
+            ...(observedPlantId ? { plant_id: observedPlantId } : {}),
             severity: a.severity,
-            title: a.title,
+            title: observedPlantId ? plantAlertTitle(input.plantName, a.title) : a.title,
             reason: a.reason,
             metric: typeof a.metric === "string" ? a.metric : null,
             source: SOURCE,
@@ -626,6 +703,7 @@ export function usePersistEnvironmentAlerts(
     stageKey,
     stageProvided,
     tentKey,
+    plantKey,
     eligibilityWake,
     reservationWake,
     refreshRetryWake,

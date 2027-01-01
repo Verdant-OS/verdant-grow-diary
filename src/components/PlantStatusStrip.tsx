@@ -66,6 +66,8 @@ export default function PlantStatusStrip({ tentId, tentName, growId, plantId }: 
   const { openCount: openAlertCount, status: alertStatus } = usePlantAssignedTentAlerts(
     hasTent ? (tentId ?? null) : null,
     growId ?? null,
+    undefined,
+    plantId,
   );
   const { rows: actionRows, isLoading: actionsLoading } = usePlantAssignedTentActions(
     hasTent ? (tentId ?? null) : null,

@@ -556,7 +556,10 @@ export default function AlertDetail() {
               ) : null}
             </div>
 
-            <h2 id="alert-detail-title" className="font-display font-semibold text-base">
+            <h2
+              id="alert-detail-title"
+              className="font-display font-semibold text-base [overflow-wrap:anywhere]"
+            >
               {alert.title}
             </h2>
             <AlertReasonText reason={alert.reason} className="text-sm text-muted-foreground mt-1" />

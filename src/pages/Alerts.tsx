@@ -707,7 +707,7 @@ function AlertCard({
           >
             {statusLabel}
           </Badge>
-          <h3 id={titleId} className="text-sm font-medium m-0">
+          <h3 id={titleId} className="text-sm font-medium m-0 [overflow-wrap:anywhere]">
             <Link
               to={alertDetailPath(a.id)}
               className="hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-sm"

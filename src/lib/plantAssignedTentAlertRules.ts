@@ -101,6 +101,12 @@ function toRow(a: AlertRow): PlantAssignedTentAlertRow {
 export interface BuildAssignedTentAlertsOptions {
   tentId: string | null | undefined;
   growId?: string | null | undefined;
+  /**
+   * The plant whose page this is. An alert that names a plant then shows only
+   * for that plant; an alert that names none still shows for every plant in
+   * the tent. Omitted (a tent view) keeps every alert in the tent.
+   */
+  plantId?: string | null | undefined;
   limit?: number;
 }
 
@@ -136,11 +142,13 @@ export function selectActiveTentAlerts(
   if (!tentId) return [];
   if (!rows || rows.length === 0) return [];
   const growId = opts.growId ?? null;
+  const plantId = opts.plantId ?? null;
 
   const scoped = rows.filter((a) => {
     if (!a) return false;
     if (a.tent_id !== tentId) return false;
     if (growId && a.grow_id !== growId) return false;
+    if (plantId && a.plant_id && a.plant_id !== plantId) return false;
     return isActive(a.status);
   });
 

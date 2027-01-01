@@ -248,7 +248,7 @@ function AlertRowItem({
           </Button>
         </div>
       </div>
-      <p className="mt-2 font-medium leading-snug">{row.title}</p>
+      <p className="mt-2 font-medium leading-snug [overflow-wrap:anywhere]">{row.title}</p>
       {row.reason ? (
         <AlertReasonText
           reason={row.reason}
@@ -284,7 +284,12 @@ export default function PlantAssignedTentAlertsPanel({
   doctorCreditGate,
 }: Props) {
   const enabled = !!tentId;
-  const { status, rows } = usePlantAssignedTentAlerts(tentId ?? null, growId ?? null);
+  const { status, rows } = usePlantAssignedTentAlerts(
+    tentId ?? null,
+    growId ?? null,
+    undefined,
+    plantId,
+  );
 
   // The credits note (and the swapped row CTAs it explains) only exist when
   // the caller resolved an exhausted free allotment AND alert rows actually

@@ -90,7 +90,7 @@ export default function PlantDetailAiDoctorContextReadinessMount({
 }: PlantDetailAiDoctorContextReadinessMountProps) {
   const recentActivity = usePlantRecentActivity(plantId);
   const manualLogs = usePlantManualSensorLogs(plantId);
-  const alerts = usePlantAssignedTentAlerts(tentId, growId);
+  const alerts = usePlantAssignedTentAlerts(tentId, growId, undefined, plantId);
   const tentUuid = isUuid(tentId) ? tentId : null;
   const tentReadings = useSensorReadingsByTents(
     tentUuid ? [tentUuid] : [],

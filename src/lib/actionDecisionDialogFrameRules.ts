@@ -7,7 +7,13 @@
  */
 import { QuickLogSheetSaveFooterRules } from "@/lib/quickLogSheetSaveFooterRules";
 
-export const ACTION_DECISION_DIALOG_CLASS = "flex max-h-[85dvh] flex-col overflow-hidden";
+/**
+ * The shared pop-up sets a duration for its open animation, which also makes
+ * every size change glide. Resizing at once lets the focused note be scrolled
+ * back into view against the final size when a keyboard opens.
+ */
+export const ACTION_DECISION_DIALOG_CLASS =
+  "flex max-h-[85dvh] flex-col overflow-hidden transition-none";
 
 /** Negative margin and padding keep the focus ring from being clipped. */
 export const ACTION_DECISION_BODY_CLASS =

@@ -8,10 +8,10 @@ scope: the pop-up on src/pages/ActionQueue.tsx and src/pages/ActionDetail.tsx, o
 branch: claude/project-thread-c0o0lz
 base: verdant-grow-diary at 6a14b8818ffc7a7c5750880f673be84f7995b32a
 checkout: git fetch origin claude/project-thread-c0o0lz && git switch claude/project-thread-c0o0lz
-pr: draft, see the open pull request for this branch
+pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3355 (draft)
 head_sha: the commit that carries this update
-state: draft. First commit is the new tests alone, so CI records them failing on the old pages. The change follows in the next commit
-current_step: record the failing run, then push the change and read the checks
+state: draft. Commit 571eecc6 is the new tests alone: 4 of 4 phone tests failed on the old pages and every test in action-queue-decision-dialog.test.tsx that checks new behavior failed. The change follows it. Check counts for the current head are in the PR body
+current_step: waiting on the Seat A and Seat C requests
 next_action: gated (Action Queue). Needs Seat A and Seat C passes at the exact head, then Matthew's GitHub approval at that head and a merge yes naming the PR and full SHA. Only then does the Merge Steward queue it. Nobody but Matthew takes it out of draft
 post_merge_check: once https://verdantgrowdiary.com/version.json reports the merge SHA, open one pending action at phone size on a real iPhone and a real Android phone, tap Approve, and check the summary, that the confirm button stays above the keyboard, and that Cancel changes nothing
 active_writer: Claude (project thread "Plan the Approve pop-up fix")
@@ -22,7 +22,7 @@ files_touched: src/pages/ActionQueue.tsx, src/pages/ActionDetail.tsx, src/compon
 files_remaining: none
 blockers: none known. node_modules is absent in the writer's container, so vitest, typecheck, lint, build and the browser run only in CI
 open_questions: none for this change. Left alone: approving from the list writes a Timeline entry and approving from the action page does not; the database stores "low" when an action is saved with no risk
-gotchas: locked tests read both page files as text. Keep the titles, note labels, function names, APPROVE_DIALOG_REASSURANCE, and "Cancel" within 40 characters of onClick={cancelNoteDialog}. To roll back, revert the merge commit
+gotchas: the shared pop-up sets duration-200, which also animates size changes, so the frame class turns transitions off; without that the note stays hidden when a keyboard opens. ci.yml skips its main jobs on a draft, so dispatch it on the branch. e2e specs may name action_queue only inside strings (quicklog-e2e-harness-safety.test.ts). locked tests read both page files as text. Keep the titles, note labels, function names, APPROVE_DIALOG_REASSURANCE, and "Cancel" within 40 characters of onClick={cancelNoteDialog}. To roll back, revert the merge commit
 reviewer_seat: Seat A and Seat C, requests go through Matthew
 reviewer_sha: none
 session_state: no routines, no paused workflows

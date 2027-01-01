@@ -109,7 +109,7 @@ describe("buildOgCardSvg", () => {
     ["/guides/isolate-male-cannabis-plant", "pollen…"],
     ["/tools/blueprint-targets", "dry…"],
     ["/vpd-chart", "your…"],
-    ["/guides/grow-diary-app", "with…"],
+    ["/guides/grow-diary-app", "spreadsheets…"],
     ["/guides/oreoz-vs-gelonade-comparison", "sources…"],
   ])("preserves the last whole word before the ellipsis on %s", (path, ending) => {
     const { metadata } = STATIC_PUBLIC_SEO_DOCUMENTS.find((doc) => doc.path === path)!;

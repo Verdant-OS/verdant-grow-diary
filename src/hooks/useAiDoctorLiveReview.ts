@@ -59,6 +59,11 @@ import {
   classifyAiDoctorLiveReviewThrown,
   type AiDoctorLiveReviewStop,
 } from "@/lib/aiDoctorLiveReviewStopRules";
+import {
+  AI_DOCTOR_LIVE_REVIEW_TRANSPORT_REFUSAL,
+  describeAiDoctorLiveReviewRefusal,
+  type AiDoctorLiveReviewRefusal,
+} from "@/lib/aiDoctorLiveReviewRefusalRules";
 
 export type AiDoctorLiveReviewStatus = "idle" | "loading" | "result" | "error";
 
@@ -82,6 +87,11 @@ export interface AiDoctorLiveReviewState {
    * Absent for server-shaped failures and for errors it cannot classify.
    */
   stop?: AiDoctorLiveReviewStop;
+  /**
+   * Why a sent request produced no review, and what the page knows about the
+   * AI credit. Absent for pre-send stops and for failures another notice owns.
+   */
+  refusal?: AiDoctorLiveReviewRefusal;
   /** Independent history-save lifecycle; never hides a validated result. */
   persistence: AiDoctorLiveReviewPersistenceState;
 }
@@ -383,15 +393,25 @@ export function useAiDoctorLiveReview(
             result: null,
             reason: "http",
             ...(stop ? { stop } : {}),
+            refusal: AI_DOCTOR_LIVE_REVIEW_TRANSPORT_REFUSAL,
             persistence: { status: "idle" },
           });
           return;
         }
         const outcome = adaptCreditedAiResponse(data, validateAiDoctorReviewResult);
         if (outcome.ok === false) {
-          if (!shouldReuseAiDoctorReviewIdempotencyKeyAfterResponse(data, outcome.reason)) {
+          const requestRetained = shouldReuseAiDoctorReviewIdempotencyKeyAfterResponse(
+            data,
+            outcome.reason,
+          );
+          if (!requestRetained) {
             logicalRequest.current = null;
           }
+          const refusal = describeAiDoctorLiveReviewRefusal({
+            response: data,
+            adaptedReason: outcome.reason,
+            requestRetained,
+          });
           setState({
             status: "error",
             result: null,
@@ -400,6 +420,7 @@ export function useAiDoctorLiveReview(
               outcome.reason === "credit_denied" || outcome.reason === "upstream_credit_exhausted"
                 ? outcome.credit
                 : undefined,
+            ...(refusal ? { refusal } : {}),
             persistence: { status: "idle" },
           });
           return;
@@ -475,6 +496,7 @@ export function useAiDoctorLiveReview(
           result: null,
           reason: "http",
           stop: classifyAiDoctorLiveReviewThrown(error),
+          refusal: AI_DOCTOR_LIVE_REVIEW_TRANSPORT_REFUSAL,
           persistence: { status: "idle" },
         });
       } finally {

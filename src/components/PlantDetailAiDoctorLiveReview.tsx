@@ -49,6 +49,11 @@ import {
   AI_DOCTOR_LIVE_REVIEW_STOP_REFERENCE_LABEL,
   formatAiDoctorLiveReviewStopReference,
 } from "@/lib/aiDoctorLiveReviewStopRules";
+import {
+  AI_DOCTOR_LIVE_REVIEW_CREDIT_COPY,
+  AI_DOCTOR_LIVE_REVIEW_REFUSAL_COPY,
+  AI_DOCTOR_LIVE_REVIEW_SAME_REQUEST_RETRY_COPY,
+} from "@/lib/aiDoctorLiveReviewRefusalRules";
 import AiDoctorReviewResultPreview from "@/components/AiDoctorReviewResultPreview";
 import AiDoctorImportedHistoryDisclosurePanel from "@/components/AiDoctorImportedHistoryDisclosurePanel";
 
@@ -848,7 +853,9 @@ function PlantDetailAiDoctorLiveReviewScope({
           ? AI_DOCTOR_LIVE_REVIEW_UNAVAILABLE_COPY
           : review.stop
             ? AI_DOCTOR_LIVE_REVIEW_STOP_COPY[review.stop.stage]
-            : AI_DOCTOR_LIVE_REVIEW_FAILURE_COPY;
+            : review.refusal?.kind
+              ? AI_DOCTOR_LIVE_REVIEW_REFUSAL_COPY[review.refusal.kind]
+              : AI_DOCTOR_LIVE_REVIEW_FAILURE_COPY;
   // The stop reference is shown only with its own stop copy, never under the
   // stale-evidence or service-unavailable copy that outranks it.
   const liveReviewStopReference =
@@ -857,6 +864,16 @@ function PlantDetailAiDoctorLiveReviewScope({
     review.stop
       ? formatAiDoctorLiveReviewStopReference(review.stop)
       : null;
+  const liveReviewSupportReference =
+    liveReviewStopReference ??
+    (retryBlockedReason === null ? (review.refusal?.reference ?? null) : null);
+  // The credit line states only what the response proves. "Same request" is
+  // promised only while the retry button that reuses the request is shown.
+  const liveReviewCreditCopy = review.refusal
+    ? review.refusal.credit === "same_request_on_retry" && showReviewAction
+      ? `${AI_DOCTOR_LIVE_REVIEW_CREDIT_COPY.same_request_on_retry} ${AI_DOCTOR_LIVE_REVIEW_SAME_REQUEST_RETRY_COPY}`
+      : AI_DOCTOR_LIVE_REVIEW_CREDIT_COPY[review.refusal.credit]
+    : null;
 
   if (!allowed && !showHistoryRecovery && !showRootZoneRecovery && !activeReviewVisible)
     return null;
@@ -1170,6 +1187,11 @@ function PlantDetailAiDoctorLiveReviewScope({
               isAiDoctorServiceUnavailableFailure(review.reason) ? "service_unavailable" : "review"
             }
             data-stop-stage={liveReviewStopReference ? review.stop?.stage : undefined}
+            data-refusal-kind={
+              retryBlockedReason === null && !review.stop && review.refusal?.kind
+                ? review.refusal.kind
+                : undefined
+            }
             role="status"
             aria-live="polite"
           >
@@ -1178,12 +1200,22 @@ function PlantDetailAiDoctorLiveReviewScope({
         )
       ) : null}
 
-      {review.status === "error" && liveReviewStopReference ? (
+      {review.status === "error" && liveReviewCreditCopy ? (
+        <p
+          className="text-xs text-muted-foreground"
+          data-testid="plant-ai-doctor-live-review-credit-outcome"
+          data-credit-outcome={review.refusal?.credit}
+        >
+          {liveReviewCreditCopy}
+        </p>
+      ) : null}
+
+      {review.status === "error" && liveReviewSupportReference ? (
         <p
           className="text-[11px] text-muted-foreground"
           data-testid="plant-ai-doctor-live-review-stop-reference"
         >
-          {AI_DOCTOR_LIVE_REVIEW_STOP_REFERENCE_LABEL} {liveReviewStopReference}
+          {AI_DOCTOR_LIVE_REVIEW_STOP_REFERENCE_LABEL} {liveReviewSupportReference}
         </p>
       ) : null}
 

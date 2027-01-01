@@ -76,6 +76,11 @@ import PlantDetailAiDoctorLiveReview, {
   AI_DOCTOR_LIVE_REVIEW_VALIDATED_LABEL,
 } from "@/components/PlantDetailAiDoctorLiveReview";
 import { buildAiDoctorSessionPersistenceFailureDiagnostic } from "@/lib/aiDoctorSessionPersistenceFailureRules";
+import {
+  AI_DOCTOR_LIVE_REVIEW_CREDIT_COPY,
+  AI_DOCTOR_LIVE_REVIEW_REFUSAL_COPY,
+  AI_DOCTOR_LIVE_REVIEW_SAME_REQUEST_RETRY_COPY,
+} from "@/lib/aiDoctorLiveReviewRefusalRules";
 
 const snapshotCard = (when: string): ManualSnapshotTimelineCard =>
   ({
@@ -561,7 +566,7 @@ describe("PlantDetailAiDoctorLiveReview", () => {
     expect(invoke).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the review failure copy for failures that are not server config", async () => {
+  it("names a model timeout instead of the generic copy, without a credit claim", async () => {
     itemsRef.current = strongTimeline();
     const invoke = vi.fn().mockResolvedValue({
       data: { ok: false, reason: "timeout" },
@@ -570,8 +575,84 @@ describe("PlantDetailAiDoctorLiveReview", () => {
     render(<PlantDetailAiDoctorLiveReview plantId="p1" plant={strongPlant} invoke={invoke} />);
     fireEvent.click(await screen.findByTestId("plant-ai-doctor-live-review-start"));
     const failure = await screen.findByTestId("plant-ai-doctor-live-review-failure");
-    expect(failure.textContent).toBe(AI_DOCTOR_LIVE_REVIEW_FAILURE_COPY);
+    expect(failure.textContent).toBe(AI_DOCTOR_LIVE_REVIEW_REFUSAL_COPY.model_unavailable);
     expect(failure).toHaveAttribute("data-failure-kind", "review");
+    expect(failure).toHaveAttribute("data-refusal-kind", "model_unavailable");
+    const credit = screen.getByTestId("plant-ai-doctor-live-review-credit-outcome");
+    expect(credit.textContent).toBe(AI_DOCTOR_LIVE_REVIEW_CREDIT_COPY.unknown);
+    expect(credit.textContent).not.toMatch(/refund|returned|no ai credit was used/i);
+    expect(screen.getByTestId("plant-ai-doctor-live-review-stop-reference").textContent).toBe(
+      "Reference for support: server_reason:timeout",
+    );
+  });
+
+  it("explains a safety hold-back and keeps the same request for the retry", async () => {
+    itemsRef.current = strongTimeline();
+    const invoke = vi
+      .fn()
+      .mockResolvedValueOnce({ data: { ok: false, reason: "invalid" }, error: null })
+      .mockResolvedValueOnce({ data: { ok: true, result: validResult() }, error: null });
+    render(<PlantDetailAiDoctorLiveReview plantId="p1" plant={strongPlant} invoke={invoke} />);
+    fireEvent.click(await screen.findByTestId("plant-ai-doctor-live-review-start"));
+    const failure = await screen.findByTestId("plant-ai-doctor-live-review-failure");
+    expect(failure.textContent).toBe(AI_DOCTOR_LIVE_REVIEW_REFUSAL_COPY.held_back);
+    expect(screen.getByTestId("plant-ai-doctor-live-review-credit-outcome").textContent).toBe(
+      `${AI_DOCTOR_LIVE_REVIEW_CREDIT_COPY.same_request_on_retry} ${AI_DOCTOR_LIVE_REVIEW_SAME_REQUEST_RETRY_COPY}`,
+    );
+    expect(screen.getByTestId("plant-ai-doctor-live-review-stop-reference").textContent).toBe(
+      "Reference for support: server_reason:invalid",
+    );
+    fireEvent.click(screen.getByTestId("plant-ai-doctor-live-review-retry"));
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
+    const firstKey = invoke.mock.calls[0][1].body.idempotency_key;
+    expect(typeof firstKey).toBe("string");
+    expect(invoke.mock.calls[1][1].body.idempotency_key).toBe(firstKey);
+    await waitFor(() =>
+      expect(screen.getByTestId("plant-ai-doctor-live-review-validated-label")).toBeTruthy(),
+    );
+  });
+
+  it("says no credit was used only when the credit check refused the grow scope", async () => {
+    itemsRef.current = strongTimeline();
+    const invoke = vi.fn().mockResolvedValue({
+      data: { ok: false, reason: "credit_denied", credit: { reason: "grow_not_owned" } },
+      error: null,
+    });
+    render(<PlantDetailAiDoctorLiveReview plantId="p1" plant={strongPlant} invoke={invoke} />);
+    fireEvent.click(await screen.findByTestId("plant-ai-doctor-live-review-start"));
+    const failure = await screen.findByTestId("plant-ai-doctor-live-review-failure");
+    expect(failure.textContent).toBe(AI_DOCTOR_LIVE_REVIEW_REFUSAL_COPY.grow_scope);
+    expect(screen.getByTestId("plant-ai-doctor-live-review-credit-outcome").textContent).toBe(
+      AI_DOCTOR_LIVE_REVIEW_CREDIT_COPY.not_used,
+    );
+  });
+
+  it("tells the grower a pending result can be picked up with the same request", async () => {
+    itemsRef.current = strongTimeline();
+    const invoke = vi.fn().mockResolvedValue({
+      data: { ok: false, reason: "result_pending" },
+      error: null,
+    });
+    render(<PlantDetailAiDoctorLiveReview plantId="p1" plant={strongPlant} invoke={invoke} />);
+    fireEvent.click(await screen.findByTestId("plant-ai-doctor-live-review-start"));
+    const failure = await screen.findByTestId("plant-ai-doctor-live-review-failure");
+    expect(failure.textContent).toBe(AI_DOCTOR_LIVE_REVIEW_REFUSAL_COPY.still_settling);
+    expect(screen.getByTestId("plant-ai-doctor-live-review-credit-outcome")).toHaveAttribute(
+      "data-credit-outcome",
+      "same_request_on_retry",
+    );
+  });
+
+  it("adds no credit line to the service-unavailable copy, which already states it", async () => {
+    itemsRef.current = strongTimeline();
+    const invoke = vi
+      .fn()
+      .mockResolvedValue({ data: { ok: false, reason: "config" }, error: null });
+    render(<PlantDetailAiDoctorLiveReview plantId="p1" plant={strongPlant} invoke={invoke} />);
+    fireEvent.click(await screen.findByTestId("plant-ai-doctor-live-review-start"));
+    await screen.findByTestId("plant-ai-doctor-live-review-failure");
+    expect(screen.queryByTestId("plant-ai-doctor-live-review-credit-outcome")).toBeNull();
+    expect(screen.queryByTestId("plant-ai-doctor-live-review-stop-reference")).toBeNull();
   });
 
   it("falls into calm failure when server returns contract-invalid content", async () => {
@@ -593,6 +674,13 @@ describe("PlantDetailAiDoctorLiveReview", () => {
     );
     // No raw imperative text leaked.
     expect(screen.queryByText(/Turn on the humidifier/i)).toBeNull();
+    expect(screen.getByTestId("plant-ai-doctor-live-review-failure").textContent).toBe(
+      AI_DOCTOR_LIVE_REVIEW_REFUSAL_COPY.answer_unreadable,
+    );
+    expect(screen.getByTestId("plant-ai-doctor-live-review-credit-outcome")).toHaveAttribute(
+      "data-credit-outcome",
+      "same_request_on_retry",
+    );
     expect(trackFunnelEvent).not.toHaveBeenCalledWith(
       "ai_doctor_result_received",
       expect.anything(),

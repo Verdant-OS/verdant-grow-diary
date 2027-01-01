@@ -2,8 +2,11 @@
 ## Payments: connect the existing checkout to the new Paddle setup (2027-01-01)
 
 - [x] Add the site's plans to the test catalog: pro_monthly, pro_annual, craft_monthly, craft_annual, credit_pack_50, credit_pack_150.
-- [ ] Waits on owner approval: point the shared payment code at the new connection (today it calls the provider directly with an account key of the old account).
-- [ ] Waits on owner approval: set the stored price references for the six prices (Craft ones are missing), and confirm the payments environment setting.
-- [ ] Waits on owner approval: send test payment confirmations to the existing `payments-webhook` function (the new setup targets a page address this app does not have).
-- [ ] Waits on owner approval: deploy the affected payment functions to the backend, then test a purchase in the preview.
-- [ ] Owner decision: the one existing live subscriber belongs to the previous payment account; its renewals and cancellations may no longer be accepted.
+- [x] Add explicit gateway transport to shared payment code, retaining direct transport by default; save PADDLE_API_TRANSPORT=gateway.
+- [x] Save Craft monthly and annual price references.
+- [x] Redirect test payment confirmations to the existing payments-webhook function.
+- [x] Deploy get-paddle-price, payments-webhook, paddle-portal-session and delete-account with the updated shared code.
+- [ ] BLOCKED: four existing Pro/credit-pack price references were not replaced; owner declined the secure update form. Do not retry without a new request.
+- [ ] NOT_MEASURED: payments environment alignment, signed-in price lookup, full purchase, subscription changes and credit-pack grant. No further payment operations after the declined form.
+- [ ] NOT_MEASURED: existing buy-button provider selection in the served app; no frontend checkout change was made.
+- [ ] Owner decision: one active live subscription exists; its original payment-account ownership and ongoing notification compatibility are unverified.

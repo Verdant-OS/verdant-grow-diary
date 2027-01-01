@@ -4,6 +4,7 @@
  * Identity lookups are limited to the exact id set, which is not a silent cap.
  */
 import type { SensorReadingRow } from "@/lib/db";
+import { soilProbeScopeFromPayload } from "@/lib/csvImportConflictRules";
 import { isUuid } from "@/lib/isUuid";
 import { isObservationTimestamp } from "@/lib/manualSensorCorrectionOperationRules";
 import type { CsvSensorReadingRow } from "@/lib/environmentCsvTimelineContextViewModel";
@@ -114,6 +115,8 @@ export class TimelineBoundedRead {
     // Keep "Derived VPD" after reload (#2744 review 5761014874 P2-1).
     if (row.vpd_source === "derived" || row.vpd_source === "csv")
       payload.vpd_source = row.vpd_source;
+    const soilProbeScope = soilProbeScopeFromPayload(row);
+    if (soilProbeScope) payload.soil_probe_scope = soilProbeScope;
     const flags = row.suspicious_flags;
     if (Array.isArray(flags) && flags.length > 0) payload.suspicious_flags = flags;
     if (typeof flags === "string" && flags.length > 0) {

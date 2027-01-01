@@ -18,6 +18,7 @@ import {
   type UnresolvedTimeRow,
   type CsvRowWarning,
 } from "@/lib/csvParser";
+import { buildCsvNotSavedNotes } from "@/lib/csvImportConflictRules";
 
 export type ImportPhase =
   "idle" | "parsing" | "time_confirm" | "unit_confirm" | "preview" | "inserting" | "done" | "error";
@@ -30,6 +31,12 @@ export interface ImportState {
   contributedSensorRowCount: number | null;
   /** Rows skipped as duplicates (same file or already imported for this tent). */
   duplicateCount: number;
+  /** Rows skipped with a different value or probe than the reading kept. */
+  conflictCount: number;
+  /** The part of conflictCount that clashed inside the file. */
+  fileConflictCount: number;
+  /** Rows skipped without a comparison. */
+  uncomparedCount: number;
   /** Earlier batches committed before a later batch failed. */
   partialWrite: boolean;
   errorCode: string | null;
@@ -53,6 +60,9 @@ export const INITIAL_IMPORT_STATE: ImportState = {
   insertedCount: 0,
   contributedSensorRowCount: null,
   duplicateCount: 0,
+  conflictCount: 0,
+  fileConflictCount: 0,
+  uncomparedCount: 0,
   partialWrite: false,
   errorCode: null,
   errorMessage: null,
@@ -175,18 +185,36 @@ export function cancelImport(): ImportState {
 /**
  * Calm, grower-facing copy for a completed (non-error) CSV import.
  * Never mentions raw database internals — duplicates are an expected,
- * safe outcome, not a failure.
+ * safe outcome, not a failure. Readings that conflicted, or that could not be
+ * compared, get their own sentences and are never called duplicates.
  */
 export function buildCsvImportDoneMessage(
   insertedCount: number,
   duplicateCount: number,
   sensorRowCount?: number,
   timeExcludedCount = 0,
+  notSaved: { conflictCount?: number; fileConflictCount?: number; uncomparedCount?: number } = {},
 ): string {
   const excludedNote =
     timeExcludedCount > 0
       ? ` Left out ${timeExcludedCount} row${timeExcludedCount === 1 ? "" : "s"} whose time was unclear around a clock change, as you chose.`
       : "";
+  const notSavedNotes = buildCsvNotSavedNotes(
+    notSaved.conflictCount ?? 0,
+    notSaved.fileConflictCount ?? 0,
+    notSaved.uncomparedCount ?? 0,
+  );
+  if (notSavedNotes.length > 0) {
+    const lead =
+      insertedCount === 0
+        ? "No new readings imported."
+        : buildCsvImportDoneMessage(insertedCount, 0, sensorRowCount);
+    const repeats =
+      duplicateCount > 0
+        ? [`Skipped ${duplicateCount} duplicate reading(s) already in Verdant.`]
+        : [];
+    return `${[lead, ...notSavedNotes, ...repeats].join(" ")}${excludedNote}`;
+  }
   if (insertedCount === 0 && duplicateCount > 0) {
     return `No new readings imported. These readings already exist in Verdant.${excludedNote}`;
   }

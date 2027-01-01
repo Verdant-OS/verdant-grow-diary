@@ -56,6 +56,17 @@ import {
 } from "@/lib/ggsCsvDeviceMismatchRules";
 import { GgsCsvPriorDeviceLookup } from "@/lib/ggsCsvPriorDeviceLookup";
 import {
+  CONTROLLER_SOIL_LABEL,
+  CSV_COMPARISON_STATUS_TEST_ID,
+  CSV_CONFLICT_WARNING_TEST_ID,
+  NO_CSV_SKIPS,
+  SOIL_PROBE_SCOPE_CONTROLLER,
+  buildCsvConflictWarning,
+  csvComparisonNote,
+  soilProbeScopeOfRow,
+  type CsvImportComparison,
+} from "@/lib/csvImportConflictRules";
+import {
   ENVIRONMENT_CSV_SATURATED_RUN_TEST_ID,
   EnvironmentCsvSaturatedRunRules,
 } from "@/lib/environmentCsvSaturatedRunRules";
@@ -105,11 +116,18 @@ import {
 export interface EnvironmentCsvImportModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onConfirm: (rows: readonly ParsedEnvironmentRow[]) => Promise<{
+  onConfirm: (
+    rows: readonly ParsedEnvironmentRow[],
+    /** What the preview compared. Passed only when compareWithSavedReadings is supplied. */
+    comparison?: CsvImportComparison,
+  ) => Promise<{
     insertedCount: number;
     /** Rows skipped as duplicates (same file or already imported). Optional
      *  for callers that predate duplicate-aware import. */
     duplicateCount?: number;
+    conflictCount?: number;
+    fileConflictCount?: number;
+    uncomparedCount?: number;
     contributedSensorRowCount?: number;
     /** Earlier atomic batches committed before a later batch failed. */
     partialWrite?: boolean;
@@ -147,6 +165,15 @@ export interface EnvironmentCsvImportModalProps {
    * warning. A failure shows no warning and does not block confirm.
    */
   lookupDifferentGgsDeviceIds?: (fileDeviceIds: GgsCsvDeviceIdSets) => Promise<GgsCsvDeviceIdSets>;
+  /**
+   * Optional read-only comparison with the tent's saved readings. A Confirm tap
+   * waits for it: a conflict is shown and needs a second tap, anything else goes
+   * ahead. An incomplete comparison says so and does not block confirm.
+   */
+  compareWithSavedReadings?: (
+    rows: readonly ParsedEnvironmentRow[],
+    isCancelled: () => boolean,
+  ) => Promise<CsvImportComparison>;
 }
 
 const ERROR_COPY: Record<string, string> = {
@@ -170,6 +197,7 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
     onRetryHistoryWindow,
     lookupDifferentGgsRoomIds,
     lookupDifferentGgsDeviceIds,
+    compareWithSavedReadings,
   } = props;
   // The handoff CTA is a router Link; render it only when a Router is
   // actually mounted so bare mounts (tests, storybook-style harnesses)
@@ -186,6 +214,13 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
   const [deviceMismatchWarning, setDeviceMismatchWarning] = useState<string | null>(null);
   const [deviceLookupPending, setDeviceLookupPending] = useState(false);
   const [deviceLookupNote, setDeviceLookupNote] = useState<string | null>(null);
+  const [compared, setCompared] = useState<{
+    rows: readonly ParsedEnvironmentRow[];
+    comparison: CsvImportComparison;
+  } | null>(null);
+  const [confirmQueuedFor, setConfirmQueuedFor] = useState<readonly ParsedEnvironmentRow[] | null>(
+    null,
+  );
   const [rowPreviewPage, setRowPreviewPage] = useState(0);
   const zoneSelectId = useId();
   // The full IANA list is built only while the confirmation picker is visible.
@@ -241,17 +276,49 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
     setState((prev) => applyUnitChoice(prev, unit));
   }, []);
 
+  const importRows = useMemo(
+    () => rowsToPersist(state.parsed, state.timeExclusion),
+    [state.parsed, state.timeExclusion],
+  );
+  // Tied to the exact rows compared, so another file's result is never reused.
+  const comparison = compared?.rows === importRows ? compared.comparison : null;
+  const comparisonPending =
+    !!compareWithSavedReadings &&
+    state.phase === "preview" &&
+    importRows.length > 0 &&
+    comparison === null;
+  useEffect(() => {
+    if (!compareWithSavedReadings || !comparisonPending) return;
+    let cancelled = false;
+    void compareWithSavedReadings(importRows, () => cancelled)
+      .catch((): CsvImportComparison => ({
+        saved: new Map(),
+        complete: false,
+        counts: NO_CSV_SKIPS,
+      }))
+      .then((result) => {
+        if (!cancelled) setCompared({ rows: importRows, comparison: result });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [compareWithSavedReadings, comparisonPending, importRows]);
+
   const handleConfirm = useCallback(async () => {
     if (inFlightRef.current || deviceLookupPending) return;
     if (!canConfirmImport(state)) return;
-    const rows = rowsToPersist(state.parsed, state.timeExclusion);
+    const rows = importRows;
     if (rows.length === 0) return;
+    if (comparisonPending) {
+      setConfirmQueuedFor(rows);
+      return;
+    }
     inFlightRef.current = true;
     setState((prev) => ({ ...prev, phase: "inserting" }));
     try {
       let res: Awaited<ReturnType<EnvironmentCsvImportModalProps["onConfirm"]>>;
       try {
-        res = await onConfirm(rows);
+        res = await (comparison ? onConfirm(rows, comparison) : onConfirm(rows));
       } catch {
         res = { insertedCount: 0, error: "Import response unavailable", unconfirmedWrite: true };
       }
@@ -284,12 +351,23 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
         errorMessage: null,
         insertedCount: res.insertedCount,
         duplicateCount: res.duplicateCount ?? 0,
+        conflictCount: res.conflictCount ?? 0,
+        fileConflictCount: res.fileConflictCount ?? 0,
+        uncomparedCount: res.uncomparedCount ?? 0,
         contributedSensorRowCount: res.contributedSensorRowCount ?? null,
       }));
     } finally {
       inFlightRef.current = false;
     }
-  }, [state, onConfirm, deviceLookupPending]);
+  }, [state, importRows, comparison, comparisonPending, onConfirm, deviceLookupPending]);
+
+  const confirmQueued = confirmQueuedFor === importRows && state.phase === "preview";
+  useEffect(() => {
+    if (!confirmQueued || !comparison) return;
+    setConfirmQueuedFor(null);
+    // A conflict the grower hasn't seen yet needs its own tap.
+    if (comparison.counts.conflictCount === 0) void handleConfirm();
+  }, [confirmQueued, comparison, handleConfirm]);
 
   const handleUndo = useCallback(async () => {
     if (!onUndoImport || undoing) return;
@@ -397,6 +475,19 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
     parsedRows.some((r) => r.soil_moisture_pct != null),
     parsedRows.some((r) => r.soil_ec != null),
   );
+  const hasControllerSoil = parsedRows.some(
+    (r) =>
+      (r.soil_temp_c != null || r.soil_moisture_pct != null || r.soil_ec != null) &&
+      soilProbeScopeOfRow(r.raw_payload) === SOIL_PROBE_SCOPE_CONTROLLER,
+  );
+  // One message: a conflict warning takes over from the separate room and device ones.
+  const conflictWarning = comparison
+    ? buildCsvConflictWarning(
+        comparison.counts,
+        roomMismatchWarning !== null || deviceMismatchWarning !== null,
+      )
+    : null;
+  const comparisonNote = comparison || comparisonPending ? csvComparisonNote(comparison) : null;
   const saturatedRunWarnings = useMemo(
     () => EnvironmentCsvSaturatedRunRules.warnings(state.parsed?.validRows ?? []),
     [state.parsed],
@@ -598,6 +689,11 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
                 {soilNote}
               </p>
             ) : null}
+            {hasControllerSoil ? (
+              <p data-testid="csv-import-soil-scope" className="text-xs" role="note">
+                {CONTROLLER_SOIL_LABEL}
+              </p>
+            ) : null}
             {unsupportedNote ? (
               <p data-testid="csv-import-unsupported-columns" className="text-xs" role="note">
                 {unsupportedNote}
@@ -696,7 +792,18 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
                 </Button>
               </div>
             ) : null}
-            {roomMismatchWarning ? (
+            {conflictWarning ? (
+              <div
+                role="status"
+                data-testid={CSV_CONFLICT_WARNING_TEST_ID}
+                className="space-y-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-950 dark:text-amber-100"
+              >
+                {conflictWarning.map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+              </div>
+            ) : null}
+            {roomMismatchWarning && !conflictWarning ? (
               <p
                 role="status"
                 data-testid={GGS_CSV_ROOM_MISMATCH_TEST_ID}
@@ -705,7 +812,15 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
                 {roomMismatchWarning}
               </p>
             ) : null}
-            {deviceLookupNote ? (
+            {comparisonNote ? (
+              <p
+                role="status"
+                data-testid={CSV_COMPARISON_STATUS_TEST_ID}
+                className="text-sm text-muted-foreground"
+              >
+                {comparisonNote}
+              </p>
+            ) : deviceLookupNote ? (
               <p
                 role="status"
                 data-testid={GgsCsvPriorDeviceLookup.lookupStatusTestId}
@@ -714,7 +829,7 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
                 {deviceLookupNote}
               </p>
             ) : null}
-            {deviceMismatchWarning ? (
+            {deviceMismatchWarning && !conflictWarning ? (
               <p
                 role="status"
                 data-testid={GGS_CSV_DEVICE_MISMATCH_TEST_ID}
@@ -803,7 +918,7 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
               </Button>
               <Button
                 onClick={handleConfirm}
-                disabled={!canConfirmImport(state) || deviceLookupPending}
+                disabled={!canConfirmImport(state) || deviceLookupPending || confirmQueued}
                 data-testid="csv-import-confirm"
               >
                 {CSV_IMPORT_CONFIRM_LABEL}
@@ -826,6 +941,7 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
                 state.duplicateCount,
                 state.contributedSensorRowCount ?? undefined,
                 state.timeExclusion?.rowNumbers.length ?? 0,
+                state,
               )}
             </p>
             <p className="text-xs text-muted-foreground" data-testid="csv-import-historical-note">

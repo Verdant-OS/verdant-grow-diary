@@ -19,6 +19,12 @@
  */
 
 import { isCsvHistoryRow } from "@/lib/aiDoctorCsvHistoryContextRules";
+import {
+  CONTROLLER_SOIL_LABEL,
+  SOIL_PROBE_SCOPE_CONTROLLER,
+  isSoilMetric,
+  type SoilProbeScope,
+} from "@/lib/csvImportConflictRules";
 import { CSV_DERIVED_VPD_LABEL } from "@/lib/environmentCsvTimelineContextViewModel";
 import {
   AIR_TEMP_C_RANGE,
@@ -75,6 +81,8 @@ export interface ImportedSensorHistoryInputRow {
   quality?: string | null;
   /** Provenance already extracted by the caller. Calculated VPD is never labeled as a measured reading. */
   vpd_source?: "derived" | "csv" | null;
+  /** Provenance already extracted by the caller. Older rows have none and stay unlabeled. */
+  soil_probe_scope?: SoilProbeScope | null;
 }
 
 export interface ImportedSensorHistoryDisplayRow {
@@ -87,6 +95,8 @@ export interface ImportedSensorHistoryDisplayRow {
   displayValue: string;
   /** Plain-language row warning when the stored value is outside plausibility bounds. */
   outOfRangeNote: string | null;
+  /** Says when a soil value is the controller's, not one probe's. */
+  soilScopeNote: string | null;
 }
 
 export interface ImportedSensorHistoryMetricOption {
@@ -309,6 +319,10 @@ export function buildImportedSensorHistoryViewModel(args: {
       value,
       displayValue: formatImportedValue(r.metric, value, temperatureUnit),
       outOfRangeNote: resolveOutOfRangeNote(r.metric, value),
+      soilScopeNote:
+        isSoilMetric(r.metric) && r.soil_probe_scope === SOIL_PROBE_SCOPE_CONTROLLER
+          ? CONTROLLER_SOIL_LABEL
+          : null,
     });
   }
 

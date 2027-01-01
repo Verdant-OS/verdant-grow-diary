@@ -23,6 +23,13 @@ import {
   CSV_HISTORY_DEDUPE_CONFLICT_COPY,
   type ExistingKeysQueryScope,
 } from "@/lib/csv-import/sensorReadingsBatchInsert";
+import {
+  classifySkippedReadings,
+  isSoilMetric,
+  soilProbeScopeOfRow,
+  type CsvImportComparison,
+  type SoilProbeScope,
+} from "@/lib/csvImportConflictRules";
 import { interpretCsvTimestamp } from "@/lib/csvTimestampRules";
 import {
   buildCsvImportFailureMessage,
@@ -77,6 +84,8 @@ export interface SensorReadingInsert {
     time_provenance?: ParsedEnvironmentRow["time_provenance"];
     soil_moisture_basis?: typeof CSV_SOIL_MOISTURE_BASIS;
     ec_unit_assumed?: typeof CSV_SOIL_EC_UNIT_ASSUMED;
+    /** Soil metrics only, and only when the row names a controller or a probe. */
+    soil_probe_scope?: SoilProbeScope;
   };
 }
 
@@ -131,8 +140,7 @@ export function buildSensorReadingInserts(
   scope: CsvInsertScope,
 ): SensorReadingInsert[] {
   const out: SensorReadingInsert[] = [];
-  const importBatchId =
-    (scope.import_batch_id ?? "").trim() || UNSPECIFIED_CSV_IMPORT_BATCH_ID;
+  const importBatchId = (scope.import_batch_id ?? "").trim() || UNSPECIFIED_CSV_IMPORT_BATCH_ID;
   rows.forEach((r, sourceRow) => {
     const basePayload = {
       csv_import: true as const,
@@ -147,6 +155,7 @@ export function buildSensorReadingInserts(
       ...(r.source_app ? { source_app: r.source_app } : {}),
       ...(r.time_provenance ? { time_provenance: r.time_provenance } : {}),
     } as const;
+    const soilProbeScope = soilProbeScopeOfRow(r.raw_payload);
 
     function pushMetric(
       metric: CsvSensorMetric,
@@ -161,7 +170,11 @@ export function buildSensorReadingInserts(
         metric,
         value,
         captured_at: r.captured_at,
-        raw_payload: { ...basePayload, ...extraPayload },
+        raw_payload: {
+          ...basePayload,
+          ...extraPayload,
+          ...(soilProbeScope && isSoilMetric(metric) ? { soil_probe_scope: soilProbeScope } : {}),
+        },
       };
       insertSourceRow.set(insert, sourceRow);
       out.push(insert);
@@ -205,6 +218,12 @@ export interface PersistResult {
   /** Rows skipped because they duplicate another row in this file or an
    *  already-imported reading for this tent. Never crashes the import. */
   duplicateCount: number;
+  /** Skipped rows with a different value or probe than the reading kept. */
+  conflictCount?: number;
+  /** The part of conflictCount that clashed with an earlier row in this file. */
+  fileConflictCount?: number;
+  /** Skipped rows whose saved reading was never read back. Not duplicates. */
+  uncomparedCount?: number;
   /** True when earlier atomic batches committed before a later batch failed. */
   partialWrite: boolean;
   /** A dispatched batch may have committed without an acknowledged response. */
@@ -213,6 +232,14 @@ export interface PersistResult {
   failureReason?: CsvImportFailureReason;
   /** Always grower-safe copy. Raw database diagnostics never cross this boundary. */
   error: string | null;
+}
+
+/**
+ * True only for well-formed data, constraint and access rejections, which prove
+ * an atomic insert wrote nothing. Transport and unknown codes prove nothing.
+ */
+export function isDefiniteInsertRejection(code: string | null | undefined): boolean {
+  return /^(22|23|42)[0-9A-Z]{3}$/.test(code ?? "");
 }
 
 /**
@@ -226,12 +253,18 @@ export interface PersistResult {
  * a duplicate (race window, or no lookup supplied), the raw 23505 error is
  * caught and reported as an unresolved conflict unless the follow-up read
  * verifies the matching rows. The grower never sees a raw database error.
+ *
+ * `comparison` is what the preview read back. With it, a skipped row counts as
+ * a duplicate only when the kept reading has the same value and probe; a key
+ * the preview never read is "uncompared". It changes counts, never which rows
+ * are inserted. Without it, a saved key counts as a duplicate as before.
  */
 export async function persistCsvEnvironmentRows(
   rows: readonly ParsedEnvironmentRow[],
   scope: CsvInsertScope,
   client: InsertClient,
   chunkSize = 500,
+  comparison: CsvImportComparison | null = null,
 ): Promise<PersistResult> {
   // snip:prod — fail closed at the write boundary; a UI gate alone is not enough.
   if (findRowsWithUnverifiedTime(rows).length > 0) {
@@ -257,8 +290,14 @@ export async function persistCsvEnvironmentRows(
   const readExistingKeys = client.fetchExistingSensorReadingKeys
     ? client.fetchExistingSensorReadingKeys.bind(client)
     : async () => new Set<string>();
-  const fetchExistingKeys = async (scope: ExistingKeysQueryScope) => readExistingKeys(scope);
+  const savedKeys = new Set<string>();
+  const fetchExistingKeys = async (scope: ExistingKeysQueryScope) => {
+    const keys = await readExistingKeys(scope);
+    for (const key of keys) savedKeys.add(key);
+    return keys;
+  };
 
+  const committed = new Set<SensorReadingInsert>();
   const committedSourceRows = new Set<number>();
   let unconfirmedWrite = false;
   const result = await runDuplicateAwareCsvHistoryImport({
@@ -272,11 +311,12 @@ export async function persistCsvEnvironmentRows(
         // Only well-formed data/constraint/access rejections establish that
         // this atomic insert failed. Transport and unknown codes (including
         // 40003, statement_completion_unknown) never establish zero writes.
-        if (res.error && !/^(22|23|42)[0-9A-Z]{3}$/.test(res.error.code ?? "")) {
+        if (res.error && !isDefiniteInsertRejection(res.error.code)) {
           unconfirmedWrite = true;
         }
         if (!res.error) {
           for (const row of batch) {
+            committed.add(row);
             const sourceRow = insertSourceRow.get(row);
             if (sourceRow != null) committedSourceRows.add(sourceRow);
           }
@@ -291,6 +331,19 @@ export async function persistCsvEnvironmentRows(
   });
 
   const contributedSensorRowCount = committedSourceRows.size;
+  const skips = classifySkippedReadings({
+    rows: inserts,
+    saved: comparison?.saved ?? null,
+    savedKeys,
+    wasInserted: (row) => committed.has(row),
+  });
+  const skipCounts = {
+    duplicateCount: skips.duplicateCount,
+    ...(skips.conflictCount > 0
+      ? { conflictCount: skips.conflictCount, fileConflictCount: skips.fileConflictCount }
+      : {}),
+    ...(skips.uncomparedCount > 0 ? { uncomparedCount: skips.uncomparedCount } : {}),
+  };
 
   if (!result.ok) {
     const partialWrite = result.batchResult?.partialWrite === true || result.insertedRows > 0;
@@ -300,7 +353,7 @@ export async function persistCsvEnvironmentRows(
       // another import). Never surface the raw driver message.
       return {
         insertedCount: result.insertedRows,
-        duplicateCount: result.duplicateRows,
+        ...skipCounts,
         contributedSensorRowCount,
         partialWrite,
         failureReason: "unverified_duplicate",
@@ -311,7 +364,7 @@ export async function persistCsvEnvironmentRows(
     }
     return {
       insertedCount: result.insertedRows,
-      duplicateCount: result.duplicateRows,
+      ...skipCounts,
       contributedSensorRowCount,
       partialWrite,
       ...(unconfirmedWrite ? { unconfirmedWrite: true } : {}),
@@ -321,7 +374,7 @@ export async function persistCsvEnvironmentRows(
 
   return {
     insertedCount: result.insertedRows,
-    duplicateCount: result.duplicateRows,
+    ...skipCounts,
     contributedSensorRowCount,
     partialWrite: false,
     error: null,

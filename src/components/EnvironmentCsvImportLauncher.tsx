@@ -26,13 +26,22 @@ import { trackFunnelEvent } from "@/lib/funnelAnalytics";
 
 import { EnvironmentCsvImportModal } from "@/components/EnvironmentCsvImportModal";
 import {
+  isDefiniteInsertRejection,
   persistCsvEnvironmentRows,
   type InsertClient,
   type CsvInsertScope,
   type SensorReadingInsert,
 } from "@/lib/environmentCsvImportPersistence";
 import {
+  buildCsvNotSavedNotes,
+  comparableFromCsvReading,
+  type ComparableReading,
+  type CsvImportComparison,
+} from "@/lib/csvImportConflictRules";
+import { compareCsvWithSavedReadings } from "@/lib/csvImportConflictLookup";
+import {
   SENSOR_READINGS_DEDUPE_SELECT_CLAUSE,
+  dedupeKeyOf,
   type DedupeKeyParts,
   type ExistingKeysQueryScope,
 } from "@/lib/csv-import/sensorReadingsBatchInsert";
@@ -79,8 +88,17 @@ type RpcClient = {
 function makeInsertClient(
   canContinue: () => boolean,
   rows: readonly ParsedEnvironmentRow[],
+  ownReadings: Map<string, ComparableReading>,
 ): InsertClient {
   const capturedAts = rows.map((row) => row.captured_at);
+  let presenceUnknown = false;
+  // What this session itself wrote. A retry then finds its own readings, not a conflict.
+  const rememberOwn = (batch: readonly SensorReadingInsert[]) => {
+    for (const row of batch) {
+      const key = dedupeKeyOf(row);
+      if (key) ownReadings.set(key, comparableFromCsvReading(row));
+    }
+  };
   return {
     async insertSensorReadings(rows: SensorReadingInsert[]) {
       if (!canContinue()) {
@@ -88,11 +106,15 @@ function makeInsertClient(
       }
       const { error } = await supabase.from("sensor_readings").insert(rows as never);
       if (error) {
+        // A lost reply may still have saved this batch. It is ours only if the
+        // presence check had just shown these times were free.
+        if (!isDefiniteInsertRejection(error.code) && !presenceUnknown) rememberOwn(rows);
         return {
           error: { message: error.message, code: error.code, details: error.details },
           insertedCount: 0,
         };
       }
+      rememberOwn(rows);
       return { error: null, insertedCount: rows.length };
     },
     // Pre-insert duplicate lookup so re-imports and duplicate CSV rows are
@@ -126,6 +148,7 @@ function makeInsertClient(
           canContinue,
         );
       } catch {
+        presenceUnknown = true;
         return new Set<string>();
       }
     },
@@ -156,6 +179,7 @@ export function EnvironmentCsvImportLauncher(props: EnvironmentCsvImportLauncher
     generation.current += 1;
   }
   const unconfirmedWrite = useRef(false);
+  const ownReadings = useRef(new Map<string, ComparableReading>());
 
   useEffect(() => {
     setOpen(false);
@@ -191,6 +215,7 @@ export function EnvironmentCsvImportLauncher(props: EnvironmentCsvImportLauncher
       generation: generation.current,
     });
     unconfirmedWrite.current = false;
+    ownReadings.current = new Map();
     trackFunnelEvent("csv_import_started");
     setOpen(true);
   }, [user?.id, growId, tentId, plantId]);
@@ -223,7 +248,7 @@ export function EnvironmentCsvImportLauncher(props: EnvironmentCsvImportLauncher
       : null;
 
   const handleConfirm = useCallback(
-    async (rows: readonly ParsedEnvironmentRow[]) => {
+    async (rows: readonly ParsedEnvironmentRow[], comparison?: CsvImportComparison) => {
       const canContinue = () =>
         !!importSession &&
         generation.current === importSession.generation &&
@@ -235,8 +260,20 @@ export function EnvironmentCsvImportLauncher(props: EnvironmentCsvImportLauncher
           error: "Missing grow or tent context.",
         };
       }
-      const client = makeInsertClient(canContinue, rows);
-      const res = await persistCsvEnvironmentRows(rows, importSession.scope, client);
+      const own = ownReadings.current;
+      // Read before this attempt: its own writes are not earlier saved readings.
+      const known = comparison && {
+        ...comparison,
+        saved: new Map([...own, ...comparison.saved]),
+      };
+      const client = makeInsertClient(canContinue, rows, own);
+      const res = await persistCsvEnvironmentRows(
+        rows,
+        importSession.scope,
+        client,
+        undefined,
+        known,
+      );
       // An account switch ends the operation's UI ownership even if its request settles later.
       if (!canContinue()) {
         return { ...res, error: "Import session changed." };
@@ -246,7 +283,13 @@ export function EnvironmentCsvImportLauncher(props: EnvironmentCsvImportLauncher
       // A later batch can fail after earlier atomic batches committed.
       // Refresh read surfaces whenever any rows were persisted, while
       // keeping completion analytics/toasts exclusive to full success.
-      if (res.insertedCount > 0 || res.duplicateCount > 0 || needsReconciliation) {
+      const notSavedCount = (res.conflictCount ?? 0) + (res.uncomparedCount ?? 0);
+      if (
+        res.insertedCount > 0 ||
+        res.duplicateCount > 0 ||
+        notSavedCount > 0 ||
+        needsReconciliation
+      ) {
         qc.invalidateQueries({ queryKey: ["grow", "sensors"] });
         qc.invalidateQueries({ queryKey: ["sensor_readings"] });
         qc.invalidateQueries({ queryKey: ["csv-timeline-context"] });
@@ -255,10 +298,17 @@ export function EnvironmentCsvImportLauncher(props: EnvironmentCsvImportLauncher
         }
       }
       if (!res.error) {
-        const description =
-          res.duplicateCount > 0
-            ? `${res.insertedCount} reading(s) added as CSV context. Skipped ${res.duplicateCount} duplicate reading(s) already in Verdant.`
-            : `${res.insertedCount} reading(s) added as CSV context.`;
+        const description = [
+          `${res.insertedCount} reading(s) added as CSV context.`,
+          ...buildCsvNotSavedNotes(
+            res.conflictCount ?? 0,
+            res.fileConflictCount ?? 0,
+            res.uncomparedCount ?? 0,
+          ),
+          ...(res.duplicateCount > 0
+            ? [`Skipped ${res.duplicateCount} duplicate reading(s) already in Verdant.`]
+            : []),
+        ].join(" ");
         toast({ title: "CSV history imported", description });
         trackFunnelEvent("csv_import_completed", { rows: res.insertedCount });
       }
@@ -277,6 +327,14 @@ export function EnvironmentCsvImportLauncher(props: EnvironmentCsvImportLauncher
     (fileDeviceIds: { serials: readonly string[]; sensors: readonly string[] }) =>
       GgsCsvPriorDeviceLookup.storedDeviceIds(importScope?.tent_id ?? "", fileDeviceIds),
     [importScope?.tent_id],
+  );
+
+  const compareWithSavedReadings = useCallback(
+    (rows: readonly ParsedEnvironmentRow[], isCancelled: () => boolean) => {
+      if (!importScope) return Promise.reject(new Error("Import session unavailable."));
+      return compareCsvWithSavedReadings(rows, importScope, isCancelled);
+    },
+    [importScope],
   );
 
   const handleUndoImport = useCallback(async () => {
@@ -345,6 +403,7 @@ export function EnvironmentCsvImportLauncher(props: EnvironmentCsvImportLauncher
           }}
           lookupDifferentGgsRoomIds={lookupDifferentGgsRoomIds}
           lookupDifferentGgsDeviceIds={lookupDifferentGgsDeviceIds}
+          compareWithSavedReadings={compareWithSavedReadings}
         />
       </>
     );
@@ -384,6 +443,7 @@ export function EnvironmentCsvImportLauncher(props: EnvironmentCsvImportLauncher
         }}
         lookupDifferentGgsRoomIds={lookupDifferentGgsRoomIds}
         lookupDifferentGgsDeviceIds={lookupDifferentGgsDeviceIds}
+        compareWithSavedReadings={compareWithSavedReadings}
       />
     </section>
   );

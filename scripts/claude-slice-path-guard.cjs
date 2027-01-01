@@ -55,6 +55,10 @@ const LOCKED_EXACT_PATHS = [
   "config/dependency-lockfile-transition.json",
   "src/pages/resetpassword.tsx",
   "src/lib/pendingoutcomereviewrules.ts",
+  "docs/agents/constitution/product-domains.md",
+  "docs/agents/constitution/release-and-review.md",
+  "docs/agents/constitution/reference.md",
+  "docs/agents/constitution/changelog.md",
 ];
 const LOCKED_PREFIXES = [
   ".github/",
@@ -82,7 +86,16 @@ function lockedPath(raw) {
   if (LOCKED_EXACT_PATHS.includes(folded)) return true;
   if (LOCKED_PREFIXES.some((prefix) => matchesLockedPrefix(folded, prefix))) return true;
   if (/^(?:\.github|\.claude|\.grok|\.git|\.husky)(?:\/|$)/i.test(path)) return true;
-  if (/^(?:AGENTS|CLAUDE|GEMINI)\.md$/i.test(path)) return true;
+  // Any AGENTS.md, CLAUDE.md, or GEMINI.md at any depth is a governed instruction file.
+  if (/(?:^|\/)(?:AGENTS|CLAUDE|GEMINI)\.md$/i.test(path)) return true;
+  // Explicit list: a glob of docs/agents/constitution/** would also lock roster.md,
+  // handoff-procedure.md and testing-standard.md, which this split does not move.
+  if (
+    /^docs\/agents\/constitution\/(?:product-domains|release-and-review|reference|changelog)\.md$/i.test(
+      path,
+    )
+  )
+    return true;
   if (/^docs\/agents\/(?:OWNERSHIP|CURRENT_STATE)\.md$/i.test(path)) return true;
   if (/(?:^|\/)(?:supabase|migrations?|sql|rls|edge-functions?|functions)(?:\/|$)/i.test(path))
     return true;

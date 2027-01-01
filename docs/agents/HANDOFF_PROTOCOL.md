@@ -1,6 +1,6 @@
 # Verdant Agent Handoff Protocol
 
-**Sentinel-Version: 2026-12-05.1**
+**Sentinel-Version: 2026-12-31.1**
 
 ## Current seats
 

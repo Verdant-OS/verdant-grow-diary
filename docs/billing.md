@@ -268,6 +268,25 @@ The code is `supabase/functions/_shared/paddle.ts` and
 - **One account.** The client token, the price ids, the API key and the webhook
   secret must all come from the same Paddle account.
 
+## Built-in Lovable Payments account (gateway)
+
+Matthew enabled the built-in Lovable Payments (Paddle) account on 2027-01-01. That
+overwrote `PADDLE_LIVE_API_KEY`, `PADDLE_SANDBOX_API_KEY`, both webhook secrets and
+the client token with the new account's values. Its two keys are Lovable connection
+keys, which Paddle's own API refuses.
+
+While the secret `PADDLE_API_TRANSPORT` is exactly `gateway`, the four functions above
+send Paddle calls through Lovable's connector gateway instead
+(`supabase/functions/_shared/paddleGatewayApi.ts`), with the connection key and
+`LOVABLE_API_KEY` as headers. Any other value, or no value, keeps the direct connection
+described above. To go back to our own Paddle account: save our own keys, webhook
+secrets, client token and price ids again, then remove `PADDLE_API_TRANSPORT`.
+
+The "One account" rule still holds: the six `PADDLE_PRICE_*` ids belong to the built-in
+account's test catalog (`pro_monthly`, `pro_annual`, `craft_monthly`, `craft_annual`,
+`credit_pack_50`, `credit_pack_150`). Subscriptions sold from the earlier account are
+not reachable with these keys.
+
 ## AI credit environment boundary
 
 AI credit metering uses the same server-authoritative environment decision as

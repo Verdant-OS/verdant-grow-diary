@@ -40,6 +40,10 @@ export function paddleDirectHarness(
     environment?: string;
     liveKey?: string;
     sandboxKey?: string;
+    /** Sets PADDLE_API_TRANSPORT; leave out for the default direct connection. */
+    transport?: string;
+    /** Pass null to remove LOVABLE_API_KEY from the fixture environment. */
+    lovableKey?: string | null;
     respond?: (request: PaddleRequest, index: number) => Response | Promise<Response>;
   } = {},
 ) {
@@ -52,6 +56,9 @@ export function paddleDirectHarness(
   if (options.environment) env.set("PAYMENTS_ENVIRONMENT", options.environment);
   if (options.liveKey !== undefined) env.set("PADDLE_LIVE_API_KEY", options.liveKey);
   if (options.sandboxKey !== undefined) env.set("PADDLE_SANDBOX_API_KEY", options.sandboxKey);
+  if (options.transport !== undefined) env.set("PADDLE_API_TRANSPORT", options.transport);
+  if (options.lovableKey === null) env.delete("LOVABLE_API_KEY");
+  else if (options.lovableKey !== undefined) env.set("LOVABLE_API_KEY", options.lovableKey);
 
   const requests: PaddleRequest[] = [];
   const logs: string[] = [];

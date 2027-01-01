@@ -9,10 +9,10 @@ branch: claude/hardware-terms-no-device-control-copy-rhmr2e
 base: verdant-grow-diary at cf8c941bf6f974df37f2fbd3bb8da1a8800cf2b8
 checkout: git fetch origin claude/hardware-terms-no-device-control-copy-rhmr2e && git switch claude/hardware-terms-no-device-control-copy-rhmr2e
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3353 (draft)
-head_sha: the commit that carries this update; the one before it is ddd6622d27fb2950b19ce06fdcd1c11b0c10c7a9
-state: Copy, new test, display date and the four unlocked pins are in. Stays a draft
-current_step: ci.yml dispatched on the branch after this push; read the required checks on the pull request head
-next_action: independent exact-head review by Seat A, then Matthew's approval and a yes naming the PR and full SHA. No ready, queue or merge before that. If it merges on a day after 2026-12-31, first move TERMS_PAGE_COPY_LAST_UPDATED and its three pins to that day, which makes a new head that needs a new review
+head_sha: the commit that carries this update; the one before it is f439d1243e3393c7f147340ab1532c0713e6f5d9
+state: Copy, new test, display date and the four unlocked pins are in. Gated, because it changes four scorer-locked tests. Stays a draft
+current_step: waiting for exact-head reviews by Seat A and Seat C at the current pull request head
+next_action: this is a gated PR, so it needs all of these at one exact head, in order: the 39 required checks; a PASS from Seat A and a PASS from Seat C; Matthew's own yes naming the PR and full SHA. No ready, queue or merge before that. If it merges on a day after 2026-12-31 CT, first move TERMS_PAGE_COPY_LAST_UPDATED and its three pins to that day, which makes a new head that needs both reviews again
 post_merge_check: once https://verdantgrowdiary.com/version.json reports the merge SHA, open /hardware-integrations and /terms signed out at phone size. The hardware page says "Verdant does not control equipment." and each card opens with its status. Terms section 10 says "Verdant does not control lights, fans, irrigation or any other connected hardware."
 active_writer: Claude (project thread "Fix the hardware page and Terms control wording")
 decisions: all seven card titles stay, because hardware-integrations.test.ts pins them and an honest label is better than a silent removal. The new Terms sentence matches section 3. "No blind automation" stays, it is pinned and true. The AI sentences before it in section 10 are untouched. CURRENT_AGREEMENTS.terms stays at 2026-07-13, so nobody is asked to accept the Terms again
@@ -24,9 +24,9 @@ files_touched: src/pages/HardwareIntegrations.tsx, src/pages/TermsOfService.tsx,
 files_remaining: none, unless the merge falls after 2026-12-31 (see next_action)
 blockers: none for the change. Local vitest, tsc, eslint and build, and a rendered look at 393 by 852, are NOT_MEASURED: node_modules is absent and the project's packages were not installed
 open_questions: public/llms.txt line 11 lists webhook, MQTT, ESP32 and Raspberry Pi bridge as supported ways to bring in readings, left alone here. The hardware page does not say that live bridge routes check for a paid plan
-gotchas: bun's own runner stands in for vitest here and cannot run the four legal page tests, which need React; CI runs them. The new test fails 15 of 16 on the old copy and passes 16 of 16 on the new. The Terms "Last updated" date must be the real merge date. It reads December 31, 2026 and is wrong if the merge falls on a later day
-reviewer_seat: Seat A, request goes through Matthew
-reviewer_sha: none
+gotchas: bun's own runner stands in for vitest here and cannot run the four legal page tests, which need React; CI runs them. scorer-lock --report --strict exits 0 only where the unlock is recorded; on a clean checkout it exits 2 and lists exactly the four unlocked files, because the unlock file is git-ignored. The new test fails 15 of 16 on the old copy and passes 16 of 16 on the new. The Terms "Last updated" date must be the real merge date. It reads December 31, 2026 and is wrong if the merge falls on a later day
+reviewer_seat: Seat A and Seat C, both required; requests go through Matthew
+reviewer_sha: none at the current head. At f439d1243e3393c7f147340ab1532c0713e6f5d9 Seat C gave PASS (review 6580112673) and Seat A gave FAIL with one P2 on this file, a missing Seat C in next_action (review 6580179489), fixed here. Neither carries over to a new head
 session_state: no routines, no paused workflows
 claimed_by: Claude, 2026-12-31 (assigned by Matthew)
 owner: Claude

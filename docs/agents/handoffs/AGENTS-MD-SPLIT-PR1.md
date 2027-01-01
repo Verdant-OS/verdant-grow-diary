@@ -8,9 +8,9 @@ branch: cursor/agents-md-split-pr1-8f59
 base: verdant-grow-diary
 checkout: git fetch origin cursor/agents-md-split-pr1-8f59 verdant-grow-diary && git switch cursor/agents-md-split-pr1-8f59
 pr: https://github.com/Verdant-OS/verdant-grow-diary/pull/3351
-head_sha: 215d5a95b0816a2e845f87ad5cadf1b8965dcb39. Confirm the live PR head after push; a commit cannot name the SHA created by writing that SHA into this file. Seat A reviewed 6954ebe4f78f7501fd82e83f66d0abe079264b7a.
+head_sha: see the PR head on GitHub (a commit cannot name its own SHA); last code change at 6954ebe4f78f7501fd82e83f66d0abe079264b7a
 state: ready for review (owner marked ready)
-current_step: required CI at 6954ebe4f78f7501fd82e83f66d0abe079264b7a settled at 38 success and 1 expected skip (Claude locked paths). Seat A failed that head on stale PR-body and handoff text only. This commit updates that text. Required CI on the new head must be read after it settles.
+current_step: required CI must be green at the exact PR head before any review verdict counts.
 next_action: require Seat A and Seat C exact-head PASS at the new head, then Cheeko's own-words yes naming #3351 and the full SHA, plus mcheekostick-web approval. No queue or merge without those.
 post_merge_check: node scripts/check-sentinel-version-parity.mjs still reports Sentinel-Version OK across 18, and lockedPath("src/AGENTS.md") is true
 active_writer: Cursor cloud agent on cursor/agents-md-split-pr1-8f59

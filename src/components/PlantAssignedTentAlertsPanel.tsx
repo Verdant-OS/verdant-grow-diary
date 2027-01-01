@@ -248,7 +248,7 @@ function AlertRowItem({
           </Button>
         </div>
       </div>
-      <p className="mt-2 font-medium leading-snug">{row.title}</p>
+      <p className="mt-2 font-medium leading-snug [overflow-wrap:anywhere]">{row.title}</p>
       {row.reason ? (
         <AlertReasonText
           reason={row.reason}

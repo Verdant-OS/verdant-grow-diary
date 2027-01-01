@@ -456,7 +456,7 @@ export default function DashboardRedesignSurface({
             ) : null}
             {tentAlerts.map((alert) => (
               <li key={alert.id} className="rounded-xl border border-border/50 p-3">
-                <p className="text-sm font-medium">{alert.title}</p>
+                <p className="text-sm font-medium [overflow-wrap:anywhere]">{alert.title}</p>
                 {alert.firstSeen ? (
                   <p className="text-xs text-muted-foreground">{alert.firstSeen}</p>
                 ) : null}

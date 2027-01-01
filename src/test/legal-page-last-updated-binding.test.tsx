@@ -19,7 +19,7 @@ describe("legal page last-updated binding (#1995)", () => {
       </MemoryRouter>,
     );
     expect(screen.getByText(`Last updated: ${TERMS_PAGE_COPY_LAST_UPDATED}`)).toBeTruthy();
-    expect(TERMS_PAGE_COPY_LAST_UPDATED).toBe("December 2, 2026");
+    expect(TERMS_PAGE_COPY_LAST_UPDATED).toBe("January 1, 2027");
     expect(TERMS_PAGE_LAST_UPDATED).toBe("July 13, 2026");
   });
 

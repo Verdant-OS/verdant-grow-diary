@@ -103,7 +103,7 @@ export default function TermsOfService() {
         "AI Coach"). Outputs may be inaccurate, incomplete, or outdated. They are informational
         only, are not professional agricultural or horticultural advice, and never give advice about
         human health or medical use. You are responsible for verifying outputs before acting on
-        them. Verdant will not execute automated device actions without your explicit approval.
+        them. Verdant does not control lights, fans, irrigation or any other connected hardware.
       </p>
       <p>
         You must not use the AI features to generate illegal content, hate speech, malware, or

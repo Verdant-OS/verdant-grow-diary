@@ -70,11 +70,11 @@ export const TERMS_PAGE_LAST_UPDATED = formatAgreementEffectiveDate(
   CURRENT_AGREEMENTS.terms.effectiveDate,
 );
 /**
- * Visible /terms "Last updated" for the 2026-12-02 Paddle merchant-review copy.
+ * Visible /terms "Last updated" for the 2027-01-01 section 10 device-control sentence.
  * Re-bump only this display string to the real merge date. Do not move
  * CURRENT_AGREEMENTS.terms with that bump unless Cheek says so.
  */
-export const TERMS_PAGE_COPY_LAST_UPDATED = formatAgreementEffectiveDate("2026-12-02");
+export const TERMS_PAGE_COPY_LAST_UPDATED = formatAgreementEffectiveDate("2027-01-01");
 export const PRIVACY_PAGE_LAST_UPDATED = formatAgreementEffectiveDate(
   CURRENT_AGREEMENTS.privacy.effectiveDate,
 );

@@ -1,0 +1,100 @@
+name: Action Queue decision pop-up at phone size (mocked)
+
+# Real-layout proof for the approve, reject, simulate, complete and cancel
+# pop-ups at 393x852: the decision summary shows, the buttons stay on screen with
+# a very long reason and with the phone keyboard open, and a failed save keeps
+# the note. jsdom performs no CSS layout, so this lane is the measurement.
+#
+# Runs on drafts too: the path list is narrow, and the screenshots in the
+# test-results artifact are what a reviewer looks at.
+#
+# SAFETY:
+#  - Mocked / non-destructive only. The spec fulfils /auth/v1, /rest/v1 and
+#    /functions/v1 itself, so no request reaches Supabase.
+#  - No real accounts created, no real grow data touched, no secrets read.
+#  - Uses the SAFE pull_request event only, never the elevated PR target event.
+#  - No schedule/cron trigger.
+
+on:
+  pull_request:
+    branches: [verdant-grow-diary]
+    paths:
+      - "e2e/action-queue-decision-dialog.spec.ts"
+      - "src/pages/ActionQueue.tsx"
+      - "src/pages/ActionDetail.tsx"
+      - "src/components/ActionDecisionSummary.tsx"
+      - "src/components/ui/dialog.tsx"
+      - "src/hooks/useActionDecisionDialog.ts"
+      - "src/hooks/useAlertTargetNames.ts"
+      - "src/constants/actionQueueDecisionCopy.ts"
+      - "src/lib/actionDecisionDialogFrameRules.ts"
+      - "src/lib/actionQueue*.ts"
+      - "src/lib/alertTargetContextRules.ts"
+      - "playwright.config.ts"
+      - "vite.config.ts"
+      - "tsconfig.json"
+      - ".env"
+      - ".env.development"
+      - ".github/workflows/action-queue-decision-dialog-smoke.yml"
+      - "package.json"
+      - "bun.lock"
+      - "bun.lockb"
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  action-queue-decision-dialog:
+    name: Action Queue decision pop-up at 393x852 (mocked / non-destructive)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.3.14
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-chromium-${{ hashFiles('bun.lock', 'bun.lockb', 'package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-chromium-
+
+      - name: Install dependencies (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: Install Chromium only (with deps)
+        run: bunx playwright install chromium --with-deps
+
+      - name: Run the 393x852 pop-up proof on the list and action pages
+        run: bunx playwright test e2e/action-queue-decision-dialog.spec.ts --project=chromium-mocked
+
+      - name: Upload Playwright report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: action-queue-decision-dialog-playwright-report
+          path: playwright-report
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Upload Playwright test-results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: action-queue-decision-dialog-test-results
+          path: test-results
+          retention-days: 14
+          if-no-files-found: ignore

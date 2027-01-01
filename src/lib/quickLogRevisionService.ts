@@ -28,8 +28,11 @@ export const QUICKLOG_REVISION_TABLE = "quicklog_entry_revisions" satisfies Publ
 export const QUICKLOG_CORRECT_RPC = "quicklog_correct_entry" satisfies PublicFunctionName;
 export const QUICKLOG_RETRACT_RPC = "quicklog_retract_entry" satisfies PublicFunctionName;
 
-type QuickLogRevisionDatabaseRow =
-  Database["public"]["Tables"][typeof QUICKLOG_REVISION_TABLE]["Row"];
+// JSONB NOT NULL can still contain JSON null, returned by PostgREST as null.
+type QuickLogRevisionDatabaseRow = Omit<
+  Database["public"]["Tables"][typeof QUICKLOG_REVISION_TABLE]["Row"],
+  "previous_state"
+> & { previous_state: Json };
 
 export interface QuickLogEntryHandle {
   growEventId?: string | null;

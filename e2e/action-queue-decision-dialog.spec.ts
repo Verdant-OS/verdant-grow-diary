@@ -80,29 +80,29 @@ async function openApp(page: Page, path: string, reason: string) {
         is_archived: false,
       },
     ],
-    action_queue: [
-      {
-        id: ACTION_ID,
-        grow_id: GROW_ID,
-        tent_id: TENT_ID,
-        plant_id: PLANT_ID,
-        source: "ai_doctor",
-        action_type: "raise_light",
-        target_metric: "Light height",
-        target_device: null,
-        suggested_change: "Raise the light 2 inches",
-        reason,
-        risk_level: "medium",
-        status: "pending_approval",
-        approved_at: null,
-        rejected_at: null,
-        completed_at: null,
-        created_at: CREATED_AT,
-        updated_at: CREATED_AT,
-        originating_timeline_events: [],
-      },
-    ],
   };
+  const actionRows = [
+    {
+      id: ACTION_ID,
+      grow_id: GROW_ID,
+      tent_id: TENT_ID,
+      plant_id: PLANT_ID,
+      source: "ai_doctor",
+      action_type: "raise_light",
+      target_metric: "Light height",
+      target_device: null,
+      suggested_change: "Raise the light 2 inches",
+      reason,
+      risk_level: "medium",
+      status: "pending_approval",
+      approved_at: null,
+      rejected_at: null,
+      completed_at: null,
+      created_at: CREATED_AT,
+      updated_at: CREATED_AT,
+      originating_timeline_events: [],
+    },
+  ];
   const transitions: unknown[] = [];
 
   await page.route(/\/auth\/v1\//, (route, request) =>
@@ -122,7 +122,7 @@ async function openApp(page: Page, path: string, reason: string) {
         body: JSON.stringify({ message: "synthetic failure" }),
       });
     }
-    const rows = tables[table] ?? [];
+    const rows = table === "action_queue" ? actionRows : (tables[table] ?? []);
     return route.fulfill({
       status: 200,
       contentType: "application/json",

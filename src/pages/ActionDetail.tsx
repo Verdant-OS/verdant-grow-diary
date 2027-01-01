@@ -52,6 +52,23 @@ import {
 } from "@/lib/actionQueueTransitions";
 import { safeActionQueueFailureCopy } from "@/lib/actionQueueFailureCopy";
 import {
+  ACTION_DECISION_AFTER,
+  ACTION_DECISION_APPROVE_NEXT_STEP,
+  ACTION_DECISION_DETAILS_LABEL,
+  ACTION_DECISION_DISMISS,
+  ACTION_DECISION_EFFECT,
+  ACTION_DECISION_SAVING_LABEL,
+  ACTION_DECISION_UNCONFIRMED_SAVE,
+} from "@/constants/actionQueueDecisionCopy";
+import {
+  ACTION_DECISION_BODY_CLASS,
+  ACTION_DECISION_DIALOG_CLASS,
+  ACTION_DECISION_FOOTER_CLASS,
+  ACTION_DECISION_NOTE_CLASS,
+} from "@/lib/actionDecisionDialogFrameRules";
+import { useActionDecisionDialog } from "@/hooks/useActionDecisionDialog";
+import ActionDecisionSummary from "@/components/ActionDecisionSummary";
+import {
   isMissingActionQueueTransitionRpcError,
   areActionQueueTransitionMutationsBlocked,
   ACTION_QUEUE_TRANSITION_RPC_UNAVAILABLE_COPY,
@@ -189,43 +206,51 @@ const RISK_VARIANT: Record<ActionRow["risk_level"], string> = {
 
 const DIALOG_META: Record<
   Kind,
-  { title: string; description: string; label: string; placeholder: string; confirmLabel: string }
+  {
+    title: string;
+    effect: string;
+    after: string;
+    label: string;
+    placeholder: string;
+    confirmLabel: string;
+  }
 > = {
   approve: {
     title: "Approve Action",
-    description:
-      "Approved actions are recorded for future manual or controlled execution. No equipment command is sent. " +
-      APPROVE_DIALOG_REASSURANCE,
+    effect: `${APPROVE_DIALOG_REASSURANCE} ${ACTION_DECISION_APPROVE_NEXT_STEP}`,
+    after: ACTION_DECISION_AFTER.approve,
     label: "Approval note",
     placeholder: "Optional — why are you approving?",
     confirmLabel: "Approve",
   },
   reject: {
     title: "Reject Action",
-    description: "Reject this suggestion. No equipment command is sent.",
+    effect: ACTION_DECISION_EFFECT.reject,
+    after: ACTION_DECISION_AFTER.reject,
     label: "Rejection reason",
     placeholder: "Optional — why are you rejecting?",
     confirmLabel: "Reject",
   },
   simulate: {
     title: "Simulate Action",
-    description: "Marks the action as simulated. No equipment command is sent.",
+    effect: ACTION_DECISION_EFFECT.simulate,
+    after: ACTION_DECISION_AFTER.simulate,
     label: "Simulation note",
     placeholder: "Optional — what did you simulate?",
     confirmLabel: "Simulate",
   },
   complete: {
     title: "Mark Action Complete",
-    description:
-      "Marks this action as manually completed outside Verdant. No equipment command is sent.",
+    effect: ACTION_DECISION_EFFECT.complete,
+    after: ACTION_DECISION_AFTER.complete,
     label: "Completion note",
     placeholder: "Optional — what did you do?",
     confirmLabel: "Mark Complete",
   },
   cancel: {
     title: "Cancel Action",
-    description:
-      "Cancels this action. The grower decided not to proceed. No equipment command is sent.",
+    effect: ACTION_DECISION_EFFECT.cancel,
+    after: ACTION_DECISION_AFTER.cancel,
     label: "Cancellation reason",
     placeholder: "Optional — why are you cancelling?",
     confirmLabel: "Cancel Action",
@@ -260,6 +285,7 @@ export default function ActionDetail() {
   const rpcUnavailable = areActionQueueTransitionMutationsBlocked(rpcAvailability);
   const [dialog, setDialog] = useState<Kind | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
+  const decision = useActionDecisionDialog(dialog !== null);
   const [sourceAlertStatus, setSourceAlertStatus] = useState<string | null>(null);
 
   // Tracks which actionId has already emitted breeding_suggestion_viewed to prevent double-emit on re-load.
@@ -472,16 +498,24 @@ export default function ActionDetail() {
       return false;
     }
     setBusy(true);
+    const attempt = decision.waitingAttempt();
     const rpcArgs = buildActionQueueTransitionRpcArgs({
       actionQueueId: current.id,
       transition: kind,
       expectedStatus: current.status,
       note,
     });
-    const { data, error } = await (supabase as unknown as UntypedActionQueueRpcClient).rpc(
-      "action_queue_transition",
-      rpcArgs,
-    );
+    let response: { data: unknown; error: unknown };
+    try {
+      response = await (supabase as unknown as UntypedActionQueueRpcClient).rpc(
+        "action_queue_transition",
+        rpcArgs,
+      );
+    } catch (thrown) {
+      // A dropped connection can throw instead of returning an error.
+      response = { data: null, error: thrown };
+    }
+    const { data, error } = response;
     const result = parseActionQueueTransitionRpcResult(data, rpcArgs);
     if (error || !result || result.ok !== true) {
       if (isMissingActionQueueTransitionRpcError(error)) {
@@ -499,18 +533,28 @@ export default function ActionDetail() {
           description: ACTION_QUEUE_TRANSITION_ATTEMPT_UNSAVED_COPY,
           duration: 10000,
         });
+        decision.fail(attempt, ACTION_QUEUE_TRANSITION_ATTEMPT_UNSAVED_COPY);
         setBusy(false);
         return false;
       }
       const shouldReload =
         result?.ok === false &&
         (result.reason === "status_conflict" || result.reason === "action_not_found");
-      if (shouldReload) await load();
+      if (shouldReload) {
+        // The decision on screen is out of date, so close it and show why.
+        if (decision.isWaiting(attempt)) cancelDialog();
+        await load();
+      }
       setBusy(false);
       setRpcAvailability("unknown");
+      // Keep the pop-up and its note. Only a pop-up that is gone gets a toast.
+      if (decision.fail(attempt, ACTION_DECISION_UNCONFIRMED_SAVE)) return false;
       toast.error(safeActionQueueFailureCopy("transition", error ?? result));
       return false;
     }
+
+    // The server confirmed it, so the pop-up and its note can go.
+    if (decision.isWaiting(attempt)) cancelDialog();
 
     // Follow-up diary entry: ONLY when this transition completes the action.
     // Non-blocking — if it fails we keep the completed status + audit row.
@@ -575,6 +619,7 @@ export default function ActionDetail() {
   function openDialog(kind: Kind) {
     if (!row || isTerminal(row.status)) return;
     if (areActionQueueTransitionMutationsBlocked(rpcAvailability)) return;
+    decision.rememberOpener();
     setNoteDraft("");
     setDialog(kind);
   }
@@ -582,10 +627,10 @@ export default function ActionDetail() {
   async function confirmDialog() {
     if (!row || !dialog) return;
     if (areActionQueueTransitionMutationsBlocked(rpcAvailability)) return;
+    // One request per decision, even on a double tap.
+    if (decision.begin() === null) return;
     const note = normalizeNote(noteDraft);
     const kind = dialog;
-    setDialog(null);
-    setNoteDraft("");
 
     const success = await transition(row, kind, note);
     if (success && kind === "simulate") {
@@ -620,11 +665,13 @@ export default function ActionDetail() {
   }
 
   function cancelDialog() {
+    decision.reset();
     setDialog(null);
     setNoteDraft("");
   }
 
   const meta = dialog ? DIALOG_META[dialog] : null;
+  const dismissLabel = dialog ? ACTION_DECISION_DISMISS[dialog] : undefined;
 
   if (loading) {
     return (
@@ -1238,36 +1285,63 @@ export default function ActionDetail() {
           if (!open) cancelDialog();
         }}
       >
-        <DialogContent>
+        <DialogContent className={ACTION_DECISION_DIALOG_CLASS} {...decision.contentProps}>
           {meta && (
             <>
-              <DialogHeader>
-                <DialogTitle>{meta.title}</DialogTitle>
-                <DialogDescription>{meta.description}</DialogDescription>
+              <DialogHeader className="shrink-0 px-6">
+                <DialogTitle ref={decision.titleRef} tabIndex={-1} className="outline-hidden">
+                  {meta.title}
+                </DialogTitle>
               </DialogHeader>
-              <div className="space-y-2">
-                <Label htmlFor="detail-action-note">{meta.label}</Label>
-                <Textarea
-                  id="detail-action-note"
-                  value={noteDraft}
-                  onChange={(e) => setNoteDraft(e.target.value)}
-                  placeholder={meta.placeholder}
-                  rows={4}
-                />
-                <p className="text-xs text-muted-foreground">
-                  Leave blank to confirm without a note. Notes are stored in the audit history and
-                  cannot be edited.
-                </p>
+              <div
+                role="region"
+                aria-label={ACTION_DECISION_DETAILS_LABEL}
+                tabIndex={0}
+                className={ACTION_DECISION_BODY_CLASS}
+              >
+                <ActionDecisionSummary row={row} growName={growName} names={targetNames} />
+                <DialogDescription>
+                  {meta.effect}
+                  <span className="mt-1 block">{meta.after}</span>
+                </DialogDescription>
+                <div className="space-y-2">
+                  <Label htmlFor="detail-action-note">{meta.label}</Label>
+                  <Textarea
+                    id="detail-action-note"
+                    ref={decision.noteRef}
+                    className={ACTION_DECISION_NOTE_CLASS}
+                    value={noteDraft}
+                    onChange={(e) => setNoteDraft(e.target.value)}
+                    placeholder={meta.placeholder}
+                    readOnly={decision.saving}
+                    rows={4}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Leave blank to confirm without a note. Notes are stored in the audit history and
+                    cannot be edited.
+                  </p>
+                </div>
               </div>
-              <DialogFooter>
+              {decision.failureMessage && (
+                <p
+                  role="alert"
+                  data-testid="action-decision-failure"
+                  className="shrink-0 rounded-md border border-destructive/40 bg-destructive/10 p-2 text-sm"
+                >
+                  {decision.failureMessage}
+                </p>
+              )}
+              <DialogFooter className={ACTION_DECISION_FOOTER_CLASS}>
                 <Button variant="ghost" onClick={cancelDialog}>
-                  Cancel
+                  {dismissLabel ?? "Cancel"}
                 </Button>
                 <Button
                   onClick={confirmDialog}
-                  disabled={areActionQueueTransitionMutationsBlocked(rpcAvailability)}
+                  disabled={
+                    decision.saving || areActionQueueTransitionMutationsBlocked(rpcAvailability)
+                  }
                 >
-                  {meta.confirmLabel}
+                  {decision.saving ? ACTION_DECISION_SAVING_LABEL : meta.confirmLabel}
                 </Button>
               </DialogFooter>
             </>

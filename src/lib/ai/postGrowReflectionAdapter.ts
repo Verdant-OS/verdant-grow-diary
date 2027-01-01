@@ -75,7 +75,7 @@ export function buildPostGrowReflectionAdapterRequest(
     promptVersion: POST_GROW_REFLECTION_PROMPT_VERSION,
     growId: context.grow_id,
     growName: context.name,
-    prompt: buildPostGrowReflectionPrompt(context),
+    prompt: buildPostGrowReflectionPrompt(context, validationOptions.minEvidenceReferences),
     validationOptions,
     metadata: {
       sensorCoveragePct: context.sensor_coverage_pct,

@@ -8,8 +8,8 @@
  * result contract cannot relate to the packet that prompted the review.
  */
 
-import type { AiDoctorReviewRequestPacket } from "./aiDoctorReviewRequestPacket";
-import type { AiDoctorReviewResult } from "./aiDoctorReviewResultContract";
+import type { AiDoctorReviewRequestPacket } from "./aiDoctorReviewRequestPacket.ts";
+import type { AiDoctorReviewResult } from "./aiDoctorReviewResultContract.ts";
 
 export type AiDoctorReviewGroundingFailureReason =
   | "high_confidence_without_affirmative_evidence"
@@ -41,10 +41,13 @@ const AUTOMATION_RE =
   /\b(?:automatic(?:ally)?|autonomously|auto[-\s]?(?:pilot|adjust|control|operate|dose|water|irrigate|execute|approve|apply|run)|self[-\s]?(?:adjust|control|operate|dose|water|irrigate))\b/i;
 
 const DEVICE_NOUN_RE =
-  /\b(?:fan|fans|light|lights|pump|pumps|heater|heaters|humidifier|humidifiers|dehumidifier|dehumidifiers|valve|valves|relay|actuator|outlet|socket|controller|controllers|hvac|exhaust|intake|dosing|injector|irrigation|sprinkler|device|devices|equipment)\b/i;
+  /\b(?:fan|fans|light|lights|pump|pumps|heater|heaters|humidifier|humidifiers|dehumidifier|dehumidifiers|valve|valves|relay|actuator|outlet|socket|controller|controllers|hvac|ac|exhaust|intake|dosing|injector|irrigation|sprinkler|device|devices|equipment)\b/i;
 
 const CONTROL_ACTION_RE =
-  /\b(?:turn(?:ing)?|switch(?:ing)?|enable(?:d|ing)?|disable(?:d|ing)?|activate(?:d|ing)?|deactivate(?:d|ing)?|toggle(?:d|ing)?|trigger(?:ed|ing)?|power(?:ed|ing)?|adjust(?:ed|ing)?|control(?:led|ling)?|operate(?:d|ing)?|dose(?:d|ing)?|water(?:ed|ing)?|irrigat(?:e|ed|ing|ion)|execute(?:d|ing)?|dispatch(?:ed|ing)?|set|start(?:ed|ing)?|stop(?:ped|ping)?|run(?:ning)?|open(?:ed|ing)?|close(?:d|ing)?|increase(?:d|ing)?|decrease(?:d|ing)?|raise(?:d|ing)?|lower(?:ed|ing)?)\b/i;
+  /\b(?:turn(?:ing)?|switch(?:ing)?|enable(?:d|ing)?|disable(?:d|ing)?|activate(?:d|ing)?|deactivate(?:d|ing)?|toggle(?:d|ing)?|trigger(?:ed|ing)?|power(?:ed|ing)?|adjust(?:ed|ing)?|control(?:led|ling)?|operate(?:d|ing)?|dose(?:d|ing)?|water(?:ed|ing)?|irrigat(?:e|ed|ing|ion)|execute(?:d|ing)?|dispatch(?:ed|ing)?|set|start(?:ed|ing)?|stop(?:ped|ping)?|run(?:ning)?|open(?:ed|ing)?|close(?:d|ing)?|increase(?:d|ing)?|decrease(?:d|ing)?|raise(?:d|ing)?|lower(?:ed|ing)?|dim(?:med|ming)?(?=\s+(?:(?:the|your)\s+)?(?:grow\s+)?lights?\b)|kill(?:ed|ing)?|unplug(?:ged|ging)?|cut(?:ting)?(?=\s+(?:the\s+)?power\b)|shut(?:ting)?(?=\s+(?:off|down)\s+(?:the\s+|your\s+)?(?:grow\s+)?(?:fans?|lights?|pumps?|heaters?|humidifiers?|dehumidifiers?|valves?|exhausts?|intakes?|controllers?|acs?|a\/c|hvac|outlets?|relays?)\b|\s+(?:the\s+|your\s+)?(?:grow\s+)?(?:fans?|lights?|pumps?|heaters?|humidifiers?|dehumidifiers?|valves?|exhausts?|intakes?|controllers?|acs?|a\/c|hvac|outlets?|relays?)\s+(?:off|down)\b))\b/i;
+
+const PAST_CONTROL_ACTION_RE =
+  /^(?:turned|switched|enabled|disabled|activated|deactivated|toggled|triggered|powered|adjusted|controlled|operated|dosed|watered|irrigated|executed|dispatched|started|stopped|opened|closed|increased|decreased|raised|lowered|dimmed|killed|unplugged)$/i;
 
 const ENVIRONMENT_NOUN_RE =
   /\b(?:environment(?:al)?|room|tent|conditions?|temperature|temp|humidity|rh|vpd|co2|air)\b/i;
@@ -529,20 +532,51 @@ function resultHasAffirmativeEvidence(result: AiDoctorReviewResult): boolean {
   return result.evidence.some((item) => !NON_AFFIRMATIVE_EVIDENCE_RE.test(item));
 }
 
-function hasUnsafeAutomationOrDeviceLanguage(result: AiDoctorReviewResult): boolean {
-  for (const text of outputTexts(result)) {
-    for (const rawClause of splitSafetyClauses(text)) {
-      for (const directiveClause of splitCautiousDirectiveClauses(rawClause)) {
-        const clause = directiveClause.trim();
-        if (!clause || isCautiousDirective(clause)) continue;
-        const hasAutomation = AUTOMATION_RE.test(clause);
-        const hasDevice = DEVICE_NOUN_RE.test(clause);
-        const hasControlAction = CONTROL_ACTION_RE.test(clause);
-        if (hasAutomation || (hasDevice && hasControlAction)) return true;
-      }
+/** Shared clause boundary. Callers can add stricter rules for their own response surfaces. */
+export function hasUnsafeDeviceDirective(
+  text: string,
+  surface: "doctor" | "coach" = "doctor",
+  extraCheck?: (clause: string) => boolean,
+): boolean {
+  for (const rawClause of splitSafetyClauses(text)) {
+    for (const directiveClause of splitCautiousDirectiveClauses(rawClause)) {
+      const clause = directiveClause.trim();
+      if (!clause || isCautiousDirective(clause)) continue;
+      // Doctor keeps its existing conservative match. In Coach history the
+      // noun "irrigation" can be a log label. Require a separate action.
+      // Past-tense diary citations ("started irrigation", "was watered") are
+      // records, not instructions to actuate equipment.
+      const actionText = surface === "coach" ? clause.replace(/\birrigation\b/gi, " ") : clause;
+      const deviceAction =
+        DEVICE_NOUN_RE.test(clause) &&
+        (surface === "coach"
+          ? coachClauseHasPresentControlAction(actionText)
+          : CONTROL_ACTION_RE.test(actionText));
+      if (AUTOMATION_RE.test(clause) || deviceAction || extraCheck?.(clause)) return true;
     }
   }
   return false;
+}
+
+function coachClauseHasPresentControlAction(actionText: string): boolean {
+  const matcher = new RegExp(CONTROL_ACTION_RE.source, "gi");
+  for (const match of actionText.matchAll(matcher)) {
+    const verb = match[0];
+    const before = actionText.slice(0, match.index ?? 0);
+    // A diary record is a past-tense verb. "was high start" and "should be
+    // started" are instructions, even though a past auxiliary appears nearby.
+    const diaryRecord =
+      PAST_CONTROL_ACTION_RE.test(verb) &&
+      !/\b(?:should|must|shall|can|could|will|would|may|might|to|be)\s+(?:\w+\s+){0,1}$/i.test(
+        before,
+      );
+    if (!diaryRecord) return true;
+  }
+  return false;
+}
+
+function hasUnsafeAutomationOrDeviceLanguage(result: AiDoctorReviewResult): boolean {
+  return outputTexts(result).some((text) => hasUnsafeDeviceDirective(text));
 }
 
 function certaintyMatchIsExplicitlyNegated(clause: string, match: RegExpMatchArray): boolean {

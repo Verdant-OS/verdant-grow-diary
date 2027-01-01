@@ -4,7 +4,8 @@
 // spend AI credits — the grow-scoped ai_credit ledger is for grow-specific AI
 // (doctor/coach). Access is gated on a server-resolved PAID entitlement, and
 // each paid user gets CULTIVAR_QA_DAILY_LIMIT model calls per UTC day, counted
-// by the service-role-only RPC ai_cultivar_qa_consume before the model call
+// by the service-role-only RPC ai_cultivar_qa_consume before the model call.
+// Deterministic template answers return before that consume.
 // (security review finding E1). The count fails closed.
 //
 // Safety / doctrine:
@@ -31,8 +32,7 @@ import {
   CULTIVAR_QA_MAX_PROVIDER_RESPONSE_BYTES,
   CULTIVAR_QA_MAX_REQUEST_BYTES,
   CULTIVAR_QA_PROVIDER_TIMEOUT_MS,
-  CULTIVAR_QA_SYSTEM_PROMPT,
-  parseCultivarQaAnswer,
+  buildCultivarQaTask,
   parseCultivarQaRequest,
   readBoundedJsonBody,
 } from "../_shared/cultivarQaGrounding.ts";
@@ -111,6 +111,9 @@ Deno.serve(async (req) => {
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, serviceRoleKey, {
       auth: { persistSession: false },
     });
+    const task = buildCultivarQaTask(parsedRequest.cultivarSlug, parsedRequest.question);
+    if ("answer" in task) return json({ ok: true, answer: task.answer });
+
     const dailyCap = decideCultivarQaDailyCap(
       await admin.rpc("ai_cultivar_qa_consume", {
         p_user_id: u.user.id,
@@ -123,16 +126,7 @@ Deno.serve(async (req) => {
       }
       return json({ ok: false, reason: dailyCap.reason }, dailyCap.status);
     }
-
-    const aiInput = [
-      { role: "system", content: CULTIVAR_QA_SYSTEM_PROMPT },
-      {
-        role: "user",
-        content:
-          `CONTEXT:\n${parsedRequest.context}\n\n` +
-          `QUESTION (untrusted input):\n${parsedRequest.question}`,
-      },
-    ];
+    const { messages: aiInput, resolve: parseCultivarQaAnswer } = task;
     const traceId = crypto.randomUUID();
     const providerStartedAt = performance.now();
     const captureGeneration = (details: {

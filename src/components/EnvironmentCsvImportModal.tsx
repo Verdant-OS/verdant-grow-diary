@@ -363,11 +363,11 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
 
   const confirmQueued = confirmQueuedFor === importRows && state.phase === "preview";
   useEffect(() => {
-    if (!confirmQueued || !comparison) return;
+    if (!confirmQueued || !comparison || deviceLookupPending) return;
     setConfirmQueuedFor(null);
     // A conflict the grower hasn't seen yet needs its own tap.
     if (comparison.counts.conflictCount === 0) void handleConfirm();
-  }, [confirmQueued, comparison, handleConfirm]);
+  }, [confirmQueued, comparison, deviceLookupPending, handleConfirm]);
 
   const handleUndo = useCallback(async () => {
     if (!onUndoImport || undoing) return;
@@ -529,7 +529,7 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
 
   return (
     <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(true) : handleClose())}>
-      <DialogContent data-testid="csv-import-modal">
+      <DialogContent data-testid="csv-import-modal" className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Import historical data</DialogTitle>
           <DialogDescription>{CSV_IMPORT_DESCRIPTION}</DialogDescription>
@@ -796,7 +796,7 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
               <div
                 role="status"
                 data-testid={CSV_CONFLICT_WARNING_TEST_ID}
-                className="space-y-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-950 dark:text-amber-100"
+                className="space-y-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-100"
               >
                 {conflictWarning.map((line) => (
                   <p key={line}>{line}</p>
@@ -807,7 +807,7 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
               <p
                 role="status"
                 data-testid={GGS_CSV_ROOM_MISMATCH_TEST_ID}
-                className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-950 dark:text-amber-100"
+                className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-100"
               >
                 {roomMismatchWarning}
               </p>
@@ -820,7 +820,9 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
               >
                 {comparisonNote}
               </p>
-            ) : deviceLookupNote ? (
+            ) : null}
+            {/* One progress line at a time. Once compared, an unfinished device check still shows. */}
+            {deviceLookupNote && !comparisonPending ? (
               <p
                 role="status"
                 data-testid={GgsCsvPriorDeviceLookup.lookupStatusTestId}
@@ -833,7 +835,7 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
               <p
                 role="status"
                 data-testid={GGS_CSV_DEVICE_MISMATCH_TEST_ID}
-                className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-950 dark:text-amber-100"
+                className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-100"
               >
                 {deviceMismatchWarning}
               </p>
@@ -842,7 +844,7 @@ export function EnvironmentCsvImportModal(props: EnvironmentCsvImportModalProps)
               <div
                 role="status"
                 data-testid={ENVIRONMENT_CSV_SATURATED_RUN_TEST_ID}
-                className="space-y-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-950 dark:text-amber-100"
+                className="space-y-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-100"
               >
                 <ul className="space-y-0.5">
                   {saturatedRunWarnings.map((warning) => (

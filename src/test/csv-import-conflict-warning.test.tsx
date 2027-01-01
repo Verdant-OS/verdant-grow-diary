@@ -6,7 +6,7 @@
  * fake table. All serials and sensor ids are synthetic.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 type Row = Record<string, unknown> & { raw_payload?: Record<string, unknown> };
@@ -22,6 +22,9 @@ const db = vi.hoisted(() => ({
   /** Runs just before the import's own duplicate check. */
   beforeDedupe: null as null | (() => void),
   loseNextReply: false,
+  failDeviceCheck: false,
+  /** When set, the device check waits for this. */
+  deviceGate: null as null | Promise<void>,
 }));
 const toast = vi.hoisted(() => vi.fn());
 
@@ -58,6 +61,10 @@ vi.mock("@/integrations/supabase/client", () => {
             if (isCompare && db.compare === "fail") {
               return Promise.resolve({ data: null, error: { message: "timeout" }, count: null });
             }
+            if (columns === "raw_payload" && db.failDeviceCheck) {
+              return Promise.resolve({ data: null, error: { message: "timeout" }, count: null });
+            }
+            if (columns === "raw_payload" && db.deviceGate) return db.deviceGate.then(answer);
             if (isDedupe) db.beforeDedupe?.();
             if (isCompare && db.gate) return db.gate.then(answer);
             return answer();
@@ -109,6 +116,9 @@ import EnvironmentCsvImportLauncher from "@/components/EnvironmentCsvImportLaunc
 import { buildSensorReadingInserts } from "@/lib/environmentCsvImportPersistence";
 import { parseEnvironmentCSVText } from "@/lib/csvParser";
 
+// A busy CI machine can take over the default 1 s to work through a whole import.
+configure({ asyncUtilTimeout: 4_000 });
+
 const PROBE_HEADER =
   "deviceSerialnum,roomId,sensorId,Timestamp,temperature_soil(°C),humidity_soil,ec_soil";
 const probeRow = (sensor: string, minute: number, moisture: number) =>
@@ -153,8 +163,14 @@ function choose(csv: string) {
   fireEvent.change(input);
 }
 const confirm = () => screen.getByTestId("csv-import-confirm") as HTMLButtonElement;
-async function confirmImport() {
+/** The device check turns Confirm off just after the preview appears, so look twice. */
+async function confirmReady() {
   await waitFor(() => expect(confirm().disabled).toBe(false));
+  await act(async () => {});
+  await waitFor(() => expect(confirm().disabled).toBe(false));
+}
+async function confirmImport() {
+  await confirmReady();
   fireEvent.click(confirm());
   return (await screen.findByTestId("csv-import-done")).textContent ?? "";
 }
@@ -170,6 +186,8 @@ beforeEach(() => {
   db.gate = null;
   db.beforeDedupe = null;
   db.loseNextReply = false;
+  db.failDeviceCheck = false;
+  db.deviceGate = null;
   toast.mockReset();
 });
 
@@ -210,7 +228,7 @@ describe("conflicts with saved readings", () => {
   it("keeps a true re-import as duplicates, with no warning", async () => {
     save(PROBE_A);
     choose(PROBE_A);
-    await waitFor(() => expect(confirm().disabled).toBe(false));
+    await confirmReady();
     const done = await confirmImport();
     expect(screen.queryByTestId("csv-import-conflict-warning")).toBeNull();
     expect(done).toContain("No new readings imported. These readings already exist in Verdant.");
@@ -287,7 +305,7 @@ describe("when the comparison is not available", () => {
 
   it("calls a clash that appears only after Confirm uncompared", async () => {
     choose(PROBE_B);
-    await waitFor(() => expect(confirm().disabled).toBe(false));
+    await confirmReady();
     await waitFor(() => expect(calls().some((c) => c.columns.includes("value"))).toBe(true));
     await waitFor(() => expect(screen.queryByTestId("csv-import-comparison-status")).toBeNull());
     db.beforeDedupe = () => {
@@ -302,7 +320,7 @@ describe("when the comparison is not available", () => {
   it("finds its own readings again when a lost reply is retried", async () => {
     db.loseNextReply = true;
     choose(PROBE_A);
-    await waitFor(() => expect(confirm().disabled).toBe(false));
+    await confirmReady();
     fireEvent.click(confirm());
     fireEvent.click(await screen.findByTestId("csv-import-retry"));
     const done = (await screen.findByTestId("csv-import-done")).textContent ?? "";
@@ -332,7 +350,7 @@ describe("one clear message, and no hidden steps", () => {
     const release = holdComparison();
     save(PROBE_A);
     choose(PROBE_B);
-    await waitFor(() => expect(confirm().disabled).toBe(false));
+    await confirmReady();
     fireEvent.click(confirm());
     release();
     await warning();
@@ -344,23 +362,108 @@ describe("one clear message, and no hidden steps", () => {
   it("goes ahead on that first tap when nothing conflicts", async () => {
     const release = holdComparison();
     choose(PROBE_B);
-    await waitFor(() => expect(confirm().disabled).toBe(false));
+    await confirmReady();
     fireEvent.click(confirm());
     expect(db.inserted).toEqual([]);
     release();
     expect((await screen.findByTestId("csv-import-done")).textContent).toContain("Imported 6");
   });
 
+  it("keeps a waiting tap when the device check is slower than the comparison", async () => {
+    const release = holdComparison();
+    let finishDeviceCheck = () => {};
+    db.deviceGate = new Promise((resolve) => (finishDeviceCheck = resolve));
+    // Tap as the preview first appears, before the device check has turned Confirm off.
+    const observer = new MutationObserver(() => {
+      const button = screen.queryByTestId("csv-import-confirm");
+      if (!button) return;
+      observer.disconnect();
+      fireEvent.click(button);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    choose(PROBE_B);
+    await screen.findByText(/Comparing this file/);
+    release();
+    await waitFor(() => expect(screen.queryByText(/Comparing this file/)).toBeNull());
+    expect(db.inserted).toEqual([]);
+    finishDeviceCheck();
+    expect((await screen.findByTestId("csv-import-done")).textContent).toContain("Imported 6");
+  });
+
   it("doesn't import after the grower cancels a waiting Confirm", async () => {
     const release = holdComparison();
     choose(PROBE_B);
-    await waitFor(() => expect(confirm().disabled).toBe(false));
+    await confirmReady();
     fireEvent.click(confirm());
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     release();
     await db.gate;
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(db.inserted).toEqual([]);
+  });
+});
+
+describe("when the same file is read in another time zone", () => {
+  it("compares again instead of reusing the first zone's result", async () => {
+    save(PROBE_A);
+    choose(PROBE_B.replace(/T(12:0\d:00)Z/g, " $1"));
+    const readIn = async (zone: string) => {
+      const select = await screen.findByTestId("csv-import-time-zone-select");
+      fireEvent.change(select, { target: { value: zone } });
+      fireEvent.click(screen.getByTestId("csv-import-time-continue"));
+    };
+    await readIn("UTC");
+    expect((await warning()).textContent).toContain("6 readings in this file");
+
+    fireEvent.click(screen.getByTestId("csv-import-time-change"));
+    await readIn("America/Chicago");
+    await confirmReady();
+    expect(screen.queryByTestId("csv-import-conflict-warning")).toBeNull();
+    expect(await confirmImport()).toContain("Imported 6 CSV reading(s)");
+  });
+});
+
+describe("the device check beside the comparison", () => {
+  const device = () => screen.queryByTestId("csv-import-device-lookup")?.textContent;
+
+  it("shows one progress line, then still says the device check failed", async () => {
+    save(PROBE_A);
+    db.failDeviceCheck = true;
+    let open = () => {};
+    db.gate = new Promise((resolve) => (open = resolve));
+    choose(PROBE_B);
+    const status = () => screen.queryByTestId("csv-import-comparison-status")?.textContent;
+    await waitFor(() => expect(status()).toContain("Comparing this file"));
+    expect(device()).toBeUndefined();
+    open();
+    await waitFor(() => expect(device()).toContain("Could not check prior devices"));
+  });
+
+  it("keeps that line when the comparison could not finish either", async () => {
+    save(PROBE_A);
+    db.failDeviceCheck = true;
+    db.compare = "fail";
+    choose(PROBE_B);
+    expect(
+      (await screen.findByText(/Could not compare this file/)).getAttribute("data-testid"),
+    ).toBe("csv-import-comparison-status");
+    await waitFor(() => expect(device()).toContain("Could not check prior devices"));
+  });
+});
+
+describe("phone-size view", () => {
+  it("keeps the warning readable: the app is dark without ever setting a dark class", async () => {
+    save(PROBE_A);
+    choose(PROBE_B);
+    const classes = (await warning()).className.split(" ");
+    expect(classes).toContain("text-amber-100");
+    expect(classes.filter((name) => name.startsWith("dark:"))).toEqual([]);
+  });
+
+  it("lets a window taller than the screen scroll, so Confirm can be reached", () => {
+    choose(PROBE_B);
+    expect(screen.getByTestId("csv-import-modal").className).toMatch(/max-h-\[90vh\]/);
+    expect(screen.getByTestId("csv-import-modal").className).toMatch(/overflow-y-auto/);
   });
 });
 
@@ -414,5 +517,25 @@ describe("controller soil label", () => {
     await confirmImport();
     expect(screen.queryByText(LABEL)).toBeNull();
     expect((db.rows as Row[])[0].raw_payload?.soil_probe_scope).toBe("single_probe");
+  });
+
+  it("stores no soil scope on air readings", async () => {
+    choose(
+      [
+        "deviceSerialnum,Timestamp,temperature(°C),humidity,temperature_soil(°C),humidity_soil,ec_soil",
+        "SYNTHETIC-CTRL,2026-06-01T12:00:00Z,25,60,24.5,60,0.7",
+      ].join("\n"),
+    );
+    await confirmImport();
+    const scopes = Object.fromEntries(
+      (db.rows as Row[]).map((r) => [r.metric, r.raw_payload?.soil_probe_scope ?? null]),
+    );
+    expect(scopes).toMatchObject({
+      temperature_c: null,
+      humidity_pct: null,
+      soil_temp_c: "controller_level",
+      soil_moisture_pct: "controller_level",
+      ec: "controller_level",
+    });
   });
 });

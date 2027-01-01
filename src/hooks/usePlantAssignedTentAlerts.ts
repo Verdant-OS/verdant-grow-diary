@@ -40,6 +40,8 @@ export function usePlantAssignedTentAlerts(
   tentId: string | null | undefined,
   growId: string | null | undefined,
   limit?: number,
+  /** The plant whose page this is; leaves out alerts that name another plant. */
+  plantId?: string | null,
 ): UsePlantAssignedTentAlertsResult {
   const scopedGrowId = growId ?? null;
   const enabled = !!tentId;
@@ -80,8 +82,8 @@ export function usePlantAssignedTentAlerts(
   // Select once, uncapped, then derive both the display slice and the counts
   // from it — counting the capped slice is what produced the false zero.
   const active = useMemo(
-    () => selectActiveTentAlerts(alerts, { tentId, growId }),
-    [alerts, tentId, growId],
+    () => selectActiveTentAlerts(alerts, { tentId, growId, plantId }),
+    [alerts, tentId, growId, plantId],
   );
   const rows = useMemo(
     () => active.slice(0, Math.max(1, limit ?? ASSIGNED_TENT_ALERTS_DEFAULT_LIMIT)),

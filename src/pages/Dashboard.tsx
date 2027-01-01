@@ -124,6 +124,8 @@ import {
 import { resolveTentEnvironmentStage, resolveTentGrowStage } from "@/lib/tentEnvironmentStageRules";
 import { saveAlert, logAlertEvent } from "@/lib/alerts";
 import { usePersistEnvironmentAlerts } from "@/hooks/usePersistEnvironmentAlerts";
+import TypedSubstrateReadingAlerts from "@/components/TypedSubstrateReadingAlerts";
+import { hasTypedSubstrateTarget } from "@/lib/plantTypedReadingAlertRules";
 import { useAlertsList } from "@/hooks/useAlertsList";
 import { buildDashboardOpenAlertsView } from "@/lib/dashboardOpenAlertsViewModel";
 import { resolveSelectedTentIds, type TentSelection } from "@/lib/dashboardLatestEnvironmentRules";
@@ -723,6 +725,15 @@ export default function Dashboard() {
     <div className="min-w-0 max-w-full space-y-4 md:space-y-6" data-testid="dashboard-root">
       {isValidScopedGrow ? (
         <TimelineGrowVisitRecorder growId={urlGrowId} reason="route" />
+      ) : null}
+      {scopedGrowId && targetsState.targets && hasTypedSubstrateTarget(targetsState.targets) ? (
+        <TypedSubstrateReadingAlerts
+          growId={scopedGrowId}
+          tentIds={tents.map((t) => t.id)}
+          plants={plantsForPersistence ?? []}
+          targets={targetsState.targets}
+          ready={targetsState.status === "ok" && stageReadsCurrentForWrite}
+        />
       ) : null}
       {/* data-testid="dashboard-ready" is the e2e readiness marker (census, responsive,
           signed-in performance). Loaded branch only; keep it unconditional. */}

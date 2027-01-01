@@ -22,7 +22,7 @@ const FALLBACK_RANGE_TITLE = /\b(above|below)\s+(stage range|default range)\b/i;
 const CONFIGURED_RANGE = /configured target\s+([^)]+)/i;
 
 /** The range quoted after "configured target" in a reason, or null. */
-function configuredRange(reason: string): string | null {
+export function quotedConfiguredRange(reason: string): string | null {
   const match = CONFIGURED_RANGE.exec(reason);
   if (!match) return null;
   const range = match[1].trim().replace(/\.+$/, "").trim();
@@ -67,8 +67,8 @@ export function resolveAlertContextRefresh(
   if (!configuredDirection || configuredDirection !== nextDirection) return null;
   // A target edit: only the quoted configured range decides. The observed
   // value changes with every reading and alone never rewrites the row.
-  const nextRange = configuredRange(nextReason);
-  if (!nextRange || configuredRange(openReason) === nextRange) return null;
+  const nextRange = quotedConfiguredRange(nextReason);
+  if (!nextRange || quotedConfiguredRange(openReason) === nextRange) return null;
   return { title: nextTitle, reason: nextReason };
 }
 

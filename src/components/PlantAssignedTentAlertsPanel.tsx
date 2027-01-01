@@ -284,7 +284,12 @@ export default function PlantAssignedTentAlertsPanel({
   doctorCreditGate,
 }: Props) {
   const enabled = !!tentId;
-  const { status, rows } = usePlantAssignedTentAlerts(tentId ?? null, growId ?? null);
+  const { status, rows } = usePlantAssignedTentAlerts(
+    tentId ?? null,
+    growId ?? null,
+    undefined,
+    plantId,
+  );
 
   // The credits note (and the swapped row CTAs it explains) only exist when
   // the caller resolved an exhausted free allotment AND alert rows actually

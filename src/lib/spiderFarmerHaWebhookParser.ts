@@ -19,6 +19,8 @@
  *    which knows the trusted metric.
  *  - The original `last_updated` string is kept. Receive time is never
  *    substituted.
+ *  - A repeated `entity_id` is rejected. The parser does not keep the last
+ *    copy and drop the earlier one.
  */
 
 export const SPIDER_FARMER_HA_MAX_BODY_BYTES = 64 * 1024;
@@ -130,6 +132,7 @@ export class SpiderFarmerHaWebhookParser {
     }
 
     const entities: SpiderFarmerHaParsedEntity[] = [];
+    const seenEntityIds = new Set<string>();
     for (let index = 0; index < root.entities.length; index += 1) {
       const item = root.entities[index];
       if (item === null || typeof item !== "object" || Array.isArray(item)) {
@@ -148,6 +151,14 @@ export class SpiderFarmerHaWebhookParser {
       if (entity.entity_id.length > SPIDER_FARMER_HA_MAX_ENTITY_ID_LENGTH) {
         return { ok: false, errors: [`entity ${index} entity_id exceeds length bound`], warnings };
       }
+      if (seenEntityIds.has(entity.entity_id)) {
+        return {
+          ok: false,
+          errors: [`duplicate entity_id: ${entity.entity_id}`],
+          warnings,
+        };
+      }
+      seenEntityIds.add(entity.entity_id);
 
       const state = SpiderFarmerHaWebhookParser.parseState(entity.state, index);
       if (state.kind === "bound") {

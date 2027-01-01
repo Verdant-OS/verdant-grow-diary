@@ -147,6 +147,14 @@ export class SpiderFarmerHaWebhookMappingRules {
       return SpiderFarmerHaWebhookMappingRules.fail(mappingCheck.errors, warnings);
     }
 
+    const duplicate = SpiderFarmerHaWebhookMappingRules.duplicateEntityId(input.parsed.entities);
+    if (duplicate !== null) {
+      return SpiderFarmerHaWebhookMappingRules.fail(
+        [`duplicate entity_id: ${duplicate}`],
+        warnings,
+      );
+    }
+
     const byEntityId = new Map(input.parsed.entities.map((entity) => [entity.entityId, entity]));
     const mappedIds = new Set(input.mapping.map((entry) => entry.entityId));
 
@@ -395,7 +403,10 @@ export class SpiderFarmerHaWebhookMappingRules {
     if (lastUpdated === null || lastUpdated.length === 0) {
       return { kind: "reject", reason: "missing timestamp" };
     }
-    if (!ISO_WITH_ZONE_RE.test(lastUpdated)) {
+    if (
+      !ISO_WITH_ZONE_RE.test(lastUpdated) ||
+      !SpiderFarmerHaWebhookMappingRules.isRealCalendarTimestamp(lastUpdated)
+    ) {
       return { kind: "reject", reason: "malformed timestamp" };
     }
     const captured = Date.parse(lastUpdated);
@@ -410,6 +421,50 @@ export class SpiderFarmerHaWebhookMappingRules {
       return { kind: "stale" };
     }
     return { kind: "fresh" };
+  }
+
+  private static duplicateEntityId(entities: readonly { entityId: string }[]): string | null {
+    const seen = new Set<string>();
+    for (const entity of entities) {
+      if (seen.has(entity.entityId)) return entity.entityId;
+      seen.add(entity.entityId);
+    }
+    return null;
+  }
+
+  /**
+   * Date.parse rolls impossible dates such as 2026-02-30 into the next month.
+   * Accept a timestamp only when its calendar and clock fields are real.
+   */
+  private static isRealCalendarTimestamp(value: string): boolean {
+    const match =
+      /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/.exec(value);
+    if (!match) return false;
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const hour = Number(match[4]);
+    const minute = Number(match[5]);
+    const second = Number(match[6]);
+    if (month < 1 || month > 12) return false;
+    if (hour > 23 || minute > 59 || second > 59) return false;
+    if (day < 1 || day > SpiderFarmerHaWebhookMappingRules.daysInMonth(year, month)) return false;
+    const zone = match[7] ?? "";
+    if (zone !== "Z") {
+      const offsetHour = Number(zone.slice(1, 3));
+      const offsetMinute = Number(zone.slice(4, 6));
+      if (offsetHour > 23 || offsetMinute > 59) return false;
+    }
+    return true;
+  }
+
+  private static daysInMonth(year: number, month: number): number {
+    if (month === 2) {
+      const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+      return leap ? 29 : 28;
+    }
+    if (month === 4 || month === 6 || month === 9 || month === 11) return 30;
+    return 31;
   }
 
   private static fail(errors: string[], warnings: readonly string[]): SpiderFarmerHaMapFailure {

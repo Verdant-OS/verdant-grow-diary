@@ -173,6 +173,49 @@ describe("Spider Farmer standard GGS HA webhook parser", () => {
     }
   });
 
+  it("rejects a duplicate entity id so a later stale reading cannot erase a fresh one", async () => {
+    const stale = new Date(NOW.getTime() - SPIDER_FARMER_HA_STALE_MS - 1000).toISOString();
+    const result = SpiderFarmerHaWebhookParser.parseSpiderFarmerHaPayload(
+      JSON.stringify({
+        entities: [
+          entity("sensor.mock_ggs_temperature", "22", "°C", CAPTURED),
+          entity("sensor.mock_ggs_temperature", "21", "°C", stale),
+        ],
+      }),
+    );
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors.some((error) => error.includes("duplicate entity_id"))).toBe(true);
+
+    const mapped = await SpiderFarmerHaWebhookMappingRules.mapParsedPayload({
+      parsed: {
+        entities: [
+          {
+            entityId: "sensor.mock_ggs_temperature",
+            state: { kind: "number", value: 22 },
+            unit: "°C",
+            lastUpdated: CAPTURED,
+          },
+          {
+            entityId: "sensor.mock_ggs_temperature",
+            state: { kind: "number", value: 21 },
+            unit: "°C",
+            lastUpdated: stale,
+          },
+        ],
+        claimedTentId: null,
+      },
+      key: KEY_A,
+      resolver,
+      mapping: mappingFor(TENT_A),
+      now: NOW,
+    });
+    expect(mapped.ok).toBe(false);
+    if (mapped.ok) return;
+    expect(mapped.errors.some((error) => error.includes("duplicate entity_id"))).toBe(true);
+    expect(mapped.payloads).toEqual([]);
+  });
+
   it("reports unknown keys and does not copy them into the parsed entities", () => {
     const result = SpiderFarmerHaWebhookParser.parseSpiderFarmerHaPayload(
       JSON.stringify({
@@ -419,6 +462,41 @@ describe("Spider Farmer standard GGS HA webhook mapper", () => {
     expect(
       bad.warnings.some((warning) => warning.includes("timestamp too far in the future")),
     ).toBe(true);
+  });
+
+  it("rejects impossible calendar dates and keeps a real leap day unchanged", async () => {
+    const rejected = ["2026-02-30T18:00:00Z", "2026-02-29T18:00:00Z", "2026-04-31T18:00:00Z"];
+    for (const stamp of rejected) {
+      const result = await mapBody({
+        entities: [entity("sensor.mock_ggs_temperature", "22", "°C", stamp)],
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.payloads).toEqual([]);
+      expect(result.warnings.some((warning) => warning.includes("malformed timestamp"))).toBe(true);
+      expect(JSON.stringify(result)).not.toContain(stamp);
+    }
+
+    const leap = "2024-02-29T18:00:00Z";
+    const parsed = SpiderFarmerHaWebhookParser.parseSpiderFarmerHaPayload(
+      JSON.stringify({
+        entities: [entity("sensor.mock_ggs_temperature", "22", "°C", leap)],
+      }),
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.payload.entities[0]?.lastUpdated).toBe(leap);
+    const accepted = await SpiderFarmerHaWebhookMappingRules.mapParsedPayload({
+      parsed: parsed.payload,
+      key: KEY_A,
+      resolver,
+      mapping: mappingFor(TENT_A),
+      now: new Date("2024-02-29T18:05:00.000Z"),
+    });
+    expect(accepted.ok).toBe(true);
+    if (!accepted.ok) return;
+    expect(accepted.payloads).toHaveLength(1);
+    expect(accepted.payloads[0]?.captured_at).toBe(leap);
   });
 
   it("rejects missing, naive, and malformed timestamps and never substitutes now", async () => {

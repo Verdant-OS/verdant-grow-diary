@@ -11,6 +11,14 @@ import { selectWithRetractionCompat } from "@/lib/quick-log/retractionFilterComp
 import { CriticalReadDeadlineError, withCriticalReadDeadline } from "@/lib/boundedReadRules";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import TimelineEmptyState from "@/components/TimelineEmptyState";
+import TimelineQuickFilterBar from "@/components/TimelineQuickFilterBar";
+import TimelineQuickFilterResults from "@/components/TimelineQuickFilterResults";
+import { TIMELINE_QUICK_FILTER_LISTED_ABOVE } from "@/constants/timelineQuickFilterCopy";
+import {
+  useTimelineActivePlants,
+  useTimelineCachedTentStage,
+} from "@/hooks/useTimelineActivePlants";
+import { buildTimelinePlantPills, buildTimelineQuickFilterItem, matchTimelineQuickFilter, timelineOlderLogsState, timelineQuickFilterCategory, timelineQuickLogKind, toTimelineQuickFilterRow } from "@/lib/timelineQuickFilterRules";
 import TimelineUnloggedGap from "@/components/TimelineUnloggedGap";
 import {
   buildTimelineUnloggedGaps,
@@ -443,7 +451,8 @@ interface AlertEventRow {
   } | null;
 }
 
-type EventFilter = "all" | "photo" | "note" | "measurement" | "followup" | "actionresponse";
+type EventFilter =
+  "all" | "photo" | "note" | "measurement" | "followup" | "actionresponse" | "waterfeed" | "issue";
 
 function entryKinds(e: Entry, diaryPhotoIds: ReadonlySet<string>): EventFilter[] {
   const kinds: EventFilter[] = [];
@@ -477,6 +486,9 @@ function entryKinds(e: Entry, diaryPhotoIds: ReadonlySet<string>): EventFilter[]
   if (isActionResponseCandidateDetails(e.details as Record<string, unknown> | null)) {
     kinds.push("actionresponse");
   }
+  // Quick filter pills: Water/Feed and Issues, from the stored log type.
+  const quickLogKind = timelineQuickLogKind({ details: e.details });
+  if (quickLogKind) kinds.push(quickLogKind);
   return kinds;
 }
 
@@ -1895,13 +1907,28 @@ export default function Timeline() {
     user,
     directoryGrowId,
   );
+  // A plant picked with a quick filter pill is already in the app's shared
+  // plant list, so the header takes its stage and start from there. The header
+  // reads keep the scope they had before the pill, so tapping one reads nothing.
+  const activePlants = useTimelineActivePlants(user);
+  const [pillPlantScope, setPillPlantScope] = useState<{
+    headerPlantId: string;
+    plantIds: ReadonlySet<string>;
+  } | null>(null);
+  const pillPlant =
+    plantFilter && pillPlantScope?.plantIds.has(plantFilter)
+      ? (activePlants?.find((plant) => plant.id === plantFilter) ?? null)
+      : null;
+  const pillTentStage = useTimelineCachedTentStage(pillPlant?.tentId ?? null, activeGrowId ?? null);
+  const headerPlantId = pillPlant && pillPlantScope ? pillPlantScope.headerPlantId : plantFilter;
   // The header reads the scoped plant's (or tent's) own stage so a Flower
   // plant in a grow still marked Veg is not labelled Veg.
-  const headerStageTentId = tentFilter || (plantFilter ? plantTentIdsById?.get(plantFilter) : "");
+  const headerStageTentId =
+    tentFilter || (headerPlantId ? plantTentIdsById?.get(headerPlantId) : "");
   const headerStageFacts = useTimelineHeaderStageFacts(
     user,
     directoryGrowId,
-    plantFilter || null,
+    headerPlantId || null,
     headerStageTentId || null,
   );
   // With no plant picked, the header follows the plants in view when they
@@ -1909,7 +1936,7 @@ export default function Timeline() {
   const headerPlantsInView = useTimelineInViewPlantsStage(
     user,
     directoryGrowId,
-    plantFilter || null,
+    headerPlantId || null,
     tentFilter || null,
   );
   const recentLaneTargetNames = useMemo(
@@ -2056,6 +2083,8 @@ export default function Timeline() {
       measurement: 0,
       followup: 0,
       actionresponse: 0,
+      waterfeed: 0,
+      issue: 0,
     };
     stageMatchedDiary.forEach((e) =>
       entryKinds(e, diaryPhotoIds).forEach((k) => {
@@ -2285,16 +2314,24 @@ export default function Timeline() {
       const mapped = growMappedById.get(spineId);
       if (!mapped) continue;
       const companionDetails: Record<string, unknown> = {};
+      let companionStage: string | null = null;
       for (const companion of companions) {
         const det = (companion.details ?? null) as Record<string, unknown> | null;
         if (det && typeof det === "object") Object.assign(companionDetails, det);
+        // The grow_events spine has no stage column. The diary companion
+        // carries the stage the grower saved, and the stage chip filters on it.
+        if (!companionStage && typeof companion.stage === "string" && companion.stage.trim()) {
+          companionStage = companion.stage;
+        }
       }
       delete companionDetails.linked_grow_event_id;
       delete companionDetails.grow_event_id;
-      if (Object.keys(companionDetails).length === 0) continue;
+      const hasCompanionDetails = Object.keys(companionDetails).length > 0;
+      if (!hasCompanionDetails && !companionStage) continue;
       growMappedById.set(spineId, {
         ...mapped,
-        details: { ...companionDetails, ...mapped.details },
+        ...(companionStage ? { stage: companionStage } : {}),
+        details: hasCompanionDetails ? { ...companionDetails, ...mapped.details } : mapped.details,
       });
     }
     const out: Array<Entry | ReturnType<typeof mapGrowEventsToRecentRawEntries>[number]> = [];
@@ -2329,6 +2366,121 @@ export default function Timeline() {
       scopeTimelineQuickLogLaneRows(displayEntries, { plantId: plantFilter, tentId: tentFilter }),
     [displayEntries, plantFilter, tentFilter],
   );
+
+  // Quick filter pills. They set the same event and plant filters as the
+  // controls further down, and search only rows this page already loaded.
+  const quickCategory = timelineQuickFilterCategory(eventFilter);
+  const quickFilterActive =
+    quickCategory !== null && (quickCategory !== "all" || plantFilter !== "");
+  const quickPlantPills = useMemo(
+    () =>
+      buildTimelinePlantPills({
+        activePlants,
+        growId: activeGrowId ?? null,
+        tentId: tentFilter || null,
+        selectedPlantId: plantFilter || null,
+        plantNamesById,
+        plantTentIdsById,
+        tentNamesById,
+      }),
+    [
+      activePlants,
+      activeGrowId,
+      tentFilter,
+      plantFilter,
+      plantNamesById,
+      plantTentIdsById,
+      tentNamesById,
+    ],
+  );
+  const quickFilterResult = useMemo(() => {
+    if (!quickFilterActive || quickCategory === null) return null;
+    // A Quick Log photo is saved on the diary row, which the merged activity
+    // stream can fold into its watering or feeding. Photos reads diary rows;
+    // every other pill reads the merged stream, where each save counts once.
+    const source =
+      quickCategory === "photo"
+        ? displayEntries.filter((e) => !isTimelineSensorDerivedDiaryId(e.id))
+        : recentLaneRawEntries;
+    const photoIds = new Set(
+      quickCategory === "photo"
+        ? displayEntries
+            .filter((e) => timelineEntryCountsAsPhoto(e, diaryPhotoIds))
+            .map((e) => e.id)
+        : [],
+    );
+    const rows = filterTimelineEvidenceRows(source.map(toTimelineQuickFilterRow), {
+      query: searchQuery,
+      tentId: tentFilter,
+      eventType: eventTypeFilter,
+      sensorSources: sensorSourceFilter,
+      startDate: effectiveStartDate,
+      endDate: effectiveEndDate,
+      timeZone: TIMELINE_LOCAL_TIME_ZONE,
+      plantNamesById,
+      tentNamesById,
+    }).filter((row) => stageFilter === "all" || row.stage === stageFilter);
+    const { matches, latestWholeTent } = matchTimelineQuickFilter({
+      rows,
+      category: quickCategory,
+      plantId: plantFilter || null,
+      plantTentId:
+        activePlants?.find((plant) => plant.id === plantFilter)?.tentId ??
+        plantTentIdsById?.get(plantFilter) ??
+        null,
+      isPhoto: (row) => photoIds.has(row.id),
+    });
+    const names = { plantNamesById, tentNamesById };
+    const toItem = (row: (typeof matches)[number]) =>
+      buildTimelineQuickFilterItem({ ...row, note: stripBackPointerTokens(row.note) }, names);
+    return {
+      items: matches.map(toItem),
+      wholeTentItem: latestWholeTent ? toItem(latestWholeTent) : null,
+    };
+  }, [
+    quickFilterActive,
+    quickCategory,
+    displayEntries,
+    recentLaneRawEntries,
+    diaryPhotoIds,
+    searchQuery,
+    tentFilter,
+    eventTypeFilter,
+    sensorSourceFilter,
+    effectiveStartDate,
+    effectiveEndDate,
+    stageFilter,
+    plantFilter,
+    activePlants,
+    plantNamesById,
+    plantTentIdsById,
+    tentNamesById,
+  ]);
+  const quickDiaryLane = { loaded: entries.length, total: entriesTotal };
+  const quickActivityLane = { loaded: growEvents.length, total: growEventsTotal };
+
+  function selectQuickPlant(plantId: string | null) {
+    if (plantId) {
+      setPillPlantScope((current) => ({
+        headerPlantId:
+          current?.plantIds.has(plantFilter) && pillPlant ? current.headerPlantId : plantFilter,
+        plantIds: new Set([...(current?.plantIds ?? []), plantId]),
+      }));
+    }
+    setPlantFilter(plantId ?? "");
+  }
+
+  // One tap loads the next page of each list the active pill searches.
+  function loadOlderQuickFilterLogs() {
+    if (entriesTotal !== null && entriesTotal > entries.length) void loadOlder();
+    if (
+      quickCategory !== "photo" &&
+      growEventsTotal !== null &&
+      growEventsTotal > growEvents.length
+    ) {
+      void loadOlderActivity();
+    }
+  }
 
   const symptomEvidenceByEntryId = useMemo(() => {
     const result = new Map<string, NonNullable<ReturnType<typeof buildSymptomEvidenceChecklist>>>();
@@ -2692,9 +2844,20 @@ export default function Timeline() {
             <TimelineGrowDayLabel
               startedAt={activeGrow.started_at}
               stage={activeGrow.stage}
-              plant={headerStageFacts.plant}
-              plantsInView={headerPlantsInView}
-              tent={headerStageFacts.tent}
+              plant={
+                pillPlant
+                  ? { stage: pillPlant.stage, started_at: pillPlant.startedAt }
+                  : headerStageFacts.plant
+              }
+              plantsInView={pillPlant ? null : headerPlantsInView}
+              tent={
+                pillPlant && !tentFilter
+                  ? (pillTentStage ??
+                    (pillPlant.tentId && pillPlant.tentId === headerStageTentId
+                      ? headerStageFacts.tent
+                      : null))
+                  : headerStageFacts.tent
+              }
             />
           }
           actions={
@@ -2702,6 +2865,39 @@ export default function Timeline() {
               <TimelineGrowSwitcher switcher={growSwitcher} onChange={switchTimelineGrow} />
             ) : undefined
           }
+        />
+      )}
+
+      {activeGrow && (recentLaneRawEntries.length > 0 || anyFilterActive) && (
+        <TimelineQuickFilterBar
+          category={quickCategory}
+          selectedPlantId={plantFilter || null}
+          plants={quickPlantPills}
+          allActive={!anyFilterActive}
+          onSelectAll={clearAllTimelineFilters}
+          onSelectCategory={setEventFilter}
+          onSelectPlant={selectQuickPlant}
+        />
+      )}
+      {activeGrow && quickFilterResult && (
+        <TimelineQuickFilterResults
+          // A new filter starts from its newest logs, not a list opened before.
+          key={`${eventFilter}|${plantFilter}`}
+          items={quickFilterResult.items}
+          wholeTentItem={quickFilterResult.wholeTentItem}
+          olderLogs={timelineOlderLogsState(
+            quickCategory === "photo" ? [quickDiaryLane] : [quickDiaryLane, quickActivityLane],
+          )}
+          otherFiltersActive={
+            stageFilter !== "all" ||
+            isTimelineEvidenceFilterActive({ ...evidenceFilterInput, plantId: "" })
+          }
+          loadingOlder={loadingOlder || loadingOlderActivity}
+          loadOlderFailed={loadOlderError || (quickCategory !== "photo" && loadOlderActivityError)}
+          canOpenPhoto={(id) => findTimelinePhotoIndexById(lightboxItems, id) >= 0}
+          onOpenPhoto={setLightboxPhotoId}
+          onClear={clearAllTimelineFilters}
+          onLoadOlder={loadOlderQuickFilterLogs}
         />
       )}
 
@@ -3380,9 +3576,18 @@ export default function Timeline() {
         <AlertEventsSection events={alertEvents} />
       </div>
 
-      {isConfirmedEmptyGrow ||
-      isDateWindowEmpty ||
-      (displayEntries.length > 0 && filtered.length === 0) ? (
+      {quickFilterActive && filtered.length === 0 && (quickFilterResult?.items.length ?? 0) > 0 ? (
+        // Some Quick Log saves have no detailed diary card. The pills already
+        // list them, so this must not claim that nothing matches.
+        <p
+          className="rounded-2xl border border-border/40 p-4 text-sm text-muted-foreground"
+          data-testid="timeline-quick-filter-listed-above"
+        >
+          {TIMELINE_QUICK_FILTER_LISTED_ABOVE}
+        </p>
+      ) : isConfirmedEmptyGrow ||
+        isDateWindowEmpty ||
+        (displayEntries.length > 0 && filtered.length === 0) ? (
         <TimelineEmptyState
           view={emptyStateView}
           context={fastAddContext}

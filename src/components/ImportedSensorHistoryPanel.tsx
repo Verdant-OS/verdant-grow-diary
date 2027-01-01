@@ -32,6 +32,7 @@ import {
   type ImportedHistoryAiDoctorHandoffReadStatus,
 } from "@/lib/importedSensorHistoryAiDoctorHandoffRules";
 import { CsvImportVendorIdentity } from "@/lib/csvImportVendorIdentity";
+import { soilProbeScopeOfReading } from "@/lib/csvImportConflictRules";
 import {
   IMPORTED_SENSOR_HISTORY_ALL_METRICS,
   IMPORTED_SENSOR_HISTORY_ANCHOR_ID,
@@ -102,6 +103,7 @@ export default function ImportedSensorHistoryPanel({
       readings.map((row) => ({
         ...row,
         vpd_source: CsvImportVendorIdentity.vpdSource(row),
+        soil_probe_scope: soilProbeScopeOfReading(row),
       })),
     [readings],
   );
@@ -305,6 +307,14 @@ export default function ImportedSensorHistoryPanel({
                     <td className="py-1 pr-2">{formatTimestamp(r.capturedAt)}</td>
                     <td className="py-1 pr-2" data-metric={r.metric}>
                       {r.metricLabel}
+                      {r.soilScopeNote ? (
+                        <span
+                          className="block text-xs text-muted-foreground"
+                          data-testid="imported-history-soil-scope"
+                        >
+                          {r.soilScopeNote}
+                        </span>
+                      ) : null}
                     </td>
                     <td className="py-1">
                       <span>{r.displayValue}</span>

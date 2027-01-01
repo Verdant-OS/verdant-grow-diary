@@ -2,9 +2,14 @@
  * Shared Paddle utility for the canonical payments lane: price lookup, the SDK
  * client and webhook verification.
  *
- * Calls go straight to Paddle's own API with the account's own API key
- * (_shared/paddleDirectApi.ts). They do not use Lovable's connector gateway, so
- * no Lovable key is sent to Paddle and no Paddle key is sent to Lovable.
+ * By default calls go straight to Paddle's own API with the account's own API
+ * key (_shared/paddleDirectApi.ts): no Lovable key is sent to Paddle and no
+ * Paddle key is sent to Lovable.
+ *
+ * When PADDLE_API_TRANSPORT is exactly `gateway`, the built-in Lovable Payments
+ * account is in use: PADDLE_*_API_KEY then hold Lovable connection keys, which
+ * Paddle itself refuses, so calls go through Lovable's connector gateway
+ * (_shared/paddleGatewayApi.ts). The two are never mixed in one request.
  *
  * The legacy BYO `paddle-webhook/` edge function is separate and keeps its own
  * PADDLE_* secrets.
@@ -20,6 +25,12 @@ import {
   PADDLE_API_VERSION,
   requirePaddleApiKey,
 } from "./paddleDirectApi.ts";
+import {
+  PADDLE_API_TRANSPORT_ENV_NAME,
+  PADDLE_GATEWAY_BASE_URL,
+  requirePaddleGatewayHeaders,
+  resolvePaddleApiTransport,
+} from "./paddleGatewayApi.ts";
 import { verifyPaddleWebhookSignature } from "./verifyPaddleSignature.ts";
 
 const getEnv = (key: string): string => {
@@ -50,7 +61,28 @@ function getPaddleApiKey(env: PaddleEnv): string {
   );
 }
 
+const apiKeyEnvName = (env: PaddleEnv) =>
+  env === "sandbox" ? "PADDLE_SANDBOX_API_KEY" : "PADDLE_LIVE_API_KEY";
+
+/** Gateway headers when the gateway is selected, otherwise null (direct). */
+function getGatewayHeaders(env: PaddleEnv): Record<string, string> | null {
+  if (resolvePaddleApiTransport(Deno.env.get(PADDLE_API_TRANSPORT_ENV_NAME)) !== "gateway") {
+    return null;
+  }
+  return requirePaddleGatewayHeaders({
+    connectionKey: Deno.env.get(apiKeyEnvName(env)),
+    lovableKey: Deno.env.get("LOVABLE_API_KEY"),
+  });
+}
+
 export function getPaddleClient(env: PaddleEnv): Paddle {
+  const gatewayHeaders = getGatewayHeaders(env);
+  if (gatewayHeaders) {
+    return new Paddle(gatewayHeaders["X-Connection-Api-Key"] ?? "", {
+      environment: PADDLE_GATEWAY_BASE_URL as unknown as Environment,
+      customHeaders: gatewayHeaders,
+    });
+  }
   return new Paddle(getPaddleApiKey(env), {
     environment: SDK_ENVIRONMENTS[env] as Environment,
     customHeaders: { "Paddle-Version": PADDLE_API_VERSION },
@@ -64,12 +96,21 @@ export function getPaddleClient(env: PaddleEnv): Paddle {
  * Paddle itself has no such filter, so this is the only path served.
  */
 export async function gatewayFetch(env: PaddleEnv, path: string): Promise<Response> {
-  const apiKey = getPaddleApiKey(env);
+  const gatewayHeaders = getGatewayHeaders(env);
+  const apiKey = gatewayHeaders ? "" : getPaddleApiKey(env);
   const externalId = path.startsWith("/prices?")
     ? new URLSearchParams(path.slice("/prices?".length)).get("external_id")
     : null;
   if (!externalId) throw new Error("paddle_path_not_supported");
-  return await findPaddlePricesByExternalId({ env, apiKey, externalId, fetchImpl: fetch });
+  return await findPaddlePricesByExternalId({
+    env,
+    apiKey,
+    externalId,
+    fetchImpl: fetch,
+    ...(gatewayHeaders
+      ? { gateway: { baseUrl: PADDLE_GATEWAY_BASE_URL, headers: gatewayHeaders } }
+      : {}),
+  });
 }
 
 export function getWebhookSecret(env: PaddleEnv): string {

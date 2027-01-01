@@ -133,23 +133,30 @@ export async function findPaddlePricesByExternalId(input: {
   apiKey: string;
   externalId: string;
   fetchImpl: typeof fetch;
+  /**
+   * Set only for the Lovable gateway (`_shared/paddleGatewayApi.ts`): its base
+   * URL and headers replace Paddle's own host and the bearer key. The answer is
+   * read and matched the same way, so a price that cannot grant is still refused.
+   */
+  gateway?: { baseUrl: string; headers: Record<string, string> };
 }): Promise<Response> {
-  const { env, apiKey, externalId, fetchImpl } = input;
+  const { env, apiKey, externalId, fetchImpl, gateway } = input;
+  const baseUrl = gateway ? gateway.baseUrl : PADDLE_API_BASE_URLS[env];
+  const headers = gateway
+    ? gateway.headers
+    : { Authorization: `Bearer ${apiKey}`, "Paddle-Version": PADDLE_API_VERSION };
   const matches: Array<{ id: string }> = [];
   let after = "";
   for (let page = 0; page < MAX_PRICE_PAGES; page += 1) {
-    const url = new URL("/prices", PADDLE_API_BASE_URLS[env]);
+    const url = new URL(`${baseUrl}/prices`);
+    // The gateway can filter by external id; Paddle's own API cannot.
+    if (gateway) url.searchParams.set("external_id", externalId);
     url.searchParams.set("status", "active");
     url.searchParams.set("include", "product");
     url.searchParams.set("per_page", String(PRICES_PER_PAGE));
     if (after) url.searchParams.set("after", after);
 
-    const response = await fetchImpl(url.toString(), {
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Paddle-Version": PADDLE_API_VERSION,
-      },
-    });
+    const response = await fetchImpl(url.toString(), { headers });
     if (!response.ok) return failed(response.status);
 
     const body = (await response.json().catch(() => null)) as {

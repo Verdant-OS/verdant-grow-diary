@@ -4,7 +4,6 @@ import { compareSnapshotToTargets, type GrowTargets } from "@/lib/environmentTar
 import { evaluateSensorQuality } from "@/lib/sensorQuality";
 import { recommendedActionForAlert } from "@/lib/alertToActionQueueRules";
 import {
-  CLEARED_ALERT_HOLD_MS,
   displayPlantName,
   hasTypedSubstrateTarget,
   isHeldByClearedAlert,
@@ -297,10 +296,12 @@ describe("isHeldByClearedAlert", () => {
     expect(held([cleared], { history: [point(19, 2), point(29.9, 30)] })).toBe(true);
   });
 
-  it("lets go a day after the alert was cleared", () => {
+  it("lets go exactly 24 hours after the alert was cleared", () => {
+    // Spelled out on purpose: built from the constant, a changed limit would still pass.
+    const day = 24 * 60 * 60 * 1000;
     const clearedAt = (ms: number) => new Date(NOW - 2 * MIN - ms).toISOString();
-    expect(held([{ ...cleared, updated_at: clearedAt(CLEARED_ALERT_HOLD_MS) }])).toBe(false);
-    expect(held([{ ...cleared, updated_at: clearedAt(CLEARED_ALERT_HOLD_MS - MIN) }])).toBe(true);
+    expect(held([{ ...cleared, updated_at: clearedAt(day) }])).toBe(false);
+    expect(held([{ ...cleared, updated_at: clearedAt(day - 1) }])).toBe(true);
   });
 
   it.each<[string, Partial<ClearedAlertRow>]>([

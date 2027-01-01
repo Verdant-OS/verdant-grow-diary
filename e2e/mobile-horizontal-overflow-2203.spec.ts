@@ -214,6 +214,14 @@ const ALERT = {
   last_seen_at: NOW,
 };
 
+/** A saved alert that names a plant, at the longest name it can carry, with no space to wrap on. */
+const LONG_PLANT_ALERT = {
+  ...ALERT,
+  title: `${"SwampVaporPhenotype".repeat(4).slice(0, 59)}…: Soil water below target`,
+  reason: "Observed 19% (configured target 30–45%). Check the pot.",
+  metric: "soil_moisture",
+};
+
 const ACTION = {
   id: "88888888-8888-4888-8888-888888888888",
   user_id: USER_ID,
@@ -494,6 +502,52 @@ test.describe("Issue #2203 — mobile (375px) horizontal overflow closure", () =
       expect(dashboardMetrics.rootOverflow).toBeLessThanOrEqual(0);
       expect(dashboardMetrics.headingLeft).toBeGreaterThanOrEqual(0);
       expect(dashboardMetrics.headingRight).toBeLessThanOrEqual(VIEWPORT_375.width);
+    }
+  });
+
+  test("an alert naming a plant with a long unbroken name wraps at 375x812 wherever alerts are listed", async ({
+    page,
+  }) => {
+    await page.route(/\/rest\/v1\/alerts(?:\?|$)/, async (route, request) => {
+      const isSingle = (request.headers()["accept"] ?? "").includes(
+        "application/vnd.pgrst.object+json",
+      );
+      await route.fulfill({
+        status: 200,
+        headers: { "Content-Range": "0-0/1" },
+        contentType: "application/json",
+        body: JSON.stringify(isSingle ? LONG_PLANT_ALERT : [LONG_PLANT_ALERT]),
+      });
+    });
+
+    for (const path of [
+      `/plants/${PLANT_ID}`,
+      "/alerts",
+      `/alerts/${LONG_PLANT_ALERT.id}`,
+      `/dashboard?growId=${GROW_ID}`,
+    ] as const) {
+      await page.goto(path);
+      await acceptReconsentGateIfShown(page);
+
+      const title = page
+        .locator("main#main-content")
+        .getByText(LONG_PLANT_ALERT.title, { exact: true })
+        .first();
+      await expect(title, `${path} shows the alert title`).toBeVisible();
+
+      // Measure the words, not the box: a clipped parent hides the page scroll.
+      const textRight = await title.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getBoundingClientRect().right;
+      });
+      expect
+        .soft(textRight, `${path} keeps the title on screen`)
+        .toBeLessThanOrEqual(VIEWPORT_375.width);
+      const metrics = await readPageOverflowMetrics(page);
+      expect
+        .soft(metrics.main.scrollWidth, `${path} does not scroll sideways`)
+        .toBeLessThanOrEqual(metrics.main.clientWidth);
     }
   });
 });

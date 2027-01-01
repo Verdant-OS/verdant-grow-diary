@@ -99,7 +99,7 @@ Edge Function path:
   one place that reads these keys. Two Edge Functions import it: the
   `pi-ingest-readings` resolver, to decrypt, and
   `issue-pi-ingest-bridge-credential`, to encrypt a new secret. It never
-  decrypts and never returns a key. (Before the issuer existed, the read
+  decrypts and never returns a key to a client. (Before the issuer existed, the read
   lived in `supabase/functions/pi-ingest-readings/secretResolver.ts`; it
   moved to `_shared/` because an Edge Function may import only its own
   folder and `_shared/`.)

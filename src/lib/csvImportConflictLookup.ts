@@ -4,8 +4,9 @@
  *
  * Separate from the dedupe path on purpose. The dedupe query
  * (`SENSOR_READINGS_DEDUPE_SELECT_COLUMNS`) never selects a value or
- * raw_payload, and this lookup doesn't change that: it runs before Confirm,
- * decides no insert, and only feeds the warning and the finish message.
+ * raw_payload, and this lookup doesn't change that: it runs before Confirm, and
+ * again before a retry when an insert's reply was lost. It decides no insert,
+ * and only feeds the warning and the finish message.
  *
  * Scope: tent, source = csv, the file's metrics and timestamps, under the
  * signed-in grower's RLS. It selects the value and the probe ids, never the
@@ -22,6 +23,7 @@ import {
   buildSensorReadingInserts,
   CSV_SENSOR_SOURCE,
   type CsvInsertScope,
+  type SensorReadingInsert,
 } from "@/lib/environmentCsvImportPersistence";
 import {
   classifySkippedReadings,
@@ -58,12 +60,14 @@ export type ReadSavedReadingsPage = (
   query: SavedReadingsQuery,
 ) => Promise<{ rows: readonly SavedReadingRow[]; totalCount: number | null }>;
 
-async function readSavedReadingsPage(query: SavedReadingsQuery) {
-  const { data, error, count } = await supabase
-    .from("sensor_readings")
-    .select(CSV_CONFLICT_LOOKUP_SELECT, { count: "exact" })
-    .eq("tent_id", query.tentId)
-    .eq("source", CSV_SENSOR_SOURCE)
+const selectSavedReadings = () =>
+  supabase.from("sensor_readings").select(CSV_CONFLICT_LOOKUP_SELECT, { count: "exact" });
+
+async function readFilteredPage(
+  scoped: ReturnType<typeof selectSavedReadings>,
+  query: SavedReadingsQuery,
+): ReturnType<ReadSavedReadingsPage> {
+  const { data, error, count } = await scoped
     .in("metric", [...query.metrics])
     .in("captured_at", [...query.capturedAts])
     .order("captured_at")
@@ -73,18 +77,30 @@ async function readSavedReadingsPage(query: SavedReadingsQuery) {
   return { rows: data as unknown as SavedReadingRow[], totalCount: count ?? null };
 }
 
+const readPreviewPage: ReadSavedReadingsPage = (query) =>
+  readFilteredPage(
+    selectSavedReadings().eq("tent_id", query.tentId).eq("source", CSV_SENSOR_SOURCE),
+    query,
+  );
+
+/** Same scope as the preview's read, filtered in the form the duplicate check uses. */
+const readRetryPage: ReadSavedReadingsPage = (query) =>
+  readFilteredPage(
+    selectSavedReadings().in("tent_id", [query.tentId]).in("source", [CSV_SENSOR_SOURCE]),
+    query,
+  );
+
 /**
- * Compare a parsed file with the tent's saved CSV readings. Never rejects: a
+ * Read what a tent holds at these readings' metrics and times. Never rejects: a
  * failed or slow read keeps what was read and reports `complete: false`.
  */
-export async function compareCsvWithSavedReadings(
-  rows: readonly ParsedEnvironmentRow[],
-  scope: CsvInsertScope,
-  isCancelled: () => boolean = () => false,
-  readPage: ReadSavedReadingsPage = readSavedReadingsPage,
+export async function readSavedReadings(
+  inserts: readonly SensorReadingInsert[],
+  tentId: string,
+  isCancelled: () => boolean,
+  readPage: ReadSavedReadingsPage = readRetryPage,
   timeoutMs = CSV_CONFLICT_LOOKUP_TIMEOUT_MS,
-): Promise<CsvImportComparison> {
-  const inserts = buildSensorReadingInserts(rows, scope);
+): Promise<{ saved: Map<string, ComparableReading>; complete: boolean }> {
   const saved = new Map<string, ComparableReading>();
   const metrics = summarizeDedupeScope(inserts)?.metrics ?? [];
   let stopped = false;
@@ -94,10 +110,10 @@ export async function compareCsvWithSavedReadings(
     await collectCandidateCsvSensorPresenceKeys(
       inserts.map((insert) => insert.captured_at),
       async (capturedAts, from, to) => {
-        const page = await readPage({ tentId: scope.tent_id, metrics, capturedAts, from, to });
+        const page = await readPage({ tentId, metrics, capturedAts, from, to });
         const keyed = page.rows.map((row) => {
           const parts: DedupeKeyParts = {
-            tent_id: scope.tent_id,
+            tent_id: tentId,
             source: CSV_SENSOR_SOURCE,
             metric: row.metric,
             captured_at: row.captured_at,
@@ -134,5 +150,18 @@ export async function compareCsvWithSavedReadings(
         ]);
   clearTimeout(timer);
   stopped = true;
-  return { saved, complete, counts: classifySkippedReadings({ rows: inserts, saved }) };
+  return { saved, complete };
+}
+
+/** Compare a parsed file with the tent's saved CSV readings. Never rejects. */
+export async function compareCsvWithSavedReadings(
+  rows: readonly ParsedEnvironmentRow[],
+  scope: CsvInsertScope,
+  isCancelled: () => boolean = () => false,
+  readPage: ReadSavedReadingsPage = readPreviewPage,
+  timeoutMs?: number,
+): Promise<CsvImportComparison> {
+  const inserts = buildSensorReadingInserts(rows, scope);
+  const read = await readSavedReadings(inserts, scope.tent_id, isCancelled, readPage, timeoutMs);
+  return { ...read, counts: classifySkippedReadings({ rows: inserts, saved: read.saved }) };
 }

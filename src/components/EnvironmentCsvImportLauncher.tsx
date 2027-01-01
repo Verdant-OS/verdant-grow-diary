@@ -38,7 +38,7 @@ import {
   type ComparableReading,
   type CsvImportComparison,
 } from "@/lib/csvImportConflictRules";
-import { compareCsvWithSavedReadings } from "@/lib/csvImportConflictLookup";
+import { compareCsvWithSavedReadings, readSavedReadings } from "@/lib/csvImportConflictLookup";
 import {
   SENSOR_READINGS_DEDUPE_SELECT_CLAUSE,
   dedupeKeyOf,
@@ -88,17 +88,12 @@ type RpcClient = {
 function makeInsertClient(
   canContinue: () => boolean,
   rows: readonly ParsedEnvironmentRow[],
+  // What this session itself wrote. A retry then finds its own readings, not a conflict.
   ownReadings: Map<string, ComparableReading>,
+  // Sent, but the reply was lost. Another import may hold these times instead.
+  unansweredReadings: Map<string, SensorReadingInsert>,
 ): InsertClient {
   const capturedAts = rows.map((row) => row.captured_at);
-  let presenceUnknown = false;
-  // What this session itself wrote. A retry then finds its own readings, not a conflict.
-  const rememberOwn = (batch: readonly SensorReadingInsert[]) => {
-    for (const row of batch) {
-      const key = dedupeKeyOf(row);
-      if (key) ownReadings.set(key, comparableFromCsvReading(row));
-    }
-  };
   return {
     async insertSensorReadings(rows: SensorReadingInsert[]) {
       if (!canContinue()) {
@@ -106,15 +101,21 @@ function makeInsertClient(
       }
       const { error } = await supabase.from("sensor_readings").insert(rows as never);
       if (error) {
-        // A lost reply may still have saved this batch. It is ours only if the
-        // presence check had just shown these times were free.
-        if (!isDefiniteInsertRejection(error.code) && !presenceUnknown) rememberOwn(rows);
+        if (!isDefiniteInsertRejection(error.code)) {
+          for (const row of rows) {
+            const key = dedupeKeyOf(row);
+            if (key) unansweredReadings.set(key, row);
+          }
+        }
         return {
           error: { message: error.message, code: error.code, details: error.details },
           insertedCount: 0,
         };
       }
-      rememberOwn(rows);
+      for (const row of rows) {
+        const key = dedupeKeyOf(row);
+        if (key) ownReadings.set(key, comparableFromCsvReading(row));
+      }
       return { error: null, insertedCount: rows.length };
     },
     // Pre-insert duplicate lookup so re-imports and duplicate CSV rows are
@@ -148,7 +149,6 @@ function makeInsertClient(
           canContinue,
         );
       } catch {
-        presenceUnknown = true;
         return new Set<string>();
       }
     },
@@ -180,6 +180,7 @@ export function EnvironmentCsvImportLauncher(props: EnvironmentCsvImportLauncher
   }
   const unconfirmedWrite = useRef(false);
   const ownReadings = useRef(new Map<string, ComparableReading>());
+  const unansweredReadings = useRef(new Map<string, SensorReadingInsert>());
 
   useEffect(() => {
     setOpen(false);
@@ -216,6 +217,7 @@ export function EnvironmentCsvImportLauncher(props: EnvironmentCsvImportLauncher
     });
     unconfirmedWrite.current = false;
     ownReadings.current = new Map();
+    unansweredReadings.current = new Map();
     trackFunnelEvent("csv_import_started");
     setOpen(true);
   }, [user?.id, growId, tentId, plantId]);
@@ -261,12 +263,23 @@ export function EnvironmentCsvImportLauncher(props: EnvironmentCsvImportLauncher
         };
       }
       const own = ownReadings.current;
+      const unanswered = unansweredReadings.current;
+      // After a lost reply, only the saved value can tell this session's reading from
+      // another import's. One that can't be read stays "could not be compared".
+      const reread =
+        unanswered.size > 0
+          ? await readSavedReadings(
+              [...unanswered.values()],
+              importSession.scope.tent_id,
+              () => !canContinue(),
+            )
+          : null;
       // Read before this attempt: its own writes are not earlier saved readings.
       const known = comparison && {
         ...comparison,
-        saved: new Map([...own, ...comparison.saved]),
+        saved: new Map([...own, ...comparison.saved, ...(reread?.saved ?? [])]),
       };
-      const client = makeInsertClient(canContinue, rows, own);
+      const client = makeInsertClient(canContinue, rows, own, unanswered);
       const res = await persistCsvEnvironmentRows(
         rows,
         importSession.scope,

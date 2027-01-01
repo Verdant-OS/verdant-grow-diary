@@ -21,6 +21,8 @@ const db = vi.hoisted(() => ({
   gate: null as null | Promise<void>,
   /** Runs just before the import's own duplicate check. */
   beforeDedupe: null as null | (() => void),
+  /** Runs just before an insert reaches the table. */
+  beforeInsert: null as null | (() => void),
   loseNextReply: false,
   failDeviceCheck: false,
   /** When set, the device check waits for this. */
@@ -98,12 +100,24 @@ vi.mock("@/integrations/supabase/client", () => {
         },
         insert: (rows: Row[]) => {
           db.inserted.push(rows);
-          db.rows.push(...rows);
+          db.beforeInsert?.();
+          // Like the real unique index: one clash refuses the whole batch.
+          const keyOf = (r: Row) => [r.tent_id, r.source, r.metric, r.captured_at].join("|");
+          const taken = new Set((db.rows as Row[]).map(keyOf));
+          const refused = rows.some((r) => taken.has(keyOf(r)));
+          if (!refused) db.rows.push(...rows);
           if (db.loseNextReply) {
             db.loseNextReply = false;
             return Promise.resolve({ error: { message: "Failed to fetch" } });
           }
-          return Promise.resolve({ error: null });
+          return Promise.resolve({
+            error: refused
+              ? {
+                  code: "23505",
+                  message: 'violates unique constraint "sensor_readings_dedupe_uidx"',
+                }
+              : null,
+          });
         },
       }),
       rpc: () => Promise.resolve({ data: { ok: true }, error: null }),
@@ -185,6 +199,7 @@ beforeEach(() => {
   db.compare = "ok";
   db.gate = null;
   db.beforeDedupe = null;
+  db.beforeInsert = null;
   db.loseNextReply = false;
   db.failDeviceCheck = false;
   db.deviceGate = null;
@@ -326,6 +341,71 @@ describe("when the comparison is not available", () => {
     const done = (await screen.findByTestId("csv-import-done")).textContent ?? "";
     expect(done).toContain("already exist in Verdant");
     expect(done).not.toMatch(/different value|could not be compared/);
+  });
+});
+
+describe("when an insert's reply is lost", () => {
+  /** Another import saves probe B's first row after the duplicate check, so this batch is refused. */
+  async function loseReplyToAnotherImport() {
+    db.loseNextReply = true;
+    db.beforeInsert = () => {
+      db.beforeInsert = null;
+      save(probeFile(probeRow("SYNTHETIC-PROBE-B", 0, 70)));
+    };
+    choose(PROBE_A);
+    await confirmReady();
+    fireEvent.click(confirm());
+    return screen.findByTestId("csv-import-retry");
+  }
+  const finish = async () => (await screen.findByTestId("csv-import-done")).textContent ?? "";
+
+  it("shows another import's different readings as conflicts on retry", async () => {
+    fireEvent.click(await loseReplyToAnotherImport());
+    const done = await finish();
+    expect(done).toContain("Imported 3 CSV reading(s).");
+    expect(done).toContain(
+      "Kept your existing readings. 3 new readings had a different value or probe and were not saved.",
+    );
+    for (const t of [done, toastText()]) expect(t).not.toMatch(/duplicate|already exist/i);
+    const moisture = (db.rows as Row[]).filter((r) => r.metric === "soil_moisture_pct");
+    expect(moisture.map((r) => r.value)).toEqual([70, 61]);
+  });
+
+  it("says they could not be compared when the saved readings can't be read again", async () => {
+    const retry = await loseReplyToAnotherImport();
+    db.compare = "fail";
+    fireEvent.click(retry);
+    const done = await finish();
+    expect(done).toContain("Imported 3 CSV reading(s).");
+    expect(done).toContain("3 readings could not be compared");
+    for (const t of [done, toastText()]) expect(t).not.toMatch(/duplicate|already exist/i);
+  });
+
+  it("counts only the batches that were answered as its own", async () => {
+    // 200 rows of 3 readings: a batch of 500 that is answered, then one of 100 that isn't.
+    const start = Date.parse("2026-06-01T00:00:00Z");
+    const rows = Array.from({ length: 200 }, (_, i) =>
+      probeRow("SYNTHETIC-PROBE-A", 0, 60).replace(
+        "2026-06-01T12:00:00Z",
+        new Date(start + i * 60_000).toISOString(),
+      ),
+    );
+    db.beforeInsert = () => {
+      db.loseNextReply = db.inserted.length === 2;
+    };
+    choose(probeFile(...rows));
+    await confirmReady();
+    fireEvent.click(confirm());
+    const retry = await screen.findByTestId("csv-import-retry");
+    db.compare = "fail";
+    db.calls = [];
+    fireEvent.click(retry);
+    const done = await finish();
+    expect(done).toContain("100 readings could not be compared");
+    expect(toastText()).toContain("Skipped 500 duplicate reading(s)");
+    const reread = calls().find((c) => c.columns.includes("value"));
+    expect(reread?.filters).toMatchObject({ tent_id: ["t1"], source: ["csv"] });
+    expect(reread?.filters.captured_at).toHaveLength(34);
   });
 });
 

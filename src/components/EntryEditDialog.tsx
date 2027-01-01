@@ -142,7 +142,7 @@ export default function EntryEditDialog({ entry, open, onOpenChange, onSaved, on
     const patch = { note: note.trim(), ...(stageChanged ? { stage } : {}), details };
     const { data: updated, error } = await supabase
       .from("diary_entries")
-      .update({ ...patch, details: details as Json })
+      .update({ ...patch, details: details as NonNullable<Json> })
       .eq("id", entry.id)
       .select("id")
       .maybeSingle();

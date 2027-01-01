@@ -488,7 +488,7 @@ function buildStaticGuideJsonLd(guide: (typeof VERDANT_SEO_GUIDES)[number]) {
           // publishedOn is the only publication date. modifiedOn is the
           // visible Reviewed date and must not be copied into datePublished.
           datePublished: guide.publishedOn,
-          dateModified: guide.modifiedOn,
+          dateModified: guide.modifiedOn ?? guide.articleModifiedOn,
           image: DEFAULT_OG_IMAGE,
           authorName: "Verdant Grow Diary",
           publisherName: "Verdant Grow Diary",
@@ -750,6 +750,7 @@ const CORE_ACQUISITION_DOCUMENTS: ReadonlyArray<StaticPublicSeoDocument> = [
           "A searchable grow-stage care guide with watering, nutrients, environment, and harvest checklists for seedling, vegetative, and flower stages.",
         url: `${VERDANT_SITE_ORIGIN}/guides/grow-stage-care-guide`,
         datePublished: GROW_STAGE_CARE_GUIDE_PUBLISHED_ON,
+        dateModified: "2026-12-30",
         image: DEFAULT_OG_IMAGE,
         authorName: "Verdant Grow Diary",
         publisherName: "Verdant Grow Diary",

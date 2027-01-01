@@ -1,8 +1,9 @@
 /**
  * Every /guides/* route emits exactly one Article JSON-LD node.
  * Dates come from repository fields already on the page: publishedOn for
- * datePublished, modifiedOn for dateModified. A Reviewed date is never
- * copied into datePublished.
+ * datePublished, modifiedOn for dateModified, and schema-only
+ * articleModifiedOn when modifiedOn is absent. A Reviewed date is never
+ * copied into datePublished. articleModifiedOn is never a visible Reviewed date.
  */
 import { describe, expect, it } from "vitest";
 import { VERDANT_SEO_GUIDES } from "@/constants/verdantSeoContent";
@@ -83,6 +84,8 @@ describe("guide Article JSON-LD", () => {
           if (guide.modifiedOn) expect(article.datePublished).not.toBe(guide.modifiedOn);
         }
         if (guide.modifiedOn) expect(article.dateModified).toBe(guide.modifiedOn);
+        else if (guide.articleModifiedOn)
+          expect(article.dateModified).toBe(guide.articleModifiedOn);
         else expect(article.dateModified).toBeUndefined();
       }
       if (path === CSV_PATH) {
@@ -96,7 +99,7 @@ describe("guide Article JSON-LD", () => {
     if (path === GROW_STAGE_PATH) {
       expect(article.headline).toBe(GROW_STAGE_H1);
       expect(article.datePublished).toBe("2026-07-15");
-      expect(article.dateModified).toBeUndefined();
+      expect(article.dateModified).toBe("2026-12-30");
       return;
     }
     if (path === ATHENA_FEED_LOG_PATH) {

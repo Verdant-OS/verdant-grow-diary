@@ -364,7 +364,7 @@ export function buildArticleJsonLd({
   if (!/^https?:\/\//i.test(url)) {
     throw new Error(`buildArticleJsonLd: url must be absolute (got "${url}")`);
   }
-  if (authorType === "Organization" && datePublished && !/^\d{4}-\d{2}-\d{2}/.test(datePublished)) {
+  if (authorType === "Organization" && !/^\d{4}-\d{2}-\d{2}/.test(datePublished ?? "")) {
     throw new Error(`buildArticleJsonLd: datePublished must be ISO-8601 (got "${datePublished}")`);
   }
   if (authorType === "Person" && datePublished && !/^\d{4}-\d{2}-\d{2}/.test(datePublished)) {

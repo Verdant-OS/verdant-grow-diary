@@ -359,7 +359,7 @@ describe("/guides/:slug detail — public render", () => {
               description: guide.description,
               url,
               datePublished: guide.publishedOn,
-              dateModified: guide.modifiedOn,
+              dateModified: guide.modifiedOn ?? guide.articleModifiedOn,
               image: `${VERDANT_SITE_ORIGIN}/brand/verdant-logo-512.png`,
               authorName: "Verdant Grow Diary",
               publisherName: "Verdant Grow Diary",

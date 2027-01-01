@@ -154,6 +154,11 @@ export interface SeoGuidePage {
   readonly publishedOn?: string;
   readonly modifiedOn?: string;
   /**
+   * Schema-only Article dateModified when modifiedOn is absent.
+   * Never rendered as a visible Reviewed date.
+   */
+  readonly articleModifiedOn?: string;
+  /**
    * Opt-in byline. Absent on every guide except the two that name a person.
    * Builders keep the organization author when this is omitted.
    */
@@ -585,6 +590,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       "grow-log-without-spreadsheets",
     ],
     publishedOn: "2026-07-03",
+    articleModifiedOn: "2026-11-18",
   },
   {
     slug: "grow-room-vpd-tracker",
@@ -1006,6 +1012,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
     ],
     related: ["ac-infinity-data-logging", "grow-room-vpd-tracker"],
     publishedOn: "2026-07-03",
+    articleModifiedOn: "2026-11-25",
   },
   {
     slug: "import-grow-sensor-csv",
@@ -1374,6 +1381,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
     ],
     related: ["sensor-truth-grow-room", "grow-diary-app"],
     publishedOn: "2026-07-03",
+    articleModifiedOn: "2026-11-24",
   },
   {
     slug: "cannabis-plant-care",
@@ -1504,6 +1512,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       "grow-journal-app-without-account",
     ],
     publishedOn: "2026-07-15",
+    articleModifiedOn: "2026-12-24",
   },
   {
     slug: "what-to-log-in-a-grow-journal",
@@ -1632,6 +1641,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       "grow-journal-app-without-account",
     ],
     publishedOn: "2026-07-15",
+    articleModifiedOn: "2026-12-24",
   },
   {
     slug: "plant-watering-log",
@@ -1679,6 +1689,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       "grow-journal-app-without-account",
     ],
     publishedOn: "2026-07-15",
+    articleModifiedOn: "2026-12-24",
   },
   {
     slug: "grow-journal-app-without-account",
@@ -1721,6 +1732,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
     ],
     related: ["how-to-start-a-grow-journal", "grow-journal-template", "grow-diary-app"],
     publishedOn: "2026-07-15",
+    articleModifiedOn: "2026-07-15",
   },
   {
     slug: "daily-grow-log-checklist",
@@ -1974,6 +1986,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       "what-to-log-in-a-grow-journal",
     ],
     publishedOn: "2026-07-20",
+    articleModifiedOn: "2026-11-25",
   },
   {
     slug: "cannabis-nutrient-schedule",
@@ -2030,6 +2043,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       "ai-grow-doctor",
     ],
     publishedOn: "2026-07-30",
+    articleModifiedOn: "2026-12-24",
   },
   {
     slug: "cannabis-grow-light-distance-and-schedule",
@@ -3027,6 +3041,7 @@ export const VERDANT_SEO_GUIDES: ReadonlyArray<SeoGuidePage> = [
       },
     ],
     publishedOn: "2026-12-03",
+    articleModifiedOn: "2026-12-03",
   },
 ];
 

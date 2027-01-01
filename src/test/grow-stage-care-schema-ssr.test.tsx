@@ -78,7 +78,7 @@ describe("grow-stage care guide schema in the SSR route head", () => {
     expect(canonicals).toEqual([{ rel: "canonical", href: URL }]);
   });
 
-  it("emits one Article with Organization author and publisher and no fabricated dates", () => {
+  it("emits one Article with Organization author and publisher and the approved dates", () => {
     const nodes = headNodes();
     const articles = ofType(nodes, "Article");
     expect(articles).toHaveLength(1);
@@ -99,15 +99,18 @@ describe("grow-stage care guide schema in the SSR route head", () => {
       },
       mainEntityOfPage: { "@type": "WebPage", "@id": URL },
     });
-    // datePublished is the first-commit author date of the guide content. No modifiedOn.
+    // datePublished is the first-commit author date of the guide content.
+    // dateModified is the approved schema date for this guide. The WebPage node still omits it.
     expect(articles[0]?.datePublished).toBe("2026-07-15");
-    expect(articles[0]).not.toHaveProperty("dateModified");
+    expect(articles[0]?.dateModified).toBe("2026-12-30");
     for (const type of ["NewsArticle", "BlogPosting"]) {
       expect(ofType(nodes, type)).toHaveLength(0);
     }
     const serialized = JSON.stringify(nodes);
     expect(serialized).toContain("datePublished");
-    expect(serialized).not.toContain("dateModified");
+    expect(serialized).toContain("dateModified");
+    const webPage = ofType(nodes, "WebPage")[0];
+    expect(webPage).not.toHaveProperty("dateModified");
   });
 });
 

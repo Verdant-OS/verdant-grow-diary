@@ -22,6 +22,19 @@ const VENDOR_LABEL: Record<CsvSourceApp, string> = {
   vivosun: "Vivosun",
 };
 
+const SPIDER_FARMER_DEVICE_METRIC_HEADERS = [
+  "temperature(°c)",
+  "temperature(°f)",
+  "humidity",
+  "vpd",
+  "co2",
+  "ppfd",
+  "temperature_soil(°c)",
+  "temperature_soil_f(°f)",
+  "humidity_soil",
+  "ec_soil",
+] as const;
+
 export class CsvImportVendorIdentity {
   static detect(
     fileName: string | null | undefined,
@@ -33,6 +46,7 @@ export class CsvImportVendorIdentity {
     if (/spider[\s._-]*farmer/.test(haystack)) return "spider_farmer";
     if (/\bvivosun\b/.test(haystack)) return "vivosun";
     if (CsvImportVendorIdentity.matchesGgsAppExport(headers)) return "spider_farmer";
+    if (CsvImportVendorIdentity.matchesSpiderFarmerDeviceExport(headers)) return "spider_farmer";
     return null;
   }
 
@@ -44,12 +58,35 @@ export class CsvImportVendorIdentity {
    */
   static matchesGgsAppExport(headers: readonly string[]): boolean {
     const keys = new Set(
-      headers.map((header) => header.replace(/^\uFEFF/, "").trim().toLowerCase()),
+      headers.map((header) =>
+        header
+          .replace(/^\uFEFF/, "")
+          .trim()
+          .toLowerCase(),
+      ),
     );
     const hasTime = keys.has("time");
     const hasTemp = keys.has("temp(f)") || keys.has("tempsoil(f)");
     const hasMoisture = keys.has("humi") || keys.has("humisoil");
     return hasTime && hasTemp && hasMoisture;
+  }
+
+  /**
+   * Spider Farmer THP/GGS device and sensor export dialect: carries
+   * `deviceSerialnum`, `Timestamp`, and at least one Spider Farmer air or soil
+   * metric header (for example `humidity_soil`, `ec_soil`, `temperature(°C)`).
+   */
+  static matchesSpiderFarmerDeviceExport(headers: readonly string[]): boolean {
+    const keys = new Set(
+      headers.map((header) =>
+        header
+          .replace(/^\uFEFF/, "")
+          .trim()
+          .toLowerCase(),
+      ),
+    );
+    if (!keys.has("deviceserialnum") || !keys.has("timestamp")) return false;
+    return SPIDER_FARMER_DEVICE_METRIC_HEADERS.some((header) => keys.has(header));
   }
 
   static vpdSource(row: { vpd_source?: unknown; raw_payload?: unknown }): "derived" | "csv" | null {

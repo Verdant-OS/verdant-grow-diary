@@ -20,6 +20,11 @@ export interface ReadingSlot {
   ageLabel: string | null;
   /** Epoch ms of the underlying sample. Null when absent. */
   capturedAtMs: number | null;
+  /**
+   * The unrounded number behind `value` (°C, % or kPa), set only when the
+   * reading may be compared with a target. Omitted otherwise.
+   */
+  gradingValue?: number;
 }
 
 export function formatReadingValue(value: string | null): string {

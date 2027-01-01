@@ -23,9 +23,11 @@ import {
   dashboardAlertContext,
   dashboardRecentDetail,
   newDashboardIdempotencyKey,
+  selectDashboardTent,
   type DashboardPlantChoice,
   type DashboardTentChoice,
 } from "@/lib/dashboardRedesignRules";
+import type { GrowTargets } from "@/lib/environmentTargetComparison";
 import type { ReadingSlot } from "@/lib/fieldNotebookViewModel";
 import type { Plant, Tent } from "@/mock";
 import type { RecentItem } from "@/lib/growStatus";
@@ -54,6 +56,12 @@ export interface DashboardRedesignMountProps {
   pendingGrowId?: string | null;
   onChangeGrow?: (growId: string) => void;
   onEditTargets?: () => void;
+  /** Grow of the tent on screen, so the page can load that grow's targets. */
+  onShownTentGrowChange?: (growId: string | null) => void;
+  /** The grower's own targets and the grow they belong to. Null until loaded. */
+  targets?: { growId: string; targets: GrowTargets | null } | null;
+  /** Stage each tent's readings are judged against, as the alerts resolve it. */
+  stageByTentId?: Readonly<Record<string, string | null>>;
 }
 
 const SELECTED_TENT_KEY = "dashboard-redesign-selected-tent";
@@ -108,6 +116,9 @@ export default function DashboardRedesignMount({
   pendingGrowId = growId,
   onChangeGrow,
   onEditTargets,
+  onShownTentGrowChange,
+  targets = null,
+  stageByTentId = {},
 }: DashboardRedesignMountProps) {
   const queryClient = useQueryClient();
   const { save } = useQuickLogV2Save();
@@ -215,6 +226,10 @@ export default function DashboardRedesignMount({
   }, [grows]);
 
   const pageTents = tents.map((tent) => tentChoice(tent, growNameById));
+  const shownTentGrowId = selectDashboardTent(pageTents, preferredTentId)?.growId ?? null;
+  useEffect(() => {
+    onShownTentGrowChange?.(shownTentGrowId);
+  }, [onShownTentGrowChange, shownTentGrowId]);
   const changeSource =
     Array.isArray(allTentsQuery.data) && allTentsQuery.data.length > 0 ? allTentsQuery.data : tents;
   const changeTents = changeSource.map((tent) => tentChoice(tent, growNameById));
@@ -345,6 +360,16 @@ export default function DashboardRedesignMount({
       changeTents={changeTents}
       plants={plantChoices}
       readingsByTent={readingsByTent}
+      verdictContext={
+        targets
+          ? {
+              targetsGrowId: targets.growId,
+              targets: targets.targets,
+              stageByTentId,
+              temperatureUnit,
+            }
+          : null
+      }
       recent={(loadedRecent ?? recentItems).map((item) => ({
         id: item.id,
         title: item.title,

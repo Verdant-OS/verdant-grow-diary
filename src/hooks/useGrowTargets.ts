@@ -20,7 +20,11 @@ type InnerState =
   | { status: "ok"; targets: GrowTargets | null }
   | { status: "unavailable"; targets: GrowTargets | null };
 
-export type TargetsState = InnerState & { reload: () => void };
+export type TargetsState = InnerState & {
+  reload: () => void;
+  /** Grow these targets were read for. Trails the hook's input while a new read runs. */
+  loadedGrowId?: string | null;
+};
 
 const COLUMN_TO_METRIC: Record<string, MetricKey> = {
   temp: "temp",
@@ -67,7 +71,7 @@ export function useGrowTargets(
   const retryOnUnavailable = options.retryOnUnavailable === true;
   const retryAttemptRef = useRef(0);
   const { user } = useAuth();
-  const [state, setState] = useState<InnerState>({
+  const [state, setState] = useState<InnerState & { loadedGrowId?: string | null }>({
     status: "idle",
     targets: null,
   });
@@ -91,6 +95,7 @@ export function useGrowTargets(
       setState({
         status: "ok",
         targets: normalizeTargetsRow(data as Record<string, unknown> | null),
+        loadedGrowId: growId,
       });
     } catch {
       setState({ status: "unavailable", targets: null });

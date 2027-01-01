@@ -26,6 +26,7 @@ import TimelineGrowVisitRecorder from "@/components/TimelineGrowVisitRecorder";
 import { FieldNotebookScope } from "@/components/FieldNotebookMount";
 import DashboardRedesignMount from "@/components/DashboardRedesignMount";
 import { dashboardPpfdSlotFromRows, withDashboardPpfdSlot } from "@/lib/dashboardRedesignRules";
+import { dashboardStageByTentId } from "@/lib/dashboardReadingVerdictRules";
 import {
   buildFieldNotebookReadingsByTent,
   type FieldNotebookTentSnapshot,
@@ -343,6 +344,14 @@ export default function Dashboard() {
   );
   const targetsState = useGrowTargets(scopedGrowId ?? null, { retryOnUnavailable: true });
   const targetsPending = targetsState.status !== "ok";
+  // The tent on screen can belong to another grow than the page's scope (the
+  // page may have none). Its one-word readings need that grow's own targets.
+  const [shownTentGrowId, setShownTentGrowId] = useState<string | null>(null);
+  const shownGrowInScope = shownTentGrowId === (scopedGrowId ?? null);
+  const shownGrowTargetsState = useGrowTargets(shownGrowInScope ? null : shownTentGrowId, {
+    retryOnUnavailable: true,
+  });
+  const verdictTargetsState = shownGrowInScope ? targetsState : shownGrowTargetsState;
   const [targetsEditorOpen, setTargetsEditorOpen] = useState(false);
   const snapshotReadState = buildSensorSnapshotReadState(sensorState);
   const currentSensorSnapshot = snapshotReadState.confirmedSnapshot;
@@ -583,6 +592,8 @@ export default function Dashboard() {
       // A capture dated beyond the shared clock-skew allowance is Stale here,
       // as on the plant page (#3171).
       staleBeyondFutureSkew: true,
+      // The redesigned tiles compare the unrounded number with a target.
+      includeGradingValues: true,
       // Same Tonight derivation the tent page and /tents list use,
       // so a newer manual temperature/RH pair replaces an older CSV VPD.
       // It reads the rows the card shows, Quick Log manuals included, so a
@@ -740,6 +751,13 @@ export default function Dashboard() {
           navigate(withGrowId(location.pathname, nextGrowId));
         }}
         onEditTargets={() => setTargetsEditorOpen(true)}
+        onShownTentGrowChange={setShownTentGrowId}
+        targets={
+          verdictTargetsState.status === "ok" && verdictTargetsState.loadedGrowId
+            ? { growId: verdictTargetsState.loadedGrowId, targets: verdictTargetsState.targets }
+            : null
+        }
+        stageByTentId={dashboardStageByTentId(latestPerTent)}
       />
       {(scopedGrowId ?? activeGrowId) && (
         <GrowTargetsEditor
@@ -752,6 +770,7 @@ export default function Dashboard() {
           }
           onSaved={() => {
             targetsState.reload();
+            shownGrowTargetsState.reload();
           }}
         />
       )}

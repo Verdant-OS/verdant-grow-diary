@@ -346,7 +346,119 @@ describe("a failed Paddle call is stored as a code", () => {
   });
 });
 
-describe("no server function is left on the gateway", () => {
+describe("the gateway is used only when PADDLE_API_TRANSPORT is exactly gateway", () => {
+  const CONNECTION_KEY = "synthetic-connection-key";
+  const GATEWAY = "https://connector-gateway.lovable.dev";
+
+  it.each(["live", "sandbox"] as const)(
+    "%s looks the price up through the gateway",
+    async (environment) => {
+      const h = paddleDirectHarness({
+        environment,
+        transport: "gateway",
+        liveKey: CONNECTION_KEY,
+        sandboxKey: CONNECTION_KEY,
+      });
+      expect(await h.checkout()).toEqual({
+        status: 200,
+        body: { paddleId: "pri_pro_monthly_fixture" },
+      });
+      expect(h.requests).toHaveLength(1);
+      const { url, headers } = h.requests[0]!;
+      expect(url.origin + url.pathname).toBe(`${GATEWAY}/paddle/prices`);
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        external_id: "pro_monthly",
+        status: "active",
+        include: "product",
+        per_page: "200",
+      });
+      // The whole header set: the connection key never goes out as a Paddle bearer key.
+      expect(headers).toEqual({
+        "x-connection-api-key": CONNECTION_KEY,
+        "lovable-api-key": LOVABLE_KEY,
+      });
+    },
+  );
+
+  it("builds the SDK client against the gateway with both headers", () => {
+    const h = paddleDirectHarness({ transport: "gateway", sandboxKey: CONNECTION_KEY });
+    h.shared.getPaddleClient("sandbox");
+    expect(h.clients).toEqual([
+      {
+        key: CONNECTION_KEY,
+        options: {
+          environment: `${GATEWAY}/paddle`,
+          customHeaders: {
+            "X-Connection-Api-Key": CONNECTION_KEY,
+            "Lovable-API-Key": LOVABLE_KEY,
+          },
+        },
+      },
+    ]);
+  });
+
+  it("still refuses a price that cannot grant access", async () => {
+    const h = paddleDirectHarness({
+      environment: "sandbox",
+      transport: "gateway",
+      sandboxKey: CONNECTION_KEY,
+      respond: () => pricePage([price({ billing_cycle: null })]),
+    });
+    expect(await h.checkout()).toEqual({ status: 404, body: NOT_CONFIGURED });
+  });
+
+  it.each([
+    { name: "connection key missing", keys: {}, lovableKey: undefined },
+    { name: "connection key blank", keys: { sandboxKey: " " }, lovableKey: undefined },
+    { name: "Lovable key missing", keys: { sandboxKey: CONNECTION_KEY }, lovableKey: null },
+  ])("asks nothing when the $name", async ({ keys, lovableKey }) => {
+    const h = paddleDirectHarness({
+      environment: "sandbox",
+      transport: "gateway",
+      ...keys,
+      ...(lovableKey === null ? { lovableKey } : {}),
+    });
+    const result = await h.checkout();
+    expect(result).toEqual({ status: 500, body: UNAVAILABLE });
+    expect(h.requests).toEqual([]);
+    expect(() => h.shared.getPaddleClient("sandbox")).toThrow();
+    expect(h.clients).toEqual([]);
+  });
+
+  it("a gateway failure closes checkout and shows nothing of the answer or the keys", async () => {
+    const h = paddleDirectHarness({
+      environment: "sandbox",
+      transport: "gateway",
+      sandboxKey: CONNECTION_KEY,
+      respond: ({ headers }) =>
+        new Response(
+          JSON.stringify({ error: UPSTREAM_MARKER, echo: headers["x-connection-api-key"] }),
+          { status: 401 },
+        ),
+    });
+    const result = await h.checkout();
+    expect(result).toEqual({ status: 502, body: UNAVAILABLE });
+    const visible = `${h.logs.join("\n")}\n${JSON.stringify(result)}`;
+    for (const secret of [CONNECTION_KEY, LOVABLE_KEY, UPSTREAM_MARKER]) {
+      expect(visible).not.toContain(secret);
+    }
+  });
+
+  it.each(["Gateway", "gateway ", "direct", ""])(
+    "stays on Paddle's own host when the setting is %j",
+    async (transport) => {
+      const h = paddleDirectHarness({ environment: "live", transport, ...BOTH_KEYS });
+      expect((await h.checkout()).status).toBe(200);
+      expect(h.requests[0]!.url.origin).toBe("https://api.paddle.com");
+      expect(h.requests[0]!.headers).toEqual({
+        authorization: `Bearer ${LIVE_KEY}`,
+        "paddle-version": "1",
+      });
+    },
+  );
+});
+
+describe("the gateway is confined to one module", () => {
   const sources = (readdirSync(FUNCTIONS, { recursive: true }) as string[])
     .filter((file) => file.endsWith(".ts") && !/(\.test|_test|TestHarness)\.ts$/.test(file))
     .map((file) => ({
@@ -354,18 +466,17 @@ describe("no server function is left on the gateway", () => {
       text: readFileSync(join(FUNCTIONS, file), "utf8"),
     }));
 
-  it("names neither the gateway host nor its key header", () => {
+  it("only the gateway module names the gateway host", () => {
     expect(sources.length).toBeGreaterThan(50);
-    const left = sources.filter(({ text }) => /connector-gateway|X-Connection-Api-Key/i.test(text));
-    expect(left.map(({ file }) => file)).toEqual([]);
+    const named = sources.filter(({ text }) => /connector-gateway/i.test(text));
+    expect(named.map(({ file }) => file)).toEqual(["_shared/paddleGatewayApi.ts"]);
   });
 
-  it("the shared Paddle code reads no Lovable key", () => {
-    for (const name of ["_shared/paddle.ts", "_shared/paddleDirectApi.ts"]) {
-      const source = sources.find(({ file }) => file === name);
-      expect(source?.text).toBeDefined();
-      expect(source?.text).not.toContain('LOVABLE_API_KEY")');
-    }
+  it("the direct Paddle code reads no Lovable key and no gateway header", () => {
+    const source = sources.find(({ file }) => file === "_shared/paddleDirectApi.ts");
+    expect(source?.text).toBeDefined();
+    expect(source?.text).not.toContain("LOVABLE_API_KEY");
+    expect(source?.text).not.toMatch(/X-Connection-Api-Key/i);
   });
 
   it("every function that calls Paddle goes through the shared code", () => {

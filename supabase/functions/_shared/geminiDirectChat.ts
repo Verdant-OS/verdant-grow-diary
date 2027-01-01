@@ -1,11 +1,15 @@
 // Server-only Gemini chat helper for AI Doctor and AI Coach.
 //
 // The Lovable AI gateway is not the provider. This module calls Google's
-// OpenAI-compatible Gemini endpoint and keeps the same two models that those
-// functions used on the gateway. Native ids were checked on 2026-10-11 against
+// OpenAI-compatible Gemini endpoint. AI Coach uses gemini-3.5-flash-lite
+// (2026-12-25); AI Doctor stays gemini-3-flash-preview. Native ids were
+// checked on 2026-10-11 against
 // https://ai.google.dev/gemini-api/docs/models (page last updated 2026-10-09 UTC):
 //   Gemini 3 Flash → gemini-3-flash-preview
 //   Gemini 2.5 Flash → gemini-2.5-flash
+// 2026-12-25: AI Coach moved off deprecated gemini-2.5-flash.
+//   Gemini 3.5 Flash-Lite → gemini-3.5-flash-lite
+// AI Doctor stays gemini-3-flash-preview.
 // Endpoint checked the same day:
 //   https://ai.google.dev/gemini-api/docs/openai
 //   https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
@@ -54,8 +58,8 @@ const STANDARD_ROUTES: Record<GeminiDirectFeature, GeminiDirectRoute> = {
     url: GEMINI_OPENAI_CHAT_COMPLETIONS_URL,
     feature: "ai_coach",
     tier: "standard",
-    geminiModelId: "gemini-2.5-flash",
-    recordedModelId: "google/gemini-2.5-flash",
+    geminiModelId: "gemini-3.5-flash-lite",
+    recordedModelId: "google/gemini-3.5-flash-lite",
   },
 };
 

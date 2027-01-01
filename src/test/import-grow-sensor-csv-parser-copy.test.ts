@@ -22,7 +22,7 @@ describe("import guide copy matches the CSV parser", () => {
     expect(copy).toContain("PPFD / PAR");
     expect(copy).not.toContain("doesn't quietly fix bad readings");
     expect(copy).not.toContain("If your export has a VPD column, Verdant keeps it");
-    expect(guide.modifiedOn).toBe("2026-11-02");
+    expect(guide.modifiedOn).toBe("2026-11-03");
 
     const parsed = parseEnvironmentCSVText(
       [
